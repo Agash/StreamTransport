@@ -545,12 +545,13 @@ internal sealed partial class TurnAllocation : IIceSocket
     {
         foreach (TimeSpan wait in Waits())
         {
-            await _connection.SendAsync(request, cancellationToken).ConfigureAwait(false);
+            // RFC 8489 section 6.2.1: the RTO runs from the transmission, so the wait is armed before it.
             using var timeout = new CancellationTokenSource(wait, _time);
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(
                 timeout.Token,
                 cancellationToken
             );
+            await _connection.SendAsync(request, cancellationToken).ConfigureAwait(false);
             try
             {
                 while (true)
@@ -604,15 +605,23 @@ internal sealed partial class TurnAllocation : IIceSocket
             {
                 foreach (TimeSpan wait in Waits())
                 {
+                    // RFC 8489 section 6.2.1: the RTO runs from the transmission, so the wait is armed
+                    // before it.
+                    using var timeout = new CancellationTokenSource(wait, _time);
+                    using var linked = CancellationTokenSource.CreateLinkedTokenSource(
+                        timeout.Token,
+                        cancellationToken
+                    );
                     await _connection.SendAsync(request, cancellationToken).ConfigureAwait(false);
                     try
                     {
                         response = await completion
-                            .Task.WaitAsync(wait, _time, cancellationToken)
+                            .Task.WaitAsync(linked.Token)
                             .ConfigureAwait(false);
                         break;
                     }
-                    catch (TimeoutException)
+                    catch (OperationCanceledException)
+                        when (!cancellationToken.IsCancellationRequested)
                     {
                         // Deliberately not rethrown: the next transmission waits twice as long.
                         LogRetransmitting(_server.Host, wait);
