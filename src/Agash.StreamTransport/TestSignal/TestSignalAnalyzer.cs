@@ -343,7 +343,6 @@ public sealed partial class TestSignalAnalyzer
     private static readonly AudioConstraints AnalyzedAudio = new([48_000], [SampleFormat.F32], 2);
 
     // Constraints are read through, as the output may change them.
-    // Constraints are read through, as the output may change them.
     private sealed class VideoTap(
         TestSignalAnalyzer analyzer,
         IVideoSink? inner,

@@ -215,14 +215,18 @@ public sealed class TestSignalTests
             CancellationToken.None
         );
 
-        using (video.Connect(watch.WrapVideo(), VideoConstraints.Cpu(PixelFormat.Nv12)))
-        using (audio.Connect(watch.WrapAudio()))
+        // Straight in, nothing plays the media out by its timestamps, so the streams are compared at their
+        // capture times: what a receiver lines them up by (RFC 3550 section 6.4.1).
+        using (
+            video.Connect(watch.ObserveVideoAtCapture(), VideoConstraints.Cpu(PixelFormat.Nv12))
+        )
+        using (audio.Connect(watch.ObserveAudioAtCapture()))
         {
             await watch.UntilAsync(m => m.Pairs >= 3, TimeSpan.FromSeconds(15));
         }
 
         TestSignalMeasurement measured = analyzer.Measure();
-        // A frame lands up to one period after its click's sample, and timers add a few milliseconds.
+        // The flash is the frame nearest its click's sample, so they are at most half a period apart.
         Assert.IsLessThan(45, Math.Abs(measured.MeanOffset.TotalMilliseconds), measured.ToString());
         Assert.IsLessThan(45, measured.MeanLatency.TotalMilliseconds, measured.ToString());
         Assert.IsGreaterThan(

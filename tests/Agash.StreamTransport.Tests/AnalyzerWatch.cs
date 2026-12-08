@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Agash.StreamTransport.Media;
 using Agash.StreamTransport.TestSignal;
 
@@ -20,6 +21,13 @@ internal sealed class AnalyzerWatch(TestSignalAnalyzer analyzer)
 
     public IAudioSink WrapAudio(IAudioSink? inner = null) =>
         new AudioTap(this, Analyzer.WrapAudio(inner));
+
+    // Observes each frame at its capture time instead of its arrival, for inputs measured with no session
+    // between them and the analyzer: nothing plays the media out by its timestamps there, so arrival times
+    // would measure how late the inputs' timers ran rather than how the streams line up.
+    public IVideoSink ObserveVideoAtCapture() => new CaptureVideoTap(this);
+
+    public IAudioSink ObserveAudioAtCapture() => new CaptureAudioTap(this);
 
     // Completes when the measurement meets the condition, checked now and after each frame.
     public async Task UntilAsync(
@@ -95,6 +103,45 @@ internal sealed class AnalyzerWatch(TestSignalAnalyzer analyzer)
         public void OnFrame(in AudioFrame frame)
         {
             inner.OnFrame(in frame);
+            watch.Check();
+        }
+    }
+
+    private sealed class CaptureVideoTap(AnalyzerWatch watch) : IVideoSink
+    {
+        public VideoConstraints Constraints => VideoConstraints.Cpu(PixelFormat.Nv12);
+
+        public TimeSpan? OutputLatency => null;
+
+        public void OnFrame(in VideoFrame frame)
+        {
+            _ = frame.Storage.TryGetValue(out CpuImage image);
+            watch.Analyzer.ObserveVideo(
+                frame.GetPlane(0),
+                image.Planes[0].Stride,
+                frame.Format.CodedSize,
+                frame.Timestamp.Time,
+                DateTimeOffset.UtcNow
+            );
+            watch.Check();
+        }
+    }
+
+    private sealed class CaptureAudioTap(AnalyzerWatch watch) : IAudioSink
+    {
+        public AudioConstraints Constraints { get; } = new([48_000], [SampleFormat.F32], 2);
+
+        public TimeSpan? OutputLatency => null;
+
+        public void OnFrame(in AudioFrame frame)
+        {
+            AudioFormat format = frame.Format;
+            watch.Analyzer.ObserveAudio(
+                MemoryMarshal.Cast<byte, float>(frame.Samples),
+                format.Channels,
+                format.SampleRate,
+                frame.Timestamp.Time
+            );
             watch.Check();
         }
     }
