@@ -94,12 +94,27 @@ internal sealed partial class DeadlineSignal : IDisposable
                 Timeout.InfiniteTimeSpan,
                 Timeout.InfiniteTimeSpan
             );
-            _ = _timer.Change(remaining ?? Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
-
-            // Time that passed while the timer was being armed is not in its due time; the clock says.
-            if (deadline is not { } end || _now() < end)
+            // A timer's due time counts from when it is armed, so time that passes between reading the clock and
+            // arming would push the deadline back by that much: arm again until the clock read before arming is
+            // still the clock after it.
+            TimeSpan before = _now();
+            while (true)
             {
-                _event.Wait();
+                remaining = deadline - before;
+                if (remaining <= TimeSpan.Zero)
+                {
+                    break;
+                }
+
+                _ = _timer.Change(remaining ?? Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+                TimeSpan after = _now();
+                if (after == before)
+                {
+                    _event.Wait();
+                    break;
+                }
+
+                before = after;
             }
         }
 
