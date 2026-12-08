@@ -78,13 +78,7 @@ public sealed class RtpFrameBufferTests
     {
         using var pb = new RtpFrameBuffer(H265PayloadFormat.Instance);
         const uint ts = 360000;
-        byte[][] keyframe =
-        [
-            SingleNal(Vps),
-            SingleNal(Sps),
-            SingleNal(Pps),
-            SingleNal(IdrWRadl),
-        ];
+        byte[][] keyframe = [SingleNal(Vps), SingleNal(Sps), SingleNal(Pps), SingleNal(IdrWRadl)];
         int emitted = 0;
         for (int i = 0; i < keyframe.Length; i++)
         {
