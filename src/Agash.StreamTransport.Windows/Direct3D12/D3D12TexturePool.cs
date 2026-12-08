@@ -96,8 +96,8 @@ internal sealed class D3D12TexturePool(
     private readonly D3D12Engine _engine = engine.Hold();
     private readonly Stack<PooledTexture> _free = new();
     private readonly Lock _gate = new();
-    private readonly (nint Fence, nint Opened) _released =
-        bridge?.CreateFence(engine.Device) ?? default;
+    private readonly (nint Fence, nint Opened) _released = bridge?.CreateFence(engine.Device)
+        ?? default;
     private ulong _releases;
     private int _outstanding;
     private bool _disposed;

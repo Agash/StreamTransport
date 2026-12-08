@@ -35,23 +35,20 @@ public sealed class ParserFuzzTests
     public void Stun_MutatedMessages_NeverThrow()
     {
         byte[][] seeds = [StunRequest(), StunDataIndication(), StunError()];
-        Fuzz(
-            seeds,
-            static input =>
+        Fuzz(seeds, static input =>
+        {
+            if (StunMessageReader.TryParse(input, out StunMessageReader message))
             {
-                if (StunMessageReader.TryParse(input, out StunMessageReader message))
-                {
-                    _ = message.TryGetXorMappedAddress(out _);
-                    _ = message.TryGetXorAddress(StunAttributeType.XorPeerAddress, out _);
-                    _ = message.TryGetXorAddress(StunAttributeType.XorRelayedAddress, out _);
-                    _ = message.TryGetErrorCode(out _);
-                    _ = message.TryGetUInt32(StunAttributeType.Lifetime, out _);
-                    _ = message.TryFindAttribute(StunAttributeType.Data, out _);
-                    _ = message.VerifyFingerprint();
-                    _ = message.VerifyMessageIntegrity("password"u8);
-                }
+                _ = message.TryGetXorMappedAddress(out _);
+                _ = message.TryGetXorAddress(StunAttributeType.XorPeerAddress, out _);
+                _ = message.TryGetXorAddress(StunAttributeType.XorRelayedAddress, out _);
+                _ = message.TryGetErrorCode(out _);
+                _ = message.TryGetUInt32(StunAttributeType.Lifetime, out _);
+                _ = message.TryFindAttribute(StunAttributeType.Data, out _);
+                _ = message.VerifyFingerprint();
+                _ = message.VerifyMessageIntegrity("password"u8);
             }
-        );
+        });
     }
 
     [TestMethod]
@@ -68,35 +65,32 @@ public sealed class ParserFuzzTests
         List<ushort> lost = [];
         List<(uint, byte)> firs = [];
         List<CcfbStreamReport> streams = [];
-        Fuzz(
-            seeds,
-            input =>
+        Fuzz(seeds, input =>
+        {
+            foreach (RtcpElement element in RtcpCompound.Enumerate(input))
             {
-                foreach (RtcpElement element in RtcpCompound.Enumerate(input))
-                {
-                    _ = element.Body.Length;
-                }
-
-                _ = RtcpSenderReport.TryParse(input, out _);
-                _ = RtcpReceiverReport.TryParse(input, out _);
-                foreach (RtcpElement element in RtcpCompound.Enumerate(input))
-                {
-                    lost.Clear();
-                    _ = RtcpFeedback.TryReadNack(element, out _, lost);
-                    _ = RtcpFeedback.TryReadPli(element, out _);
-                    _ = RtcpFeedback.TryReadFir(element, out _, firs);
-                    firs.Clear();
-                }
-                streams.Clear();
-                _ = Agash.StreamTransport.WebRtc.Rtcp.Ccfb.TryParse(
-                    input,
-                    out _,
-                    out _,
-                    streams,
-                    new CcfbMetricStore()
-                );
+                _ = element.Body.Length;
             }
-        );
+
+            _ = RtcpSenderReport.TryParse(input, out _);
+            _ = RtcpReceiverReport.TryParse(input, out _);
+            foreach (RtcpElement element in RtcpCompound.Enumerate(input))
+            {
+                lost.Clear();
+                _ = RtcpFeedback.TryReadNack(element, out _, lost);
+                _ = RtcpFeedback.TryReadPli(element, out _);
+                _ = RtcpFeedback.TryReadFir(element, out _, firs);
+                firs.Clear();
+            }
+            streams.Clear();
+            _ = Agash.StreamTransport.WebRtc.Rtcp.Ccfb.TryParse(
+                input,
+                out _,
+                out _,
+                streams,
+                new CcfbMetricStore()
+            );
+        });
     }
 
     [TestMethod]
@@ -245,57 +239,45 @@ public sealed class ParserFuzzTests
         List<RtpFrameBuffer.AssembledFrame> completed = [];
         var random = new Random(7);
         ushort sequence = 0;
-        Fuzz(
-            seeds,
-            input =>
+        Fuzz(seeds, input =>
+        {
+            if (depacketizer.TryPush(input, random.Next(4) == 0, out EncodedFrameBuffer assembled))
             {
-                if (
-                    depacketizer.TryPush(
-                        input,
-                        random.Next(4) == 0,
-                        out EncodedFrameBuffer assembled
-                    )
-                )
-                {
-                    assembled.Dispose();
-                }
-
-                completed.Clear();
-                _ = buffer.Insert(
-                    (ushort)(sequence + random.Next(-3, 5)),
-                    (uint)(random.Next(3) * 3000),
-                    random.Next(3) == 0,
-                    input,
-                    completed
-                );
-                sequence++;
-                foreach (RtpFrameBuffer.AssembledFrame done in completed)
-                {
-                    done.Frame.Dispose();
-                }
+                assembled.Dispose();
             }
-        );
+
+            completed.Clear();
+            _ = buffer.Insert(
+                (ushort)(sequence + random.Next(-3, 5)),
+                (uint)(random.Next(3) * 3000),
+                random.Next(3) == 0,
+                input,
+                completed
+            );
+            sequence++;
+            foreach (RtpFrameBuffer.AssembledFrame done in completed)
+            {
+                done.Frame.Dispose();
+            }
+        });
         if (format == Av1PayloadFormat.Instance)
         {
             var obus = new Obu[64];
             // The sender parses its own encoder's output; malformed units are refused as invalid data.
-            Fuzz(
-                [frame],
-                input =>
+            Fuzz([frame], input =>
+            {
+                try
                 {
-                    try
-                    {
-                        _ = Obu.Parse(
-                            input,
-                            obus.AsSpan(0, Math.Min(obus.Length, Obu.Count(input)))
-                        ).Length;
-                    }
-                    catch (InvalidDataException)
-                    {
-                        // The designed refusal.
-                    }
+                    _ = Obu.Parse(
+                        input,
+                        obus.AsSpan(0, Math.Min(obus.Length, Obu.Count(input)))
+                    ).Length;
                 }
-            );
+                catch (InvalidDataException)
+                {
+                    // The designed refusal.
+                }
+            });
         }
     }
 

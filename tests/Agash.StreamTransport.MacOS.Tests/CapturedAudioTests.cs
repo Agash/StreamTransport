@@ -13,10 +13,8 @@ public sealed class CapturedAudioTests
     {
         using CapturedAudio conversion = new();
         using AVAudioFormat format = new(48_000, 2);
-        using AVAudioPcmBuffer buffer = Buffer(
-            format,
-            480,
-            (channel, _) => channel == 0 ? 0.25f : -0.25f
+        using AVAudioPcmBuffer buffer = Buffer(format, 480, (channel, _) =>
+            channel == 0 ? 0.25f : -0.25f
         );
         ulong hostTime = AVAudioTime.HostTimeForSeconds(123);
         using var when = AVAudioTime.FromHostTime(hostTime);
@@ -48,11 +46,8 @@ public sealed class CapturedAudioTests
         const int Frames = 4410;
         for (int block = 0; block < 5; block++)
         {
-            using AVAudioPcmBuffer buffer = Buffer(
-                format,
-                Frames,
-                (_, frame) =>
-                    0.5f * MathF.Sin(2 * MathF.PI * 1000 * ((block * Frames) + frame) / 44_100f)
+            using AVAudioPcmBuffer buffer = Buffer(format, Frames, (_, frame) =>
+                0.5f * MathF.Sin(2 * MathF.PI * 1000 * ((block * Frames) + frame) / 44_100f)
             );
             using var when = AVAudioTime.FromHostTime(
                 AVAudioTime.HostTimeForSeconds(10 + (block * 0.1))

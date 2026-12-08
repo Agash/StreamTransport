@@ -165,16 +165,15 @@ internal static class Streams
             Pictures.Size,
             new RateTarget(4_000_000, 30)
         );
-        FFmpegVideoEncoderFactory factory =
-            FFmpegVideoEncoderFactory
-                .CreateAll()
-                .OrderBy(static f => f.IsHardwareAccelerated)
-                .FirstOrDefault(f =>
-                    f.QueryCapabilities(configuration.Format, device: null) is { } info
-                    && info.Input.PixelFormats.Any(static p =>
-                        p is PixelFormat.Nv12 or PixelFormat.I420
-                    )
+        FFmpegVideoEncoderFactory factory = FFmpegVideoEncoderFactory
+            .CreateAll()
+            .OrderBy(static f => f.IsHardwareAccelerated)
+            .FirstOrDefault(f =>
+                f.QueryCapabilities(configuration.Format, device: null) is { } info
+                && info.Input.PixelFormats.Any(static p =>
+                    p is PixelFormat.Nv12 or PixelFormat.I420
                 )
+            )
             ?? throw new AssertInconclusiveException($"Nothing on this machine encodes {codec}.");
         using IVideoEncoder encoder = factory.Create(configuration, device: null);
         PixelFormat format = encoder.Info.Input.PixelFormats.First(static f =>

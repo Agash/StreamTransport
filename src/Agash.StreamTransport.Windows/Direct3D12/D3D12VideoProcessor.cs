@@ -395,8 +395,7 @@ internal sealed unsafe class D3D12VideoProcessor(
     // Called by a consumer inside OnFrame, on the processing thread that holds the lock.
     public VideoFrameLease Retain(in VideoFrame frame)
     {
-        PooledTexture texture =
-            _delivering
+        PooledTexture texture = _delivering
             ?? throw new InvalidOperationException("Frames are retained only while delivered.");
         texture.Hold();
         return D3D12FrameLease.Of(in frame, texture);

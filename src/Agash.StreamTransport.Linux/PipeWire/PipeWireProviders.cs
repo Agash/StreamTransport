@@ -112,8 +112,7 @@ public sealed class PipeWireVideoInputProvider(
     private VideoInputInfo Describe(PipeWireNode node)
     {
         PipeWireProperties properties = node.Properties;
-        string? path =
-            properties.GetValueOrDefault("api.v4l2.path")
+        string? path = properties.GetValueOrDefault("api.v4l2.path")
             ?? (
                 properties.GetValueOrDefault("object.path") is { } objectPath
                 && objectPath.StartsWith("v4l2:", StringComparison.Ordinal)

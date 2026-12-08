@@ -158,8 +158,7 @@ internal sealed unsafe partial class V4l2VideoInput : IVideoInput, IVideoFrameRe
 
     VideoFrameLease IVideoFrameRetainer.Retain(in VideoFrame frame)
     {
-        Slot slot =
-            _delivering
+        Slot slot = _delivering
             ?? throw new InvalidOperationException("Frames are kept while they are delivered.");
         _ = Interlocked.Increment(ref slot.Holds);
         return new V4l2FrameLease(this, slot, in frame);

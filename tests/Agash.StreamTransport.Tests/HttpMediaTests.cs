@@ -35,19 +35,17 @@ public sealed class HttpMediaTests
         AnalyzerWatch watch = new(new TestSignalAnalyzer());
         TestSignalAnalyzer analyzer = watch.Analyzer;
         await using WebApplication app = await StartAsync(web =>
-            web.MapWhip(
-                "/whip",
-                (_, _) =>
-                    ValueTask.FromResult<HttpMediaSetup?>(
-                        new HttpMediaSetup(
-                            new MediaEndpoints
-                            {
-                                VideoSink = watch.WrapVideo(new LatentVideoSink()),
-                                AudioSink = watch.WrapAudio(),
-                            },
-                            Loopback()
-                        )
+            web.MapWhip("/whip", (_, _) =>
+                ValueTask.FromResult<HttpMediaSetup?>(
+                    new HttpMediaSetup(
+                        new MediaEndpoints
+                        {
+                            VideoSink = watch.WrapVideo(new LatentVideoSink()),
+                            AudioSink = watch.WrapAudio(),
+                        },
+                        Loopback()
                     )
+                )
             )
         );
         TestSignalGenerator generator = new();
@@ -106,30 +104,28 @@ public sealed class HttpMediaTests
         TaskCompletionSource endedSignal = new(TaskCreationOptions.RunContinuationsAsynchronously);
         await using WebApplication app = await StartAsync(
             web =>
-                web.MapWhip(
-                    "/whip/{room}",
-                    (context, _) =>
-                        ValueTask.FromResult<HttpMediaSetup?>(
-                            (string?)context.Request.RouteValues["room"] == "studio"
-                                ? new HttpMediaSetup(
-                                    new MediaEndpoints
-                                    {
-                                        VideoSink = watch.WrapVideo(),
-                                        AudioSink = watch.WrapAudio(),
-                                    },
-                                    Loopback()
-                                )
+                web.MapWhip("/whip/{room}", (context, _) =>
+                    ValueTask.FromResult<HttpMediaSetup?>(
+                        (string?)context.Request.RouteValues["room"] == "studio"
+                            ? new HttpMediaSetup(
+                                new MediaEndpoints
                                 {
-                                    Started = session => started = session,
-                                    Ended = () =>
-                                    {
-                                        Interlocked.Increment(ref ended);
-                                        endedSignal.TrySetResult();
-                                        return ValueTask.CompletedTask;
-                                    },
-                                }
-                                : null
-                        )
+                                    VideoSink = watch.WrapVideo(),
+                                    AudioSink = watch.WrapAudio(),
+                                },
+                                Loopback()
+                            )
+                            {
+                                Started = session => started = session,
+                                Ended = () =>
+                                {
+                                    Interlocked.Increment(ref ended);
+                                    endedSignal.TrySetResult();
+                                    return ValueTask.CompletedTask;
+                                },
+                            }
+                            : null
+                    )
                 ),
             services => services.AddSingleton<IMeterFactory>(meters)
         );
@@ -235,15 +231,13 @@ public sealed class HttpMediaTests
             CancellationToken.None
         );
         await using WebApplication app = await StartAsync(web =>
-            web.MapWhep(
-                "/whep",
-                (_, _) =>
-                    ValueTask.FromResult<HttpMediaSetup?>(
-                        new HttpMediaSetup(
-                            new MediaEndpoints { VideoSource = video, AudioSource = audio },
-                            Loopback()
-                        )
+            web.MapWhep("/whep", (_, _) =>
+                ValueTask.FromResult<HttpMediaSetup?>(
+                    new HttpMediaSetup(
+                        new MediaEndpoints { VideoSource = video, AudioSource = audio },
+                        Loopback()
                     )
+                )
             )
         );
         AnalyzerWatch watch = new(new TestSignalAnalyzer());
@@ -361,15 +355,13 @@ public sealed class HttpMediaTests
     public async Task Whip_OfferWithNoCommonCodec_IsUnprocessable()
     {
         await using WebApplication app = await StartAsync(web =>
-            web.MapWhip(
-                "/whip",
-                (_, _) =>
-                    ValueTask.FromResult<HttpMediaSetup?>(
-                        new HttpMediaSetup(
-                            new MediaEndpoints { VideoSink = new LatentVideoSink() },
-                            Loopback()
-                        )
+            web.MapWhip("/whip", (_, _) =>
+                ValueTask.FromResult<HttpMediaSetup?>(
+                    new HttpMediaSetup(
+                        new MediaEndpoints { VideoSink = new LatentVideoSink() },
+                        Loopback()
                     )
+                )
             )
         );
         using HttpClient http = new() { BaseAddress = Address(app) };
@@ -401,15 +393,13 @@ public sealed class HttpMediaTests
     )
     {
         await using WebApplication app = await StartAsync(web =>
-            web.MapWhip(
-                "/whip",
-                (_, _) =>
-                    ValueTask.FromResult<HttpMediaSetup?>(
-                        new HttpMediaSetup(
-                            new MediaEndpoints { VideoSink = new LatentVideoSink() },
-                            Loopback()
-                        )
+            web.MapWhip("/whip", (_, _) =>
+                ValueTask.FromResult<HttpMediaSetup?>(
+                    new HttpMediaSetup(
+                        new MediaEndpoints { VideoSink = new LatentVideoSink() },
+                        Loopback()
                     )
+                )
             )
         );
         using HttpClient http = new() { BaseAddress = Address(app) };
@@ -446,12 +436,10 @@ public sealed class HttpMediaTests
             CancellationToken.None
         );
         await using WebApplication app = await StartAsync(web =>
-            web.MapWhep(
-                "/whep",
-                (_, _) =>
-                    ValueTask.FromResult<HttpMediaSetup?>(
-                        new HttpMediaSetup(new MediaEndpoints { VideoSource = video }, Loopback())
-                    )
+            web.MapWhep("/whep", (_, _) =>
+                ValueTask.FromResult<HttpMediaSetup?>(
+                    new HttpMediaSetup(new MediaEndpoints { VideoSource = video }, Loopback())
+                )
             )
         );
         using HttpClient http = new() { BaseAddress = Address(app) };
@@ -512,15 +500,13 @@ public sealed class HttpMediaTests
     {
         AnalyzerWatch watch = new(new TestSignalAnalyzer());
         await using WebApplication app = await StartAsync(web =>
-            web.MapWhip(
-                "/whip",
-                (_, _) =>
-                    ValueTask.FromResult<HttpMediaSetup?>(
-                        new HttpMediaSetup(
-                            new MediaEndpoints { AudioSink = watch.WrapAudio() },
-                            Loopback()
-                        )
+            web.MapWhip("/whip", (_, _) =>
+                ValueTask.FromResult<HttpMediaSetup?>(
+                    new HttpMediaSetup(
+                        new MediaEndpoints { AudioSink = watch.WrapAudio() },
+                        Loopback()
                     )
+                )
             )
         );
         using IAudioInput audio = await new TestSignalAudioInputProvider(
@@ -611,19 +597,17 @@ public sealed class HttpMediaTests
         AnalyzerWatch watch = new(new TestSignalAnalyzer());
         TestSignalAnalyzer analyzer = watch.Analyzer;
         await using WebApplication app = await StartAsync(web =>
-            web.MapWhip(
-                "/whip",
-                (_, _) =>
-                    ValueTask.FromResult<HttpMediaSetup?>(
-                        new HttpMediaSetup(
-                            new MediaEndpoints
-                            {
-                                VideoSink = watch.WrapVideo(),
-                                AudioSink = watch.WrapAudio(),
-                            },
-                            Loopback()
-                        )
+            web.MapWhip("/whip", (_, _) =>
+                ValueTask.FromResult<HttpMediaSetup?>(
+                    new HttpMediaSetup(
+                        new MediaEndpoints
+                        {
+                            VideoSink = watch.WrapVideo(),
+                            AudioSink = watch.WrapAudio(),
+                        },
+                        Loopback()
                     )
+                )
             )
         );
         TestSignalGenerator generator = new();

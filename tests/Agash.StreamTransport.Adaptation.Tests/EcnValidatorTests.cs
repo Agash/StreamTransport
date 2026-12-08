@@ -55,9 +55,8 @@ public sealed class EcnValidatorTests
         List<PacketObservation> observations = Send(validator, 40);
 
         validator.OnFeedback(
-            Arrive(
-                observations,
-                static sent => sent == EcnCodepoint.NotEct ? sent : EcnCodepoint.Ce
+            Arrive(observations, static sent =>
+                sent == EcnCodepoint.NotEct ? sent : EcnCodepoint.Ce
             ),
             Now
         );

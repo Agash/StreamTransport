@@ -93,11 +93,9 @@ public sealed partial class AVFoundationVideoInputProvider(ILoggerFactory? logge
             );
         }
 
-        VideoInputMode mode =
-            request.Choose(input.Modes)
+        VideoInputMode mode = request.Choose(input.Modes)
             ?? throw new NotSupportedException($"{input.Name} has no mode this provider delivers.");
-        AVCaptureDevice device =
-            AVCaptureDevice.DeviceWithUniqueID(input.Id)
+        AVCaptureDevice device = AVCaptureDevice.DeviceWithUniqueID(input.Id)
             ?? throw new InvalidOperationException($"{input.Name} is gone.");
         return new AVFoundationVideoInput(input, mode, device, _loggers);
     }
@@ -178,26 +176,23 @@ internal sealed partial class AVFoundationVideoInput : IVideoInput
         _queue = new DispatchQueue($"StreamTransport camera {info.Name}");
         _delegate = new Delegate(this);
 
-        AVCaptureDeviceFormat format =
-            device.Formats.FirstOrDefault(f =>
-                f.FormatDescription is CMVideoFormatDescription d
-                && AVFoundationFormats.ToMedia((CVPixelFormatType)d.MediaSubType)
-                    == mode.PixelFormat
-                && d.Dimensions.Width == mode.Size.Width
-                && d.Dimensions.Height == mode.Size.Height
-                && (
-                    mode.FrameRate is not { } wanted
-                    || f.VideoSupportedFrameRateRanges.Any(r =>
-                        Math.Abs(r.MaxFrameRate - wanted) < 0.01
-                        || (r.MinFrameRate <= wanted && r.MaxFrameRate >= wanted)
-                    )
+        AVCaptureDeviceFormat format = device.Formats.FirstOrDefault(f =>
+            f.FormatDescription is CMVideoFormatDescription d
+            && AVFoundationFormats.ToMedia((CVPixelFormatType)d.MediaSubType) == mode.PixelFormat
+            && d.Dimensions.Width == mode.Size.Width
+            && d.Dimensions.Height == mode.Size.Height
+            && (
+                mode.FrameRate is not { } wanted
+                || f.VideoSupportedFrameRateRanges.Any(r =>
+                    Math.Abs(r.MaxFrameRate - wanted) < 0.01
+                    || (r.MinFrameRate <= wanted && r.MaxFrameRate >= wanted)
                 )
-            ) ?? throw new NotSupportedException($"{info.Name} no longer offers {mode}.");
+            )
+        ) ?? throw new NotSupportedException($"{info.Name} no longer offers {mode}.");
         var pixels = (CVPixelFormatType)
             ((CMVideoFormatDescription)format.FormatDescription!).MediaSubType;
 
-        AVCaptureDeviceInput input =
-            AVCaptureDeviceInput.FromDevice(device, out NSError? error)
+        AVCaptureDeviceInput input = AVCaptureDeviceInput.FromDevice(device, out NSError? error)
             ?? throw new InvalidOperationException(
                 $"{info.Name} could not be opened: {error?.LocalizedDescription}"
             );
@@ -503,14 +498,14 @@ internal sealed partial class AVFoundationVideoInput : IVideoInput
 
         public VideoFrameLease Retain(in VideoFrame frame)
         {
-            CVPixelBuffer delivering =
-                Delivering
+            CVPixelBuffer delivering = Delivering
                 ?? throw new InvalidOperationException(
                     "A camera frame can be kept only during the call that delivered it."
                 );
-            CVPixelBuffer held =
-                Runtime.GetINativeObject<CVPixelBuffer>(delivering.Handle, owns: false)
-                ?? throw new InvalidOperationException("The pixel buffer could not be held.");
+            CVPixelBuffer held = Runtime.GetINativeObject<CVPixelBuffer>(
+                delivering.Handle,
+                owns: false
+            ) ?? throw new InvalidOperationException("The pixel buffer could not be held.");
             return new PixelBufferLease(in frame, held);
         }
     }

@@ -59,41 +59,36 @@ public sealed class WhipMobilityTests
         AnalyzerWatch watch = new(new TestSignalAnalyzer());
         TestSignalAnalyzer analyzer = watch.Analyzer;
 
-        await using WebApplication app = await StartAsync(
-            monitor,
-            web =>
-            {
-                web.Use(
-                    async (context, next) =>
+        await using WebApplication app = await StartAsync(monitor, web =>
+        {
+            web.Use(
+                async (context, next) =>
+                {
+                    if (HttpMethods.IsPatch(context.Request.Method))
                     {
-                        if (HttpMethods.IsPatch(context.Request.Method))
+                        context.Request.EnableBuffering();
+                        using StreamReader reader = new(context.Request.Body, leaveOpen: true);
+                        string body = await reader.ReadToEndAsync(context.RequestAborted);
+                        if (body.Contains($" {Cellular} ", StringComparison.Ordinal))
                         {
-                            context.Request.EnableBuffering();
-                            using StreamReader reader = new(context.Request.Body, leaveOpen: true);
-                            string body = await reader.ReadToEndAsync(context.RequestAborted);
-                            if (body.Contains($" {Cellular} ", StringComparison.Ordinal))
-                            {
-                                _ = cellularPatched.TrySetResult();
-                            }
-
-                            context.Request.Body.Position = 0;
+                            _ = cellularPatched.TrySetResult();
                         }
 
-                        await next(context);
+                        context.Request.Body.Position = 0;
                     }
-                );
-                web.MapWhip(
-                    "/whip",
-                    (_, _) =>
-                        ValueTask.FromResult<HttpMediaSetup?>(
-                            new HttpMediaSetup(
-                                new MediaEndpoints { VideoSink = watch.WrapVideo() },
-                                Options(network.Factory(Server))
-                            )
-                        )
-                );
-            }
-        );
+
+                    await next(context);
+                }
+            );
+            web.MapWhip("/whip", (_, _) =>
+                ValueTask.FromResult<HttpMediaSetup?>(
+                    new HttpMediaSetup(
+                        new MediaEndpoints { VideoSink = watch.WrapVideo() },
+                        Options(network.Factory(Server))
+                    )
+                )
+            );
+        });
 
         TestSignalGenerator generator = new();
         using IVideoInput video = await new TestSignalVideoInputProvider(generator).OpenAsync(
@@ -168,41 +163,36 @@ public sealed class WhipMobilityTests
         network.Drop = (_, _, _) => Volatile.Read(ref down);
         TaskCompletionSource restarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
         AnalyzerWatch watch = new(new TestSignalAnalyzer());
-        await using WebApplication app = await StartAsync(
-            new SimulatedNetworkMonitor(),
-            web =>
-            {
-                web.Use(
-                    async (context, next) =>
+        await using WebApplication app = await StartAsync(new SimulatedNetworkMonitor(), web =>
+        {
+            web.Use(
+                async (context, next) =>
+                {
+                    if (HttpMethods.IsPatch(context.Request.Method))
                     {
-                        if (HttpMethods.IsPatch(context.Request.Method))
+                        context.Request.EnableBuffering();
+                        using StreamReader reader = new(context.Request.Body, leaveOpen: true);
+                        string body = await reader.ReadToEndAsync(context.RequestAborted);
+                        if (body.Contains("a=ice-ufrag:", StringComparison.Ordinal))
                         {
-                            context.Request.EnableBuffering();
-                            using StreamReader reader = new(context.Request.Body, leaveOpen: true);
-                            string body = await reader.ReadToEndAsync(context.RequestAborted);
-                            if (body.Contains("a=ice-ufrag:", StringComparison.Ordinal))
-                            {
-                                restarted.TrySetResult();
-                            }
-
-                            context.Request.Body.Position = 0;
+                            restarted.TrySetResult();
                         }
 
-                        await next(context);
+                        context.Request.Body.Position = 0;
                     }
-                );
-                web.MapWhip(
-                    "/whip",
-                    (_, _) =>
-                        ValueTask.FromResult<HttpMediaSetup?>(
-                            new HttpMediaSetup(
-                                new MediaEndpoints { VideoSink = watch.WrapVideo() },
-                                Options(network.Factory(Server), QuickConsent)
-                            )
-                        )
-                );
-            }
-        );
+
+                    await next(context);
+                }
+            );
+            web.MapWhip("/whip", (_, _) =>
+                ValueTask.FromResult<HttpMediaSetup?>(
+                    new HttpMediaSetup(
+                        new MediaEndpoints { VideoSink = watch.WrapVideo() },
+                        Options(network.Factory(Server), QuickConsent)
+                    )
+                )
+            );
+        });
 
         TestSignalGenerator generator = new();
         using IVideoInput video = await new TestSignalVideoInputProvider(generator).OpenAsync(

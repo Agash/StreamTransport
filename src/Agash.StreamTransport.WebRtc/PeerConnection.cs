@@ -262,8 +262,8 @@ public sealed partial class PeerConnection : IAsyncDisposable
     /// <summary>Creates the answer to a previously set remote offer, and starts gathering ICE candidates.</summary>
     public SdpDescription CreateAnswer()
     {
-        SdpDescription offer =
-            _remoteDescription ?? throw new InvalidOperationException("No remote offer set.");
+        SdpDescription offer = _remoteDescription
+            ?? throw new InvalidOperationException("No remote offer set.");
 
         // RFC 5763 section 5 and RFC 8842 section 5.3: the answer's role follows the offer's. JSEP offers
         // actpass and this side takes the client; an offer that is active or passive leaves the other.
@@ -1375,8 +1375,7 @@ public sealed partial class PeerConnection : IAsyncDisposable
                         .ConfigureAwait(false);
             _dtls = dtls;
 
-            SrtpKeyingMaterial keying =
-                dtls.SrtpKeyingMaterial
+            SrtpKeyingMaterial keying = dtls.SrtpKeyingMaterial
                 ?? throw new DtlsException("The peer negotiated no SRTP protection profile.");
             _srtp = new SrtpSession(keying, _dtlsRole == DtlsRole.Client)
             {

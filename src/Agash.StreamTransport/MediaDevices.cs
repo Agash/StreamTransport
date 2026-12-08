@@ -276,8 +276,9 @@ public sealed partial class MediaDevices
         CancellationToken cancellationToken = default
     )
     {
-        IVideoOutputProvider chosen =
-            _videoOutputs.FirstOrDefault(p => provider is null || Is(p.Name, provider))
+        IVideoOutputProvider chosen = _videoOutputs.FirstOrDefault(p =>
+            provider is null || Is(p.Name, provider)
+        )
             ?? throw new InvalidOperationException(
                 $"There is no video output provider '{provider}'."
             );
@@ -296,8 +297,9 @@ public sealed partial class MediaDevices
         CancellationToken cancellationToken = default
     )
     {
-        IAudioOutputProvider chosen =
-            _audioOutputs.FirstOrDefault(p => provider is null || Is(p.Name, provider))
+        IAudioOutputProvider chosen = _audioOutputs.FirstOrDefault(p =>
+            provider is null || Is(p.Name, provider)
+        )
             ?? throw new InvalidOperationException(
                 $"There is no audio output provider '{provider}'."
             );

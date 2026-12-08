@@ -17,8 +17,7 @@ internal sealed class SignalingMetrics
 {
     public SignalingMetrics(IMeterFactory? meterFactory)
     {
-        Meter meter =
-            meterFactory?.Create(SignalingDiagnostics.MeterName)
+        Meter meter = meterFactory?.Create(SignalingDiagnostics.MeterName)
             ?? new Meter(SignalingDiagnostics.MeterName);
         RoomsActive = meter.CreateUpDownCounter<long>(
             "streamtransport.signaling.rooms.active",

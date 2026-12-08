@@ -663,9 +663,8 @@ internal sealed partial class TurnAllocation : IIceSocket
     // CreatePermission for one peer address (RFC 8656 section 10), then the datagrams that waited.
     private async Task RequestPermissionAsync(IPAddress address)
     {
-        Outcome outcome = await TransactSafelyAsync(
-                StunMethod.CreatePermission,
-                (ref w) => w.AddXorAddress(StunAttributeType.XorPeerAddress, new(address, 0))
+        Outcome outcome = await TransactSafelyAsync(StunMethod.CreatePermission, (ref w) =>
+                w.AddXorAddress(StunAttributeType.XorPeerAddress, new(address, 0))
             )
             .ConfigureAwait(false);
         List<(IPEndPoint Destination, byte[] Data, int Length)> waiting;
@@ -743,14 +742,11 @@ internal sealed partial class TurnAllocation : IIceSocket
     // pause on the next send; Send indications carry the traffic meanwhile.
     private async Task BindAsync(Peer peer)
     {
-        Outcome outcome = await TransactSafelyAsync(
-                StunMethod.ChannelBind,
-                (ref w) =>
-                {
-                    w.AddUInt32(StunAttributeType.ChannelNumber, (uint)peer.Channel << 16);
-                    w.AddXorAddress(StunAttributeType.XorPeerAddress, peer.Endpoint);
-                }
-            )
+        Outcome outcome = await TransactSafelyAsync(StunMethod.ChannelBind, (ref w) =>
+            {
+                w.AddUInt32(StunAttributeType.ChannelNumber, (uint)peer.Channel << 16);
+                w.AddXorAddress(StunAttributeType.XorPeerAddress, peer.Endpoint);
+            })
             .ConfigureAwait(false);
         lock (_gate)
         {
@@ -999,14 +995,11 @@ internal sealed partial class TurnAllocation : IIceSocket
 
     private async Task RefreshAsync()
     {
-        Outcome outcome = await TransactSafelyAsync(
-                StunMethod.Refresh,
-                static (ref w) =>
-                {
-                    w.AddUInt32(StunAttributeType.Lifetime, RequestedLifetime);
-                    w.AddAttribute(StunAttributeType.Software, s_software);
-                }
-            )
+        Outcome outcome = await TransactSafelyAsync(StunMethod.Refresh, static (ref w) =>
+            {
+                w.AddUInt32(StunAttributeType.Lifetime, RequestedLifetime);
+                w.AddAttribute(StunAttributeType.Software, s_software);
+            })
             .ConfigureAwait(false);
         if (outcome.Succeeded)
         {
@@ -1036,16 +1029,13 @@ internal sealed partial class TurnAllocation : IIceSocket
     // XOR-PEER-ADDRESS attributes).
     private async Task RefreshPermissionsAsync(List<IPAddress> addresses)
     {
-        Outcome outcome = await TransactSafelyAsync(
-                StunMethod.CreatePermission,
-                (ref w) =>
+        Outcome outcome = await TransactSafelyAsync(StunMethod.CreatePermission, (ref w) =>
+            {
+                foreach (IPAddress address in addresses)
                 {
-                    foreach (IPAddress address in addresses)
-                    {
-                        w.AddXorAddress(StunAttributeType.XorPeerAddress, new(address, 0));
-                    }
+                    w.AddXorAddress(StunAttributeType.XorPeerAddress, new(address, 0));
                 }
-            )
+            })
             .ConfigureAwait(false);
         if (outcome.Code == 437)
         {
@@ -1286,22 +1276,17 @@ internal sealed partial class TurnAllocation : IIceSocket
     }
 
     private int BuildAllocate(UInt128 transaction, AddressFamily family, Span<byte> buffer) =>
-        WriteRequest(
-            buffer,
-            StunMethod.Allocate,
-            transaction,
-            (ref w) =>
-            {
-                // UDP relaying (protocol 17), of the family the client reached the server with.
-                w.AddUInt32(StunAttributeType.RequestedTransport, 17u << 24);
-                w.AddUInt32(
-                    StunAttributeType.RequestedAddressFamily,
-                    family == AddressFamily.InterNetworkV6 ? 0x02u << 24 : 0x01u << 24
-                );
-                w.AddUInt32(StunAttributeType.Lifetime, RequestedLifetime);
-                w.AddAttribute(StunAttributeType.Software, s_software);
-            }
-        );
+        WriteRequest(buffer, StunMethod.Allocate, transaction, (ref w) =>
+        {
+            // UDP relaying (protocol 17), of the family the client reached the server with.
+            w.AddUInt32(StunAttributeType.RequestedTransport, 17u << 24);
+            w.AddUInt32(
+                StunAttributeType.RequestedAddressFamily,
+                family == AddressFamily.InterNetworkV6 ? 0x02u << 24 : 0x01u << 24
+            );
+            w.AddUInt32(StunAttributeType.Lifetime, RequestedLifetime);
+            w.AddAttribute(StunAttributeType.Software, s_software);
+        });
 
     // The most a request or response here takes: STUN over UDP stays well within a datagram.
     private const int RequestCapacity = 1024;

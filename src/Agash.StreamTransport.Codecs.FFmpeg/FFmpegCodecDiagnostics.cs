@@ -18,8 +18,7 @@ internal sealed class FFmpegCodecMetrics
 {
     public FFmpegCodecMetrics(IMeterFactory? meterFactory)
     {
-        Meter meter =
-            meterFactory?.Create(FFmpegCodecDiagnostics.MeterName)
+        Meter meter = meterFactory?.Create(FFmpegCodecDiagnostics.MeterName)
             ?? new Meter(FFmpegCodecDiagnostics.MeterName);
         EncoderOpens = meter.CreateCounter<long>(
             "streamtransport.ffmpeg.encoder.opens",

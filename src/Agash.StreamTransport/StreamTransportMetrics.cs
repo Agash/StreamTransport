@@ -16,8 +16,7 @@ internal sealed class StreamTransportMetrics : IDisposable
     public StreamTransportMetrics(IMeterFactory? meterFactory)
     {
         _ownsMeter = meterFactory is null;
-        _meter =
-            meterFactory?.Create(StreamTransportDiagnostics.MeterName)
+        _meter = meterFactory?.Create(StreamTransportDiagnostics.MeterName)
             ?? new Meter(StreamTransportDiagnostics.MeterName);
 
         SessionsActive = _meter.CreateUpDownCounter<long>(

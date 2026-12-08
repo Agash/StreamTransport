@@ -131,8 +131,7 @@ public sealed class MetalVideoProcessorFactory(ILoggerFactory? loggerFactory = n
     /// <inheritdoc/>
     public IVideoProcessor Create(VideoStreamDescription input, VideoProcessing processing)
     {
-        VideoProcessorInfo info =
-            QueryCapabilities(input, processing)
+        VideoProcessorInfo info = QueryCapabilities(input, processing)
             ?? throw new ArgumentException(
                 $"{Name} cannot turn {input} into what was asked.",
                 nameof(processing)
@@ -285,17 +284,14 @@ internal sealed unsafe partial class MetalVideoProcessor : IVideoProcessor, IVid
                     Runtime.GetINativeObject<IMTLSharedEvent>(into.SharedEvent, false)!,
                     into.SignalValue
                 );
-                _completions.Commit(
-                    commands,
-                    failure =>
+                _completions.Commit(commands, failure =>
+                {
+                    input.Dispose();
+                    if (failure is not null)
                     {
-                        input.Dispose();
-                        if (failure is not null)
-                        {
-                            LogGpuFailed(failure);
-                        }
+                        LogGpuFailed(failure);
                     }
-                );
+                });
                 return true;
             }
         }
@@ -430,14 +426,11 @@ internal sealed unsafe partial class MetalVideoProcessor : IVideoProcessor, IVid
                         frame.Duration,
                         frame.Color
                     );
-                    _completions.Commit(
-                        commands,
-                        failure =>
-                        {
-                            release();
-                            HandOn(output, described, failure, consumer);
-                        }
-                    );
+                    _completions.Commit(commands, failure =>
+                    {
+                        release();
+                        HandOn(output, described, failure, consumer);
+                    });
                 }
                 catch
                 {
@@ -567,8 +560,7 @@ internal sealed unsafe partial class MetalVideoProcessor : IVideoProcessor, IVid
     // Called by a consumer inside OnFrame, on the delivering thread, which holds the delivery lock.
     public VideoFrameLease Retain(in VideoFrame frame)
     {
-        PooledSurface surface =
-            _delivering
+        PooledSurface surface = _delivering
             ?? throw new InvalidOperationException("Frames are retained only while delivered.");
         surface.Hold();
         return new IOSurfaceFrameLease(in frame, surface);
@@ -735,8 +727,7 @@ internal sealed unsafe partial class MetalVideoProcessor : IVideoProcessor, IVid
         IMTLComputePipelineState pipeline
     )
     {
-        IMTLComputeCommandEncoder encoder =
-            commands.ComputeCommandEncoder
+        IMTLComputeCommandEncoder encoder = commands.ComputeCommandEncoder
             ?? throw new InvalidOperationException("The command buffer gave no compute encoder.");
         encoder.SetComputePipelineState(pipeline);
         return encoder;

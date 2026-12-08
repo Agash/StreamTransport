@@ -153,8 +153,7 @@ internal sealed partial class FFmpegVideoInput : IVideoInput, IVideoFrameRetaine
         Info = info;
         _reader = reader;
         _logger = loggers.CreateLogger<FFmpegVideoInput>();
-        _stream =
-            reader.FindBestStream(FF.MediaType.Video)
+        _stream = reader.FindBestStream(FF.MediaType.Video)
             ?? throw new InvalidOperationException($"{info.Name} has no video stream.");
         _decoder = _stream.CreateDecoder(
             options: new FF.DecoderOptions { LowDelay = true, PacketTimeBase = _stream.TimeBase }

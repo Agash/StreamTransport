@@ -230,11 +230,8 @@ internal sealed class TestTurnServer : IAsyncDisposable
             }
 
             var client = (IPEndPoint)result.RemoteEndPoint;
-            await HandleAsync(
-                client,
-                client,
-                buffer.AsMemory(0, result.ReceivedBytes),
-                reply => _udp.SendToAsync(reply, SocketFlags.None, client)
+            await HandleAsync(client, client, buffer.AsMemory(0, result.ReceivedBytes), reply =>
+                _udp.SendToAsync(reply, SocketFlags.None, client)
             );
         }
     }
@@ -289,30 +286,23 @@ internal sealed class TestTurnServer : IAsyncDisposable
                     int rest = channelData ? (declared + 3) & ~3 : 16 + declared;
                     await stream.ReadExactlyAsync(body.AsMemory(0, rest), _stop.Token);
                     byte[] message = [.. header, .. body.AsSpan(0, channelData ? declared : rest)];
-                    await HandleAsync(
-                        key,
-                        remote,
-                        message,
-                        async reply =>
+                    await HandleAsync(key, remote, message, async reply =>
+                    {
+                        await writer.WaitAsync();
+                        try
                         {
-                            await writer.WaitAsync();
-                            try
-                            {
-                                await stream.WriteAsync(reply);
-                                int pad =
-                                    (reply.Span[0] & 0xC0) == 0x40
-                                        ? (4 - (reply.Length & 3)) & 3
-                                        : 0;
-                                await stream.WriteAsync(new byte[pad]);
-                            }
-                            finally
-                            {
-                                writer.Release();
-                            }
-
-                            return reply.Length;
+                            await stream.WriteAsync(reply);
+                            int pad =
+                                (reply.Span[0] & 0xC0) == 0x40 ? (4 - (reply.Length & 3)) & 3 : 0;
+                            await stream.WriteAsync(new byte[pad]);
                         }
-                    );
+                        finally
+                        {
+                            writer.Release();
+                        }
+
+                        return reply.Length;
+                    });
                 }
             }
             catch (Exception exception)
@@ -422,12 +412,8 @@ internal sealed class TestTurnServer : IAsyncDisposable
             Interlocked.Increment(ref AllocateRequests);
             if (_alternate is { } alternate)
             {
-                return Error(
-                    request,
-                    300,
-                    Nonce,
-                    (ref StunMessageWriter w) =>
-                        w.AddAddress(StunAttributeType.AlternateServer, alternate)
+                return Error(request, 300, Nonce, (ref StunMessageWriter w) =>
+                    w.AddAddress(StunAttributeType.AlternateServer, alternate)
                 );
             }
         }
@@ -465,18 +451,15 @@ internal sealed class TestTurnServer : IAsyncDisposable
                     Interlocked.Increment(ref Allocations);
                 }
 
-                return Success(
-                    request,
-                    (ref StunMessageWriter w) =>
-                    {
-                        w.AddXorAddress(
-                            StunAttributeType.XorRelayedAddress,
-                            (IPEndPoint)allocation.Relay.LocalEndPoint!
-                        );
-                        w.AddXorMappedAddress(client);
-                        w.AddUInt32(StunAttributeType.Lifetime, _lifetime);
-                    }
-                );
+                return Success(request, (ref StunMessageWriter w) =>
+                {
+                    w.AddXorAddress(
+                        StunAttributeType.XorRelayedAddress,
+                        (IPEndPoint)allocation.Relay.LocalEndPoint!
+                    );
+                    w.AddXorMappedAddress(client);
+                    w.AddUInt32(StunAttributeType.Lifetime, _lifetime);
+                });
             }
 
             // RFC 8656 section 8.2: a Refresh for no allocation is a 437.
@@ -496,9 +479,8 @@ internal sealed class TestTurnServer : IAsyncDisposable
                 }
 
                 uint granted = lifetime == 0 ? 0 : _lifetime;
-                return Success(
-                    request,
-                    (ref StunMessageWriter w) => w.AddUInt32(StunAttributeType.Lifetime, granted)
+                return Success(request, (ref StunMessageWriter w) =>
+                    w.AddUInt32(StunAttributeType.Lifetime, granted)
                 );
             }
 

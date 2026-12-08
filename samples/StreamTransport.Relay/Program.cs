@@ -68,45 +68,41 @@ app.MapGet("/health", () => Results.Ok("ok"));
 
 // Pre-mint a room code (e.g. for a UI to show before the publisher connects). Publishers may also just
 // pick a code and connect; the router creates it on the publisher's hello.
-app.MapGet(
-    "/api/new-room",
-    (ISignalingRouter router) => Results.Ok(new { code = router.CreateRoom().Value })
+app.MapGet("/api/new-room", (ISignalingRouter router) =>
+    Results.Ok(new { code = router.CreateRoom().Value })
 );
 
 // The signaling endpoint. One WebSocket per peer; the room router does the routing.
-app.Map(
-    "/ws",
-    async (HttpContext context, ISignalingRouter router, ILoggerFactory loggerFactory) =>
+app.Map("/ws", async (HttpContext context, ISignalingRouter router, ILoggerFactory loggerFactory) =>
+{
+    if (!context.WebSockets.IsWebSocketRequest)
     {
-        if (!context.WebSockets.IsWebSocketRequest)
-        {
-            context.Response.StatusCode = StatusCodes.Status400BadRequest;
-            return;
-        }
-
-        ILogger logger = loggerFactory.CreateLogger("Signaling");
-        using WebSocket socket = await context.WebSockets.AcceptWebSocketAsync();
-        var transport = new WebSocketSignalingTransport(
-            socket,
-            logger: loggerFactory.CreateLogger<WebSocketSignalingTransport>()
-        );
-        await using ISignalingSession session = router.Connect(transport);
-        transport.MessageReceived += message => session.ReceiveAsync(message).AsTask();
-
-        try
-        {
-            await transport.RunAsync(context.RequestAborted);
-        }
-        catch (OperationCanceledException)
-        {
-            // Client disconnected; fall through to cleanup.
-        }
-        catch (Exception ex)
-        {
-            logger.LogDebug(ex, "signaling socket faulted");
-        }
+        context.Response.StatusCode = StatusCodes.Status400BadRequest;
+        return;
     }
-);
+
+    ILogger logger = loggerFactory.CreateLogger("Signaling");
+    using WebSocket socket = await context.WebSockets.AcceptWebSocketAsync();
+    var transport = new WebSocketSignalingTransport(
+        socket,
+        logger: loggerFactory.CreateLogger<WebSocketSignalingTransport>()
+    );
+    await using ISignalingSession session = router.Connect(transport);
+    transport.MessageReceived += message => session.ReceiveAsync(message).AsTask();
+
+    try
+    {
+        await transport.RunAsync(context.RequestAborted);
+    }
+    catch (OperationCanceledException)
+    {
+        // Client disconnected; fall through to cleanup.
+    }
+    catch (Exception ex)
+    {
+        logger.LogDebug(ex, "signaling socket faulted");
+    }
+});
 
 app.Logger.LogInformation("StreamTransport relay listening on {Urls}", urls);
 await app.RunAsync();
