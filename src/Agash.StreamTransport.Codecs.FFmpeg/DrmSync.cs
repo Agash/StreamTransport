@@ -51,22 +51,18 @@ internal static partial class DrmSync
     }
 
     // The GPU's render node, opened once for the life of the process.
-    private static int Device(GpuIdentity device) =>
-        Devices.GetOrAdd(
-            device.Value,
-            static dev =>
-            {
-                uint major = (uint)(((dev >> 32) & 0xfffff000) | ((dev >> 8) & 0xfff));
-                uint minor = (uint)(((dev >> 12) & 0xffffff00) | (dev & 0xff));
-                string path = $"/dev/char/{major}:{minor}";
-                int fd = Open(path, ReadWrite | CloseOnExec);
-                return fd >= 0
-                    ? fd
-                    : throw new InvalidOperationException(
-                        $"{path} did not open (errno {Marshal.GetLastPInvokeError()})."
-                    );
-            }
-        );
+    private static int Device(GpuIdentity device) => Devices.GetOrAdd(device.Value, static dev =>
+        {
+            uint major = (uint)(((dev >> 32) & 0xfffff000) | ((dev >> 8) & 0xfff));
+            uint minor = (uint)(((dev >> 12) & 0xffffff00) | (dev & 0xff));
+            string path = $"/dev/char/{major}:{minor}";
+            int fd = Open(path, ReadWrite | CloseOnExec);
+            return fd >= 0
+                ? fd
+                : throw new InvalidOperationException(
+                    $"{path} did not open (errno {Marshal.GetLastPInvokeError()})."
+                );
+        });
 
     private static long MonotonicNanoseconds() =>
         (long)(Stopwatch.GetTimestamp() * (1_000_000_000.0 / Stopwatch.Frequency));

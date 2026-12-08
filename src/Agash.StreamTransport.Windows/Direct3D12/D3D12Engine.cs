@@ -729,8 +729,7 @@ internal sealed unsafe class D3D12Engine : IDisposable
 
     private ID3D12PipelineState* CreatePipeline(string shader)
     {
-        using Stream stream =
-            typeof(D3D12Engine).Assembly.GetManifestResourceStream(shader)
+        using Stream stream = typeof(D3D12Engine).Assembly.GetManifestResourceStream(shader)
             ?? throw new InvalidOperationException($"The shader {shader} is not embedded.");
         byte[] bytecode = new byte[stream.Length];
         stream.ReadExactly(bytecode);

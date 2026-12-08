@@ -39,8 +39,7 @@ public sealed class SyphonVideoSink : IVideoSink, IDisposable
         ILoggerFactory loggers = loggerFactory ?? NullLoggerFactory.Instance;
         _engine = MetalEngine.For(device);
         _server = new SyphonServer(name, new SyphonServerOptions { LoggerFactory = loggers });
-        _rendered =
-            _engine.Device.CreateSharedEvent()
+        _rendered = _engine.Device.CreateSharedEvent()
             ?? throw new InvalidOperationException("The Metal device gave no shared event.");
         Constraints = new VideoConstraints(
             [VideoStorageKind.IOSurface, VideoStorageKind.Cpu],

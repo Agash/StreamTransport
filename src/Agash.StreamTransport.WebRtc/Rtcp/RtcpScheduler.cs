@@ -25,8 +25,7 @@ internal readonly record struct RtcpBandwidth(double BytesPerSecond, double Send
     {
         double total =
             senders is { } s && receivers is { } r ? s + r : sessionBitsPerSecond * RtcpFraction;
-        double rs =
-            senders
+        double rs = senders
             ?? (
                 receivers is { } given ? Math.Max(0, total - given) : total * DefaultSenderFraction
             );

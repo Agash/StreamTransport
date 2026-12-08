@@ -200,8 +200,8 @@ internal sealed partial class HttpSdpChannel(
     private const string SdpMediaType = "application/sdp";
 
     // Redirects are followed here: the handler's own following drops the bearer token across hosts.
-    private readonly HttpClient _http =
-        options.HttpClient ?? new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false });
+    private readonly HttpClient _http = options.HttpClient
+        ?? new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false });
     private readonly TimeProvider _time = options.TimeProvider ?? TimeProvider.System;
     private const int MaxRedirects = 5;
     private static readonly TimeSpan CounterOfferLifetime = TimeSpan.FromSeconds(30);

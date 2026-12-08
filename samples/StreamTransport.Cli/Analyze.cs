@@ -25,11 +25,9 @@ internal static class Analyze
         }
 
         using var reader = MediaReader.Open(path);
-        MediaStream video =
-            reader.FindBestStream(FFmpegMediaType.Video)
+        MediaStream video = reader.FindBestStream(FFmpegMediaType.Video)
             ?? throw new InvalidOperationException($"{path} has no video stream.");
-        MediaStream audio =
-            reader.FindBestStream(FFmpegMediaType.Audio)
+        MediaStream audio = reader.FindBestStream(FFmpegMediaType.Audio)
             ?? throw new InvalidOperationException($"{path} has no audio stream.");
         using Decoder videoDecoder = video.CreateDecoder();
         using Decoder audioDecoder = audio.CreateDecoder();
@@ -99,8 +97,7 @@ internal static class Analyze
     private static float AudioPeak(string path)
     {
         using var reader = MediaReader.Open(path);
-        MediaStream audio =
-            reader.FindBestStream(FFmpegMediaType.Audio)
+        MediaStream audio = reader.FindBestStream(FFmpegMediaType.Audio)
             ?? throw new InvalidOperationException($"{path} has no audio stream.");
         using Decoder decoder = audio.CreateDecoder();
         using Packet packet = new();

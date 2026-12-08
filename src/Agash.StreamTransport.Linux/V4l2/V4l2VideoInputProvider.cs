@@ -99,8 +99,7 @@ public sealed unsafe partial class V4l2VideoInputProvider : IVideoInputProvider
     {
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(request);
-        VideoInputMode mode =
-            request.Choose(input.Modes)
+        VideoInputMode mode = request.Choose(input.Modes)
             ?? throw new NotSupportedException($"{input.Name} has no mode this provider delivers.");
         return ValueTask.FromResult<IVideoInput>(new V4l2VideoInput(input, mode, _loggers));
     }

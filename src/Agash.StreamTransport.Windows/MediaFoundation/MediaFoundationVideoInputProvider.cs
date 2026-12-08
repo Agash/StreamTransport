@@ -121,8 +121,7 @@ public sealed unsafe partial class MediaFoundationVideoInputProvider(
     {
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(request);
-        VideoInputMode mode =
-            request.Choose(input.Modes)
+        VideoInputMode mode = request.Choose(input.Modes)
             ?? throw new NotSupportedException($"{input.Name} has no mode this provider delivers.");
         return ValueTask.FromResult<IVideoInput>(
             new MediaFoundationVideoInput(input, mode, _loggers)

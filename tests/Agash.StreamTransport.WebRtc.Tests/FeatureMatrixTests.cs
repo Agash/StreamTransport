@@ -203,9 +203,8 @@ public sealed class FeatureMatrixTests
                     ),
                 ],
             },
-            "nack" => WithoutFeedback(
-                section,
-                static f => f.StartsWith("nack", StringComparison.Ordinal)
+            "nack" => WithoutFeedback(section, static f =>
+                f.StartsWith("nack", StringComparison.Ordinal)
             ),
             "pli" => WithoutFeedback(section, static f => f is "nack pli" or "ccm fir"),
             "tmmbr" => WithoutFeedback(section, static f => f == "ccm tmmbr"),

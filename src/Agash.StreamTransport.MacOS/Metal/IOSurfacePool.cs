@@ -35,11 +35,9 @@ internal sealed class IOSurfacePool : IDisposable
     /// <returns>The surface.</returns>
     public PooledSurface Rent()
     {
-        CVPixelBuffer buffer =
-            _pool.CreatePixelBuffer()
+        CVPixelBuffer buffer = _pool.CreatePixelBuffer()
             ?? throw new InvalidOperationException("The pixel-buffer pool gave no buffer.");
-        IOSurface.IOSurface surface =
-            buffer.GetIOSurface()
+        IOSurface.IOSurface surface = buffer.GetIOSurface()
             ?? throw new InvalidOperationException("The pixel buffer has no IOSurface.");
         return new PooledSurface(buffer, surface);
     }

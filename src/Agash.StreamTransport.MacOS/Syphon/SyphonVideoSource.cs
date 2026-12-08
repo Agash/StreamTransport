@@ -165,8 +165,7 @@ public sealed partial class SyphonVideoSource : IVideoSource, IDisposable
         // Called by a consumer inside OnFrame, on the delivering thread: the copy it was handed is held.
         public VideoFrameLease Retain(in VideoFrame frame)
         {
-            PooledSurface copy =
-                _delivering
+            PooledSurface copy = _delivering
                 ?? throw new InvalidOperationException("Frames are retained only while delivered.");
             copy.Hold();
             return new IOSurfaceFrameLease(in frame, copy);
@@ -190,8 +189,7 @@ public sealed partial class SyphonVideoSource : IVideoSource, IDisposable
                 using IMTLTexture from = Bgra(frame.Surface, size);
                 using IMTLTexture to = Bgra(copy.Surface, size);
                 using IMTLCommandBuffer commands = _engine.Begin();
-                using IMTLBlitCommandEncoder blit =
-                    commands.BlitCommandEncoder
+                using IMTLBlitCommandEncoder blit = commands.BlitCommandEncoder
                     ?? throw new InvalidOperationException(
                         "The command buffer gave no blit encoder."
                     );

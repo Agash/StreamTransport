@@ -19,8 +19,7 @@ internal sealed class MetalEngine
     {
         Device = device;
         Identity = GpuIdentity.FromMetalRegistryId(device.RegistryId);
-        Queue =
-            device.CreateCommandQueue()
+        Queue = device.CreateCommandQueue()
             ?? throw new InvalidOperationException($"{device.Name} gave no command queue.");
         IMTLLibrary library = Compile(device);
         RgbToYuv = Pipeline(device, library, "rgb_to_yuv");
@@ -55,8 +54,7 @@ internal sealed class MetalEngine
     /// <returns>The command buffer.</returns>
     public IMTLCommandBuffer Begin(nint sync = 0, ulong value = 0)
     {
-        IMTLCommandBuffer commands =
-            Queue.CommandBuffer()
+        IMTLCommandBuffer commands = Queue.CommandBuffer()
             ?? throw new InvalidOperationException("The command queue gave no command buffer.");
         if (sync != 0)
         {
@@ -144,9 +142,9 @@ internal sealed class MetalEngine
 
     private static IMTLLibrary Compile(IMTLDevice device)
     {
-        using Stream source =
-            typeof(MetalEngine).Assembly.GetManifestResourceStream("VideoKernels.metal")
-            ?? throw new InvalidOperationException("The Metal kernels are not in the assembly.");
+        using Stream source = typeof(MetalEngine).Assembly.GetManifestResourceStream(
+            "VideoKernels.metal"
+        ) ?? throw new InvalidOperationException("The Metal kernels are not in the assembly.");
         using StreamReader reader = new(source);
         using MTLCompileOptions options = new();
         return device.CreateLibrary(reader.ReadToEnd(), options, out NSError? error)
@@ -161,8 +159,7 @@ internal sealed class MetalEngine
         string name
     )
     {
-        using IMTLFunction function =
-            library.CreateFunction(name)
+        using IMTLFunction function = library.CreateFunction(name)
             ?? throw new InvalidOperationException($"The Metal kernels have no {name}.");
         return device.CreateComputePipelineState(function, out NSError? error)
             ?? throw new InvalidOperationException(

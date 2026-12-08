@@ -314,8 +314,8 @@ public sealed partial class PeerConnection
     // source heard; senders are those that sent RTP within the sender timeout (section 6.3.8).
     private RtcpMembership Membership(long now)
     {
-        long senderTimeout =
-            _rtcpScheduler?.SenderTimeout(_membership, RtcpBandwidthAt(now)) ?? long.MaxValue;
+        long senderTimeout = _rtcpScheduler?.SenderTimeout(_membership, RtcpBandwidthAt(now))
+            ?? long.MaxValue;
         int local = _sendStatistics.ContainsKey(_rtcpSenderSsrc) ? 0 : 1;
         int localSenders = 0;
         foreach (SendStatistics statistics in _sendStatistics.Values)
@@ -472,10 +472,9 @@ public sealed partial class PeerConnection
     {
         SdpDescription? remote = _remoteDescription;
         long? senders = remote?.Bandwidth.RtcpSenders ?? SumOf(remote, static b => b.RtcpSenders);
-        long? receivers =
-            remote?.Bandwidth.RtcpReceivers ?? SumOf(remote, static b => b.RtcpReceivers);
-        long session =
-            remote?.Bandwidth.ConferenceTotal
+        long? receivers = remote?.Bandwidth.RtcpReceivers
+            ?? SumOf(remote, static b => b.RtcpReceivers);
+        long session = remote?.Bandwidth.ConferenceTotal
             ?? SumOf(remote, static b => b.ApplicationSpecific)
             ?? MeasuredBitsPerSecond(now);
         return RtcpBandwidth.From(

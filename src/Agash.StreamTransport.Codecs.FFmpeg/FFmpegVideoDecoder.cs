@@ -158,8 +158,7 @@ internal sealed partial class FFmpegVideoDecoder : IVideoDecoder, IVideoFrameRet
     // Called by a consumer inside OnFrame: the frame it holds is the one being delivered.
     public VideoFrameLease Retain(in VideoFrame frame)
     {
-        FF.Frame current =
-            _current
+        FF.Frame current = _current
             ?? throw new InvalidOperationException("Frames are retained only while delivered.");
         return FFmpegFrameLease.Of(in frame, current);
     }

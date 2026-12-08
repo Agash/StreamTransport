@@ -157,8 +157,7 @@ internal sealed partial class MediaSession : IMediaSession, IReceivedMediaConsum
     // buffer levels.
     private void ApplyAudioOutputOffset()
     {
-        TimeSpan offset =
-            AudioOutputOffset
+        TimeSpan offset = AudioOutputOffset
             ?? (_endpoints.VideoSink?.OutputLatency ?? TimeSpan.Zero)
                 - (_endpoints.AudioSink?.OutputLatency ?? TimeSpan.Zero);
         if ((offset - _playout.AudioOutputOffset).Duration() >= TimeSpan.FromMilliseconds(1))

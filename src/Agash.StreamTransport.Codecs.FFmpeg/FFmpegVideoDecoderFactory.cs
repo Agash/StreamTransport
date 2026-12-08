@@ -131,8 +131,7 @@ public sealed partial class FFmpegVideoDecoderFactory : IVideoDecoderFactory
     {
         ArgumentNullException.ThrowIfNull(format);
         ArgumentNullException.ThrowIfNull(output);
-        Resolved resolved =
-            Resolve(format, output)
+        Resolved resolved = Resolve(format, output)
             ?? throw new NotSupportedException(
                 $"{_spec.Backend} cannot decode {format.Codec} into what the consumer takes."
             );
@@ -212,9 +211,8 @@ public sealed partial class FFmpegVideoDecoderFactory : IVideoDecoderFactory
 
         string key = adapter?.ToString() ?? "default";
         if (
-            !s_probes.GetOrAdd(
-                (_spec.Backend, format.Codec, key),
-                _ => CountedProbe(codec, format.Codec, adapter)
+            !s_probes.GetOrAdd((_spec.Backend, format.Codec, key), _ =>
+                CountedProbe(codec, format.Codec, adapter)
             )
         )
         {
@@ -356,33 +354,30 @@ public sealed partial class FFmpegVideoDecoderFactory : IVideoDecoderFactory
         new();
 
     private static ImmutableArray<byte[]> SampleStream(VideoCodecId id) =>
-        s_samples.GetOrAdd(
-            id,
-            static codec =>
+        s_samples.GetOrAdd(id, static codec =>
+        {
+            VideoSize size = new(256, 256);
+            using IVideoEncoder encoder = AnyEncoder(codec, size);
+            PixelFormat format = encoder.Info.Input.PixelFormats.First(static f =>
+                f is PixelFormat.Nv12 or PixelFormat.I420
+            );
+            byte[] pixels = new byte[PlaneLayout.PackedSize(format, size)];
+            pixels.AsSpan().Fill(96);
+            SampleCollector collector = new();
+            for (int i = 0; i < 3; i++)
             {
-                VideoSize size = new(256, 256);
-                using IVideoEncoder encoder = AnyEncoder(codec, size);
-                PixelFormat format = encoder.Info.Input.PixelFormats.First(static f =>
-                    f is PixelFormat.Nv12 or PixelFormat.I420
+                VideoFrame frame = new(
+                    new CpuImage(PlaneLayout.Packed(format, size)),
+                    new VideoFormat(format, size.Width, size.Height),
+                    MediaTimestamp.Observed(new MediaTime(i * 33_333_333L)),
+                    pixels
                 );
-                byte[] pixels = new byte[PlaneLayout.PackedSize(format, size)];
-                pixels.AsSpan().Fill(96);
-                SampleCollector collector = new();
-                for (int i = 0; i < 3; i++)
-                {
-                    VideoFrame frame = new(
-                        new CpuImage(PlaneLayout.Packed(format, size)),
-                        new VideoFormat(format, size.Width, size.Height),
-                        MediaTimestamp.Observed(new MediaTime(i * 33_333_333L)),
-                        pixels
-                    );
-                    encoder.Encode(in frame, new EncodeRequest(Keyframe: i == 0), collector);
-                }
-
-                encoder.Flush(collector);
-                return [.. collector.Units];
+                encoder.Encode(in frame, new EncodeRequest(Keyframe: i == 0), collector);
             }
-        );
+
+            encoder.Flush(collector);
+            return [.. collector.Units];
+        });
 
     // An encoder for the codec to make probe streams with: software first, since it depends on no GPU,
     // then whatever hardware this machine has (macOS FFmpeg builds carry no software H.264 or H.265).

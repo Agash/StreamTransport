@@ -225,27 +225,24 @@ internal static class Bench
                     device: null
                 );
                 Counter units = new();
-                Measurement measurement = Measure(
-                    count,
-                    i =>
+                Measurement measurement = Measure(count, i =>
+                {
+                    // The rate swings by two fifths every second, as congestion control moves it.
+                    if (changing && i > 0 && i % (int)fps == 0)
                     {
-                        // The rate swings by two fifths every second, as congestion control moves it.
-                        if (changing && i > 0 && i % (int)fps == 0)
-                        {
-                            encoder.Reconfigure(
-                                new RateTarget(i / (int)fps % 2 == 1 ? 4_800_000 : 8_000_000, fps)
-                            );
-                        }
-
-                        VideoFrame frame = new(
-                            new CpuImage(PlaneLayout.Packed(input, size)),
-                            new VideoFormat(input, size.Width, size.Height),
-                            MediaTimestamp.Observed(new MediaTime((long)(i * 1e9 / fps))),
-                            given[i % given.Length]
+                        encoder.Reconfigure(
+                            new RateTarget(i / (int)fps % 2 == 1 ? 4_800_000 : 8_000_000, fps)
                         );
-                        encoder.Encode(in frame, default, units);
                     }
-                );
+
+                    VideoFrame frame = new(
+                        new CpuImage(PlaneLayout.Packed(input, size)),
+                        new VideoFormat(input, size.Width, size.Height),
+                        MediaTimestamp.Observed(new MediaTime((long)(i * 1e9 / fps))),
+                        given[i % given.Length]
+                    );
+                    encoder.Encode(in frame, default, units);
+                });
                 encoder.Flush(units);
                 Console.WriteLine(
                     $"{info.ImplementationName, -48} {(changing ? "rate changing" : "steady"), -13} {measurement} {units.Keyframes} keyframes ({info.RateChange})"
@@ -302,8 +299,7 @@ internal static class Bench
             _ => null,
         };
         using var reader = FF.MediaReader.Open(file, format: format);
-        FF.MediaStream video =
-            reader.FindBestStream(FF.MediaType.Video)
+        FF.MediaStream video = reader.FindBestStream(FF.MediaType.Video)
             ?? throw new InvalidOperationException($"{file} has no video.");
         FF.CodecId id = video.CodecId;
         VideoCodecId codec =

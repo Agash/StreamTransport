@@ -120,8 +120,7 @@ public sealed class VulkanVideoProcessorFactory : IVideoProcessorFactory
     /// <inheritdoc/>
     public IVideoProcessor Create(VideoStreamDescription input, VideoProcessing processing)
     {
-        VideoProcessorInfo info =
-            QueryCapabilities(input, processing)
+        VideoProcessorInfo info = QueryCapabilities(input, processing)
             ?? throw new ArgumentException(
                 $"{Name} cannot turn {input} into what was asked.",
                 nameof(processing)
@@ -463,8 +462,7 @@ internal sealed unsafe class VulkanVideoProcessor : IVideoProcessor, IVideoFrame
     // Called by a consumer inside OnFrame, on the processing thread that holds the lock.
     public VideoFrameLease Retain(in VideoFrame frame)
     {
-        PooledDmaBuf picture =
-            _delivering
+        PooledDmaBuf picture = _delivering
             ?? throw new InvalidOperationException("Frames are retained only while delivered.");
         picture.Hold();
         return DmaBufFrameLease.Of(in frame, picture);

@@ -45,10 +45,9 @@ public sealed class GpuInputTests
             );
         }
 
-        GpuIdentity identity =
-            info.Input.Device ?? throw new AssertFailedException("A GPU encoder named no GPU.");
-        FF.GpuAdapter adapter =
-            FF.GpuAdapter.FindByLuid((long)identity.Value)
+        GpuIdentity identity = info.Input.Device
+            ?? throw new AssertFailedException("A GPU encoder named no GPU.");
+        FF.GpuAdapter adapter = FF.GpuAdapter.FindByLuid((long)identity.Value)
             ?? throw new AssertFailedException("The encoder's GPU is not among the adapters.");
         using var device = FF.HardwareDevice.CreateForAdapter(
             storage == VideoStorageKind.D3D12

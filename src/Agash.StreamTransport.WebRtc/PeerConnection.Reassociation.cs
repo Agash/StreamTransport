@@ -157,8 +157,7 @@ public sealed partial class PeerConnection
                             ServerOptions(validate, pending.Certificate)
                         )
                         .ConfigureAwait(false);
-            SrtpKeyingMaterial keying =
-                dtls.SrtpKeyingMaterial
+            SrtpKeyingMaterial keying = dtls.SrtpKeyingMaterial
                 ?? throw new DtlsException("The peer negotiated no SRTP protection profile.");
             SwitchTo(pending, dtls, keying);
             LogAssociationRenewed(_logger, dtls.NegotiatedProtocol, keying.Profile);

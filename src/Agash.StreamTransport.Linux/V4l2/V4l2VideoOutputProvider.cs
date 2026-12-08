@@ -25,8 +25,7 @@ public sealed class V4l2VideoOutputProvider(ILoggerFactory? loggerFactory = null
     public ValueTask<IVideoOutput> CreateAsync(string name, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
-        string path =
-            Find(name)
+        string path = Find(name)
             ?? throw new InvalidOperationException(
                 $"There is no V4L2 output device '{name}'; load v4l2loopback to make one."
             );

@@ -146,8 +146,7 @@ public sealed partial class FFmpegVideoEncoderFactory : IVideoEncoderFactory
     public IVideoEncoder Create(VideoEncoderConfiguration configuration, GpuIdentity? device)
     {
         ArgumentNullException.ThrowIfNull(configuration);
-        Resolved resolved =
-            Resolve(configuration.Format, device)
+        Resolved resolved = Resolve(configuration.Format, device)
             ?? throw new NotSupportedException(
                 $"{_spec.Backend} cannot encode {configuration.Format.Codec} on this machine{(device is null ? "" : " on that GPU")}."
             );

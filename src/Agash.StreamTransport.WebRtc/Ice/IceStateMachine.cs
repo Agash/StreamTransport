@@ -1035,8 +1035,7 @@ internal sealed partial class IceStateMachine
             }
         }
 
-        uint priority =
-            requestPriority
+        uint priority = requestPriority
             ?? IceCandidate.ComputePriority(
                 IceCandidateKind.PeerReflexive,
                 source.Address,

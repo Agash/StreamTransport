@@ -191,10 +191,9 @@ internal sealed unsafe partial class VulkanEngine
     {
         (VkPhysicalDevice physical, uint family, GpuIdentity identity) = Find(device);
         return Engines
-            .GetOrAdd(
-                identity.Value,
-                _ => new Lazy<VulkanEngine>(() => new VulkanEngine(physical, family, identity))
-            )
+            .GetOrAdd(identity.Value, _ => new Lazy<VulkanEngine>(() =>
+                new VulkanEngine(physical, family, identity)
+            ))
             .Value;
     }
 
@@ -411,8 +410,7 @@ internal sealed unsafe partial class VulkanEngine
 
     internal static byte[] Resource(string name)
     {
-        using Stream stream =
-            typeof(VulkanEngine).Assembly.GetManifestResourceStream(name)
+        using Stream stream = typeof(VulkanEngine).Assembly.GetManifestResourceStream(name)
             ?? throw new InvalidOperationException($"The kernel {name} is not in the assembly.");
         using MemoryStream copy = new();
         stream.CopyTo(copy);

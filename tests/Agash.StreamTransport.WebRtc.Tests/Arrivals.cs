@@ -12,10 +12,9 @@ internal sealed class Arrivals
     public Task Of(uint timestamp) => Signal(timestamp).Task;
 
     private TaskCompletionSource Signal(uint timestamp) =>
-        _arrived.GetOrAdd(
-            timestamp,
-            static _ => new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)
-        );
+        _arrived.GetOrAdd(timestamp, static _ => new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously
+        ));
 }
 
 // Sends at a steady cadence, as a media source does, until something is done or time runs out.

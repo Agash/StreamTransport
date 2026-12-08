@@ -53,18 +53,13 @@ internal static unsafe partial class V4l2Native
     public static uint FourCc(string code) =>
         (uint)(code[0] | (code[1] << 8) | (code[2] << 16) | (code[3] << 24));
 
-    public static string FourCcName(uint code) =>
-        string.Create(
-            4,
-            code,
-            static (span, c) =>
+    public static string FourCcName(uint code) => string.Create(4, code, static (span, c) =>
+        {
+            for (int i = 0; i < 4; i++)
             {
-                for (int i = 0; i < 4; i++)
-                {
-                    span[i] = (char)((c >> (8 * i)) & 0xFF);
-                }
+                span[i] = (char)((c >> (8 * i)) & 0xFF);
             }
-        );
+        });
 
     public static string Text(ReadOnlySpan<byte> bytes)
     {

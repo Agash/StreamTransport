@@ -94,8 +94,8 @@ internal sealed unsafe partial class MediaFoundationVideoInput : IVideoInput, IV
                 }
             }
 
-            _nativeType =
-                found ?? throw new NotSupportedException($"{info.Name} no longer offers {mode}.");
+            _nativeType = found
+                ?? throw new NotSupportedException($"{info.Name} no longer offers {mode}.");
             _nativeColor = SetNativeType(_reader);
             _output = new VideoFormat(mode.PixelFormat, mode.Size.Width, mode.Size.Height);
             _color = _nativeColor;

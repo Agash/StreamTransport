@@ -84,10 +84,9 @@ if (args.Contains("--restore"))
     );
 }
 
-string cli =
-    Argument("--cli") ?? throw new ArgumentException("--cli names the streamtransport executable.");
-string relay =
-    Argument("--relay")
+string cli = Argument("--cli")
+    ?? throw new ArgumentException("--cli names the streamtransport executable.");
+string relay = Argument("--relay")
     ?? throw new ArgumentException("--relay names the StreamTransport.Relay executable.");
 string work = Directory.CreateTempSubdirectory("streamtransport-obs-").FullName;
 List<Process> processes = [];

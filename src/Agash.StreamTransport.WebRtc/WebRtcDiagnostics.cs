@@ -27,8 +27,7 @@ internal sealed class WebRtcMetrics
 {
     public WebRtcMetrics(IMeterFactory? meterFactory)
     {
-        Meter meter =
-            meterFactory?.Create(WebRtcDiagnostics.MeterName)
+        Meter meter = meterFactory?.Create(WebRtcDiagnostics.MeterName)
             ?? new Meter(WebRtcDiagnostics.MeterName);
         ConnectionsActive = meter.CreateUpDownCounter<long>(
             "streamtransport.webrtc.connections.active",

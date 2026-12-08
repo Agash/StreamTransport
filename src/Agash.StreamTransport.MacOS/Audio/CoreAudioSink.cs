@@ -47,8 +47,7 @@ public sealed partial class CoreAudioSink : IAudioSink, IDisposable
         if (deviceUid is not null)
         {
             // Before anything is connected: the engine's output unit renders to whichever device it holds.
-            uint device =
-                CoreAudioDevices.DeviceFor(deviceUid)
+            uint device = CoreAudioDevices.DeviceFor(deviceUid)
                 ?? throw new InvalidOperationException(
                     $"The output device '{deviceUid}' is not connected."
                 );

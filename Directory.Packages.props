@@ -32,6 +32,6 @@
     <PackageVersion Include="Spout2.NET" Version="0.2.0-dev2" />
     <PackageVersion Include="Syphon.NET" Version="0.2.0-dev2" />
     <PackageVersion Include="PipeWire.NET.Media" Version="0.4.0-dev3" />
-    <PackageVersion Include="Vortice.Vulkan" Version="3.3.0" />
+    <PackageVersion Include="Vortice.Vulkan" Version="3.4.0" />
   </ItemGroup>
 </Project>

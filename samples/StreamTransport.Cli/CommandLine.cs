@@ -265,8 +265,7 @@ internal sealed record CommandLine(
         {
             Insecure = named.ContainsKey("insecure"),
             HttpEndpoint = Value(named, http) is { } endpoint ? new Uri(endpoint) : null,
-            Token =
-                Value(named, "token")
+            Token = Value(named, "token")
                 ?? Environment.GetEnvironmentVariable("STREAMTRANSPORT_TOKEN"),
             MaxBitrate = Value(named, "max-bitrate") is { } kbps
                 ? long.Parse(kbps, CultureInfo.InvariantCulture) * 1000
