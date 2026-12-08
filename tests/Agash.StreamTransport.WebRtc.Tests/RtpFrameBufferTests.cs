@@ -72,6 +72,45 @@ public sealed class RtpFrameBufferTests
         Assert.IsFalse(pb.HasUnresolvedGap, "no gap remains once the hole is filled.");
     }
 
+    // A NACK that crosses the late originals brings RTX copies of packets whose frame was already handed over.
+    [TestMethod]
+    public void RetransmittedPacketsOfAnEmittedFrame_AreNotEmittedAgain()
+    {
+        using var pb = new RtpFrameBuffer(H265PayloadFormat.Instance);
+        const uint ts = 360000;
+        byte[][] keyframe =
+        [
+            SingleNal(Vps),
+            SingleNal(Sps),
+            SingleNal(Pps),
+            SingleNal(IdrWRadl),
+        ];
+        int emitted = 0;
+        for (int i = 0; i < keyframe.Length; i++)
+        {
+            emitted += pb.Insert(
+                (ushort)(4000 + i),
+                ts,
+                i == keyframe.Length - 1,
+                keyframe[i]
+            ).Frames.Count;
+        }
+
+        int again = 0;
+        for (int i = 0; i < keyframe.Length; i++)
+        {
+            again += pb.Insert(
+                (ushort)(4000 + i),
+                ts,
+                i == keyframe.Length - 1,
+                keyframe[i]
+            ).Frames.Count;
+        }
+
+        Assert.AreEqual(1, emitted);
+        Assert.AreEqual(0, again, "a frame is handed over once.");
+    }
+
     [TestMethod]
     public void IdrWithoutParameterSets_RequestsKeyframe()
     {

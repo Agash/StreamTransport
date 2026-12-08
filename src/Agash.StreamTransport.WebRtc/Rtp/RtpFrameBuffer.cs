@@ -94,6 +94,17 @@ public sealed class RtpFrameBuffer : IDisposable
     {
         ArgumentNullException.ThrowIfNull(completed);
         long seq = Unwrap(sequenceNumber);
+
+        // A packet at or before the end of the last frame handed over belongs to a frame that was emitted or
+        // given up: an RTX copy whose NACK crossed the late original, or a straggler. Its slot was released, so
+        // it would otherwise start the frame again and hand it over twice. libwebrtc drops it the same way:
+        // PacketBuffer::InsertPacket ignores packets it has cleared past, and the frame buffer drops frames
+        // older than the last one decoded.
+        if (_lastEmittedEnd != long.MinValue && seq <= _lastEmittedEnd)
+        {
+            return false;
+        }
+
         ref Slot slot = ref _buffer[EuclideanMod(seq, BufferSize)];
 
         // A slot already holding a newer-or-equal frame means this packet is stale (sequence wrapped past it).
