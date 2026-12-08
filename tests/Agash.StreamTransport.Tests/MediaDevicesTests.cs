@@ -217,9 +217,7 @@ public sealed class TestSignalTests
 
         // Straight in, nothing plays the media out by its timestamps, so the streams are compared at their
         // capture times: what a receiver lines them up by (RFC 3550 section 6.4.1).
-        using (
-            video.Connect(watch.ObserveVideoAtCapture(), VideoConstraints.Cpu(PixelFormat.Nv12))
-        )
+        using (video.Connect(watch.ObserveVideoAtCapture(), VideoConstraints.Cpu(PixelFormat.Nv12)))
         using (audio.Connect(watch.ObserveAudioAtCapture()))
         {
             await watch.UntilAsync(m => m.Pairs >= 3, TimeSpan.FromSeconds(15));
