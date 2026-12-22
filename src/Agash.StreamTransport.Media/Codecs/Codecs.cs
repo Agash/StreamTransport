@@ -78,8 +78,8 @@ public enum RateChange
     Reopen,
 
     /// <summary>
-    /// It takes the rate in place but starts again with a keyframe, as FFmpeg's NVENC wrapper resets the
-    /// encoder for every rate change.
+    /// It takes the rate in place but starts again with a keyframe, as an encoder that resets itself for
+    /// a new rate does.
     /// </summary>
     Keyframe,
 

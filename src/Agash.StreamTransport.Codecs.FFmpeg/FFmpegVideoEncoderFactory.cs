@@ -297,17 +297,17 @@ public sealed partial class FFmpegVideoEncoderFactory : IVideoEncoderFactory
         );
         ImmutableArray<PixelFormat>.Builder working = ImmutableArray.CreateBuilder<PixelFormat>();
         bool? forcesKeyframes = null;
-        bool rateKeyframe = false;
+        RateChange rateChange = RateChange.Reopen;
         Exception? failure = null;
         foreach (PixelFormat format in candidates)
         {
             try
             {
-                (bool forces, bool keyframeOnRate) = Exercise(codec, id, adapter, format);
+                (bool forces, RateChange rate) = Exercise(codec, id, adapter, format);
                 if (forcesKeyframes is null)
                 {
                     forcesKeyframes = forces;
-                    rateKeyframe = keyframeOnRate;
+                    rateChange = rate;
                 }
 
                 working.Add(format);
@@ -345,12 +345,6 @@ public sealed partial class FFmpegVideoEncoderFactory : IVideoEncoderFactory
                     baselineOptions.IsEmpty
                     || TryExercise(codec, id, adapter, working[0], baselineOptions)
                 );
-        // What a rate change costs is seen in the exercise: a wrapper that resets the encoder for it starts
-        // again with a keyframe.
-        RateChange rateChange =
-            !codec.SupportsRateControlChanges ? RateChange.Reopen
-            : rateKeyframe ? RateChange.Keyframe
-            : RateChange.InPlace;
         VideoSize largest = MaximumSize(codec, id, adapter, working[0]);
         LogProbeSucceeded(
             _logger,
@@ -400,8 +394,9 @@ public sealed partial class FFmpegVideoEncoderFactory : IVideoEncoderFactory
 
     // Encodes five frames of one format: the third asks for a keyframe, to learn whether the encoder
     // honours a forced picture type or has to be reopened for one, and the rate halves before the fourth,
-    // to learn whether a rate change it takes while running starts a keyframe. Returns both.
-    private (bool ForcesKeyframes, bool KeyframeOnRateChange) Exercise(
+    // to learn whether it takes that while running and whether it starts again with a keyframe. A driver
+    // can refuse what the encoder's API has, so only trying tells. Returns both.
+    private (bool ForcesKeyframes, RateChange RateChange) Exercise(
         FF.Codec codec,
         VideoCodecId id,
         FF.GpuAdapter? adapter,
@@ -445,11 +440,12 @@ public sealed partial class FFmpegVideoEncoderFactory : IVideoEncoderFactory
             _loggerFactory.CreateLogger<FFmpegVideoEncoder>()
         );
         KeyframeRecorder consumer = new();
+        bool retargeted = false;
         for (int i = 0; i < frames; i++)
         {
-            if (i == 3 && codec.SupportsRateControlChanges)
+            if (i == 3)
             {
-                encoder.Reconfigure(new RateTarget(500_000, 30));
+                retargeted = encoder.TryRetarget(new RateTarget(500_000, 30));
             }
 
             VideoFrame frame = new(
@@ -464,7 +460,10 @@ public sealed partial class FFmpegVideoEncoderFactory : IVideoEncoderFactory
         encoder.Flush(consumer);
         return (
             consumer.Keyframes is [true, false, true, ..],
-            consumer.Keyframes is [_, _, _, true, ..] or [_, _, _, _, true, ..]
+            !retargeted ? RateChange.Reopen
+            : consumer.Keyframes is [_, _, _, true, ..] or [_, _, _, _, true, ..]
+                ? RateChange.Keyframe
+            : RateChange.InPlace
         );
     }
 

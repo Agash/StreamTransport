@@ -242,52 +242,71 @@ internal sealed partial class FFmpegVideoEncoder : IVideoEncoder
                 LogRateReopen(_logger, Info.ImplementationName, target.BitsPerSecond);
                 Prepare(session, "frame_rate");
             }
-            // A change that costs a keyframe waits, as a reopen does, until the target has moved well away.
+            // A change that costs a keyframe, as a reopen does, waits until the target has moved well away.
             else if (
-                session.Encoder.SupportsRateControlChanges
-                && (
-                    Info.RateChange == RateChange.InPlace
-                    || WorthReopening(
-                        session.BitsPerSecond,
-                        target.BitsPerSecond,
-                        SinceKeyframedRateChange,
-                        RisingFor,
-                        OutputBitsPerSecond,
-                        target.FramesPerSecond
-                    )
-                )
+                (Info.RateChange != RateChange.InPlace || !TryRetarget(session, target))
+                && IsWorthReopening(session, target)
             )
             {
-                if (Info.RateChange != RateChange.InPlace)
+                if (Info.RateChange == RateChange.Keyframe && TryRetarget(session, target))
                 {
                     _keyframedRateChange = _time.GetTimestamp();
                 }
-
-                session.Encoder.SetRateControl(
-                    target.BitsPerSecond,
-                    target.BitsPerSecond,
-                    BufferSize(target, _configuration.Tuning)
-                );
-                session.Retargeted(target.BitsPerSecond);
-                LogRateChanged(_logger, Info.ImplementationName, target.BitsPerSecond);
-            }
-            else if (
-                WorthReopening(
-                    session.BitsPerSecond,
-                    target.BitsPerSecond,
-                    SinceKeyframedRateChange,
-                    RisingFor,
-                    OutputBitsPerSecond,
-                    target.FramesPerSecond
-                )
-            )
-            {
-                _keyframedRateChange = _time.GetTimestamp();
-                _risingSince = long.MinValue;
-                LogRateReopen(_logger, Info.ImplementationName, target.BitsPerSecond);
-                Prepare(session, "rate");
+                else
+                {
+                    ReopenForRate(session, target);
+                }
             }
         }
+    }
+
+    /// <summary>
+    /// Changes the rate of the running encoder, without reopening it.
+    /// </summary>
+    /// <returns>False when the encoder, or its driver, takes a rate only when opened.</returns>
+    internal bool TryRetarget(in RateTarget target)
+    {
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            return _session is { } session && TryRetarget(session, target);
+        }
+    }
+
+    private bool TryRetarget(Session session, in RateTarget target)
+    {
+        if (
+            !session.Encoder.TrySetRateControl(
+                target.BitsPerSecond,
+                target.BitsPerSecond,
+                BufferSize(target, _configuration.Tuning)
+            )
+        )
+        {
+            return false;
+        }
+
+        session.Retargeted(target.BitsPerSecond);
+        LogRateChanged(_logger, Info.ImplementationName, target.BitsPerSecond);
+        return true;
+    }
+
+    private bool IsWorthReopening(Session session, in RateTarget target) =>
+        WorthReopening(
+            session.BitsPerSecond,
+            target.BitsPerSecond,
+            SinceKeyframedRateChange,
+            RisingFor,
+            OutputBitsPerSecond,
+            target.FramesPerSecond
+        );
+
+    private void ReopenForRate(Session session, in RateTarget target)
+    {
+        _keyframedRateChange = _time.GetTimestamp();
+        _risingSince = long.MinValue;
+        LogRateReopen(_logger, Info.ImplementationName, target.BitsPerSecond);
+        Prepare(session, "rate");
     }
 
     // A reopen costs a keyframe and the encoder's start-up, and the congestion controller moves the
