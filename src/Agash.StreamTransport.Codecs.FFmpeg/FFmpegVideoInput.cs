@@ -41,12 +41,11 @@ internal sealed partial class FFmpegVideoInput : IVideoInput, IVideoFrameRetaine
         _decoder = _stream.CreateDecoder(
             options: new FF.DecoderOptions { LowDelay = true, PacketTimeBase = _stream.TimeBase }
         );
-        FF.Rational rate = _stream.FrameRate;
         Mode = new VideoInputMode(
             PixelFormat.Nv12,
             new VideoSize(_stream.Width, _stream.Height),
-            rate.Numerator > 0 && rate.Denominator > 0
-                ? Math.Round((double)rate.Numerator / rate.Denominator, 3, MidpointRounding.ToEven)
+            _stream.FrameRate is { } rate
+                ? Math.Round(rate.ToDouble(), 3, MidpointRounding.ToEven)
                 : null
         );
         _consumers = new VideoConsumers(Run, LogConsumerFailed, Close);

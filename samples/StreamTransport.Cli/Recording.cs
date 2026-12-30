@@ -44,7 +44,7 @@ internal sealed record Recording(
         return new Recording(
             CodecOf(file, video.CodecId),
             new VideoSize(video.Width, video.Height),
-            video.FrameRate.Numerator > 0 ? video.FrameRate.ToDouble() : 60,
+            video.FrameRate?.ToDouble() ?? 60,
             units
         );
     }
