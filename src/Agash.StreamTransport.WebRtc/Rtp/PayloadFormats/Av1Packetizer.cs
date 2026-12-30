@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Runtime.InteropServices;
 
 namespace Agash.StreamTransport.WebRtc.Rtp.PayloadFormats;
 
@@ -133,5 +134,6 @@ public sealed class Av1Packetizer : IRtpPacketizer
         }
     }
 
+    [StructLayout(LayoutKind.Auto)]
     private readonly record struct Element(int Obu, int Offset, int Length);
 }

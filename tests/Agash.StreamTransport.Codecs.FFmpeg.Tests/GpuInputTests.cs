@@ -136,12 +136,12 @@ public sealed class GpuInputTests
             return picture;
         }
 
-        const int luma = Pictures.Width * Pictures.Height;
+        const int Luma = Pictures.Width * Pictures.Height;
         int paddedLuma = Pictures.Width * (Pictures.Height + padding);
         byte[] padded = new byte[paddedLuma * 3 / 2];
         Array.Fill(padded, (byte)128);
-        picture.AsSpan(0, luma).CopyTo(padded);
-        picture.AsSpan(luma).CopyTo(padded.AsSpan(paddedLuma));
+        picture.AsSpan(0, Luma).CopyTo(padded);
+        picture.AsSpan(Luma).CopyTo(padded.AsSpan(paddedLuma));
         return padded;
     }
 }

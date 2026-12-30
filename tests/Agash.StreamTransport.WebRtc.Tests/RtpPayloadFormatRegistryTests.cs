@@ -48,8 +48,8 @@ public sealed class RtpPayloadFormatRegistryTests
         Assert.IsNotNull(codec.FormatParameters);
         Assert.Contains("packetization-mode=1", codec.FormatParameters);
         Assert.AreSequenceEqual(
-            new[] { "nack", "nack pli", "ccm fir", "ccm tmmbr" },
-            codec.RtcpFeedback.ToArray()
+            ["nack", "nack pli", "ccm fir", "ccm tmmbr"],
+            [.. codec.RtcpFeedback]
         );
         Assert.AreEqual(2, OpusPayloadFormat.Instance.ToSdpCodec(111).Channels);
     }
@@ -64,8 +64,8 @@ public sealed class RtpPayloadFormatRegistryTests
         RtpPayloadFormatRegistry registry = provider.GetRequiredService<RtpPayloadFormatRegistry>();
 
         Assert.AreSequenceEqual(
-            RtpPayloadFormatRegistry.BuiltIn.Formats.ToArray(),
-            registry.Formats.ToArray(),
+            [.. RtpPayloadFormatRegistry.BuiltIn.Formats],
+            [.. registry.Formats],
             Microsoft.VisualStudio.TestTools.UnitTesting.SequenceOrder.InAnyOrder
         );
     }

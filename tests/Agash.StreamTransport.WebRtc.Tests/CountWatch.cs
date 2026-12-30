@@ -57,6 +57,6 @@ internal sealed class CountWatch
             _waiters.Add((target, done));
         }
 
-        return done.Task.WaitAsync(timeout, cancellationToken);
+        return done.Task.WaitAsync(timeout, TimeProvider.System, cancellationToken);
     }
 }

@@ -43,7 +43,7 @@ public sealed class V4l2InputTests
     [DataRow(PixelFormat.I420, 0)]
     [DataRow(PixelFormat.Nv12, 1)]
     [DataRow(PixelFormat.Yuy2, 1)]
-    [Timeout(20_000)]
+    [Timeout(20_000, CooperativeCancellation = true)]
     public async Task Capture_DeliversDriverBuffersWithCaptureTimes(PixelFormat format, int device)
     {
         ImmutableArray<VideoInputInfo> vivid = await Vivid();
@@ -106,7 +106,7 @@ public sealed class V4l2InputTests
     }
 
     [TestMethod]
-    [Timeout(20_000)]
+    [Timeout(20_000, CooperativeCancellation = true)]
     public async Task Capture_HeldFramesHoldOnlyTheirBuffers()
     {
         ImmutableArray<VideoInputInfo> vivid = await Vivid();
@@ -136,7 +136,7 @@ public sealed class V4l2InputTests
     }
 
     [TestMethod]
-    [Timeout(20_000)]
+    [Timeout(20_000, CooperativeCancellation = true)]
     public async Task Capture_Reconnected_LeavesKeptFramesAlone()
     {
         ImmutableArray<VideoInputInfo> vivid = await Vivid();
@@ -168,7 +168,7 @@ public sealed class V4l2InputTests
     }
 
     [TestMethod]
-    [Timeout(20_000)]
+    [Timeout(20_000, CooperativeCancellation = true)]
     public async Task Dispose_KeptFramesStayReadable()
     {
         ImmutableArray<VideoInputInfo> vivid = await Vivid();
@@ -190,7 +190,7 @@ public sealed class V4l2InputTests
     }
 
     [TestMethod]
-    [Timeout(20_000)]
+    [Timeout(20_000, CooperativeCancellation = true)]
     public async Task Disconnect_InsideOnFrame_EndsTheCapture()
     {
         ImmutableArray<VideoInputInfo> vivid = await Vivid();
@@ -206,7 +206,7 @@ public sealed class V4l2InputTests
     }
 
     [TestMethod]
-    [Timeout(30_000)]
+    [Timeout(30_000, CooperativeCancellation = true)]
     public async Task Capture_SharedBuffers_ImportOnTheGpuAsTheMappedPictureReads()
     {
         ImmutableArray<VideoInputInfo> vivid = await Vivid();

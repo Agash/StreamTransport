@@ -30,6 +30,9 @@ public sealed partial class PeerConnection
     // Room the receiver report and CNAME take in front of a feedback packet.
     private const int FeedbackPrefixCapacity = 64;
 
+    // A report with its 31 reception blocks, and the sources a connection has.
+    private const int ReportCapacity = 1400;
+
     // A per-connection canonical name, 96 random bits (RFC 7022 section 4.2), so it ties this endpoint's
     // streams together without identifying it.
     private readonly string _cname = Convert.ToBase64String(RandomNumberGenerator.GetBytes(12));
@@ -125,9 +128,9 @@ public sealed partial class PeerConnection
     [LoggerMessage(
         EventId = 1157,
         Level = LogLevel.Debug,
-        Message = "An RTCP report could not be sent"
+        Message = "An RTCP packet could not be sent: {Kind}"
     )]
-    private static partial void LogReportFailed(ILogger logger, Exception exception);
+    private static partial void LogRtcpFailed(ILogger logger, Exception exception, string kind);
 
     // NTP time (RFC 3550 section 4) at a point on the connection's monotonic clock: the wall clock read once,
     // advanced by the monotonic clock, so reports never jump with wall-clock corrections.
@@ -562,37 +565,9 @@ public sealed partial class PeerConnection
     // the CNAME and MIDs, and a BYE when the connection closes.
     private void SendReport(bool goodbye)
     {
-        if (_srtp is not { } srtp || _iceAgent is not { } agent)
-        {
-            return;
-        }
-
-        // Built behind the headroom a relay frames into, so the packet goes out in place.
-        byte[] buffer = ArrayPool<byte>.Shared.Rent(
-            Ice.IceAgent.SendHeadroom + Ice.IceAgent.SendTailroom + 1400
-        );
-        Span<byte> rtcp = buffer.AsSpan(Ice.IceAgent.SendHeadroom);
-        try
-        {
-            int length = WriteReports(rtcp, goodbye, out int reporting);
-            int protectedLength = srtp.ProtectRtcp(rtcp, length);
-            CountRtcpSent(protectedLength, reporting);
-            _ = agent.SendInPlaceAsync(
-                buffer,
-                Ice.IceAgent.SendHeadroom,
-                protectedLength,
-                default,
-                default
-            );
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
-        {
-            LogReportFailed(_logger, ex);
-        }
-        finally
-        {
-            ArrayPool<byte>.Shared.Return(buffer);
-        }
+        var packet = new OutgoingRtcp(ReportCapacity);
+        packet.Advance(WriteReports(packet.Free, goodbye, out int reporting));
+        _ = SendRtcpAsync(packet, "report", CancellationToken.None, reporting);
     }
 
     private int WriteReports(Span<byte> destination, bool goodbye, out int reporting)
@@ -675,6 +650,58 @@ public sealed partial class PeerConnection
         return offset;
     }
 
+    // Protects and sends a control packet, and returns its buffer once the send has ended, which over a
+    // relay's TCP connection may be later. Whether it went out; a failure is logged, as the next report,
+    // request or loss says it again.
+    private async Task<bool> SendRtcpAsync(
+        OutgoingRtcp packet,
+        string kind,
+        CancellationToken cancellationToken,
+        int reportingSources = 1
+    )
+    {
+        try
+        {
+            if (_srtp is not { } srtp || _iceAgent is not { } agent)
+            {
+                return false;
+            }
+
+            int length = srtp.ProtectRtcp(packet.Packet, packet.Length);
+            CountRtcpSent(length, reportingSources);
+            await agent
+                .SendInPlaceAsync(
+                    packet.Buffer,
+                    Ice.IceAgent.SendHeadroom,
+                    length,
+                    default,
+                    cancellationToken
+                )
+                .ConfigureAwait(false);
+            return true;
+        }
+        catch (Exception exception)
+            when (exception is not OutOfMemoryException
+                && !cancellationToken.IsCancellationRequested
+            )
+        {
+            LogRtcpFailed(_logger, exception, kind);
+            return false;
+        }
+        finally
+        {
+            packet.Return();
+        }
+    }
+
+    // A feedback packet's buffer, begun with what has to precede it.
+    private OutgoingRtcp BeginFeedback(int capacity)
+    {
+        var packet = new OutgoingRtcp(FeedbackPrefixCapacity + capacity);
+        packet.Advance(WriteFeedbackPrefix(packet.Free));
+        return packet;
+    }
+
     // What precedes a feedback packet: nothing where reduced-size RTCP was agreed, else an empty receiver
     // report and the CNAME, which make it a valid compound packet.
     private int WriteFeedbackPrefix(Span<byte> destination)
@@ -723,6 +750,7 @@ public sealed partial class PeerConnection
     }
 
     // A remote source in the member table: when it was last heard, and when it last sent RTP (-1 never).
+    [StructLayout(LayoutKind.Auto)]
     private readonly record struct RemoteMember(long LastActivity, long LastRtp);
 
     private sealed class SendStatistics(int clockRate)

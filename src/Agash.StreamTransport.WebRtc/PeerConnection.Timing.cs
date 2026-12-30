@@ -4,11 +4,11 @@ using Agash.StreamTransport.WebRtc.Rtp;
 
 namespace Agash.StreamTransport.WebRtc;
 
-/// <summary>
+/// <content>
 /// Frame timing for <see cref="PeerConnection"/>: the pacer stamps a timing frame's last packet with when
 /// it left (the video-timing extension's pacer exit), and the peer's sender reports give the offset between
 /// the two wall clocks, which places the peer's capture times on this side's clock.
-/// </summary>
+/// </content>
 public sealed partial class PeerConnection
 {
     // At most this many sender report samples are kept; the offset is their median, so one report
@@ -19,10 +19,10 @@ public sealed partial class PeerConnection
     // and the capture time its offsets count from. A few a second; any left behind are cleared in bulk.
     private readonly ConcurrentDictionary<long, (int At, ulong Capture)> _pacerStamps = new();
 
+    private readonly Lock _clockGate = new();
+
     // Numbers the packets as they are queued; it travels in the sequence number's place until they leave.
     private int _queueNumber;
-
-    private readonly Lock _clockGate = new();
     private readonly Queue<long> _clockSamples = new();
     private long? _clockOffsetTicks;
 

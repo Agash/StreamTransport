@@ -24,7 +24,7 @@ namespace Agash.StreamTransport.WebRtc.Tests;
 public sealed class ParserFuzzTests
 {
     // STREAMTRANSPORT_FUZZ_ITERATIONS raises it for a soak run.
-    private static readonly int Iterations = int.TryParse(
+    private static readonly int _iterations = int.TryParse(
         Environment.GetEnvironmentVariable("STREAMTRANSPORT_FUZZ_ITERATIONS"),
         out int iterations
     )
@@ -82,6 +82,7 @@ public sealed class ParserFuzzTests
                 _ = RtcpFeedback.TryReadFir(element, out _, firs);
                 firs.Clear();
             }
+
             streams.Clear();
             _ = Agash.StreamTransport.WebRtc.Rtcp.Ccfb.TryParse(
                 input,
@@ -124,7 +125,7 @@ public sealed class ParserFuzzTests
                     _ = receiver.UnprotectRtp(input, input.Length, out _);
                     _ = receiver.UnprotectRtcp(input, input.Length, out _);
                 },
-                Iterations / 4
+                _iterations / 4
             );
         }
     }
@@ -132,7 +133,7 @@ public sealed class ParserFuzzTests
     [TestMethod]
     public void Sdp_MutatedDescriptions_NeverThrow()
     {
-        const string offer = """
+        const string Offer = """
             v=0
             o=- 4611731400430051336 2 IN IP4 127.0.0.1
             s=-
@@ -161,7 +162,7 @@ public sealed class ParserFuzzTests
             a=ssrc-group:FID 5678 9012
             a=candidate:1 1 udp 2130706431 2001:db8::1 50000 typ host
             """;
-        byte[] seed = Encoding.UTF8.GetBytes(offer.ReplaceLineEndings("\r\n"));
+        byte[] seed = Encoding.UTF8.GetBytes(Offer.ReplaceLineEndings("\r\n"));
         Fuzz(
             [seed],
             static input =>
@@ -178,7 +179,7 @@ public sealed class ParserFuzzTests
                     _ = TurnServer.TryParse(line, "u", "p", out _);
                 }
             },
-            Iterations / 4
+            _iterations / 4
         );
     }
 
@@ -290,7 +291,7 @@ public sealed class ParserFuzzTests
             Run(target, seed);
         }
 
-        for (int i = 0; i < (iterations ?? Iterations); i++)
+        for (int i = 0; i < (iterations ?? _iterations); i++)
         {
             byte[] input = Mutate(
                 seeds[random.Next(seeds.Length)],
@@ -303,7 +304,7 @@ public sealed class ParserFuzzTests
 
     private static void Run(Action<byte[]> target, byte[] input)
     {
-        long start = Stopwatch.GetTimestamp();
+        long start = TimeProvider.System.GetTimestamp();
         try
         {
             target(input);
@@ -315,7 +316,7 @@ public sealed class ParserFuzzTests
 
         Assert.IsLessThan(
             1000,
-            Stopwatch.GetElapsedTime(start).TotalMilliseconds,
+            TimeProvider.System.GetElapsedTime(start).TotalMilliseconds,
             $"slow input {Convert.ToHexString(input)}"
         );
     }

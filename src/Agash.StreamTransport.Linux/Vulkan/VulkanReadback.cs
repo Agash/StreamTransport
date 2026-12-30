@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Agash.StreamTransport.Media;
 using Vortice.Vulkan;
 
@@ -228,6 +229,7 @@ internal sealed class VulkanReadback : IDisposable
     }
 
     // A plane's visible part, in texels, and where it goes, in bytes.
+    [StructLayout(LayoutKind.Auto)]
     private readonly record struct PlaneCopy(
         int Left,
         int Top,

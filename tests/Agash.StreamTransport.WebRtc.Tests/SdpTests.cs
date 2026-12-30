@@ -87,7 +87,7 @@ public sealed class SdpTests
             .Replace("a=mid:0\r\n", $"a=mid:0\r\na={Mdns}\r\n", StringComparison.Ordinal);
 
         Assert.IsTrue(SdpReader.TryParse(sdp, out SdpDescription read));
-        Assert.AreSequenceEqual(new[] { Mdns }, read.Media[0].IgnoredCandidates.ToArray());
+        Assert.AreSequenceEqual([Mdns], [.. read.Media[0].IgnoredCandidates]);
         Assert.IsFalse(read.Media[0].Candidates.Any(static c => c.Endpoint.Port == 54321));
     }
 
@@ -159,7 +159,7 @@ public sealed class SdpTests
     public void Parse_SessionLevelFingerprintAndIce_InheritedByMedia()
     {
         // Chrome-style: ICE creds + fingerprint at session level, applied to each m-section.
-        const string sdp =
+        const string Sdp =
             "v=0\r\no=- 1 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n"
             + "a=group:BUNDLE 0\r\n"
             + "a=ice-ufrag:sess\r\na=ice-pwd:sesspasswordsesspassword00\r\n"
@@ -168,7 +168,7 @@ public sealed class SdpTests
             + "a=rtcp-mux\r\na=setup:active\r\na=mid:0\r\na=sendrecv\r\n"
             + "a=rtpmap:111 opus/48000/2\r\n";
 
-        Assert.IsTrue(SdpReader.TryParse(sdp, out SdpDescription parsed));
+        Assert.IsTrue(SdpReader.TryParse(Sdp, out SdpDescription parsed));
         SdpMediaDescription audio = parsed.Media[0];
         Assert.AreEqual("sess", audio.IceUfrag);
         Assert.AreEqual("sesspasswordsesspassword00", audio.IcePwd);
@@ -246,12 +246,12 @@ public sealed class SdpTests
     [TestMethod]
     public void Parse_NoFingerprint_FailsAsJsepRequires()
     {
-        const string sdp =
+        const string Sdp =
             "v=0\r\no=- 1 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n"
             + "m=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=ice-ufrag:x\r\na=ice-pwd:y\r\na=mid:0\r\n"
             + "a=rtpmap:111 opus/48000/2\r\n";
 
-        Assert.IsFalse(SdpReader.TryParse(sdp, out _));
+        Assert.IsFalse(SdpReader.TryParse(Sdp, out _));
     }
 
     private static SdpDescription SampleOffer()

@@ -12,7 +12,7 @@ public sealed class SyphonTests
     private const int Height = 32;
 
     [TestMethod]
-    [Timeout(30_000)]
+    [Timeout(30_000, CooperativeCancellation = true)]
     [DataRow(VideoStorageKind.IOSurface)]
     [DataRow(VideoStorageKind.Cpu)]
     public async Task SinkToSource_KeptFrameHoldsThePicture(VideoStorageKind storage)
@@ -35,8 +35,11 @@ public sealed class SyphonTests
         {
             // Published at a frame rate, as a real server does, until the source has one; a frame is
             // a view for one call, so each is made for its call.
-            using PeriodicTimer frames = new(TimeSpan.FromMilliseconds(10));
-            using CancellationTokenSource expiry = new(TimeSpan.FromSeconds(10));
+            using PeriodicTimer frames = new(TimeSpan.FromMilliseconds(10), TimeProvider.System);
+            using CancellationTokenSource expiry = new(
+                TimeSpan.FromSeconds(10),
+                TimeProvider.System
+            );
             do
             {
                 if (storage == VideoStorageKind.IOSurface)
@@ -61,7 +64,10 @@ public sealed class SyphonTests
             surface.Release();
         }
 
-        using VideoFrameLease kept = await keeper.Kept.WaitAsync(TimeSpan.FromSeconds(5));
+        using VideoFrameLease kept = await keeper.Kept.WaitAsync(
+            TimeSpan.FromSeconds(5),
+            TimeProvider.System
+        );
         Assert.AreEqual(new VideoFormat(PixelFormat.Bgra, Width, Height), kept.Frame.Format);
         Assert.AreEqual(
             TimestampKind.Observation,
@@ -78,7 +84,7 @@ public sealed class SyphonTests
     // The sink lends the server's surface and the processor draws the frame straight into it: what a
     // client gets was never copied into the sink.
     [TestMethod]
-    [Timeout(30_000)]
+    [Timeout(30_000, CooperativeCancellation = true)]
     public async Task ProcessorToSink_DrawsIntoTheServersSurface()
     {
         byte[] luma = [.. Enumerable.Repeat((byte)128, Width * Height)];
@@ -103,8 +109,11 @@ public sealed class SyphonTests
         PooledSurface surface = TestSurfaces.Upload(PixelFormat.Nv12, Width, Height, luma, chroma);
         try
         {
-            using PeriodicTimer frames = new(TimeSpan.FromMilliseconds(10));
-            using CancellationTokenSource expiry = new(TimeSpan.FromSeconds(10));
+            using PeriodicTimer frames = new(TimeSpan.FromMilliseconds(10), TimeProvider.System);
+            using CancellationTokenSource expiry = new(
+                TimeSpan.FromSeconds(10),
+                TimeProvider.System
+            );
             do
             {
                 Assert.AreEqual(
@@ -133,7 +142,10 @@ public sealed class SyphonTests
             surface.Release();
         }
 
-        using VideoFrameLease kept = await keeper.Kept.WaitAsync(TimeSpan.FromSeconds(5));
+        using VideoFrameLease kept = await keeper.Kept.WaitAsync(
+            TimeSpan.FromSeconds(5),
+            TimeProvider.System
+        );
         Assert.IsTrue(kept.Frame.Storage.TryGetValue(out IOSurfaceImage image));
         CollectionAssert.AreEqual(
             new byte[] { 130, 130, 130, 255 },
@@ -143,7 +155,7 @@ public sealed class SyphonTests
 
     // A server that was there first answers a new directory; the first listing already has it.
     [TestMethod]
-    [Timeout(30_000)]
+    [Timeout(30_000, CooperativeCancellation = true)]
     public async Task InputProvider_FirstListing_HasTheRunningServer()
     {
         using SyphonVideoSink sink = new(

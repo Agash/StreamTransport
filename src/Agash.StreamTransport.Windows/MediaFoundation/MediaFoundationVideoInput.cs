@@ -21,7 +21,7 @@ namespace Agash.StreamTransport.Windows.MediaFoundation;
 internal sealed partial class MediaFoundationVideoInput : IVideoInput, IVideoFrameConsumer
 {
     // How long a stop waits for the reader to cancel the sample it asked for.
-    private static readonly TimeSpan FlushWait = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan _flushWait = TimeSpan.FromSeconds(5);
 
     private readonly ILogger _logger;
     private readonly VideoConsumers _consumers;
@@ -196,7 +196,7 @@ internal sealed partial class MediaFoundationVideoInput : IVideoInput, IVideoFra
         {
             LogReadFailed(flushing.ToException(), Info.Name);
         }
-        else if (!_flushed.Wait(FlushWait))
+        else if (!_flushed.Wait(_flushWait))
         {
             LogFlushTimedOut(Info.Name);
         }

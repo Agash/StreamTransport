@@ -6,7 +6,7 @@ namespace Agash.StreamTransport.WebRtc.Tests;
 [TestClass]
 public sealed class RtcpSchedulerTests
 {
-    private static readonly RtcpMembership TwoPeers = new(2, 1, WeSent: true);
+    private static readonly RtcpMembership _twoPeers = new(2, 1, WeSent: true);
 
     // RFC 3556 section 3: without RS or RR, RTCP is 5% of the session and a quarter of it the senders'.
     [TestMethod]
@@ -39,7 +39,7 @@ public sealed class RtcpSchedulerTests
 
         scheduler.Start(
             1_000,
-            TwoPeers,
+            _twoPeers,
             RtcpBandwidth.From(64_000, senders: null, receivers: null)
         );
 
@@ -47,7 +47,7 @@ public sealed class RtcpSchedulerTests
         Assert.IsTrue(
             scheduler.Expire(
                 1_000,
-                TwoPeers,
+                _twoPeers,
                 RtcpBandwidth.From(64_000, senders: null, receivers: null)
             )
         );
@@ -60,13 +60,13 @@ public sealed class RtcpSchedulerTests
     {
         RtcpScheduler scheduler = new(TimeSpan.Zero, () => 0.5);
         var bandwidth = RtcpBandwidth.From(64_000, senders: null, receivers: null);
-        scheduler.Start(0, TwoPeers, bandwidth);
+        scheduler.Start(0, _twoPeers, bandwidth);
 
-        scheduler.Sent(0, TwoPeers, bandwidth);
+        scheduler.Sent(0, _twoPeers, bandwidth);
 
         // One sender of two is more than a quarter, so n is every member: 100 B * 2 / 400 B/s = 0.5 s.
-        const double expected = 0.5 / (Math.E - 1.5) * 1e6;
-        Assert.AreEqual(expected, scheduler.Next, 1);
+        const double Expected = 0.5 / (Math.E - 1.5) * 1e6;
+        Assert.AreEqual(Expected, scheduler.Next, 1);
     }
 
     // Section 6.2: the interval grows with the members, so the session's RTCP stays within its share.
@@ -87,10 +87,10 @@ public sealed class RtcpSchedulerTests
     [TestMethod]
     public void Expire_BeforeTheReconsideredTime_DoesNotSend()
     {
-        const double draw = 0.5;
-        RtcpScheduler scheduler = new(TimeSpan.Zero, () => draw);
+        const double Draw = 0.5;
+        RtcpScheduler scheduler = new(TimeSpan.Zero, () => Draw);
         var bandwidth = RtcpBandwidth.From(64_000, senders: null, receivers: null);
-        scheduler.Sent(0, TwoPeers, bandwidth);
+        scheduler.Sent(0, _twoPeers, bandwidth);
         long due = scheduler.Next;
 
         // The membership grew: the reconsidered interval is longer than the one scheduled.
@@ -108,7 +108,7 @@ public sealed class RtcpSchedulerTests
         RtcpScheduler scheduler = new(TimeSpan.FromSeconds(1), () => 0.0);
         var plenty = RtcpBandwidth.From(100_000_000, senders: null, receivers: null);
 
-        scheduler.Sent(0, TwoPeers, plenty);
+        scheduler.Sent(0, _twoPeers, plenty);
 
         Assert.AreEqual(500_000, scheduler.Next);
     }
@@ -139,7 +139,7 @@ public sealed class RtcpSchedulerTests
         Assert.AreEqual(
             25_000_000,
             scheduler.MemberTimeout(
-                TwoPeers,
+                _twoPeers,
                 RtcpBandwidth.From(100_000_000, senders: null, receivers: null)
             )
         );

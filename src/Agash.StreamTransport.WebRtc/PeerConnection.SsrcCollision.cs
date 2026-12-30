@@ -9,14 +9,14 @@ using Microsoft.Extensions.Logging;
 
 namespace Agash.StreamTransport.WebRtc;
 
-/// <summary>
+/// <content>
 /// SSRC collisions (RFC 3550 section 8.2, RFC 5576 section 5), which WebRTC endpoints detect and resolve
 /// (RFC 8834 section 4.8). A collision is the peer sending RTP, or a sender or receiver report, from one of
 /// this side's SSRCs, or naming one in its description; this side then says goodbye on that SSRC and goes
 /// on with a new random one that neither side has used, and its descriptions name the new one with the old
 /// as <c>previous-ssrc</c> (RFC 5576 section 6.2). Streams keep the SSRC they were set up with as their
 /// identity: the new one replaces it as packets leave, and feedback about the new one is mapped back.
-/// </summary>
+/// </content>
 public sealed partial class PeerConnection
 {
     private readonly Lock _ssrcGate = new();
@@ -49,13 +49,6 @@ public sealed partial class PeerConnection
         uint replacement,
         string reason
     );
-
-    [LoggerMessage(
-        EventId = 1197,
-        Level = LogLevel.Debug,
-        Message = "The BYE for retired SSRC {Ssrc} could not be sent"
-    )]
-    private static partial void LogGoodbyeFailed(ILogger logger, Exception exception, uint ssrc);
 
     private uint SetupSsrc(uint wire) =>
         _setupSsrcs.TryGetValue(wire, out uint setup) ? setup : wire;
@@ -177,7 +170,7 @@ public sealed partial class PeerConnection
         ForgetBreaker(colliding);
         BuildSectionTables();
         LogSsrcCollision(_logger, colliding, replacement, reason);
-        _ = SayGoodbyeAsync(colliding);
+        SayGoodbye(colliding);
         LocalSsrcChanged?.Invoke(this, new LocalSsrcChange(colliding, replacement));
     }
 
@@ -200,46 +193,11 @@ public sealed partial class PeerConnection
 
     // A BYE for the retired SSRC (RFC 3550 section 6.6), behind a receiver report unless reduced-size
     // RTCP was agreed.
-    private async Task SayGoodbyeAsync(uint ssrc)
+    private void SayGoodbye(uint ssrc)
     {
-        if (_srtp is not { } srtp || _iceAgent is not { } agent)
-        {
-            return;
-        }
-
-        // Built behind the headroom a relay frames into, so the packet goes out in place.
-        byte[] buffer = ArrayPool<byte>.Shared.Rent(
-            Ice.IceAgent.SendHeadroom
-                + Ice.IceAgent.SendTailroom
-                + FeedbackPrefixCapacity
-                + 16
-                + SrtpSession.MaxRtcpProtectionOverhead
-        );
-        Span<byte> rtcp = buffer.AsSpan(Ice.IceAgent.SendHeadroom);
-        try
-        {
-            int prefix = WriteFeedbackPrefix(rtcp);
-            int length = prefix + RtcpSourceDescription.WriteGoodbye(rtcp[prefix..], [ssrc]);
-            int protectedLength = srtp.ProtectRtcp(rtcp, length);
-            CountRtcpSent(protectedLength);
-            await agent
-                .SendInPlaceAsync(
-                    buffer,
-                    Ice.IceAgent.SendHeadroom,
-                    protectedLength,
-                    default,
-                    default
-                )
-                .ConfigureAwait(false);
-        }
-        catch (Exception exception) when (exception is not OutOfMemoryException)
-        {
-            LogGoodbyeFailed(_logger, exception, ssrc);
-        }
-        finally
-        {
-            ArrayPool<byte>.Shared.Return(buffer);
-        }
+        OutgoingRtcp packet = BeginFeedback(8);
+        packet.Advance(RtcpSourceDescription.WriteGoodbye(packet.Free, [ssrc]));
+        _ = SendRtcpAsync(packet, "BYE", CancellationToken.None);
     }
 
     // A packet leaving on a stream whose SSRC changed carries the new one.

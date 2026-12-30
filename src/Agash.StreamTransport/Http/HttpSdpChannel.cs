@@ -18,10 +18,10 @@ internal sealed partial class HttpSdpChannel(
 {
     private const string SdpMediaType = "application/sdp";
     private const int MaxRedirects = 5;
-    private static readonly TimeSpan CounterOfferLifetime = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan _counterOfferLifetime = TimeSpan.FromSeconds(30);
 
     // RFC 9110 section 5.6.7: recipients take IMF-fixdate and the two obsolete forms, all in GMT.
-    private static readonly string[] HttpDateFormats =
+    private static readonly string[] _httpDateFormats =
     [
         "r",
         "dddd, dd-MMM-yy HH:mm:ss 'GMT'",
@@ -42,12 +42,12 @@ internal sealed partial class HttpSdpChannel(
     private readonly List<string> _pending = [];
     private readonly SemaphoreSlim _trickling = new(1, 1);
 
-    // Where the offer goes: the endpoint, or where a redirect moved it (RFC 9725 section 4.5).
-    private Uri _endpoint = endpoint;
-
     // This side's description and the server's: the offer and its answer, or after a WHEP counter-offer
     // the answer and the server's offer.
     private readonly SignalingInbox _inbox = new();
+
+    // Where the offer goes: the endpoint, or where a redirect moved it (RFC 9725 section 4.5).
+    private Uri _endpoint = endpoint;
     private string? _local;
     private string? _remote;
     private EntityTagHeaderValue? _iceSession;
@@ -265,7 +265,7 @@ internal sealed partial class HttpSdpChannel(
     private static bool TryParseHttpDate(string? value, out DateTimeOffset date) =>
         DateTimeOffset.TryParseExact(
             value?.Trim('"'),
-            HttpDateFormats,
+            _httpDateFormats,
             CultureInfo.InvariantCulture,
             DateTimeStyles.AssumeUniversal | DateTimeStyles.AllowInnerWhite,
             out date
@@ -301,7 +301,7 @@ internal sealed partial class HttpSdpChannel(
         NameValueHeaderValue? validUntil = type.Parameters.FirstOrDefault(static p =>
             p.Name.Equals("valid-until", StringComparison.OrdinalIgnoreCase)
         );
-        DateTimeOffset until = received + CounterOfferLifetime;
+        DateTimeOffset until = received + _counterOfferLifetime;
         if (validUntil is not null && !TryParseHttpDate(validUntil.Value, out until))
         {
             throw new HttpRequestException(

@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace Agash.StreamTransport.WebRtc.Rtp;
 
 /// <summary>A FlexFEC-recovered source packet.</summary>
@@ -8,6 +10,7 @@ namespace Agash.StreamTransport.WebRtc.Rtp;
 /// <param name="BodyLength">
 /// The length of the recovered bytes after the fixed 12-byte RTP header, written where the caller asked.
 /// </param>
+[StructLayout(LayoutKind.Auto)]
 public readonly record struct FecRecoveredPacket(
     ushort SequenceNumber,
     byte HeaderBits,

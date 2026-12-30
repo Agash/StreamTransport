@@ -17,7 +17,7 @@ public sealed class DmaBufEncodeTests
     private const int Width = 320;
     private const int Height = 240;
 
-    private static readonly VideoEncoderConfiguration Configuration = new(
+    private static readonly VideoEncoderConfiguration _configuration = new(
         new VideoCodecFormat(VideoCodecId.H264),
         new VideoSize(Width, Height),
         new RateTarget(1_000_000, 30)
@@ -135,14 +135,14 @@ public sealed class DmaBufEncodeTests
     {
         FFmpegVideoEncoderFactory factory = new(backend);
         if (
-            factory.QueryCapabilities(Configuration.Format, device: null) is not { } info
+            factory.QueryCapabilities(_configuration.Format, device: null) is not { } info
             || !info.Input.Storages.Contains(VideoStorageKind.DmaBuf)
         )
         {
             Assert.Inconclusive($"No {backend} H.264 encoder takes DMA-BUFs on this machine.");
         }
 
-        return factory.Create(Configuration, device: null);
+        return factory.Create(_configuration, device: null);
     }
 
     private static PooledDmaBuf Grey() =>

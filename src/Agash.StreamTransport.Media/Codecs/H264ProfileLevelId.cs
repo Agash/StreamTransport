@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.InteropServices;
 
 namespace Agash.StreamTransport.Media;
 
@@ -8,6 +9,7 @@ namespace Agash.StreamTransport.Media;
 /// </summary>
 /// <param name="Profile">The profile.</param>
 /// <param name="Level">The level as <c>level_idc</c>: 31 for 3.1, 52 for 5.2; 9 for level 1b.</param>
+[StructLayout(LayoutKind.Auto)]
 public readonly record struct H264ProfileLevelId(H264Profile Profile, int Level)
 {
     /// <summary>The format parameter's name.</summary>
@@ -17,7 +19,7 @@ public readonly record struct H264ProfileLevelId(H264Profile Profile, int Level)
     // that Main may also declare constraint_set4 and constraint_set5 (frames only, no B-slices), as
     // hardware encoders do. A pattern is eight characters for the flag byte, most significant first: 1,
     // 0, or x for either.
-    private static readonly (byte ProfileIdc, string Flags, H264Profile Profile)[] Patterns =
+    private static readonly (byte ProfileIdc, string Flags, H264Profile Profile)[] _patterns =
     [
         (0x42, "x1xx0000", H264Profile.ConstrainedBaseline),
         (0x4D, "1xxx0000", H264Profile.ConstrainedBaseline),
@@ -75,7 +77,7 @@ public readonly record struct H264ProfileLevelId(H264Profile Profile, int Level)
         byte profileIdc = (byte)(bytes >> 16);
         byte flags = (byte)(bytes >> 8);
         int level = (byte)bytes;
-        foreach ((byte idc, string pattern, H264Profile profile) in Patterns)
+        foreach ((byte idc, string pattern, H264Profile profile) in _patterns)
         {
             if (idc == profileIdc && Fits(flags, pattern))
             {
@@ -124,7 +126,7 @@ public readonly record struct H264ProfileLevelId(H264Profile Profile, int Level)
             }
         }
 
-        return FormattableString.Invariant($"{idc:x2}{flags:x2}{level:x2}");
+        return string.Create(CultureInfo.InvariantCulture, $"{idc:x2}{flags:x2}{level:x2}");
     }
 
     private static bool Fits(byte flags, string pattern)

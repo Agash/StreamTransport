@@ -13,8 +13,8 @@ internal sealed record PaddedPicture(VideoFormat Format, byte[][] Planes)
 {
     public static readonly VideoSize Size = new(64, 32);
 
-    private static readonly VideoRect Inside = new(16, 8, Size.Width, Size.Height);
-    private static readonly VideoSize Coded = new(112, 56);
+    private static readonly VideoRect _inside = new(16, 8, Size.Width, Size.Height);
+    private static readonly VideoSize _coded = new(112, 56);
 
     public VideoColor Color =>
         Format.PixelFormat == PixelFormat.Nv12 ? VideoColor.Bt709 : VideoColor.Srgb;
@@ -26,7 +26,7 @@ internal sealed record PaddedPicture(VideoFormat Format, byte[][] Planes)
         );
 
     public static PaddedPicture Around(PixelFormat format) =>
-        Make(new VideoFormat(format, Coded, Inside), Inside);
+        Make(new VideoFormat(format, _coded, _inside), _inside);
 
     /// <summary>Asserts that two pictures are alike, but for a step of rounding.</summary>
     /// <param name="expected">The one.</param>

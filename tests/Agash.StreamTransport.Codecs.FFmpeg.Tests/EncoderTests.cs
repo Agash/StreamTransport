@@ -234,10 +234,10 @@ public sealed class EncoderTests
             );
         }
 
-        const int frames = 90;
+        const int Frames = 90;
         using IVideoEncoder encoder = factory.Create(Configuration(codec, 2_000_000), device: null);
         Collector collector = new();
-        for (int i = 0; i < frames; i++)
+        for (int i = 0; i < Frames; i++)
         {
             // A frame rate is set only when an encoder opens, so a source that changed pace reopens it
             // whatever it sends; a rate change reopens only an encoder that sends above the new target.
@@ -255,7 +255,7 @@ public sealed class EncoderTests
 
         encoder.Flush(collector);
         Assert.AreSequenceEqual(
-            Enumerable.Range(0, frames).Select(Pictures.Timestamp).ToList(),
+            Enumerable.Range(0, Frames).Select(Pictures.Timestamp).ToList(),
             collector.Units.Select(static u => u.Timestamp).ToList(),
             $"{info.ImplementationName} lost or reordered frames across its reopens."
         );
@@ -265,7 +265,7 @@ public sealed class EncoderTests
             "a reopened encoder starts with a keyframe"
         );
         Assert.HasCount(
-            frames,
+            Frames,
             Reference.Decode(codec, collector.Units.Select(static u => u.Data))
         );
     }
@@ -289,10 +289,10 @@ public sealed class EncoderTests
             );
         }
 
-        const int frames = 60;
+        const int Frames = 60;
         using IVideoEncoder encoder = factory.Create(Configuration(codec, 2_000_000), device: null);
         Collector collector = new();
-        for (int i = 0; i < frames; i++)
+        for (int i = 0; i < Frames; i++)
         {
             if (i is 20 or 30 or 40)
             {
@@ -395,7 +395,7 @@ public sealed class EncoderTests
             .Select(static p => p.i)
             .ToList();
         Assert.AreSequenceEqual(
-            new[] { 0, 8 },
+            [0, 8],
             keyframes,
             $"{info.ImplementationName} made keyframes at [{string.Join(", ", keyframes)}] of {collector.Units.Count}."
         );

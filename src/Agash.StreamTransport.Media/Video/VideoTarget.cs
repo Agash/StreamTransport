@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace Agash.StreamTransport.Media;
 
 /// <summary>
@@ -12,4 +14,5 @@ namespace Agash.StreamTransport.Media;
 /// is published as soon as the renderer returns, so the drawing has finished by then.
 /// </param>
 /// <param name="Format">The frame the surface holds.</param>
+[StructLayout(LayoutKind.Auto)]
 public readonly record struct VideoTarget(VideoStorage Storage, VideoFormat Format);

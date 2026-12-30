@@ -10,9 +10,9 @@ namespace Agash.StreamTransport.WebRtc.Tests;
 [TestClass]
 public sealed class TmmbrTests
 {
-    private static readonly RtcCertificate Certificate = RtcCertificate.Generate();
+    private static readonly RtcCertificate _certificate = RtcCertificate.Generate();
 
-    private static readonly SdpCodec H264 = new(
+    private static readonly SdpCodec _h264 = new(
         96,
         "H264",
         90000,
@@ -65,26 +65,26 @@ public sealed class TmmbrTests
     // The receiver asks the sender to keep under 300 kbit/s: the sender's capacity follows, and taking
     // the request back lifts it.
     [TestMethod]
-    [Timeout(60_000)]
+    [Timeout(60_000, CooperativeCancellation = true)]
     public async Task Request_CapsTheSendersCapacity()
     {
         InMemoryIceNetwork network = new();
         await using PeerConnection sender = new(
             new PeerConnectionOptions
             {
-                Media = [new MediaLine("0", SdpMediaKind.Video, 0xAAAA_0001, [H264])],
+                Media = [new MediaLine("0", SdpMediaKind.Video, 0xAAAA_0001, [_h264])],
                 SocketFactory = network.Factory(IPAddress.Parse("10.0.0.1")),
             },
-            Certificate,
+            _certificate,
             controller: new ScreamCongestionController()
         );
         await using PeerConnection receiver = new(
             new PeerConnectionOptions
             {
-                Media = [new MediaLine("0", SdpMediaKind.Video, 0xBBBB_0001, [H264])],
+                Media = [new MediaLine("0", SdpMediaKind.Video, 0xBBBB_0001, [_h264])],
                 SocketFactory = network.Factory(IPAddress.Parse("10.0.0.2")),
             },
-            Certificate
+            _certificate
         );
         sender.LocalIceCandidate += (_, item) => receiver.AddRemoteIceCandidate(item);
         receiver.LocalIceCandidate += (_, item) => sender.AddRemoteIceCandidate(item);
@@ -119,7 +119,11 @@ public sealed class TmmbrTests
         };
         receiver.SetRemoteDescription(sender.CreateOffer(), SdpType.Offer);
         sender.SetRemoteDescription(receiver.CreateAnswer(), SdpType.Answer);
-        await connected.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.CancellationToken);
+        await connected.Task.WaitAsync(
+            TimeSpan.FromSeconds(30),
+            TimeProvider.System,
+            TestContext.CancellationToken
+        );
 
         Assert.IsTrue(
             await receiver.RequestSendLimitAsync(
@@ -130,6 +134,7 @@ public sealed class TmmbrTests
         );
         CapacityEstimate estimate = await capped.Task.WaitAsync(
             TimeSpan.FromSeconds(10),
+            TimeProvider.System,
             TestContext.CancellationToken
         );
 
@@ -143,7 +148,11 @@ public sealed class TmmbrTests
                 TestContext.CancellationToken
             )
         );
-        _ = await lifted.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.CancellationToken);
+        _ = await lifted.Task.WaitAsync(
+            TimeSpan.FromSeconds(10),
+            TimeProvider.System,
+            TestContext.CancellationToken
+        );
         Assert.IsNull(
             sender.PeerRequestedLimitBitsPerSecond,
             "taking the request back lifts the cap"

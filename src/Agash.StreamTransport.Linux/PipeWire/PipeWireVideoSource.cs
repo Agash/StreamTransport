@@ -27,7 +27,7 @@ namespace Agash.StreamTransport.Linux.PipeWire;
 /// <remarks>The application owns the <see cref="PipeWireContext"/>, one connection to the daemon.</remarks>
 public sealed partial class PipeWireVideoSource : IVideoSource, IDisposable
 {
-    private static readonly PixelFormat[] Readable =
+    private static readonly PixelFormat[] _readable =
     [
         PixelFormat.Bgra,
         PixelFormat.Rgba,
@@ -99,10 +99,10 @@ public sealed partial class PipeWireVideoSource : IVideoSource, IDisposable
     private PipeWireVideoCapture Start(VideoConstraints constraints)
     {
         List<PipeWireFormat> preferred = [];
-        foreach (PixelFormat format in constraints.PixelFormats.Concat(Readable))
+        foreach (PixelFormat format in constraints.PixelFormats.Concat(_readable))
         {
             if (
-                Readable.Contains(format)
+                _readable.Contains(format)
                 && PipeWireMapping.ToPipeWire(format) is { } mapped
                 && !preferred.Contains(mapped)
             )

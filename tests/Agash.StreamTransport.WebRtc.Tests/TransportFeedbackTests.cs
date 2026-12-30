@@ -13,7 +13,7 @@ namespace Agash.StreamTransport.WebRtc.Tests;
 [TestClass]
 public sealed class TransportFeedbackTests
 {
-    private static readonly RtcCertificate Certificate = RtcCertificate.Generate();
+    private static readonly RtcCertificate _certificate = RtcCertificate.Generate();
 
     [TestMethod]
     public void Feedback_RoundTripsEveryKindOfStatus()
@@ -168,7 +168,7 @@ public sealed class TransportFeedbackTests
 
         Assert.AreSequenceEqual(
             new ushort[] { 65_535, 0, 1 },
-            report.Select(static a => a.Sequence).ToArray()
+            [.. report.Select(static a => a.Sequence)]
         );
     }
 
@@ -216,7 +216,7 @@ public sealed class TransportFeedbackTests
     // A peer that offers transport-cc and not RFC 8888, as Chrome does, gets transport feedback both ways,
     // and the sender's controller hears about the packets it sent.
     [TestMethod]
-    [Timeout(90_000)]
+    [Timeout(90_000, CooperativeCancellation = true)]
     public async Task BrowserLikePeer_FeedsTheControllerThroughTransportFeedback()
     {
         InMemoryIceNetwork network = new();
@@ -238,7 +238,7 @@ public sealed class TransportFeedbackTests
                     new MediaLine("0", SdpMediaKind.Video, LocalSsrc: 0xCCCC_0001, [videoCodec]),
                 ],
             },
-            Certificate,
+            _certificate,
             controller: controller
         );
         await using var receiver = new PeerConnection(
@@ -250,7 +250,7 @@ public sealed class TransportFeedbackTests
                     new MediaLine("0", SdpMediaKind.Video, LocalSsrc: 0xDDDD_0001, [videoCodec]),
                 ],
             },
-            Certificate
+            _certificate
         );
         sender.LocalIceCandidate += (_, item) => receiver.AddRemoteIceCandidate(item);
         receiver.LocalIceCandidate += (_, item) => sender.AddRemoteIceCandidate(item);

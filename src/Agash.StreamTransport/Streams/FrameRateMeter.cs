@@ -9,7 +9,7 @@ namespace Agash.StreamTransport.Streams;
 /// </summary>
 internal sealed class FrameRateMeter(double initial)
 {
-    private static readonly TimeSpan Window = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan _window = TimeSpan.FromSeconds(1);
 
     private readonly Queue<MediaTime> _times = new();
     private MediaTime _last;
@@ -36,13 +36,13 @@ internal sealed class FrameRateMeter(double initial)
 
         _times.Enqueue(time);
         _last = time;
-        while (time - _times.Peek() > Window)
+        while (time - _times.Peek() > _window)
         {
             _ = _times.Dequeue();
         }
 
         TimeSpan span = time - _times.Peek();
-        if (_times.Count >= 10 && span >= Window * 0.9)
+        if (_times.Count >= 10 && span >= _window * 0.9)
         {
             FramesPerSecond = (_times.Count - 1) / span.TotalSeconds;
         }

@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Net;
+using System.Runtime.InteropServices;
 using Agash.StreamTransport.Adaptation;
 using Agash.StreamTransport.Media;
 using Agash.StreamTransport.WebRtc.Ice;
@@ -26,17 +27,17 @@ internal sealed partial class WebRtcMediaTransport : IMediaTransport, ISignaling
     private const int AudioPayloadType = 111;
 
     // At most one keyframe request per interval, so a burst of loss is not a burst of requests.
-    private static readonly TimeSpan KeyframeRequestInterval = TimeSpan.FromMilliseconds(250);
+    private static readonly TimeSpan _keyframeRequestInterval = TimeSpan.FromMilliseconds(250);
 
     // How long a sequence gap may wait for NACK and RTX to fill it before a keyframe is requested.
-    private static readonly TimeSpan GapPatience = TimeSpan.FromMilliseconds(100);
+    private static readonly TimeSpan _gapPatience = TimeSpan.FromMilliseconds(100);
 
     // How long a description for a non-trickle peer waits for STUN and TURN servers to answer.
-    private static readonly TimeSpan GatherLimit = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan _gatherLimit = TimeSpan.FromSeconds(3);
 
     private readonly ISignalingChannel _signaling;
-    private IDisposable? _incoming;
     private readonly MediaSessionRole _role;
+    private IDisposable? _incoming;
     private readonly WebRtcTransportOptions _options;
     private readonly WebRtcTransportServices _services;
     private readonly ILogger _logger;
@@ -45,6 +46,9 @@ internal sealed partial class WebRtcMediaTransport : IMediaTransport, ISignaling
         TaskCreationOptions.RunContinuationsAsynchronously
     );
     private readonly LateVideo _lateVideo = new();
+
+    private readonly LocalCandidateOutbox _localCandidates;
+
     private PeerConnection? _connection;
     private IReceivedMediaConsumer? _receiver;
     private MediaOffer? _offer;
@@ -59,9 +63,6 @@ internal sealed partial class WebRtcMediaTransport : IMediaTransport, ISignaling
     private long _lastKeyframeRequest;
     private int _started;
     private int _disposed;
-
-    // Whether the description carrying every candidate gathered so far has gone out.
-    private bool _describedCandidates;
 
     public WebRtcMediaTransport(
         ISignalingChannel signaling,
@@ -78,7 +79,8 @@ internal sealed partial class WebRtcMediaTransport : IMediaTransport, ISignaling
         _time = services.Connections.TimeProvider;
         _lastKeyframeRequest =
             _time.GetTimestamp()
-            - (long)(KeyframeRequestInterval.TotalSeconds * _time.TimestampFrequency);
+            - (long)(_keyframeRequestInterval.TotalSeconds * _time.TimestampFrequency);
+        _localCandidates = new LocalCandidateOutbox(candidate => _ = SendCandidateAsync(candidate));
     }
 
     public event EventHandler<TransportState>? StateChanged;
@@ -181,7 +183,7 @@ internal sealed partial class WebRtcMediaTransport : IMediaTransport, ISignaling
                 .ConfigureAwait(false);
         }
 
-        using CancellationTokenRegistration cancel = cancellationToken.Register(
+        await using CancellationTokenRegistration cancel = cancellationToken.Register(
             static state => ((TaskCompletionSource<NegotiatedMedia>)state!).TrySetCanceled(),
             _connected
         );
@@ -250,14 +252,14 @@ internal sealed partial class WebRtcMediaTransport : IMediaTransport, ISignaling
         if (
             _connection is not { } connection
             || _remoteVideoSsrc == 0
-            || _time.GetElapsedTime(last, now) < KeyframeRequestInterval
+            || _time.GetElapsedTime(last, now) < _keyframeRequestInterval
             || Interlocked.CompareExchange(ref _lastKeyframeRequest, now, last) != last
         )
         {
             return;
         }
 
-        _ = SendKeyframeRequestAsync(connection, _remoteVideoSsrc);
+        _ = connection.AskForKeyframeAsync(_remoteVideoSsrc, CancellationToken.None);
     }
 
     public bool TryResume() => _connection?.TryResumeTransmission() ?? true;
@@ -280,6 +282,7 @@ internal sealed partial class WebRtcMediaTransport : IMediaTransport, ISignaling
         }
 
         LogIceRestart();
+        _localCandidates.Hold();
         await SendDescriptionAsync(SdpKind.Offer, connection.RestartIce(), cancellationToken)
             .ConfigureAwait(false);
     }
@@ -388,19 +391,6 @@ internal sealed partial class WebRtcMediaTransport : IMediaTransport, ISignaling
 
     // RFC 3550 section 8.1: a random 32-bit identifier.
     private static uint NewSsrc() => SecureRandom.Ssrc();
-
-    private async Task SendKeyframeRequestAsync(PeerConnection connection, uint ssrc)
-    {
-        try
-        {
-            await connection.RequestKeyframeAsync(ssrc).ConfigureAwait(false);
-        }
-        catch (Exception exception) when (exception is not OutOfMemoryException)
-        {
-            // The next decode failure asks again.
-            LogKeyframeRequestFailed(exception);
-        }
-    }
 
     // The media lines: each kind offered, with the codecs a payload format exists for, in the offer's order.
     private PeerConnectionOptions BuildOptions(
@@ -703,6 +693,11 @@ internal sealed partial class WebRtcMediaTransport : IMediaTransport, ISignaling
             return;
         }
 
+        if (description.Kind == SdpKind.Offer)
+        {
+            _localCandidates.Hold();
+        }
+
         try
         {
             connection.SetRemoteDescription(
@@ -722,6 +717,7 @@ internal sealed partial class WebRtcMediaTransport : IMediaTransport, ISignaling
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             LogNegotiationFailed(exception, description.Kind);
+            _localCandidates.Release();
             _ = _connected.TrySetException(exception);
         }
     }
@@ -753,13 +749,8 @@ internal sealed partial class WebRtcMediaTransport : IMediaTransport, ISignaling
     // A channel that does not trickle gets the candidates inside the description instead; one gathered
     // after the description went out (an interface that came up mid-session) is sent on its own, and a
     // channel that cannot deliver it drops it.
-    private void OnLocalCandidate(object? sender, WebRtcIceCandidate candidate)
-    {
-        if (_signaling.SupportsTrickle || Volatile.Read(ref _describedCandidates))
-        {
-            _ = SendCandidateAsync(candidate);
-        }
-    }
+    private void OnLocalCandidate(object? sender, WebRtcIceCandidate candidate) =>
+        _localCandidates.Add(candidate);
 
     private async Task SendCandidateAsync(WebRtcIceCandidate candidate)
     {
@@ -792,12 +783,11 @@ internal sealed partial class WebRtcMediaTransport : IMediaTransport, ISignaling
         {
             // One description carries every candidate to a peer that takes no others.
             await connection
-                .WhenCandidatesGatheredAsync(GatherLimit, cancellationToken)
+                .WhenCandidatesGatheredAsync(_gatherLimit, cancellationToken)
                 .ConfigureAwait(false);
 
-            // From here a new candidate is sent on its own; one gathered while the description is built
-            // goes both ways, which the peer takes once.
-            Volatile.Write(ref _describedCandidates, true);
+            // One gathered while the description is built goes both ways, which the peer takes once.
+            _localCandidates.Described();
             description = connection.WithLocalCandidates(description);
         }
 
@@ -808,6 +798,7 @@ internal sealed partial class WebRtcMediaTransport : IMediaTransport, ISignaling
             )
             .ConfigureAwait(false);
         LogDescriptionSent(kind);
+        _localCandidates.Release();
     }
 
     [LoggerMessage(1160, LogLevel.Debug, "Peer connection {State}.")]
@@ -858,9 +849,6 @@ internal sealed partial class WebRtcMediaTransport : IMediaTransport, ISignaling
 
     [LoggerMessage(1168, LogLevel.Warning, "The STUN server {Url} did not resolve; it is skipped.")]
     private partial void LogStunUnresolved(string url);
-
-    [LoggerMessage(1169, LogLevel.Debug, "A keyframe request could not be sent.")]
-    private partial void LogKeyframeRequestFailed(Exception exception);
 
     [LoggerMessage(
         1210,
@@ -975,7 +963,7 @@ internal sealed partial class WebRtcMediaTransport : IMediaTransport, ISignaling
             if (_buffer.HasUnresolvedGap)
             {
                 _gapSince ??= now;
-                required |= owner._time.GetElapsedTime(_gapSince.Value, now) >= GapPatience;
+                required |= owner._time.GetElapsedTime(_gapSince.Value, now) >= _gapPatience;
             }
             else
             {
@@ -999,6 +987,7 @@ internal sealed partial class WebRtcMediaTransport : IMediaTransport, ISignaling
 
         public void Dispose() => _buffer.Dispose();
 
+        [StructLayout(LayoutKind.Auto)]
         private readonly record struct Arrival(NtpTime First, NtpTime Last, VideoTiming? Timing);
     }
 

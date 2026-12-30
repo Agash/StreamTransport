@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace Agash.StreamTransport.WebRtc.Sdp;
 
 /// <summary>
@@ -22,6 +24,7 @@ namespace Agash.StreamTransport.WebRtc.Sdp;
 /// <param name="ConferenceTotal">
 /// <c>b=CT</c>, session level: the most all sections together may take.
 /// </param>
+[StructLayout(LayoutKind.Auto)]
 public readonly record struct SdpBandwidth(
     long? ApplicationSpecific = null,
     long? TransportIndependent = null,

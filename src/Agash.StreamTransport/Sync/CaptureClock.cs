@@ -7,18 +7,11 @@ namespace Agash.StreamTransport.Sync;
 /// anchor taken at creation serves every stream of a session, so audio and video captured at the same
 /// instant carry the same NTP time and the receiver lip-syncs them by capture time.
 /// </summary>
-internal sealed class CaptureClock
+/// <param name="clock">The media clock capture times are on.</param>
+internal sealed class CaptureClock(MediaClock clock)
 {
-    private readonly MediaTime _anchorMedia;
-    private readonly NtpTime _anchorWall;
-
-    /// <summary>Initializes a new instance of the <see cref="CaptureClock"/> class: a mapping anchored now.</summary>
-    /// <param name="clock">The media clock capture times are on.</param>
-    public CaptureClock(MediaClock clock)
-    {
-        _anchorMedia = clock.Now;
-        _anchorWall = NtpTime.From(clock.TimeProvider.GetUtcNow());
-    }
+    private readonly MediaTime _anchorMedia = clock.Now;
+    private readonly NtpTime _anchorWall = NtpTime.From(clock.TimeProvider.GetUtcNow());
 
     /// <summary>The wall-clock time of a capture instant.</summary>
     /// <param name="capture">When the media was captured, on the media clock.</param>

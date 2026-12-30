@@ -36,7 +36,7 @@ public sealed class HttpMediaTests
     // A video sink that takes 100 ms to show a frame: the session plays audio 100 ms later to match, from
     // the sink's own OutputLatency, with nothing set by the application.
     [TestMethod]
-    [Timeout(60_000)]
+    [Timeout(60_000, CooperativeCancellation = true)]
     public async Task Whip_VideoSinkLatency_DelaysAudioToMatch()
     {
         AnalyzerWatch watch = new(new TestSignalAnalyzer());
@@ -76,6 +76,7 @@ public sealed class HttpMediaTests
         {
             await publishing.Session.Connected.WaitAsync(
                 TimeSpan.FromSeconds(20),
+                TimeProvider.System,
                 TestContext.CancellationToken
             );
             await watch.UntilAsync(
@@ -103,7 +104,7 @@ public sealed class HttpMediaTests
     }
 
     [TestMethod]
-    [Timeout(60_000)]
+    [Timeout(60_000, CooperativeCancellation = true)]
     public async Task Whip_PublishedTestSignal_ArrivesAndIsInSync()
     {
         AnalyzerWatch watch = new(new TestSignalAnalyzer());
@@ -164,6 +165,7 @@ public sealed class HttpMediaTests
             Assert.IsNotNull(publishing.Resource);
             await publishing.Session.Connected.WaitAsync(
                 TimeSpan.FromSeconds(20),
+                TimeProvider.System,
                 TestContext.CancellationToken
             );
 
@@ -182,7 +184,11 @@ public sealed class HttpMediaTests
             );
         }
 
-        await endedSignal.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken);
+        await endedSignal.Task.WaitAsync(
+            TimeSpan.FromSeconds(5),
+            TimeProvider.System,
+            TestContext.CancellationToken
+        );
 
         TestSignalMeasurement measured = analyzer.Measure();
         Assert.IsLessThan(60, Math.Abs(measured.MeanOffset.TotalMilliseconds), measured.ToString());
@@ -232,7 +238,7 @@ public sealed class HttpMediaTests
     }
 
     [TestMethod]
-    [Timeout(60_000)]
+    [Timeout(60_000, CooperativeCancellation = true)]
     public async Task Whep_PlayedTestSignal_Arrives()
     {
         TestSignalGenerator generator = new();
@@ -268,6 +274,7 @@ public sealed class HttpMediaTests
         {
             await playing.Session.Connected.WaitAsync(
                 TimeSpan.FromSeconds(20),
+                TimeProvider.System,
                 TestContext.CancellationToken
             );
 
@@ -281,7 +288,7 @@ public sealed class HttpMediaTests
     }
 
     [TestMethod]
-    [Timeout(30_000)]
+    [Timeout(30_000, CooperativeCancellation = true)]
     public async Task Endpoints_AnswerTheProtocolsStatusCodes()
     {
         await using WebApplication app = await StartAsync(web =>
@@ -349,7 +356,7 @@ public sealed class HttpMediaTests
     // WHEP section 4.2: HEAD finds the endpoint by application/sdp and the WHEP profile link; WHIP's
     // endpoint has no representation and answers 204 (RFC 9725 section 4.1).
     [TestMethod]
-    [Timeout(30_000)]
+    [Timeout(30_000, CooperativeCancellation = true)]
     public async Task WhepEndpoint_AnswersHeadWithItsProfile()
     {
         await using WebApplication app = await StartAsync(web =>
@@ -380,7 +387,7 @@ public sealed class HttpMediaTests
     // RFC 9725 section 4.4.3: an offer the endpoint has no codec for is refused with 422 and leaves no
     // session behind, never answered with every section rejected.
     [TestMethod]
-    [Timeout(30_000)]
+    [Timeout(30_000, CooperativeCancellation = true)]
     public async Task Whip_OfferWithNoCommonCodec_IsUnprocessable()
     {
         await using WebApplication app = await StartAsync(web =>
@@ -413,7 +420,7 @@ public sealed class HttpMediaTests
     // RFC 9725 section 4.4.2: a WHIP offer is one MediaStream, every section naming it in msid; one
     // without msid, or with sections naming two streams, is refused with 422.
     [TestMethod]
-    [Timeout(30_000)]
+    [Timeout(30_000, CooperativeCancellation = true)]
     [DataRow(null, null)]
     [DataRow("s", "t")]
     public async Task Whip_OfferThatIsNotOneMediaStream_IsUnprocessable(
@@ -450,7 +457,7 @@ public sealed class HttpMediaTests
     // WHEP section 4.3.4: the answer may reject a section the endpoint has nothing for, as long as an
     // audio or video section stays; with none left the offer is refused with 422.
     [TestMethod]
-    [Timeout(30_000)]
+    [Timeout(30_000, CooperativeCancellation = true)]
     [DataRow("H264/90000", HttpStatusCode.Created)]
     [DataRow("X-UNKNOWN/90000", HttpStatusCode.UnprocessableEntity)]
     public async Task Whep_PartialAcceptance_NeedsOneMediaSection(
@@ -500,7 +507,7 @@ public sealed class HttpMediaTests
     }
 
     [TestMethod]
-    [Timeout(60_000)]
+    [Timeout(60_000, CooperativeCancellation = true)]
     public async Task Patch_OnALiveResource_TakesTrickledCandidatesForItsIceSession()
     {
         AnalyzerWatch watch = new(new TestSignalAnalyzer());
@@ -531,6 +538,7 @@ public sealed class HttpMediaTests
         {
             await publishing.Session.Connected.WaitAsync(
                 TimeSpan.FromSeconds(20),
+                TimeProvider.System,
                 TestContext.CancellationToken
             );
             Uri resource = publishing.Resource!;
@@ -609,7 +617,7 @@ public sealed class HttpMediaTests
     }
 
     [TestMethod]
-    [Timeout(90_000)]
+    [Timeout(90_000, CooperativeCancellation = true)]
     public async Task Whip_IceRestart_KeepsMediaFlowing()
     {
         AnalyzerWatch watch = new(new TestSignalAnalyzer());
@@ -645,6 +653,7 @@ public sealed class HttpMediaTests
         {
             await publishing.Session.Connected.WaitAsync(
                 TimeSpan.FromSeconds(20),
+                TimeProvider.System,
                 TestContext.CancellationToken
             );
             await watch.UntilAsync(
@@ -692,7 +701,7 @@ public sealed class HttpMediaTests
     }
 
     [TestMethod]
-    [Timeout(30_000)]
+    [Timeout(30_000, CooperativeCancellation = true)]
     public async Task Options_AdvertisesTheHostsIceServers()
     {
         await using WebApplication app = await StartAsync(
@@ -722,7 +731,7 @@ public sealed class HttpMediaTests
     // RFC 9725 sections 4.1 and 4.6: GET is a 2xx with no content (404 for no such session), and a CORS
     // preflight gets no ICE servers.
     [TestMethod]
-    [Timeout(30_000)]
+    [Timeout(30_000, CooperativeCancellation = true)]
     public async Task GetAndPreflight_AnswerAsTheRfcSays()
     {
         await using WebApplication app = await StartAsync(

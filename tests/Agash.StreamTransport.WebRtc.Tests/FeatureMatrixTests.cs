@@ -19,9 +19,9 @@ public sealed class FeatureMatrixTests
     private const uint SenderFec = 0xAAAA_0003;
     private const uint SenderAudio = 0xAAAA_0004;
 
-    private static readonly RtcCertificate Certificate = RtcCertificate.Generate();
+    private static readonly RtcCertificate _certificate = RtcCertificate.Generate();
 
-    private static readonly SdpCodec H264 = new(
+    private static readonly SdpCodec _h264 = new(
         96,
         "H264",
         90000,
@@ -30,12 +30,12 @@ public sealed class FeatureMatrixTests
         ["nack", "nack pli", "ccm tmmbr"]
     );
 
-    private static readonly SdpCodec Opus = new(111, "opus", 48000, 2, FormatParameters: null, []);
+    private static readonly SdpCodec _opus = new(111, "opus", 48000, 2, FormatParameters: null, []);
 
     public TestContext TestContext { get; set; } = null!;
 
     [TestMethod]
-    [Timeout(90_000)]
+    [Timeout(90_000, CooperativeCancellation = true)]
     [DataRow("mid", true)]
     [DataRow("mid", false)]
     [DataRow("abs-capture-time", true)]
@@ -172,6 +172,46 @@ public sealed class FeatureMatrixTests
         );
     }
 
+    // A send may end later than the call that made it, as over a relay's TCP connection: what is sent then
+    // has to be what was written.
+    [TestMethod]
+    [Timeout(90_000, CooperativeCancellation = true)]
+    public async Task ControlPacket_WhenItsSendIsHeldUp_KeepsItsBytes()
+    {
+        InMemoryIceNetwork network = new();
+        await using PeerConnection sender = Peer(network, "10.0.0.1", sending: true);
+        await using PeerConnection receiver = Peer(network, "10.0.0.2", sending: false);
+        await ConnectAsync(sender, receiver, sender.CreateOffer(), static answer => answer);
+        int held = 0;
+        int changed = 0;
+        network.Hold = async data =>
+        {
+            // RFC 5761 section 4: RTCP's packet types on a shared port.
+            if (data.Length < 12 || data.Span[0] >> 6 != 2 || data.Span[1] is < 192 or > 223)
+            {
+                return;
+            }
+
+            byte[] written = data.ToArray();
+            await Task.Delay(
+                TimeSpan.FromMilliseconds(100),
+                TimeProvider.System,
+                CancellationToken.None
+            );
+            Interlocked.Increment(ref held);
+            if (!data.Span.SequenceEqual(written))
+            {
+                Interlocked.Increment(ref changed);
+            }
+        };
+
+        await SendAsync(sender, frames: 60);
+
+        network.Hold = null;
+        Assert.IsGreaterThan(10, Volatile.Read(ref held));
+        Assert.AreEqual(0, Volatile.Read(ref changed));
+    }
+
     // The offer with one feature taken out: its extension map entry, its feedback, its codec or its
     // capability, as an endpoint that does not support it would offer.
     private static SdpDescription Without(SdpDescription offer, string feature) =>
@@ -256,7 +296,7 @@ public sealed class FeatureMatrixTests
                         "0",
                         SdpMediaKind.Video,
                         sending ? SenderVideo : 0xBBBB_0001,
-                        [H264, Rtx.For(97, 96), FlexFec.Codec(100)]
+                        [_h264, Rtx.For(97, 96), FlexFec.Codec(100)]
                     )
                     {
                         RtxSsrc = sending ? SenderRtx : 0xBBBB_0002,
@@ -267,7 +307,7 @@ public sealed class FeatureMatrixTests
                         "1",
                         SdpMediaKind.Audio,
                         sending ? SenderAudio : 0xBBBB_0004,
-                        [Opus]
+                        [_opus]
                     )
                     {
                         Direction = sending ? SdpDirection.SendOnly : SdpDirection.RecvOnly,
@@ -283,13 +323,13 @@ public sealed class FeatureMatrixTests
                     SmallFrameRoundTrip = TimeSpan.Zero,
                 },
             },
-            Certificate,
+            _certificate,
             controller: new ScreamCongestionController()
         );
 
     private async Task SendAsync(PeerConnection sender, int frames)
     {
-        using PeriodicTimer tick = new(TimeSpan.FromMilliseconds(20));
+        using PeriodicTimer tick = new(TimeSpan.FromMilliseconds(20), TimeProvider.System);
         byte[] video = new byte[900];
         byte[] audio = new byte[80];
         for (uint i = 0; i < frames; i++)
@@ -341,7 +381,11 @@ public sealed class FeatureMatrixTests
         receiver.StateChanged += OnState;
         receiver.SetRemoteDescription(offer, SdpType.Offer);
         sender.SetRemoteDescription(answer(receiver.CreateAnswer()), SdpType.Answer);
-        await connected.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.CancellationToken);
+        await connected.Task.WaitAsync(
+            TimeSpan.FromSeconds(30),
+            TimeProvider.System,
+            TestContext.CancellationToken
+        );
     }
 
     private sealed class Observed

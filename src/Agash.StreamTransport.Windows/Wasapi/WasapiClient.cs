@@ -18,7 +18,7 @@ internal sealed class WasapiClient : IDisposable
     private const uint Stereo = 0x3;
 
     // KSDATAFORMAT_SUBTYPE_IEEE_FLOAT, from ksmedia.h.
-    private static readonly Guid FloatSubFormat = new("00000003-0000-0010-8000-00aa00389b71");
+    private static readonly Guid _floatSubFormat = new("00000003-0000-0010-8000-00aa00389b71");
 
     private readonly ComPtr<IAudioClient> _client;
     private readonly AutoResetEvent _ready = new(initialState: false);
@@ -129,7 +129,7 @@ internal sealed class WasapiClient : IDisposable
                 cbSize = (ushort)(sizeof(WAVEFORMATEXTENSIBLE) - sizeof(WAVEFORMATEX)),
             },
             dwChannelMask = Stereo,
-            SubFormat = FloatSubFormat,
+            SubFormat = _floatSubFormat,
         };
         format.Samples.wValidBitsPerSample = 32;
         const uint Converted =

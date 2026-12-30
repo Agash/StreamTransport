@@ -38,7 +38,7 @@ public sealed class StunBindingServerTests
         );
         UdpReceiveResult response = await udp.ReceiveAsync(TestContext.CancellationToken)
             .AsTask()
-            .WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken);
+            .WaitAsync(TimeSpan.FromSeconds(5), TimeProvider.System, TestContext.CancellationToken);
 
         Assert.IsTrue(StunMessageReader.TryParse(response.Buffer, out StunMessageReader reader));
         Assert.IsTrue(reader.TryGetXorMappedAddress(out IPEndPoint mapped));
@@ -68,7 +68,7 @@ public sealed class StunBindingServerTests
         );
         UdpReceiveResult response = await udp.ReceiveAsync(TestContext.CancellationToken)
             .AsTask()
-            .WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken);
+            .WaitAsync(TimeSpan.FromSeconds(5), TimeProvider.System, TestContext.CancellationToken);
 
         Assert.IsTrue(StunMessageReader.TryParse(response.Buffer, out StunMessageReader reader));
         Assert.AreEqual(StunMessageClass.ErrorResponse, reader.Class);

@@ -6,7 +6,7 @@ namespace Agash.StreamTransport.Codecs.Opus;
 /// <summary>Makes <see cref="OpusAudioDecoder"/>s.</summary>
 public sealed class OpusAudioDecoderFactory : IAudioDecoderFactory
 {
-    private static readonly AudioDecoderInfo Info = new(
+    private static readonly AudioDecoderInfo _info = new(
         "libopus",
         new AudioFormat(SampleFormat.F32, 48_000, 2)
     );
@@ -22,7 +22,7 @@ public sealed class OpusAudioDecoderFactory : IAudioDecoderFactory
     public AudioDecoderInfo? QueryCapabilities(AudioCodecFormat format)
     {
         ArgumentNullException.ThrowIfNull(format);
-        return format.Codec == AudioCodecId.Opus ? Info : null;
+        return format.Codec == AudioCodecId.Opus ? _info : null;
     }
 
     /// <inheritdoc/>

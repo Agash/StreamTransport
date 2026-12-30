@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace Agash.StreamTransport.WebRtc.Rtp;
 
 /// <summary>The header extension values one RTP packet carries; null where it carries none.</summary>
@@ -13,6 +15,7 @@ namespace Agash.StreamTransport.WebRtc.Rtp;
 /// <param name="VideoOrientation">
 /// The CVO byte (3GPP TS 26.114 section 7.4.5): camera, flip, then the rotation in R1 R0.
 /// </param>
+[StructLayout(LayoutKind.Auto)]
 public readonly record struct RtpExtensionValues(
     ulong? AbsoluteCaptureTimeNtp = null,
     VideoTiming? VideoTiming = null,

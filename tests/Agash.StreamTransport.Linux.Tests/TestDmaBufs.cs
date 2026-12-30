@@ -9,11 +9,11 @@ namespace Agash.StreamTransport.Linux.Tests;
 internal static class TestDmaBufs
 {
     // The machine's Vulkan GPU; a test that needs one is inconclusive where there is none (a CI runner).
-    private static readonly Lazy<(VulkanEngine? Engine, string? Missing)> s_engine = new(Create);
+    private static readonly Lazy<(VulkanEngine? Engine, string? Missing)> _engine = new(Create);
 
     public static VulkanEngine Engine =>
-        s_engine.Value.Engine
-        ?? throw new AssertInconclusiveException(s_engine.Value.Missing ?? "No Vulkan GPU.");
+        _engine.Value.Engine
+        ?? throw new AssertInconclusiveException(_engine.Value.Missing ?? "No Vulkan GPU.");
 
     // A pooled picture holding the planes, tightly packed rows each; the pool goes with the picture.
     public static PooledDmaBuf Upload(

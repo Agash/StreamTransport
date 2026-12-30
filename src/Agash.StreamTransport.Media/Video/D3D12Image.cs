@@ -1,6 +1,9 @@
+using System.Runtime.InteropServices;
+
 namespace Agash.StreamTransport.Media;
 
 /// <summary>A Direct3D 12 texture (Windows): a 2D resource with one mip level.</summary>
+[StructLayout(LayoutKind.Auto)]
 public readonly record struct D3D12Image
 {
     /// <summary>Initializes a new instance of the <see cref="D3D12Image"/> struct: a Direct3D 12 texture.</summary>

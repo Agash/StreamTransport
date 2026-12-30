@@ -126,7 +126,7 @@ public sealed class Av1PayloadFormatTests
         );
         Assert.DoesNotContain(
             static p =>
-                (Av1PayloadFormat.Instance.Inspect(p) & RtpPayloadTraits.SequenceStart) != 0,
+                Av1PayloadFormat.Instance.Inspect(p).HasFlag(RtpPayloadTraits.SequenceStart),
             packets.Skip(1)
         );
     }

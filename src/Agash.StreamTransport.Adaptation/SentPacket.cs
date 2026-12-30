@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace Agash.StreamTransport.Adaptation;
 
 /// <summary>A packet a transport put on the wire.</summary>
@@ -8,4 +10,5 @@ namespace Agash.StreamTransport.Adaptation;
 /// <param name="Size">Its size on the wire, in bytes.</param>
 /// <param name="SentAt">When it was sent, on the sender's monotonic clock.</param>
 /// <param name="Class">What it carries.</param>
+[StructLayout(LayoutKind.Auto)]
 public readonly record struct SentPacket(long Id, int Size, TimeSpan SentAt, TrafficClass Class);

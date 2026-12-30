@@ -12,6 +12,7 @@ public sealed class SignalingInbox
 
     private readonly Lock _gate = new();
     private readonly Queue<Delivery> _waiting = new();
+    private bool _descriptionWaits;
     private ISignalingReceiver? _receiver;
     private Task _last = Task.CompletedTask;
 
@@ -42,6 +43,7 @@ public sealed class SignalingInbox
             _receiver = receiver;
             Delivery[] waiting = [.. _waiting];
             _waiting.Clear();
+            _descriptionWaits = false;
             handedOver = InTurn(receiver, waiting, cancellationToken);
         }
 
@@ -68,7 +70,7 @@ public sealed class SignalingInbox
     ) =>
         DeliverAsync(
             (receiver, token) => receiver.OnDescriptionAsync(description, token),
-            replacesWaiting: true,
+            isDescription: true,
             cancellationToken
         );
 
@@ -82,13 +84,13 @@ public sealed class SignalingInbox
     ) =>
         DeliverAsync(
             (receiver, token) => receiver.OnCandidateAsync(candidate, token),
-            replacesWaiting: false,
+            isDescription: false,
             cancellationToken
         );
 
     private ValueTask DeliverAsync(
         Delivery delivery,
-        bool replacesWaiting,
+        bool isDescription,
         CancellationToken cancellationToken
     )
     {
@@ -99,10 +101,16 @@ public sealed class SignalingInbox
                 return new ValueTask(InTurn(receiver, [delivery], cancellationToken));
             }
 
-            // A new description starts the negotiation over, and the candidates before it belong to the old one.
-            if (replacesWaiting)
+            // A second description starts the negotiation over, with candidates of its own. Those that came before
+            // the first are kept: a peer that does not wait for its description to be sent means that one.
+            if (isDescription)
             {
-                _waiting.Clear();
+                if (_descriptionWaits)
+                {
+                    _waiting.Clear();
+                }
+
+                _descriptionWaits = true;
             }
 
             if (_waiting.Count < MostWaiting)

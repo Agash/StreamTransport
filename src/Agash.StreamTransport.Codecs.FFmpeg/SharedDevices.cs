@@ -14,14 +14,14 @@ internal static class SharedDevices
     private static readonly ConcurrentDictionary<
         (FF.HardwareDeviceType Type, string Adapter),
         Lazy<FF.HardwareDevice>
-    > s_devices = new();
+    > _devices = new();
 
     // A reference to the device, opened on first use; the caller disposes it. A device that failed to
     // open is not kept, so the next caller tries again.
     public static FF.HardwareDevice Open(FF.HardwareDeviceType type, FF.GpuAdapter? adapter)
     {
         (FF.HardwareDeviceType, string) key = (type, adapter?.ToString() ?? "default");
-        Lazy<FF.HardwareDevice> device = s_devices.GetOrAdd(
+        Lazy<FF.HardwareDevice> device = _devices.GetOrAdd(
             key,
             static (_, state) =>
                 new Lazy<FF.HardwareDevice>(
@@ -39,7 +39,7 @@ internal static class SharedDevices
         }
         catch
         {
-            _ = s_devices.TryRemove(KeyValuePair.Create(key, device));
+            _ = _devices.TryRemove(KeyValuePair.Create(key, device));
             throw;
         }
     }

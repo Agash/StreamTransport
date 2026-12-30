@@ -15,7 +15,7 @@ public readonly ref struct StunMessageReader
 {
     // RFC 8489 section 14.7's CRC-32 (IEEE 802.3), hardware-accelerated; one per thread, reset per message.
     [ThreadStatic]
-    private static Crc32? t_crc;
+    private static Crc32? _t_crc;
 
     private StunMessageReader(ReadOnlySpan<byte> message)
     {
@@ -432,7 +432,7 @@ public readonly ref struct StunMessageReader
             header[2..],
             (ushort)(precedingMessage.Length - StunHeader.Length + 8)
         );
-        Crc32 crc = t_crc ??= new Crc32();
+        Crc32 crc = _t_crc ??= new Crc32();
         crc.Reset();
         crc.Append(header);
         crc.Append(precedingMessage[StunHeader.Length..]);

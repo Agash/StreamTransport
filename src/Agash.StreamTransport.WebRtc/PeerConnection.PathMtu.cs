@@ -8,7 +8,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Agash.StreamTransport.WebRtc;
 
-/// <summary>
+/// <content>
 /// Path MTU discovery for <see cref="PeerConnection"/> (RFC 8899), the RTP adapter onto
 /// <see cref="PathMtuDiscovery"/>. With RFC 8888 feedback RTP is an acknowledged transport, so the search
 /// runs as QUIC's does (RFC 9000 section 14.3): RTCP feedback acknowledges or loses every packet, probes
@@ -16,7 +16,7 @@ namespace Agash.StreamTransport.WebRtc;
 /// up to the size under test (RFC 8899 section 4.1, probing with application data and padding): the receiver
 /// takes it as a duplicate and drops it, as it does libwebrtc's padding on the RTX stream. Probing needs RTX
 /// and congestion-control feedback agreed with the peer; without them media stays at the base size.
-/// </summary>
+/// </content>
 /// <remarks>
 /// <para>
 /// A probe is an ordinary sent packet of class <see cref="TrafficClass.Probe"/>, as QUIC treats its PMTU

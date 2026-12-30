@@ -18,7 +18,7 @@ public sealed class TestSignalVideoInputProvider(
 {
     private const string Grain = "grain";
 
-    private static readonly ImmutableArray<VideoInputMode> Modes =
+    private static readonly ImmutableArray<VideoInputMode> _modes =
     [
         new(PixelFormat.Nv12, new VideoSize(1920, 1080), 60),
         new(PixelFormat.Nv12, new VideoSize(1920, 1080), 30),
@@ -45,13 +45,13 @@ public sealed class TestSignalVideoInputProvider(
         CancellationToken cancellationToken
     ) =>
         ValueTask.FromResult<ImmutableArray<VideoInputInfo>>([
-            new VideoInputInfo(Name, "signal", "Test signal", MediaInputKind.Generated, Modes),
+            new VideoInputInfo(Name, "signal", "Test signal", MediaInputKind.Generated, _modes),
             new VideoInputInfo(
                 Name,
                 Grain,
                 "Test signal with grain",
                 MediaInputKind.Generated,
-                Modes
+                _modes
             ),
         ]);
 
@@ -66,7 +66,7 @@ public sealed class TestSignalVideoInputProvider(
         ArgumentNullException.ThrowIfNull(request);
         // A generated picture has no native modes: the listed ones are what it offers by default, and a
         // size or rate asked for exactly is made as asked (an even size, as 4:2:0 needs).
-        VideoInputMode mode = request.Choose(Modes) ?? Modes[3];
+        VideoInputMode mode = request.Choose(_modes) ?? _modes[3];
         if (request.Size is { Width: > 0, Height: > 0 } size)
         {
             mode = mode with { Size = new VideoSize(size.Width & ~1, size.Height & ~1) };
@@ -76,6 +76,7 @@ public sealed class TestSignalVideoInputProvider(
         {
             mode = mode with { FrameRate = rate };
         }
+
         return ValueTask.FromResult<IVideoInput>(
             new TestSignalVideoInput(
                 generator,

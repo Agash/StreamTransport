@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace Agash.StreamTransport.Media;
 
 /// <summary>
@@ -10,6 +12,7 @@ namespace Agash.StreamTransport.Media;
 /// How long the producer said the media took to reach it before <see cref="Time"/>; zero when it said
 /// nothing.
 /// </param>
+[StructLayout(LayoutKind.Auto)]
 public readonly record struct MediaTimestamp(
     MediaTime Time,
     TimestampKind Kind,

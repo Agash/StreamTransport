@@ -12,7 +12,7 @@ namespace Agash.StreamTransport.AspNetCore;
 internal sealed partial class HttpMediaResources(ILogger<HttpMediaResources>? logger = null)
     : IAsyncDisposable
 {
-    private static readonly TimeSpan AnswerLimit = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan _answerLimit = TimeSpan.FromSeconds(10);
 
     private readonly ConcurrentDictionary<string, Resource> _resources = new(
         StringComparer.Ordinal
@@ -155,7 +155,7 @@ internal sealed partial class HttpMediaResources(ILogger<HttpMediaResources>? lo
             setup.Started?.Invoke(session);
             await session.StartAsync(cancellationToken).ConfigureAwait(false);
             string answer = await channel
-                .AnswerAsync(offer, AnswerLimit, cancellationToken)
+                .AnswerAsync(offer, _answerLimit, cancellationToken)
                 .ConfigureAwait(false);
             _resources[id] = resource;
             session.StateChanged += (_, state) =>
@@ -197,7 +197,7 @@ internal sealed partial class HttpMediaResources(ILogger<HttpMediaResources>? lo
         try
         {
             answer = await resource
-                .Channel.RestartAsync(offer, AnswerLimit, cancellationToken)
+                .Channel.RestartAsync(offer, _answerLimit, cancellationToken)
                 .ConfigureAwait(false);
         }
         catch (TimeoutException exception)

@@ -16,9 +16,9 @@ namespace Agash.StreamTransport.WebRtc.Tests;
 public sealed class PathSwitchSessionTests
 {
     private const uint VideoSsrc = 0xAAAA_0001;
-    private static readonly ScreamOptions Scream = new() { StartBitrateBps = 1_000_000 };
-    private static readonly RtcCertificate Certificate = RtcCertificate.Generate();
-    private static readonly SdpCodec H264 = new(
+    private static readonly ScreamOptions _scream = new() { StartBitrateBps = 1_000_000 };
+    private static readonly RtcCertificate _certificate = RtcCertificate.Generate();
+    private static readonly SdpCodec _h264 = new(
         96,
         "H264",
         90000,
@@ -30,7 +30,7 @@ public sealed class PathSwitchSessionTests
     public TestContext TestContext { get; set; } = null!;
 
     [TestMethod]
-    [Timeout(90_000)]
+    [Timeout(90_000, CooperativeCancellation = true)]
     public async Task SelectedPathDies_MediaMovesAndCongestionControlStartsOver()
     {
         HashSet<IPAddress> cut = [];
@@ -46,13 +46,13 @@ public sealed class PathSwitchSessionTests
         };
         await using PeerConnection sender = new(
             Options(network, VideoSsrc, "10.0.0.1", "10.1.0.1"),
-            Certificate,
-            controller: new ScreamCongestionController(Scream)
+            _certificate,
+            controller: new ScreamCongestionController(_scream)
         );
         await using PeerConnection receiver = new(
             Options(network, 0xBBBB_0001, "10.0.0.2", "10.1.0.2"),
-            Certificate,
-            controller: new ScreamCongestionController(Scream)
+            _certificate,
+            controller: new ScreamCongestionController(_scream)
         );
         await ConnectAsync(sender, receiver);
 
@@ -71,7 +71,11 @@ public sealed class PathSwitchSessionTests
         // Warm: the standby pair's keep-alives measure its round trip, feedback moves the estimate.
         // Deliberate: a warm-up window; the peer connection exposes no signal that the standby pair has
         // validated and measured its round trip.
-        await Task.Delay(TimeSpan.FromSeconds(6), TestContext.CancellationToken);
+        await Task.Delay(
+            TimeSpan.FromSeconds(6),
+            TimeProvider.System,
+            TestContext.CancellationToken
+        );
         IcePath before = sender.SelectedPath!.Value;
         int keyframesBefore = Volatile.Read(ref keyframeRequests);
         estimates.Clear();
@@ -106,7 +110,7 @@ public sealed class PathSwitchSessionTests
         TestContext.WriteLine($"moved {before.Local} -> {after.Local}");
         Assert.Contains(
             e =>
-                e.TargetBitsPerSecond == Scream.StartBitrateBps
+                e.TargetBitsPerSecond == _scream.StartBitrateBps
                 && e.SmoothedRoundTrip > TimeSpan.Zero,
             estimates,
             "the controller starts over at the start rate, seeded with the new pair's round trip."
@@ -124,7 +128,7 @@ public sealed class PathSwitchSessionTests
     }
 
     [TestMethod]
-    [Timeout(90_000)]
+    [Timeout(90_000, CooperativeCancellation = true)]
     public async Task RepairOverStandby_RetransmitsOnTheOtherInterface()
     {
         IPAddress? mediaPath = null;
@@ -166,13 +170,13 @@ public sealed class PathSwitchSessionTests
         };
         await using PeerConnection sender = new(
             Options(network, VideoSsrc, repairOverStandby: true, "10.0.0.1", "10.1.0.1"),
-            Certificate,
-            controller: new ScreamCongestionController(Scream)
+            _certificate,
+            controller: new ScreamCongestionController(_scream)
         );
         await using PeerConnection receiver = new(
             Options(network, 0xBBBB_0001, "10.0.0.2", "10.1.0.2"),
-            Certificate,
-            controller: new ScreamCongestionController(Scream)
+            _certificate,
+            controller: new ScreamCongestionController(_scream)
         );
         ConcurrentDictionary<ushort, byte> arrived = new();
         TaskCompletionSource repaired = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -192,7 +196,11 @@ public sealed class PathSwitchSessionTests
         // Let the other interface's pairs validate, then stream with loss on the media path.
         // Deliberate: a warm-up window; the peer connection exposes no signal that the standby pairs
         // have validated.
-        await Task.Delay(TimeSpan.FromSeconds(6), TestContext.CancellationToken);
+        await Task.Delay(
+            TimeSpan.FromSeconds(6),
+            TimeProvider.System,
+            TestContext.CancellationToken
+        );
         mediaPath = sender.SelectedPath!.Value.Local.Address;
         using var media = CancellationTokenSource.CreateLinkedTokenSource(
             TestContext.CancellationToken
@@ -205,6 +213,7 @@ public sealed class PathSwitchSessionTests
             {
                 await repaired.Task.WaitAsync(
                     TimeSpan.FromSeconds(10),
+                    TimeProvider.System,
                     TestContext.CancellationToken
                 );
             }
@@ -240,13 +249,13 @@ public sealed class PathSwitchSessionTests
         b.StateChanged += OnState;
         b.SetRemoteDescription(a.CreateOffer(), SdpType.Offer);
         a.SetRemoteDescription(b.CreateAnswer(), SdpType.Answer);
-        await connected.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        await connected.Task.WaitAsync(TimeSpan.FromSeconds(30), TimeProvider.System);
     }
 
     // A frame every 10 ms, a full-size packet and a small one.
     private static async Task SendAsync(PeerConnection sender, CancellationToken cancellationToken)
     {
-        using PeriodicTimer frames = new(TimeSpan.FromMilliseconds(10));
+        using PeriodicTimer frames = new(TimeSpan.FromMilliseconds(10), TimeProvider.System);
         uint timestamp = 0;
         try
         {
@@ -282,7 +291,7 @@ public sealed class PathSwitchSessionTests
             RepairOverStandby = repairOverStandby,
             Media =
             [
-                new MediaLine("0", SdpMediaKind.Video, ssrc, [H264, Rtx.For(97, 96)])
+                new MediaLine("0", SdpMediaKind.Video, ssrc, [_h264, Rtx.For(97, 96)])
                 {
                     RtxSsrc = ssrc + 1,
                 },

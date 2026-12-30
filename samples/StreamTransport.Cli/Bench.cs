@@ -27,7 +27,7 @@ internal static class Bench
                                                 to compare with other encoders on the same pictures
         """;
 
-    private static readonly VideoStorageKind[] s_storages =
+    private static readonly VideoStorageKind[] _storages =
     [
         VideoStorageKind.D3D12,
         VideoStorageKind.D3D11,
@@ -58,7 +58,7 @@ internal static class Bench
             $"{file}: {units.Count} {codec} access units, {units.Count(static u => u.Keyframe)} keyframes"
         );
         VideoCodecFormat format = new(codec);
-        VideoConstraints output = new([.. s_storages], [PixelFormat.Nv12], Device: null);
+        VideoConstraints output = new([.. _storages], [PixelFormat.Nv12], Device: null);
         foreach (IVideoDecoderFactory factory in services.GetServices<IVideoDecoderFactory>())
         {
             if (factory.QueryCapabilities(format, output) is not { } info)
@@ -252,27 +252,27 @@ internal static class Bench
     // finish runs inside the timed span, for work the steps leave in flight.
     private static Measurement Measure(int count, Action<int> step, Action? finish = null)
     {
-        const int warmup = 5;
-        for (int i = 0; i < Math.Min(warmup, count); i++)
+        const int Warmup = 5;
+        for (int i = 0; i < Math.Min(Warmup, count); i++)
         {
             step(i);
         }
 
-        double[] times = new double[Math.Max(0, count - warmup)];
+        double[] times = new double[Math.Max(0, count - Warmup)];
         var self = Process.GetCurrentProcess();
         self.Refresh();
         TimeSpan cpu = self.TotalProcessorTime;
         long allocated = GC.GetTotalAllocatedBytes(precise: true);
-        long started = Stopwatch.GetTimestamp();
-        for (int i = warmup; i < count; i++)
+        long started = TimeProvider.System.GetTimestamp();
+        for (int i = Warmup; i < count; i++)
         {
-            long t = Stopwatch.GetTimestamp();
+            long t = TimeProvider.System.GetTimestamp();
             step(i);
-            times[i - warmup] = Stopwatch.GetElapsedTime(t).TotalMilliseconds;
+            times[i - Warmup] = TimeProvider.System.GetElapsedTime(t).TotalMilliseconds;
         }
 
         finish?.Invoke();
-        double seconds = Stopwatch.GetElapsedTime(started).TotalSeconds;
+        double seconds = TimeProvider.System.GetElapsedTime(started).TotalSeconds;
         self.Refresh();
         return new Measurement(
             times,
@@ -407,7 +407,8 @@ internal static class Bench
         {
             double[] sorted = [.. Times.Order()];
             double median = sorted.Length > 0 ? sorted[sorted.Length / 2] : 0;
-            return FormattableString.Invariant(
+            return string.Create(
+                CultureInfo.InvariantCulture,
                 $"{Times.Length / Seconds, 6:0} fps, median {median:0.0} ms, p99 {(sorted.Length > 0 ? sorted[sorted.Length * 99 / 100] : 0):0.0} ms, max {(sorted.Length > 0 ? sorted[^1] : 0):0.0} ms, over 2x median {sorted.Count(t => t > 2 * median)}, CPU {CpuCores * 100:0}% of a core, {BytesPerFrame:0} B allocated a frame,"
             );
         }

@@ -6,7 +6,7 @@ namespace Agash.StreamTransport.Windows.MediaFoundation;
 /// <summary>Media Foundation, started on first use for the life of the process.</summary>
 internal static class MediaFoundationPlatform
 {
-    private static readonly Lazy<bool> Started = new(static () =>
+    private static readonly Lazy<bool> _started = new(static () =>
     {
         NativeMethods
             .MFStartup(NativeMethods.MF_VERSION, NativeMethods.MFSTARTUP_NOSOCKET)
@@ -84,7 +84,7 @@ internal static class MediaFoundationPlatform
     /// <returns>The attributes, owned by the caller.</returns>
     public static ComPtr<IMFAttributes> Attributes(uint count)
     {
-        _ = Started.Value;
+        _ = _started.Value;
         IMFAttributes* attributes;
 
         // SAFETY: the call returns the attributes with a reference.

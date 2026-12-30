@@ -28,6 +28,9 @@ internal sealed class InMemoryIceNetwork
     /// <summary>Gets or sets sees each datagram's DSCP as it is sent, given the datagram.</summary>
     public Action<byte[], DiffServCodepoint>? Marked { get; set; }
 
+    /// <summary>Gets or sets what a send waits for before it reads its datagram, as one over a full TCP connection does.</summary>
+    public Func<ReadOnlyMemory<byte>, Task>? Hold { get; set; }
+
     /// <summary>A socket factory that offers <paramref name="addresses"/> as this agent's local interfaces.</summary>
     public IIceSocketFactory Factory(params IPAddress[] addresses) =>
         new FakeFactory(this, () => addresses);
@@ -117,15 +120,19 @@ internal sealed class InMemoryIceNetwork
 
         public Task Closed => _closed.Task;
 
-        public ValueTask SendAsync(
+        public async ValueTask SendAsync(
             ReadOnlyMemory<byte> data,
             IPEndPoint destination,
             IpMarking marking,
             CancellationToken cancellationToken = default
         )
         {
+            if (_network.Hold is { } hold)
+            {
+                await hold(data).ConfigureAwait(false);
+            }
+
             _network.Deliver(LocalEndPoint, destination, data.ToArray(), marking);
-            return ValueTask.CompletedTask;
         }
 
         public async ValueTask<IceReceiveResult> ReceiveAsync(

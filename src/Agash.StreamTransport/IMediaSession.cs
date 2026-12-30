@@ -6,7 +6,7 @@ namespace Agash.StreamTransport;
 /// <summary>A media session with one peer.</summary>
 public interface IMediaSession : IAsyncDisposable
 {
-    /// <summary>Gets completes when media can flow; faults when the session fails to connect.</summary>
+    /// <summary>Gets a task that completes when media can flow and faults when the session fails to connect.</summary>
     Task Connected { get; }
 
     /// <summary>Gets where the transport's connection stands.</summary>

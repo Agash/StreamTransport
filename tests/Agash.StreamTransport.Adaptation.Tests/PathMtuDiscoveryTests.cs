@@ -6,25 +6,25 @@ namespace Agash.StreamTransport.Adaptation.Tests;
 public sealed class PathMtuDiscoveryTests
 {
     private const int BlackHoleThreshold = PathMtuDiscovery.BlackHoleThreshold;
-    private static readonly TimeSpan Start = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan _start = TimeSpan.FromSeconds(1);
 
     private long _nextId;
 
     [TestMethod]
     public void BlackHoleDetector_EmptyBurst_IsNoBlackHole()
     {
-        Assert.IsFalse(Search().CheckBlackHole(Start));
+        Assert.IsFalse(Search().CheckBlackHole(_start));
     }
 
     [TestMethod]
     public void BlackHoleDetector_BurstWithANonSuspiciousPacket_IsNotCounted()
     {
         PathMtuDiscovery search = Search();
-        search.OnLost(2, 1300, Start);
-        search.OnLost(3, 1300, Start);
-        search.OnLost(4, 800, Start);
+        search.OnLost(2, 1300, _start);
+        search.OnLost(3, 1300, _start);
+        search.OnLost(4, 800, _start);
 
-        Assert.IsFalse(search.CheckBlackHole(Start));
+        Assert.IsFalse(search.CheckBlackHole(_start));
     }
 
     [TestMethod]
@@ -33,8 +33,8 @@ public sealed class PathMtuDiscoveryTests
         PathMtuDiscovery search = Search();
         for (int i = 0; i < 2; i++)
         {
-            search.OnLost(i, 1300, Start);
-            Assert.IsFalse(search.CheckBlackHole(Start));
+            search.OnLost(i, 1300, _start);
+            Assert.IsFalse(search.CheckBlackHole(_start));
         }
     }
 
@@ -45,26 +45,26 @@ public sealed class PathMtuDiscoveryTests
         for (int i = 0; i < 4; i++)
         {
             // Never contiguous, so each packet is a burst of its own.
-            search.OnLost(i * 2, 1300, Start);
+            search.OnLost(i * 2, 1300, _start);
         }
 
-        Assert.IsTrue(search.CheckBlackHole(Start));
+        Assert.IsTrue(search.CheckBlackHole(_start));
         Assert.AreEqual(1200, search.Current);
         Assert.AreEqual(PathMtuState.SearchComplete, search.State);
-        Assert.IsNull(search.TakeProbe(Start + TimeSpan.FromSeconds(59), int.MaxValue));
-        Assert.IsNotNull(search.TakeProbe(Start + TimeSpan.FromSeconds(60), int.MaxValue));
+        Assert.IsNull(search.TakeProbe(_start + TimeSpan.FromSeconds(59), int.MaxValue));
+        Assert.IsNotNull(search.TakeProbe(_start + TimeSpan.FromSeconds(60), int.MaxValue));
     }
 
     [TestMethod]
     public void CompleteSearch_ResumesWhenTheRaiseIntervalElapses()
     {
         PathMtuDiscovery search = Search(maximum: 9000);
-        _ = DriveToCompletion(search, Start, 1500);
+        _ = DriveToCompletion(search, _start, 1500);
 
-        Assert.IsNull(search.TakeProbe(Start, int.MaxValue));
+        Assert.IsNull(search.TakeProbe(_start, int.MaxValue));
         Assert.AreEqual(PathMtuState.SearchComplete, search.State);
         Assert.AreEqual(1471, search.Current);
-        Assert.AreEqual(5235, search.TakeProbe(Start + TimeSpan.FromSeconds(600), int.MaxValue));
+        Assert.AreEqual(5235, search.TakeProbe(_start + TimeSpan.FromSeconds(600), int.MaxValue));
         Assert.AreEqual(PathMtuState.Searching, search.State);
     }
 
@@ -76,9 +76,9 @@ public sealed class PathMtuDiscoveryTests
         List<int> sizes = [];
         for (int i = 0; i < 4; i++)
         {
-            int size = search.TakeProbe(Start, int.MaxValue)!.Value;
+            int size = search.TakeProbe(_start, int.MaxValue)!.Value;
             sizes.Add(size);
-            search.OnLost(SendProbe(search), size, Start);
+            search.OnLost(SendProbe(search), size, _start);
         }
 
         // The first size is probed three times, then the search halves below it.
@@ -92,9 +92,9 @@ public sealed class PathMtuDiscoveryTests
     {
         PathMtuDiscovery search = Search();
 
-        List<int> probed = DriveToCompletion(search, Start, 1500);
+        List<int> probed = DriveToCompletion(search, _start, 1500);
 
-        Assert.AreSequenceEqual(new[] { 1200, 1326, 1389, 1420, 1452 }, probed);
+        Assert.AreSequenceEqual([1200, 1326, 1389, 1420, 1452], probed);
         Assert.AreEqual(1452, search.Current);
         Assert.AreEqual(PathMtuState.SearchComplete, search.State);
     }
@@ -104,11 +104,10 @@ public sealed class PathMtuDiscoveryTests
     {
         PathMtuDiscovery search = Search(maximum: 10_000);
 
-        List<int> probed = DriveToCompletion(search, Start, 1500);
+        List<int> probed = DriveToCompletion(search, _start, 1500);
 
         Assert.AreSequenceEqual(
-            new[]
-            {
+            [
                 1200,
                 5600,
                 5600,
@@ -132,7 +131,7 @@ public sealed class PathMtuDiscoveryTests
                 1507,
                 1507,
                 1507,
-            },
+            ],
             probed
         );
         Assert.AreEqual(1474, search.Current);
@@ -143,7 +142,7 @@ public sealed class PathMtuDiscoveryTests
     {
         PathMtuDiscovery search = Search(maximum: 65_527);
 
-        _ = DriveToCompletion(search, Start, int.MaxValue);
+        _ = DriveToCompletion(search, _start, int.MaxValue);
 
         Assert.AreEqual(65_527, search.Current);
         Assert.AreEqual(PathMtuState.SearchComplete, search.State);
@@ -158,7 +157,7 @@ public sealed class PathMtuDiscoveryTests
         for (int i = 1; i < 100; i++)
         {
             iterations++;
-            int? size = search.TakeProbe(Start, int.MaxValue);
+            int? size = search.TakeProbe(_start, int.MaxValue);
             if (search.State == PathMtuState.SearchComplete)
             {
                 break;
@@ -168,14 +167,14 @@ public sealed class PathMtuDiscoveryTests
             long id = SendProbe(search);
 
             // Nothing else goes while the probe is out.
-            Assert.IsNull(search.TakeProbe(Start, int.MaxValue));
+            Assert.IsNull(search.TakeProbe(_start, int.MaxValue));
             if (i % 2 == 0)
             {
                 _ = search.OnAcknowledged(id, size.Value);
             }
             else
             {
-                search.OnLost(id, size.Value, Start);
+                search.OnLost(id, size.Value, _start);
             }
         }
 
@@ -190,7 +189,7 @@ public sealed class PathMtuDiscoveryTests
         PathMtuDiscovery search = Search();
 
         Assert.AreEqual(PathMtuState.Base, search.State);
-        Assert.AreEqual(1200, search.TakeProbe(Start, int.MaxValue));
+        Assert.AreEqual(1200, search.TakeProbe(_start, int.MaxValue));
         _ = search.OnAcknowledged(SendProbe(search), 1200);
         Assert.AreEqual(PathMtuState.Searching, search.State);
     }
@@ -203,14 +202,14 @@ public sealed class PathMtuDiscoveryTests
         PathMtuDiscovery search = Search();
         for (int i = 0; i < 3; i++)
         {
-            Assert.AreEqual(1200, search.TakeProbe(Start, int.MaxValue));
-            search.OnLost(SendProbe(search), 1200, Start);
+            Assert.AreEqual(1200, search.TakeProbe(_start, int.MaxValue));
+            search.OnLost(SendProbe(search), 1200, _start);
         }
 
         Assert.AreEqual(PathMtuState.Error, search.State);
         Assert.AreEqual(1200, search.Current);
-        Assert.IsNull(search.TakeProbe(Start + TimeSpan.FromSeconds(59), int.MaxValue));
-        Assert.AreEqual(1200, search.TakeProbe(Start + TimeSpan.FromSeconds(60), int.MaxValue));
+        Assert.IsNull(search.TakeProbe(_start + TimeSpan.FromSeconds(59), int.MaxValue));
+        Assert.AreEqual(1200, search.TakeProbe(_start + TimeSpan.FromSeconds(60), int.MaxValue));
         Assert.AreEqual(PathMtuState.Base, search.State);
     }
 
@@ -221,22 +220,22 @@ public sealed class PathMtuDiscoveryTests
         PathMtuDiscovery search = Search();
         _ = search.OnAcknowledged(SendProbe(TakeBase(search)), 1200);
 
-        Assert.IsNull(search.TakeProbe(Start, 1300));
-        Assert.IsNull(search.TakeProbe(Start, 1300));
-        Assert.AreEqual(1326, search.TakeProbe(Start, 1400));
+        Assert.IsNull(search.TakeProbe(_start, 1300));
+        Assert.IsNull(search.TakeProbe(_start, 1300));
+        Assert.AreEqual(1326, search.TakeProbe(_start, 1400));
     }
 
     [TestMethod]
     public void PathChange_ConfirmsTheBaseAgain()
     {
         PathMtuDiscovery search = Search();
-        _ = DriveToCompletion(search, Start, 1500);
+        _ = DriveToCompletion(search, _start, 1500);
 
         Assert.IsTrue(search.OnPathChanged());
         Assert.AreEqual(1200, search.Current);
         Assert.AreEqual(PathMtuState.Base, search.State);
-        List<int> probed = DriveToCompletion(search, Start, 1300);
-        Assert.AreSequenceEqual(new[] { 1200, 1326 }, probed.Take(2).ToArray());
+        List<int> probed = DriveToCompletion(search, _start, 1300);
+        Assert.AreSequenceEqual([1200, 1326], [.. probed.Take(2)]);
         Assert.IsLessThanOrEqualTo(1300, search.Current);
         Assert.IsGreaterThan(1300 - 20, search.Current);
     }
@@ -249,12 +248,12 @@ public sealed class PathMtuDiscoveryTests
         _ = search.OnAcknowledged((BlackHoleThreshold + 1) * 2, 1300);
         for (int i = 0; i < BlackHoleThreshold; i++)
         {
-            search.OnLost(i * 2, 1400, Start);
+            search.OnLost(i * 2, 1400, _start);
         }
 
-        Assert.IsFalse(search.CheckBlackHole(Start));
-        search.OnLost(BlackHoleThreshold * 2, 1400, Start);
-        Assert.IsTrue(search.CheckBlackHole(Start));
+        Assert.IsFalse(search.CheckBlackHole(_start));
+        search.OnLost(BlackHoleThreshold * 2, 1400, _start);
+        Assert.IsTrue(search.CheckBlackHole(_start));
     }
 
     [TestMethod]
@@ -264,10 +263,10 @@ public sealed class PathMtuDiscoveryTests
         _ = search.OnAcknowledged((BlackHoleThreshold + 1) * 2, 1500);
         for (int i = 0; i < BlackHoleThreshold + 1; i++)
         {
-            search.OnLost(i * 2, 1400, Start);
+            search.OnLost(i * 2, 1400, _start);
         }
 
-        Assert.IsFalse(search.CheckBlackHole(Start));
+        Assert.IsFalse(search.CheckBlackHole(_start));
     }
 
     [TestMethod]
@@ -277,10 +276,10 @@ public sealed class PathMtuDiscoveryTests
         _ = search.OnAcknowledged(0, 1500);
         for (int i = 0; i < BlackHoleThreshold + 1; i++)
         {
-            search.OnLost(i * 2, 1400, Start);
+            search.OnLost(i * 2, 1400, _start);
         }
 
-        Assert.IsTrue(search.CheckBlackHole(Start));
+        Assert.IsTrue(search.CheckBlackHole(_start));
     }
 
     [TestMethod]
@@ -290,11 +289,11 @@ public sealed class PathMtuDiscoveryTests
         _ = search.OnAcknowledged((BlackHoleThreshold + 1) * 3, 1400);
         for (int i = 0; i < BlackHoleThreshold + 1; i++)
         {
-            search.OnLost(i * 3, 1500, Start);
-            search.OnLost((i * 3) + 1, 1300, Start);
+            search.OnLost(i * 3, 1500, _start);
+            search.OnLost((i * 3) + 1, 1300, _start);
         }
 
-        Assert.IsFalse(search.CheckBlackHole(Start));
+        Assert.IsFalse(search.CheckBlackHole(_start));
     }
 
     [TestMethod]
@@ -304,13 +303,13 @@ public sealed class PathMtuDiscoveryTests
         _ = search.OnAcknowledged((BlackHoleThreshold + 1) * 3, 1400);
         for (int i = 0; i < BlackHoleThreshold; i++)
         {
-            search.OnLost(i * 3, 1500, Start);
-            search.OnLost((i * 3) + 1, 1500, Start);
+            search.OnLost(i * 3, 1500, _start);
+            search.OnLost((i * 3) + 1, 1500, _start);
         }
 
-        Assert.IsFalse(search.CheckBlackHole(Start));
-        search.OnLost(BlackHoleThreshold * 3, 1500, Start);
-        Assert.IsTrue(search.CheckBlackHole(Start));
+        Assert.IsFalse(search.CheckBlackHole(_start));
+        search.OnLost(BlackHoleThreshold * 3, 1500, _start);
+        Assert.IsTrue(search.CheckBlackHole(_start));
     }
 
     [TestMethod]
@@ -320,11 +319,11 @@ public sealed class PathMtuDiscoveryTests
         _ = search.OnAcknowledged((BlackHoleThreshold + 1) * 4, 1400);
         for (int i = 0; i < BlackHoleThreshold + 1; i++)
         {
-            search.OnLost(i * 4, 1500, Start);
-            search.OnLost((i * 4) + 2, 1300, Start);
+            search.OnLost(i * 4, 1500, _start);
+            search.OnLost((i * 4) + 2, 1300, _start);
         }
 
-        Assert.IsTrue(search.CheckBlackHole(Start));
+        Assert.IsTrue(search.CheckBlackHole(_start));
     }
 
     [TestMethod]
@@ -334,16 +333,16 @@ public sealed class PathMtuDiscoveryTests
         _ = search.OnAcknowledged((BlackHoleThreshold + 1) * 2, 1400);
         for (int i = 0; i < BlackHoleThreshold + 1; i++)
         {
-            search.OnLost(i * 2, 1300, Start);
+            search.OnLost(i * 2, 1300, _start);
         }
 
-        Assert.IsFalse(search.CheckBlackHole(Start), "losses before a larger delivery");
+        Assert.IsFalse(search.CheckBlackHole(_start), "losses before a larger delivery");
         for (int i = 0; i < BlackHoleThreshold + 1; i++)
         {
-            search.OnLost((BlackHoleThreshold + 1 + i) * 2, 1300, Start);
+            search.OnLost((BlackHoleThreshold + 1 + i) * 2, 1300, _start);
         }
 
-        Assert.IsTrue(search.CheckBlackHole(Start), "losses after it");
+        Assert.IsTrue(search.CheckBlackHole(_start), "losses after it");
     }
 
     [TestMethod]
@@ -354,19 +353,19 @@ public sealed class PathMtuDiscoveryTests
         _ = search.OnAcknowledged((BlackHoleThreshold + 1) * 2, 1400);
         for (int i = 0; i < BlackHoleThreshold + 1; i++)
         {
-            search.OnLost((i * 2) + 1, 1400, Start);
+            search.OnLost((i * 2) + 1, 1400, _start);
         }
 
         Assert.IsFalse(
-            search.CheckBlackHole(Start),
+            search.CheckBlackHole(_start),
             "full-size losses before a full-size delivery"
         );
         for (int i = 0; i < BlackHoleThreshold + 1; i++)
         {
-            search.OnLost(((BlackHoleThreshold + 1 + i) * 2) + 1, 1400, Start);
+            search.OnLost(((BlackHoleThreshold + 1 + i) * 2) + 1, 1400, _start);
         }
 
-        Assert.IsTrue(search.CheckBlackHole(Start), "full-size losses after the last delivery");
+        Assert.IsTrue(search.CheckBlackHole(_start), "full-size losses after the last delivery");
     }
 
     [TestMethod]
@@ -375,13 +374,13 @@ public sealed class PathMtuDiscoveryTests
         PathMtuDiscovery search = Search();
         for (int i = 0; i < BlackHoleThreshold; i++)
         {
-            search.OnLost(i * 2, 1400, Start);
+            search.OnLost(i * 2, 1400, _start);
         }
 
         _ = search.OnAcknowledged(BlackHoleThreshold * 2, 1400);
-        search.OnLost((BlackHoleThreshold * 2) + 1, 1400, Start);
+        search.OnLost((BlackHoleThreshold * 2) + 1, 1400, _start);
 
-        Assert.IsFalse(search.CheckBlackHole(Start));
+        Assert.IsFalse(search.CheckBlackHole(_start));
     }
 
     private static PathMtuDiscovery Search(int maximum = 1452) =>
@@ -389,7 +388,7 @@ public sealed class PathMtuDiscoveryTests
 
     private static PathMtuDiscovery TakeBase(PathMtuDiscovery search)
     {
-        Assert.AreEqual(1200, search.TakeProbe(Start, int.MaxValue));
+        Assert.AreEqual(1200, search.TakeProbe(_start, int.MaxValue));
         return search;
     }
 

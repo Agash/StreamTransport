@@ -9,38 +9,50 @@ namespace Agash.StreamTransport.Codecs.FFmpeg;
 // device are known, with the input adapter for that storage; later frames must come the same way. A
 // rate change the encoder cannot take while running reopens it on the next frame with a keyframe, so
 // congestion control reaches every backend.
-internal sealed partial class FFmpegVideoEncoder : IVideoEncoder
+internal sealed partial class FFmpegVideoEncoder(
+    BackendSpec spec,
+    FF.Codec codec,
+    VideoEncoderConfiguration configuration,
+    VideoEncoderInfo info,
+    FF.GpuAdapter? adapter,
+    ImmutableDictionary<string, string> privateOptions,
+    bool forcesKeyframes,
+    ILogger logger,
+    FFmpegCodecMetrics? metrics = null,
+    TimeProvider? timeProvider = null,
+    AlphaLayerCeiling? ceiling = null
+) : IVideoEncoder
 {
     // Timestamps go through FFmpeg on the RTP video clock.
-    private static readonly FF.Rational TimeBase = new(1, 90_000);
-    private static readonly TimeSpan OutputWindow = TimeSpan.FromSeconds(1);
+    private static readonly FF.Rational _timeBase = new(1, 90_000);
+    private static readonly TimeSpan _outputWindow = TimeSpan.FromSeconds(1);
 
-    private readonly BackendSpec _spec;
-    private readonly FF.Codec _codec;
-    private readonly VideoCodecId _codecId;
-    private readonly FF.GpuAdapter? _adapter;
-    private readonly ImmutableDictionary<string, string> _privateOptions;
-    private readonly bool _forcesKeyframes;
-    private readonly ILogger _logger;
+    private readonly BackendSpec _spec = spec;
+    private readonly FF.Codec _codec = codec;
+    private readonly VideoCodecId _codecId = configuration.Format.Codec;
+    private readonly FF.GpuAdapter? _adapter = adapter;
+    private readonly ImmutableDictionary<string, string> _privateOptions = privateOptions;
+    private readonly bool _forcesKeyframes = forcesKeyframes;
+    private readonly ILogger _logger = logger;
     private readonly Lock _gate = new();
     private readonly TimestampRing _timestamps = new();
 
     // GPU frames the encoder reads after Encode returns, kept until the packet made from each comes out.
     private readonly Queue<(long Pts, VideoFrameLease Frame)> _reading = new();
-    private readonly FFmpegCodecMetrics? _metrics;
-    private readonly TimeProvider _time;
+    private readonly FFmpegCodecMetrics? _metrics = metrics;
+    private readonly TimeProvider _time = timeProvider ?? TimeProvider.System;
 
     // The rate ceiling of an encoder with an alpha layer; null for every other, whose ceiling is its rate.
-    private readonly AlphaLayerCeiling? _ceiling;
+    private readonly AlphaLayerCeiling? _ceiling = ceiling;
+    private readonly ManualResetEventSlim _prepareOpened = new(initialState: true);
 
     // When the encoder last refused a frame of an alpha layer.
     private long? _refusedAt;
-    private readonly ManualResetEventSlim _prepareOpened = new(initialState: true);
-    private VideoEncoderConfiguration _configuration;
+    private VideoEncoderConfiguration _configuration = configuration;
 
     // The rate the encoder works to, apart from the configuration: congestion control moves it every few
     // feedback reports, and a copied configuration each time would be garbage.
-    private RateTarget _rate;
+    private RateTarget _rate = configuration.Rate;
 
     // When the last rate change that cost a keyframe was made, as a timestamp of the encoder's clock.
     private long _keyframedRateChange = long.MinValue;
@@ -70,38 +82,10 @@ internal sealed partial class FFmpegVideoEncoder : IVideoEncoder
     private bool _preparing;
     private string? _preparedAgain;
 
-    public FFmpegVideoEncoder(
-        BackendSpec spec,
-        FF.Codec codec,
-        VideoEncoderConfiguration configuration,
-        VideoEncoderInfo info,
-        FF.GpuAdapter? adapter,
-        ImmutableDictionary<string, string> privateOptions,
-        bool forcesKeyframes,
-        ILogger logger,
-        FFmpegCodecMetrics? metrics = null,
-        TimeProvider? timeProvider = null,
-        AlphaLayerCeiling? ceiling = null
-    )
-    {
-        _ceiling = ceiling;
-        _forcesKeyframes = forcesKeyframes;
-        _metrics = metrics;
-        _time = timeProvider ?? TimeProvider.System;
-        _spec = spec;
-        _codec = codec;
-        _codecId = configuration.Format.Codec;
-        _configuration = configuration;
-        _rate = configuration.Rate;
-        _adapter = adapter;
-        _privateOptions = privateOptions;
-        _logger = logger;
-        Info = info;
-    }
+    public VideoEncoderInfo Info { get; } = info;
 
-    public VideoEncoderInfo Info { get; }
-
-    private double OutputBitsPerSecond => Decayed(_time.GetTimestamp()) / OutputWindow.TotalSeconds;
+    private double OutputBitsPerSecond =>
+        Decayed(_time.GetTimestamp()) / _outputWindow.TotalSeconds;
 
     private TimeSpan RisingFor =>
         _risingSince == long.MinValue ? TimeSpan.Zero : _time.GetElapsedTime(_risingSince);
@@ -212,7 +196,7 @@ internal sealed partial class FFmpegVideoEncoder : IVideoEncoder
             _lastPts = pts;
             _timestamps.Add(pts, frame.Timestamp);
             session.Frame.PresentationTimestamp = pts;
-            session.Frame.TimeBase = TimeBase;
+            session.Frame.TimeBase = _timeBase;
             session.Frame.PictureType =
                 request.Keyframe || _keyframePending ? FF.PictureType.I : FF.PictureType.None;
             _keyframePending = false;
@@ -400,7 +384,7 @@ internal sealed partial class FFmpegVideoEncoder : IVideoEncoder
     internal void WaitForPrepared() => _prepareOpened.Wait();
 
     private static long ToPts(MediaTime time) =>
-        (long)((Int128)time.Nanoseconds * TimeBase.Denominator / 1_000_000_000);
+        (long)((Int128)time.Nanoseconds * _timeBase.Denominator / 1_000_000_000);
 
     private static FF.Rational FrameRate(double framesPerSecond) =>
         framesPerSecond <= 0 ? new FF.Rational(30, 1)
@@ -493,7 +477,7 @@ internal sealed partial class FFmpegVideoEncoder : IVideoEncoder
         if (
             Info.RateChange == RateChange.InPlace
             && session.Rate.Next(
-                TimeSpan.FromSeconds(pts / (double)TimeBase.Denominator),
+                TimeSpan.FromSeconds(pts / (double)_timeBase.Denominator),
                 _rate.BitsPerSecond
             )
                 is { } rate
@@ -517,7 +501,7 @@ internal sealed partial class FFmpegVideoEncoder : IVideoEncoder
 
         RateTarget held = new(session.BitsPerSecond, _openedFramesPerSecond);
         var passed = TimeSpan.FromSeconds(
-            Math.Max(0, pts - (session.GivenAt ?? pts)) / (double)TimeBase.Denominator
+            Math.Max(0, pts - (session.GivenAt ?? pts)) / (double)_timeBase.Denominator
         );
         long ceiling = Math.Max(
             _ceiling.For(held, _configuration.Size),
@@ -556,7 +540,7 @@ internal sealed partial class FFmpegVideoEncoder : IVideoEncoder
         {
             // One refusal costs a frame. A second one soon after means that the ceiling is too low.
             long pts = session.Frame.PresentationTimestamp ?? 0;
-            bool again = _refusedAt is { } before && pts - before <= TimeBase.Denominator;
+            bool again = _refusedAt is { } before && pts - before <= _timeBase.Denominator;
             _refusedAt = pts;
             RateTarget held = new(session.BitsPerSecond, _openedFramesPerSecond);
             long refused = Math.Max(session.Given.Ceiling, _ceiling.For(held, _configuration.Size));
@@ -601,7 +585,7 @@ internal sealed partial class FFmpegVideoEncoder : IVideoEncoder
             ? 0
             : _outputBits
                 * Math.Exp(
-                    -_time.GetElapsedTime(_outputAt, now).TotalSeconds / OutputWindow.TotalSeconds
+                    -_time.GetElapsedTime(_outputAt, now).TotalSeconds / _outputWindow.TotalSeconds
                 );
 
     // The encoder input the backend declares for the frame's storage.
@@ -689,7 +673,7 @@ internal sealed partial class FFmpegVideoEncoder : IVideoEncoder
                 Width = size.Width,
                 Height = size.Height,
                 PixelFormat = input.ContextFormat,
-                TimeBase = TimeBase,
+                TimeBase = _timeBase,
                 FrameRate = FrameRate(rate.FramesPerSecond),
                 GopSize = EncoderSettings.GopSize(
                     _configuration.KeyframeInterval,
@@ -1003,7 +987,7 @@ internal sealed partial class FFmpegVideoEncoder : IVideoEncoder
             }
 
             return MediaTimestamp.Observed(
-                new MediaTime(pts * 1_000_000_000 / TimeBase.Denominator)
+                new MediaTime(pts * 1_000_000_000 / _timeBase.Denominator)
             );
         }
     }

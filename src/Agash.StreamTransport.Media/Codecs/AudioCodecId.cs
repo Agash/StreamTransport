@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Diagnostics.CodeAnalysis;
 
 namespace Agash.StreamTransport.Media;
 
@@ -43,7 +44,8 @@ public readonly struct AudioCodecId : IEquatable<AudioCodecId>
         string.Equals(Name, other.Name, StringComparison.OrdinalIgnoreCase);
 
     /// <inheritdoc/>
-    public override bool Equals(object? obj) => obj is AudioCodecId other && Equals(other);
+    public override bool Equals([NotNullWhen(true)] object? obj) =>
+        obj is AudioCodecId other && Equals(other);
 
     /// <inheritdoc/>
     public override int GetHashCode() => StringComparer.OrdinalIgnoreCase.GetHashCode(Name);

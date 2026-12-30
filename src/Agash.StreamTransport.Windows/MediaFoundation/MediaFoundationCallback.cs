@@ -13,12 +13,14 @@ internal sealed class MediaFoundationCallback : IDisposable
     private const int Ok = 0;
     private const int NoInterface = unchecked((int)0x80004002);
 
-    private static readonly Guid Unknown = new("00000000-0000-0000-c000-000000000046");
-    private static readonly Guid SourceReaderCallback = new("deec8d99-fa1d-4d82-84c2-2c8969944867");
+    private static readonly Guid _unknown = new("00000000-0000-0000-c000-000000000046");
+    private static readonly Guid _sourceReaderCallback = new(
+        "deec8d99-fa1d-4d82-84c2-2c8969944867"
+    );
 
     // Native code keeps the table's address: a field of this kind is never moved.
     [FixedAddressValueType]
-    private static readonly Methods Table = CreateTable();
+    private static readonly Methods _table = CreateTable();
 
     private readonly Action<MediaFoundationAnswer> _answered;
     private readonly Action _flushed;
@@ -39,7 +41,7 @@ internal sealed class MediaFoundationCallback : IDisposable
             _object = (ComObject*)NativeMemory.Alloc((nuint)sizeof(ComObject));
             *_object = new ComObject
             {
-                Methods = (Methods*)Unsafe.AsPointer(ref Unsafe.AsRef(in Table)),
+                Methods = (Methods*)Unsafe.AsPointer(ref Unsafe.AsRef(in _table)),
                 Owner = GCHandle<MediaFoundationCallback>.ToIntPtr(
                     new GCHandle<MediaFoundationCallback>(this)
                 ),
@@ -113,7 +115,7 @@ internal sealed class MediaFoundationCallback : IDisposable
     {
         unsafe
         {
-            if (*id != Unknown && *id != SourceReaderCallback)
+            if (*id != _unknown && *id != _sourceReaderCallback)
             {
                 *result = null;
                 return NoInterface;
@@ -177,6 +179,7 @@ internal sealed class MediaFoundationCallback : IDisposable
     [UnmanagedCallersOnly]
     private static int OnEvent(ComObject* self, uint stream, void* mediaEvent) => Ok;
 
+    [StructLayout(LayoutKind.Sequential)]
     private struct ComObject
     {
         public Methods* Methods;

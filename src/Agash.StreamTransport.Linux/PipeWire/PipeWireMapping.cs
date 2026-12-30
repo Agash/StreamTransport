@@ -11,7 +11,7 @@ internal static class PipeWireMapping
 {
     // How far a producer's timestamp may be from now and still be taken as a time on the monotonic
     // clock. Producers that stamp with a clock of their own (a running time from zero) land far outside.
-    private static readonly TimeSpan PlausibleSkew = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan _plausibleSkew = TimeSpan.FromSeconds(5);
 
     public static PixelFormat? ToMedia(PipeWireFormat format) =>
         format switch
@@ -140,7 +140,7 @@ internal static class PipeWireMapping
     /// </summary>
     public static MediaTimestamp Timestamp(long? presentation, long? queued, MediaTime now)
     {
-        if (presentation is { } pts && Math.Abs(now.Nanoseconds - pts) < PlausibleSkew.Ticks * 100)
+        if (presentation is { } pts && Math.Abs(now.Nanoseconds - pts) < _plausibleSkew.Ticks * 100)
         {
             return MediaTimestamp.Captured(new MediaTime(pts));
         }

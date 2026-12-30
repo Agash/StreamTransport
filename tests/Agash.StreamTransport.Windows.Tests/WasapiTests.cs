@@ -18,26 +18,30 @@ public sealed class WasapiTests
 
         float[] read = new float[6];
         Assert.AreEqual(4, ring.Read(read));
-        Assert.AreSequenceEqual(new float[] { 2, 3, 4, 5, 0, 0 }, read);
+        Assert.AreSequenceEqual([2, 3, 4, 5, 0, 0], read);
         Assert.AreEqual(0, ring.Read(read));
 
         ring.Write([6, 7, 8, 9, 10]);
         Assert.AreEqual(4, ring.Read(read));
-        Assert.AreSequenceEqual(new float[] { 7, 8, 9, 10 }, read[..4]);
+        Assert.AreSequenceEqual([7, 8, 9, 10], read[..4]);
     }
 
     // Plays a quiet tone on the default output for a moment and hears it back through loopback, at the
     // level the output's volume leaves it. A muted output is unmuted for the test and muted again after.
     [TestMethod]
     [TestCategory("Integration")]
-    [Timeout(20_000)]
+    [Timeout(20_000, CooperativeCancellation = true)]
     public async Task SinkToLoopbackSource_CarriesTheToneWithCaptureTimes()
     {
         using WasapiAudioSink sink = new();
         TimeSpan latency;
         try
         {
-            await sink.Started.WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken);
+            await sink.Started.WaitAsync(
+                TimeSpan.FromSeconds(5),
+                TimeProvider.System,
+                TestContext.CancellationToken
+            );
             latency = sink.OutputLatency!.Value;
         }
         catch (COMException exception)
@@ -56,7 +60,7 @@ public sealed class WasapiTests
         using IDisposable connection = source.Connect(heard);
 
         // Half a second of tone, pushed a period at a time as a decoder would.
-        using (PeriodicTimer period = new(TimeSpan.FromMilliseconds(10)))
+        using (PeriodicTimer period = new(TimeSpan.FromMilliseconds(10), TimeProvider.System))
         {
             for (
                 int chunk = 0;
@@ -84,7 +88,11 @@ public sealed class WasapiTests
             }
         }
 
-        await heard.Done.WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken);
+        await heard.Done.WaitAsync(
+            TimeSpan.FromSeconds(5),
+            TimeProvider.System,
+            TestContext.CancellationToken
+        );
         // A 0.02 sine is 0.0141 RMS; half that after the volume leaves room for the mixer's limiter. An
         // output that applies its volume in hardware hands loopback the full level, which passes too.
         double expected = 0.02 / Math.Sqrt(2) * volume.Gain;

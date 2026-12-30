@@ -3,11 +3,11 @@ using Agash.StreamTransport.WebRtc.Sdp;
 
 namespace Agash.StreamTransport.WebRtc;
 
-/// <summary>
+/// <content>
 /// Bandwidth lines (RFC 8829 section 5.10): a line this side receives says how much RTP the peer may send
 /// on it (<c>b=TIAS</c>, RFC 3890, with the <c>b=AS</c> it derives from), and the peer's lines limit what
 /// this side sends, per section and in total (<c>b=CT</c>).
-/// </summary>
+/// </content>
 public sealed partial class PeerConnection
 {
     // The overhead JSEP takes off AS for TIAS: 50 packets a second of 40-byte headers.
@@ -93,6 +93,8 @@ public sealed partial class PeerConnection
             };
     }
 
+    // The line of a section: the same mid and kind, else the same kind. A peer's offer numbers its
+    // sections its own way (a browser may put video first), so the kind decides.
     private MediaLine? LineFor(string mid, SdpMediaKind kind) =>
         _options.Media.FirstOrDefault(l => l.Mid == mid && l.Kind == kind)
         ?? _options.Media.FirstOrDefault(l => l.Kind == kind);

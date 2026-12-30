@@ -5,8 +5,8 @@ namespace Agash.StreamTransport.Codecs.FFmpeg.Tests;
 [TestClass]
 public sealed class ProcessorTests
 {
-    private static readonly FFmpegVideoProcessorFactory Factory = new();
-    private static readonly VideoStreamDescription I420Input = new(
+    private static readonly FFmpegVideoProcessorFactory _factory = new();
+    private static readonly VideoStreamDescription _i420Input = new(
         VideoStorageKind.Cpu,
         PixelFormat.I420,
         Pictures.Size
@@ -15,8 +15,8 @@ public sealed class ProcessorTests
     [TestMethod]
     public void Process_I420ToHalfSizeNv12_KeepsThePicture()
     {
-        using IVideoProcessor processor = Factory.Create(
-            I420Input,
+        using IVideoProcessor processor = _factory.Create(
+            _i420Input,
             new VideoProcessing(VideoConstraints.Cpu(PixelFormat.Nv12), new VideoSize(160, 120))
         );
         Recorder recorder = new();
@@ -33,8 +33,8 @@ public sealed class ProcessorTests
     [TestMethod]
     public void Process_VideoRangeToFullRange_StretchesTheLevels()
     {
-        using IVideoProcessor processor = Factory.Create(
-            I420Input,
+        using IVideoProcessor processor = _factory.Create(
+            _i420Input,
             new VideoProcessing(
                 VideoConstraints.Cpu(PixelFormat.Nv12),
                 Color: VideoColor.Bt709 with
@@ -56,8 +56,8 @@ public sealed class ProcessorTests
     [TestMethod]
     public void Process_GreyToBgra_GivesEqualChannels()
     {
-        using IVideoProcessor processor = Factory.Create(
-            I420Input,
+        using IVideoProcessor processor = _factory.Create(
+            _i420Input,
             new VideoProcessing(VideoConstraints.Cpu(PixelFormat.Bgra))
         );
         Recorder recorder = new();
@@ -76,8 +76,8 @@ public sealed class ProcessorTests
     [TestMethod]
     public void Retain_Output_StaysValidAfterTheNextFrame()
     {
-        using IVideoProcessor processor = Factory.Create(
-            I420Input,
+        using IVideoProcessor processor = _factory.Create(
+            _i420Input,
             new VideoProcessing(VideoConstraints.Cpu(PixelFormat.Nv12))
         );
         Keeper keeper = new();
@@ -97,18 +97,18 @@ public sealed class ProcessorTests
         VideoProcessing toNv12 = new(VideoConstraints.Cpu(PixelFormat.Nv12));
 
         Assert.IsNull(
-            Factory.QueryCapabilities(I420Input with { Storage = VideoStorageKind.D3D11 }, toNv12)
+            _factory.QueryCapabilities(_i420Input with { Storage = VideoStorageKind.D3D11 }, toNv12)
         );
         Assert.IsNull(
-            Factory.QueryCapabilities(
-                I420Input,
+            _factory.QueryCapabilities(
+                _i420Input,
                 new VideoProcessing(
                     new VideoConstraints([VideoStorageKind.D3D11], [PixelFormat.Nv12])
                 )
             )
         );
         Assert.ThrowsExactly<ArgumentException>(() =>
-            Factory.Create(I420Input, toNv12 with { Alpha = AlphaLayout.UnpackSideBySide })
+            _factory.Create(_i420Input, toNv12 with { Alpha = AlphaLayout.UnpackSideBySide })
         );
     }
 

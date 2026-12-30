@@ -14,12 +14,12 @@ namespace Agash.StreamTransport.WebRtc.Tests;
 [TestClass]
 public sealed class IceNominationTests
 {
-    private static readonly IPAddress[] TwoA =
+    private static readonly IPAddress[] _twoA =
     [
         IPAddress.Parse("10.0.0.1"),
         IPAddress.Parse("10.1.0.1"),
     ];
-    private static readonly IPAddress[] TwoB =
+    private static readonly IPAddress[] _twoB =
     [
         IPAddress.Parse("10.0.0.2"),
         IPAddress.Parse("10.1.0.2"),
@@ -30,8 +30,8 @@ public sealed class IceNominationTests
     {
         IceSwitchboard board = new();
         (IceSwitchboard.Peer a, IceSwitchboard.Peer b) = board.Pair(
-            TwoA,
-            TwoB,
+            _twoA,
+            _twoB,
             options: IceOptions.Trickle | IceOptions.Ice2
         );
         Assert.IsTrue(board.RunUntil(() => a.Connected && b.Connected, TimeSpan.FromSeconds(10)));
@@ -67,7 +67,7 @@ public sealed class IceNominationTests
     public void WithRenomination_AFailoverNominatesWithAHigherNumber()
     {
         IceSwitchboard board = new();
-        (IceSwitchboard.Peer a, IceSwitchboard.Peer b) = board.Pair(TwoA, TwoB);
+        (IceSwitchboard.Peer a, IceSwitchboard.Peer b) = board.Pair(_twoA, _twoB);
         Assert.IsTrue(board.RunUntil(() => a.Connected && b.Connected, TimeSpan.FromSeconds(10)));
         _ = board.Stream(TimeSpan.FromSeconds(3));
         IPEndPoint first = a.Endpoints[a.Machine.Selected!.Value.Local];
@@ -138,7 +138,7 @@ public sealed class IceNominationTests
         peer.Send(x, peer.Request(username: "nope:" + peer.Credentials.UsernameFragment));
         peer.Send(x, peer.Request(unknownRequired: 0x7F01));
 
-        Assert.AreSequenceEqual(new[] { 400, 401, 420 }, peer.Errors().ToArray());
+        Assert.AreSequenceEqual([400, 401, 420], [.. peer.Errors()]);
     }
 
     [TestMethod]

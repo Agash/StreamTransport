@@ -8,18 +8,18 @@ namespace Agash.StreamTransport.Tests;
 [TestClass]
 public sealed class PlayoutSchedulerTests
 {
-    private static readonly TimeSpan Fixed = TimeSpan.FromMilliseconds(200);
+    private static readonly TimeSpan _fixed = TimeSpan.FromMilliseconds(200);
 
     [TestMethod]
     public void Timeline_CoCapturedFramesOfBothStreams_ReleaseTogether()
     {
-        PlayoutTimeline timeline = new(Fixed, Fixed, TimeSpan.Zero);
+        PlayoutTimeline timeline = new(_fixed, _fixed, TimeSpan.Zero);
         Assert.IsFalse(timeline.IsAnchored);
 
         // Captured at sender 5 s, arriving at local 6 s: the offset is 1 s.
         MediaTime first = timeline.Release(PlayoutStream.Audio, Sender(5_000), Local(6_000));
         Assert.IsTrue(timeline.IsAnchored);
-        Assert.AreEqual(Local(6_000) + Fixed, first);
+        Assert.AreEqual(Local(6_000) + _fixed, first);
 
         // The other stream's frame of the same instant arrives 30 ms later and releases with it.
         MediaTime second = timeline.Release(PlayoutStream.Video, Sender(5_000), Local(6_030));
@@ -91,8 +91,8 @@ public sealed class PlayoutSchedulerTests
         Assert.AreEqual(70, timeline.TargetDelay.TotalMilliseconds, 1, "the jitter and the margin");
 
         // A frame captured five seconds ago arrives now, among the others.
-        const long next = 5_000 + (120 * 33);
-        _ = timeline.Release(PlayoutStream.Video, Sender(next - 5_000), Local(next + 1_000));
+        const long Next = 5_000 + (120 * 33);
+        _ = timeline.Release(PlayoutStream.Video, Sender(Next - 5_000), Local(Next + 1_000));
         Assert.AreEqual(
             70,
             timeline.TargetDelay.TotalMilliseconds,
@@ -127,9 +127,9 @@ public sealed class PlayoutSchedulerTests
             _ = timeline.Release(PlayoutStream.Video, Sender(captured), Local(captured + 1_000));
         }
 
-        const double seconds = 90 * 0.033;
+        const double Seconds = 90 * 0.033;
         Assert.IsGreaterThanOrEqualTo(
-            high - (100 * seconds) - 1,
+            high - (100 * Seconds) - 1,
             timeline.CurrentDelay.TotalMilliseconds
         );
         Assert.IsLessThan(high, timeline.CurrentDelay.TotalMilliseconds);
@@ -142,7 +142,7 @@ public sealed class PlayoutSchedulerTests
         FakeTimeProvider time = new();
         Played played = new(time);
         await using PlayoutScheduler scheduler = new(
-            new PlayoutTimeline(Fixed, Fixed, TimeSpan.Zero),
+            new PlayoutTimeline(_fixed, _fixed, TimeSpan.Zero),
             new MediaClock(time)
         );
         var start = NtpTime.From(time.GetUtcNow());
@@ -159,9 +159,9 @@ public sealed class PlayoutSchedulerTests
             played.Entry(1)
         );
 
-        time.Advance(Fixed + TimeSpan.FromMilliseconds(30));
+        time.Advance(_fixed + TimeSpan.FromMilliseconds(30));
         await played.WaitForAsync(3);
-        Assert.AreSequenceEqual(new[] { 0, 1, 2 }, played.Ids);
+        Assert.AreSequenceEqual([0, 1, 2], played.Ids);
     }
 
     [TestMethod]
@@ -170,7 +170,7 @@ public sealed class PlayoutSchedulerTests
         FakeTimeProvider time = new();
         Played played = new(time);
         await using PlayoutScheduler scheduler = new(
-            new PlayoutTimeline(Fixed, Fixed, TimeSpan.Zero),
+            new PlayoutTimeline(_fixed, _fixed, TimeSpan.Zero),
             new MediaClock(time)
         );
         var start = NtpTime.From(time.GetUtcNow());
@@ -186,10 +186,10 @@ public sealed class PlayoutSchedulerTests
         );
 
         // All three come due at once: the first two are already late for the third.
-        time.Advance(Fixed + TimeSpan.FromMilliseconds(30));
+        time.Advance(_fixed + TimeSpan.FromMilliseconds(30));
         await played.WaitForAsync(1);
 
-        Assert.AreSequenceEqual(new[] { 2 }, played.Ids);
+        Assert.AreSequenceEqual([2], played.Ids);
         Assert.IsEmpty(late, "the late pictures were not shown");
         Assert.IsTrue(first.Disposed && second.Disposed, "the late pictures were released");
         Assert.AreEqual(2, scheduler.VideoFramesDropped);
@@ -201,7 +201,7 @@ public sealed class PlayoutSchedulerTests
         FakeTimeProvider time = new();
         Played played = new(time);
         await using PlayoutScheduler scheduler = new(
-            new PlayoutTimeline(Fixed, Fixed, TimeSpan.Zero),
+            new PlayoutTimeline(_fixed, _fixed, TimeSpan.Zero),
             new MediaClock(time)
         );
         var start = NtpTime.From(time.GetUtcNow());
@@ -210,7 +210,7 @@ public sealed class PlayoutSchedulerTests
             start + TimeSpan.FromMilliseconds(40),
             played.Entry(1)
         );
-        time.Advance(Fixed);
+        time.Advance(_fixed);
         await played.WaitForAsync(1);
 
         // Captured before the one shown, it arrives after: showing it would step back in time.
@@ -225,7 +225,7 @@ public sealed class PlayoutSchedulerTests
         time.Advance(TimeSpan.FromMilliseconds(80));
         await played.WaitForAsync(2);
 
-        Assert.AreSequenceEqual(new[] { 1, 2 }, played.Ids);
+        Assert.AreSequenceEqual([1, 2], played.Ids);
         Assert.IsEmpty(late);
         Assert.IsTrue(earlier.Disposed);
     }
@@ -236,7 +236,7 @@ public sealed class PlayoutSchedulerTests
         FakeTimeProvider time = new();
         Played played = new(time);
         await using PlayoutScheduler scheduler = new(
-            new PlayoutTimeline(Fixed, Fixed, TimeSpan.Zero),
+            new PlayoutTimeline(_fixed, _fixed, TimeSpan.Zero),
             new MediaClock(time)
         );
         var start = NtpTime.From(time.GetUtcNow());
@@ -249,10 +249,10 @@ public sealed class PlayoutSchedulerTests
             );
         }
 
-        time.Advance(Fixed + TimeSpan.FromMilliseconds(30));
+        time.Advance(_fixed + TimeSpan.FromMilliseconds(30));
         await played.WaitForAsync(3);
 
-        Assert.AreSequenceEqual(new[] { 0, 1, 2 }, played.Ids, "a gap in sound is heard");
+        Assert.AreSequenceEqual([0, 1, 2], played.Ids, "a gap in sound is heard");
     }
 
     [TestMethod]
@@ -261,7 +261,7 @@ public sealed class PlayoutSchedulerTests
         FakeTimeProvider time = new();
         Played played = new(time);
         await using PlayoutScheduler scheduler = new(
-            new PlayoutTimeline(Fixed, Fixed, TimeSpan.Zero),
+            new PlayoutTimeline(_fixed, _fixed, TimeSpan.Zero),
             new MediaClock(time)
         );
         var start = NtpTime.From(time.GetUtcNow());
@@ -269,11 +269,15 @@ public sealed class PlayoutSchedulerTests
         scheduler.Schedule(PlayoutStream.Video, start, video);
         scheduler.Schedule(PlayoutStream.Audio, start, played.Entry(0));
 
-        time.Advance(Fixed);
-        await video.Entered.WaitAsync(TimeSpan.FromSeconds(10), TestContext.CancellationToken);
+        time.Advance(_fixed);
+        await video.Entered.WaitAsync(
+            TimeSpan.FromSeconds(10),
+            TimeProvider.System,
+            TestContext.CancellationToken
+        );
         await played.WaitForAsync(1);
 
-        Assert.AreSequenceEqual(new[] { 0 }, played.Ids, "audio played while video was stuck");
+        Assert.AreSequenceEqual([0], played.Ids, "audio played while video was stuck");
         video.Release();
     }
 
@@ -283,16 +287,16 @@ public sealed class PlayoutSchedulerTests
         FakeTimeProvider time = new();
         Played played = new(time);
         await using PlayoutScheduler scheduler = new(
-            new PlayoutTimeline(Fixed, Fixed, TimeSpan.Zero),
+            new PlayoutTimeline(_fixed, _fixed, TimeSpan.Zero),
             new MediaClock(time)
         );
 
         scheduler.Schedule(PlayoutStream.Video, NtpTime.From(time.GetUtcNow()), played.Entry(0));
-        time.Advance(Fixed - TimeSpan.FromMilliseconds(1));
+        time.Advance(_fixed - TimeSpan.FromMilliseconds(1));
         time.Advance(TimeSpan.FromMilliseconds(1));
         await played.WaitForAsync(1);
 
-        Assert.AreEqual(Fixed, played.Times[0], "played at its slot, not before");
+        Assert.AreEqual(_fixed, played.Times[0], "played at its slot, not before");
     }
 
     [TestMethod]
@@ -301,7 +305,7 @@ public sealed class PlayoutSchedulerTests
         FakeTimeProvider time = new();
         Played played = new(time);
         await using PlayoutScheduler scheduler = new(
-            new PlayoutTimeline(Fixed, Fixed, TimeSpan.Zero),
+            new PlayoutTimeline(_fixed, _fixed, TimeSpan.Zero),
             new MediaClock(time)
         );
         var now = NtpTime.From(time.GetUtcNow());
@@ -313,13 +317,13 @@ public sealed class PlayoutSchedulerTests
             TimeSpan.FromMilliseconds(50)
         );
         scheduler.Schedule(PlayoutStream.Video, now, played.Entry(0));
-        time.Advance(Fixed);
+        time.Advance(_fixed);
         await played.WaitForAsync(1);
         time.Advance(TimeSpan.FromMilliseconds(50));
         await played.WaitForAsync(2);
 
-        Assert.AreSequenceEqual(new[] { 0, 1 }, played.Ids);
-        Assert.AreEqual(Fixed + TimeSpan.FromMilliseconds(50), played.Times[1]);
+        Assert.AreSequenceEqual([0, 1], played.Ids);
+        Assert.AreEqual(_fixed + TimeSpan.FromMilliseconds(50), played.Times[1]);
     }
 
     [TestMethod]
@@ -329,7 +333,7 @@ public sealed class PlayoutSchedulerTests
         ConcurrentQueue<int> played = [];
         Entry entry = new(0, played);
         PlayoutScheduler scheduler = new(
-            new PlayoutTimeline(Fixed, Fixed, TimeSpan.Zero),
+            new PlayoutTimeline(_fixed, _fixed, TimeSpan.Zero),
             new MediaClock(time)
         );
         scheduler.Schedule(PlayoutStream.Video, NtpTime.From(time.GetUtcNow()), entry);
@@ -361,7 +365,7 @@ public sealed class PlayoutSchedulerTests
     // Records which entries played, and when on the fake clock, and signals as they do.
     private sealed class Played(FakeTimeProvider time)
     {
-        private static readonly TimeSpan Guard = TimeSpan.FromSeconds(10);
+        private static readonly TimeSpan _guard = TimeSpan.FromSeconds(10);
         private readonly DateTimeOffset _start = time.GetUtcNow();
         private readonly Lock _gate = new();
         private readonly List<(int Id, TimeSpan At)> _played = [];
@@ -404,7 +408,7 @@ public sealed class PlayoutSchedulerTests
                 _waiting.Add((count, reached));
             }
 
-            return reached.Task.WaitAsync(Guard);
+            return reached.Task.WaitAsync(_guard);
         }
 
         private void Record(int id)

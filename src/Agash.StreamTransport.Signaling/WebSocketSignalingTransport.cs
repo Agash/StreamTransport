@@ -25,7 +25,7 @@ public sealed partial class WebSocketSignalingTransport(
     TimeProvider? timeProvider = null
 ) : IDuplexSignalingTransport
 {
-    private static readonly TimeSpan CloseTimeout = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan _closeTimeout = TimeSpan.FromSeconds(2);
     private readonly TimeProvider _time = timeProvider ?? TimeProvider.System;
 
     private readonly ILogger _logger = logger ?? NullLogger<WebSocketSignalingTransport>.Instance;
@@ -60,7 +60,7 @@ public sealed partial class WebSocketSignalingTransport(
         byte[] buffer = new byte[64 * 1024];
         while (socket.State == WebSocketState.Open && !cancellationToken.IsCancellationRequested)
         {
-            using var message = new MemoryStream();
+            await using var message = new MemoryStream();
             WebSocketReceiveResult result;
             do
             {
@@ -114,7 +114,7 @@ public sealed partial class WebSocketSignalingTransport(
         {
             // A peer that never answers the close frame must not hold disposal: give the handshake a
             // moment, then drop the connection.
-            using var timeout = new CancellationTokenSource(CloseTimeout, _time);
+            using var timeout = new CancellationTokenSource(_closeTimeout, _time);
             try
             {
                 if (socket.State == WebSocketState.Open)
@@ -150,7 +150,7 @@ public sealed partial class WebSocketSignalingTransport(
             return;
         }
 
-        using var timeout = new CancellationTokenSource(CloseTimeout, _time);
+        using var timeout = new CancellationTokenSource(_closeTimeout, _time);
         try
         {
             await socket

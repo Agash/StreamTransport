@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace Agash.StreamTransport.Media;
 
 /// <summary>
@@ -8,6 +10,7 @@ namespace Agash.StreamTransport.Media;
 /// <param name="AcquirePoint">The timeline point the producer signals when the buffer is ready.</param>
 /// <param name="ReleaseSyncobj">The syncobj's file descriptor for the release point.</param>
 /// <param name="ReleasePoint">The timeline point the consumer signals when it is done.</param>
+[StructLayout(LayoutKind.Auto)]
 public readonly record struct DrmSyncTimeline(
     int AcquireSyncobj,
     ulong AcquirePoint,

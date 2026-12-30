@@ -38,16 +38,16 @@ public sealed class D3D11BridgeTests
         // A grey picture, processed on Direct3D 12 for a consumer on a native Direct3D 11 device, is
         // copied into an FFmpeg Direct3D 11 pool the way the NVENC and AMF encoders take it: after a GPU
         // wait for the processor's fence. Mid grey is luma 126 and neutral chroma in BT.709 video range.
-        const int width = 64;
-        const int height = 32;
+        const int Width = 64;
+        const int Height = 32;
         using var gpu = TestGpu.Open();
         RequireBridge(gpu.Adapter);
-        byte[] pixels = new byte[width * height * 4];
+        byte[] pixels = new byte[Width * Height * 4];
         pixels.AsSpan().Fill(128);
         D3D12Image source = gpu.Upload(
             DXGI_FORMAT.DXGI_FORMAT_B8G8R8A8_UNORM,
-            width,
-            height,
+            Width,
+            Height,
             pixels
         );
         D3D12VideoProcessorFactory factory = new();
@@ -55,7 +55,7 @@ public sealed class D3D11BridgeTests
             new VideoStreamDescription(
                 VideoStorageKind.D3D12,
                 PixelFormat.Bgra,
-                new VideoSize(width, height),
+                new VideoSize(Width, Height),
                 gpu.Adapter
             ),
             new VideoProcessing(
@@ -64,13 +64,13 @@ public sealed class D3D11BridgeTests
         );
         Assert.AreEqual(VideoStorageKind.D3D11, processor.Info.Output.Storage);
 
-        using PoolCopy copy = new(width, height);
+        using PoolCopy copy = new(Width, Height);
         for (int i = 0; i < 3; i++)
         {
             processor.Process(
                 new VideoFrame(
                     new VideoStorage(source),
-                    new VideoFormat(PixelFormat.Bgra, width, height),
+                    new VideoFormat(PixelFormat.Bgra, Width, Height),
                     MediaTimestamp.Captured(new MediaTime(i)),
                     color: VideoColor.Srgb,
                     retainer: new NotRetained()
@@ -82,7 +82,7 @@ public sealed class D3D11BridgeTests
         Assert.AreEqual(3, copy.Copied);
         FF.ReadOnlyImagePlane luma = copy.Last!.GetPlane(0);
         FF.ReadOnlyImagePlane chroma = copy.Last.GetPlane(1);
-        for (int row = 0; row < height; row++)
+        for (int row = 0; row < Height; row++)
         {
             foreach (byte y in luma.GetRow(row))
             {

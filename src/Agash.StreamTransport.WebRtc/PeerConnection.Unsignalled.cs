@@ -3,12 +3,12 @@ using Microsoft.Extensions.Logging;
 
 namespace Agash.StreamTransport.WebRtc;
 
-/// <summary>
+/// <content>
 /// Repairs for streams the peer did not name in its description, as SFU-style WHEP servers answer: no
 /// <c>a=ssrc</c> lines, so the SSRCs are learned from the payload types the section negotiated. The first
 /// packet on a media payload type binds the stream's SSRC, which then takes NACKs; the first packet on that
 /// payload type's RTX type binds the retransmission stream to it.
-/// </summary>
+/// </content>
 public sealed partial class PeerConnection
 {
     private readonly Lock _unsignalledGate = new();

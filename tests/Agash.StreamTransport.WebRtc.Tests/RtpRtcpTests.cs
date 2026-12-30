@@ -42,7 +42,7 @@ public sealed class RtpRtcpTests
     [TestMethod]
     public void RtpPacket_WithAbsCaptureTime_RoundTrips()
     {
-        const ulong ntp = 0x1234_5678_9ABC_DEF0;
+        const ulong Ntp = 0x1234_5678_9ABC_DEF0;
         byte[] payload = [0xAA, 0xBB];
         byte[] buffer = new byte[64];
 
@@ -55,7 +55,7 @@ public sealed class RtpRtcpTests
             ssrc: 0x55667788,
             payload,
             RtpExtensionMap.Offered,
-            new RtpExtensionValues(ntp)
+            new RtpExtensionValues(Ntp)
         );
 
         Assert.IsTrue(
@@ -66,7 +66,7 @@ public sealed class RtpRtcpTests
                 out ReadOnlySpan<byte> parsedPayload
             )
         );
-        Assert.AreEqual(ntp, header.AbsoluteCaptureTimeNtp);
+        Assert.AreEqual(Ntp, header.AbsoluteCaptureTimeNtp);
         Assert.AreEqual(1000u, header.Timestamp);
         Assert.AreSequenceEqual(payload, parsedPayload.ToArray());
     }

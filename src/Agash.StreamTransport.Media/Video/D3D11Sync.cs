@@ -1,6 +1,9 @@
+using System.Runtime.InteropServices;
+
 namespace Agash.StreamTransport.Media;
 
 /// <summary>Synchronisation for a Direct3D 11 texture.</summary>
+[StructLayout(LayoutKind.Auto)]
 public readonly record struct D3D11Sync
 {
     /// <summary>Initializes a new instance of the <see cref="D3D11Sync"/> struct: a texture's synchronisation.</summary>

@@ -158,10 +158,9 @@ public sealed class RtpFrameBuffer : IDisposable
         if (runIndex < 0)
         {
             if (
-                (
-                    _format.Inspect(first.Payload.AsSpan(0, first.Length))
-                    & RtpPayloadTraits.SequenceStart
-                ) == 0
+                !_format
+                    .Inspect(first.Payload.AsSpan(0, first.Length))
+                    .HasFlag(RtpPayloadTraits.SequenceStart)
             )
             {
                 return false;
@@ -226,7 +225,7 @@ public sealed class RtpFrameBuffer : IDisposable
 
         // A keyframe decodes only with the parameter sets it needs in the same frame; otherwise wait and ask
         // for a fresh keyframe that carries them.
-        bool keyframe = (traits & RtpPayloadTraits.Keyframe) != 0;
+        bool keyframe = traits.HasFlag(RtpPayloadTraits.Keyframe);
         if (keyframe && (traits & _format.KeyframeRequires) != _format.KeyframeRequires)
         {
             keyframeRequired = true;

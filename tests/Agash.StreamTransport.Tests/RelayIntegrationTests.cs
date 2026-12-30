@@ -37,7 +37,7 @@ public sealed class RelayIntegrationTests
         );
 
     [TestMethod]
-    [Timeout(60_000)]
+    [Timeout(60_000, CooperativeCancellation = true)]
     public async Task PublisherAndSubscriber_OverRealRelay_DeliverDecodedAudio()
     {
         await using var relay = InProcessRelay.Start();
@@ -76,12 +76,16 @@ public sealed class RelayIntegrationTests
         );
         publisher.Start();
 
-        await sink.Reached.WaitAsync(TimeSpan.FromSeconds(50), TestContext.CancellationToken);
+        await sink.Reached.WaitAsync(
+            TimeSpan.FromSeconds(50),
+            TimeProvider.System,
+            TestContext.CancellationToken
+        );
         Assert.IsGreaterThanOrEqualTo(10, sink.Frames);
     }
 
     [TestMethod]
-    [Timeout(90_000)]
+    [Timeout(90_000, CooperativeCancellation = true)]
     public async Task Publisher_FansOutToTwoSubscribers_OverRealRelay()
     {
         await using var relay = InProcessRelay.Start();
@@ -138,7 +142,11 @@ public sealed class RelayIntegrationTests
         try
         {
             await Task.WhenAll(sink1.Reached, sink2.Reached)
-                .WaitAsync(TimeSpan.FromSeconds(20), TestContext.CancellationToken);
+                .WaitAsync(
+                    TimeSpan.FromSeconds(20),
+                    TimeProvider.System,
+                    TestContext.CancellationToken
+                );
         }
         catch (TimeoutException)
         {

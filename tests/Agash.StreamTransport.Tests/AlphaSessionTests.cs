@@ -12,7 +12,7 @@ namespace Agash.StreamTransport.Tests;
 public sealed class AlphaSessionTests
 {
     [TestMethod]
-    [Timeout(60_000)]
+    [Timeout(60_000, CooperativeCancellation = true)]
     public async Task SideBySide_CarriesTheAlpha()
     {
         (AlphaLayout negotiated, AlphaSink sink) = await RunAsync(
@@ -25,7 +25,7 @@ public sealed class AlphaSessionTests
     }
 
     [TestMethod]
-    [Timeout(60_000)]
+    [Timeout(60_000, CooperativeCancellation = true)]
     public async Task Stacked_CarriesTheAlpha()
     {
         (AlphaLayout negotiated, AlphaSink sink) = await RunAsync("H264", AlphaLayout.PackStacked);
@@ -35,7 +35,7 @@ public sealed class AlphaSessionTests
     }
 
     [TestMethod]
-    [Timeout(60_000)]
+    [Timeout(60_000, CooperativeCancellation = true)]
     public async Task LayerPreferred_UsesTheLayerWhereAnEncoderCodesIt_ElseStacked()
     {
         await using ServiceProvider services = MediaServices.Create();
@@ -51,7 +51,7 @@ public sealed class AlphaSessionTests
     }
 
     [TestMethod]
-    [Timeout(60_000)]
+    [Timeout(60_000, CooperativeCancellation = true)]
     public async Task NoAlphaAsked_SendsOpaqueVideo()
     {
         (AlphaLayout negotiated, AlphaSink sink) = await RunAsync("H264", AlphaLayout.None);
@@ -95,8 +95,8 @@ public sealed class AlphaSessionTests
             await receiver.StartAsync();
             await sender.StartAsync();
             await Task.WhenAll(sender.Connected, receiver.Connected)
-                .WaitAsync(TimeSpan.FromSeconds(20));
-            await sink.Reached.WaitAsync(TimeSpan.FromSeconds(30));
+                .WaitAsync(TimeSpan.FromSeconds(20), TimeProvider.System);
+            await sink.Reached.WaitAsync(TimeSpan.FromSeconds(30), TimeProvider.System);
 
             AlphaLayout negotiated = ((MediaSession)receiver).VideoAlpha;
             Assert.AreEqual(negotiated, ((MediaSession)sender).VideoAlpha);
@@ -144,7 +144,7 @@ public sealed class AlphaSessionTests
                 }
             }
 
-            using PeriodicTimer timer = new(TimeSpan.FromMilliseconds(33));
+            using PeriodicTimer timer = new(TimeSpan.FromMilliseconds(33), TimeProvider.System);
             try
             {
                 while (await timer.WaitForNextTickAsync(cancellationToken))

@@ -10,8 +10,8 @@ public sealed class MediaRateAllocator
 {
     // The averages' time constant: one burst of repairs does not swing the encoder, and a lasting change
     // is most of the way in after a few of these.
-    private static readonly TimeSpan Window = TimeSpan.FromSeconds(1);
-    private static readonly TimeSpan MinimumSample = TimeSpan.FromMilliseconds(100);
+    private static readonly TimeSpan _window = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan _minimumSample = TimeSpan.FromMilliseconds(100);
 
     private readonly Func<TrafficClass, long> _sentBytes;
     private readonly TimeProvider _time;
@@ -85,7 +85,7 @@ public sealed class MediaRateAllocator
     private void Update()
     {
         TimeSpan elapsed = _time.GetElapsedTime(_sampledAt);
-        if (elapsed < MinimumSample)
+        if (elapsed < _minimumSample)
         {
             return;
         }
@@ -93,7 +93,7 @@ public sealed class MediaRateAllocator
         (long audio, long recovery) = Sample();
         double seconds = elapsed.TotalSeconds;
         // An exponential average in time, so the result does not depend on how often it is sampled.
-        double weight = 1 - Math.Exp(-(elapsed / Window));
+        double weight = 1 - Math.Exp(-(elapsed / _window));
         _audioBitsPerSecond +=
             weight * (((audio - _audioBytes) * 8 / seconds) - _audioBitsPerSecond);
         _recoveryBitsPerSecond +=

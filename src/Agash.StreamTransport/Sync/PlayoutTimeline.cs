@@ -143,7 +143,7 @@ internal sealed class PlayoutTimeline
     {
         private const int StartupSamples = 30;
         private const double OutlierDeviations = 15;
-        private static readonly TimeSpan Window = TimeSpan.FromSeconds(2);
+        private static readonly TimeSpan _window = TimeSpan.FromSeconds(2);
 
         private readonly Queue<(MediaTime At, long Raw)> _recent = new();
         private int _samples;
@@ -170,7 +170,7 @@ internal sealed class PlayoutTimeline
             }
 
             _recent.Enqueue((now, raw));
-            while (_recent.TryPeek(out (MediaTime At, long) oldest) && now - oldest.At > Window)
+            while (_recent.TryPeek(out (MediaTime At, long) oldest) && now - oldest.At > _window)
             {
                 _ = _recent.Dequeue();
             }

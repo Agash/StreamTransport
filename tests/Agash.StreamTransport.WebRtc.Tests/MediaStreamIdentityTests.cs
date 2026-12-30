@@ -9,9 +9,9 @@ namespace Agash.StreamTransport.WebRtc.Tests;
 [TestClass]
 public sealed class MediaStreamIdentityTests
 {
-    private static readonly RtcCertificate Certificate = RtcCertificate.Generate();
+    private static readonly RtcCertificate _certificate = RtcCertificate.Generate();
 
-    private static readonly SdpCodec H264 = new(
+    private static readonly SdpCodec _h264 = new(
         96,
         "H264",
         90000,
@@ -20,7 +20,7 @@ public sealed class MediaStreamIdentityTests
         []
     );
 
-    private static readonly SdpCodec Opus = new(111, "opus", 48000, 2, FormatParameters: null, []);
+    private static readonly SdpCodec _opus = new(111, "opus", 48000, 2, FormatParameters: null, []);
 
     // Section 2: msid-id [SP msid-appdata], each 1*64 token-char; "-" is a track in no MediaStream.
     [TestMethod]
@@ -134,11 +134,11 @@ public sealed class MediaStreamIdentityTests
             {
                 Media =
                 [
-                    new MediaLine("0", SdpMediaKind.Video, 0, [H264]),
-                    new MediaLine("1", SdpMediaKind.Audio, 0, [Opus]),
+                    new MediaLine("0", SdpMediaKind.Video, 0, [_h264]),
+                    new MediaLine("1", SdpMediaKind.Audio, 0, [_opus]),
                 ],
                 SocketFactory = network.Factory(IPAddress.Parse(address)),
             },
-            Certificate
+            _certificate
         );
 }

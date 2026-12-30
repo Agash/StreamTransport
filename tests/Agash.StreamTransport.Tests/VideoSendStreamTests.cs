@@ -8,7 +8,7 @@ namespace Agash.StreamTransport.Tests;
 [TestClass]
 public sealed class VideoSendStreamTests
 {
-    private static readonly VideoCodecFormat H264 = new(VideoCodecId.H264);
+    private static readonly VideoCodecFormat _h264 = new(VideoCodecId.H264);
 
     public TestContext TestContext { get; set; } = null!;
 
@@ -21,7 +21,7 @@ public sealed class VideoSendStreamTests
         TaskCompletionSource sent = new(TaskCreationOptions.RunContinuationsAsynchronously);
         await using VideoSendStream stream = new(
             new GradientSource(TimeSpan.FromMilliseconds(10)),
-            new VideoSendSetup(H264, 1_000_000),
+            new VideoSendSetup(_h264, 1_000_000),
             registry,
             new MediaSessionOptions(),
             (in _, _) => sent.TrySetResult(),
@@ -29,7 +29,11 @@ public sealed class VideoSendStreamTests
             new StreamTransportMetrics(meterFactory: null),
             NullLogger.Instance
         );
-        await sent.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.CancellationToken);
+        await sent.Task.WaitAsync(
+            TimeSpan.FromSeconds(10),
+            TimeProvider.System,
+            TestContext.CancellationToken
+        );
 
         Assert.AreEqual(1, broken.Created, "the broken encoder is not tried again");
         Assert.IsGreaterThan(0, stream.FramesSent);
@@ -45,7 +49,7 @@ public sealed class VideoSendStreamTests
         TaskCompletionSource sent = new(TaskCreationOptions.RunContinuationsAsynchronously);
         await using VideoSendStream stream = new(
             new GradientSource(TimeSpan.FromMilliseconds(10)),
-            new VideoSendSetup(H264, 1_000_000),
+            new VideoSendSetup(_h264, 1_000_000),
             new MediaCodecRegistry([broken, working], [], [new Processors()], [], []),
             new MediaSessionOptions(),
             (in _, _) => sent.TrySetResult(),
@@ -53,7 +57,11 @@ public sealed class VideoSendStreamTests
             new StreamTransportMetrics(meterFactory: null),
             NullLogger.Instance
         );
-        await sent.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.CancellationToken);
+        await sent.Task.WaitAsync(
+            TimeSpan.FromSeconds(10),
+            TimeProvider.System,
+            TestContext.CancellationToken
+        );
 
         Assert.AreEqual(1, broken.Created, "the broken encoder is not tried again");
     }
@@ -71,7 +79,7 @@ public sealed class VideoSendStreamTests
         AskedSource source = new();
         await using VideoSendStream stream = new(
             source,
-            new VideoSendSetup(H264, 1_000_000, alpha),
+            new VideoSendSetup(_h264, 1_000_000, alpha),
             new MediaCodecRegistry(
                 [new Encoders(rank: 1, "encoder", input: encoderInput)],
                 [],
@@ -97,7 +105,7 @@ public sealed class VideoSendStreamTests
         Encoders broken = new(rank: 9, "broken", failsOnEncode: true);
         await using VideoSendStream stream = new(
             new GradientSource(TimeSpan.FromMilliseconds(10)),
-            new VideoSendSetup(H264, 1_000_000),
+            new VideoSendSetup(_h264, 1_000_000),
             new MediaCodecRegistry([broken], [], [], [], []),
             new MediaSessionOptions(),
             static (in _, _) => { },
@@ -105,7 +113,7 @@ public sealed class VideoSendStreamTests
             new StreamTransportMetrics(meterFactory: null),
             NullLogger.Instance
         );
-        using PeriodicTimer frames = new(TimeSpan.FromMilliseconds(10));
+        using PeriodicTimer frames = new(TimeSpan.FromMilliseconds(10), TimeProvider.System);
         while (stream.FramesDropped < 5)
         {
             _ = await frames.WaitForNextTickAsync(TestContext.CancellationToken);
@@ -179,10 +187,10 @@ public sealed class VideoSendStreamTests
 
         public int Rank => rank;
 
-        public ImmutableArray<VideoCodecFormat> SupportedFormats => [H264];
+        public ImmutableArray<VideoCodecFormat> SupportedFormats => [_h264];
 
         public VideoEncoderInfo? QueryCapabilities(VideoCodecFormat format, GpuIdentity? device) =>
-            format.Codec == H264.Codec ? _info : null;
+            format.Codec == _h264.Codec ? _info : null;
 
         public IVideoEncoder Create(VideoEncoderConfiguration configuration, GpuIdentity? device)
         {
@@ -194,7 +202,7 @@ public sealed class VideoSendStreamTests
     // Emits one IDR NAL per frame, or refuses the first frame the way a driver refuses at open.
     private sealed class Encoder(VideoEncoderInfo info, bool failsOnEncode) : IVideoEncoder
     {
-        private static readonly byte[] Idr = [0, 0, 0, 1, 0x65, 0x88, 0x84, 0x00];
+        private static readonly byte[] _idr = [0, 0, 0, 1, 0x65, 0x88, 0x84, 0x00];
 
         public VideoEncoderInfo Info => info;
 
@@ -210,7 +218,7 @@ public sealed class VideoSendStreamTests
             }
 
             consumer.OnEncoded(
-                new EncodedVideoFrame(Idr, VideoCodecId.H264, keyframe: true, frame.Timestamp)
+                new EncodedVideoFrame(_idr, VideoCodecId.H264, keyframe: true, frame.Timestamp)
             );
         }
 

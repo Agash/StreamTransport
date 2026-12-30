@@ -93,13 +93,13 @@ public sealed class IceCandidateTests
     [TestMethod]
     public void ComputePairPriority_MatchesRfc8445Formula()
     {
-        const uint g = 100,
-            d = 200;
-        ulong expected = ((ulong)Math.Min(g, d) << 32) + (2 * Math.Max(g, d)) + (g > d ? 1UL : 0UL);
-        Assert.AreEqual(expected, IceCandidate.ComputePairPriority(g, d));
+        const uint G = 100,
+            D = 200;
+        ulong expected = ((ulong)Math.Min(G, D) << 32) + (2 * Math.Max(G, D)) + (G > D ? 1UL : 0UL);
+        Assert.AreEqual(expected, IceCandidate.ComputePairPriority(G, D));
         Assert.AreEqual(
             expected,
-            IceCandidate.ComputePairPriority(d, g) - 1,
+            IceCandidate.ComputePairPriority(D, G) - 1,
             "the G>D tie-bit distinguishes the roles"
         );
     }
@@ -129,13 +129,13 @@ public sealed class IceCandidateTests
     [TestMethod]
     public void TryParse_SrflxWithRelatedAddress_RoundTrips()
     {
-        const string line =
+        const string Line =
             "candidate:3 1 udp 1694498815 203.0.113.7 54321 typ srflx raddr 192.168.1.5 rport 51556";
-        Assert.IsTrue(IceCandidate.TryParse(line, out IceCandidate c));
+        Assert.IsTrue(IceCandidate.TryParse(Line, out IceCandidate c));
         Assert.AreEqual(IceCandidateKind.ServerReflexive, c.Kind);
         Assert.AreEqual(new IPEndPoint(IPAddress.Parse("203.0.113.7"), 54321), c.Endpoint);
         Assert.AreEqual(new IPEndPoint(IPAddress.Parse("192.168.1.5"), 51556), c.RelatedAddress);
-        Assert.AreEqual(line, c.ToSdp());
+        Assert.AreEqual(Line, c.ToSdp());
     }
 
     [TestMethod]

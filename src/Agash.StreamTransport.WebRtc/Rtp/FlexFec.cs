@@ -78,7 +78,7 @@ public static class FlexFec
             EncodingName,
             clockRate,
             Channels: null,
-            FormattableString.Invariant($"repair-window={RepairWindowMicros}"),
+            string.Create(CultureInfo.InvariantCulture, $"repair-window={RepairWindowMicros}"),
             []
         );
 

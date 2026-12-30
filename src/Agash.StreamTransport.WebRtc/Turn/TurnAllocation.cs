@@ -50,15 +50,15 @@ internal sealed partial class TurnAllocation : IIceSocket
     // The most a request or response here takes: STUN over UDP stays well within a datagram.
     private const int RequestCapacity = 1024;
     private const int ResponseCapacity = 2048;
-    private static readonly TimeSpan InitialRto = TimeSpan.FromMilliseconds(500);
-    private static readonly TimeSpan ReliableTimeout = TimeSpan.FromSeconds(39.5);
+    private static readonly TimeSpan _initialRto = TimeSpan.FromMilliseconds(500);
+    private static readonly TimeSpan _reliableTimeout = TimeSpan.FromSeconds(39.5);
 
     // RFC 8656 section 9: permissions last 300 s. They and channels (10 minutes, section 12) are
     // refreshed a minute before the permission would lapse, as libwebrtc does.
-    private static readonly TimeSpan PermissionRefresh = TimeSpan.FromMinutes(4);
-    private static readonly TimeSpan FailureRetry = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan _permissionRefresh = TimeSpan.FromMinutes(4);
+    private static readonly TimeSpan _failureRetry = TimeSpan.FromSeconds(5);
 
-    private static readonly byte[] s_software = Encoding.UTF8.GetBytes(
+    private static readonly byte[] _software = Encoding.UTF8.GetBytes(
         "Agash.StreamTransport "
             + (
                 typeof(TurnAllocation)
@@ -812,12 +812,12 @@ internal sealed partial class TurnAllocation : IIceSocket
             if (outcome.Succeeded)
             {
                 permission.State = PermissionState.Installed;
-                permission.RefreshAt = Now + PermissionRefresh;
+                permission.RefreshAt = Now + _permissionRefresh;
             }
             else
             {
                 permission.State = PermissionState.Failed;
-                permission.RetryAt = Now + FailureRetry;
+                permission.RetryAt = Now + _failureRetry;
                 foreach (WaitingDatagram datagram in waiting)
                 {
                     ArrayPool<byte>.Shared.Return(datagram.Data);
@@ -892,7 +892,7 @@ internal sealed partial class TurnAllocation : IIceSocket
             }
             else
             {
-                peer.RetryAt = Now + FailureRetry;
+                peer.RetryAt = Now + _failureRetry;
             }
         }
 
@@ -1043,7 +1043,7 @@ internal sealed partial class TurnAllocation : IIceSocket
                 channels =
                 [
                     .. _peers.Values.Where(p =>
-                        p.Bound && !p.Binding && now - p.BoundAt >= PermissionRefresh
+                        p.Bound && !p.Binding && now - p.BoundAt >= _permissionRefresh
                     ),
                 ];
                 foreach (Peer peer in channels)
@@ -1083,7 +1083,7 @@ internal sealed partial class TurnAllocation : IIceSocket
         Outcome outcome = await TransactSafelyAsync(StunMethod.Refresh, static (ref w) =>
             {
                 w.AddUInt32(StunAttributeType.Lifetime, RequestedLifetime);
-                w.AddAttribute(StunAttributeType.Software, s_software);
+                w.AddAttribute(StunAttributeType.Software, _software);
             })
             .ConfigureAwait(false);
         if (outcome.Succeeded)
@@ -1106,7 +1106,7 @@ internal sealed partial class TurnAllocation : IIceSocket
         // Unanswered or refused: tried again shortly while the allocation lives.
         lock (_gate)
         {
-            _refreshAt = Now + FailureRetry;
+            _refreshAt = Now + _failureRetry;
         }
     }
 
@@ -1136,13 +1136,13 @@ internal sealed partial class TurnAllocation : IIceSocket
                 {
                     if (outcome.Succeeded)
                     {
-                        permission.RefreshAt = Now + PermissionRefresh;
+                        permission.RefreshAt = Now + _permissionRefresh;
                     }
                     else
                     {
                         // Lapses at the server within a minute; the next send asks again.
                         permission.State = PermissionState.Failed;
-                        permission.RetryAt = Now + FailureRetry;
+                        permission.RetryAt = Now + _failureRetry;
                     }
                 }
             }
@@ -1185,9 +1185,9 @@ internal sealed partial class TurnAllocation : IIceSocket
 
             foreach (Peer peer in _peers.Values)
             {
-                if (peer.Bound && peer.BoundAt + PermissionRefresh < next)
+                if (peer.Bound && peer.BoundAt + _permissionRefresh < next)
                 {
-                    next = peer.BoundAt + PermissionRefresh;
+                    next = peer.BoundAt + _permissionRefresh;
                 }
             }
 
@@ -1334,18 +1334,18 @@ internal sealed partial class TurnAllocation : IIceSocket
     {
         if (_connection.IsReliable)
         {
-            yield return ReliableTimeout;
+            yield return _reliableTimeout;
             yield break;
         }
 
-        TimeSpan rto = InitialRto;
+        TimeSpan rto = _initialRto;
         for (int transmission = 1; transmission < UdpTransmissions; transmission++)
         {
             yield return rto;
             rto *= 2;
         }
 
-        yield return InitialRto * LastWaitFactor;
+        yield return _initialRto * LastWaitFactor;
     }
 
     // RFC 8489 section 9.2.5: responses carry the integrity attribute the requests do.
@@ -1370,7 +1370,7 @@ internal sealed partial class TurnAllocation : IIceSocket
                 family == AddressFamily.InterNetworkV6 ? 0x02u << 24 : 0x01u << 24
             );
             w.AddUInt32(StunAttributeType.Lifetime, RequestedLifetime);
-            w.AddAttribute(StunAttributeType.Software, s_software);
+            w.AddAttribute(StunAttributeType.Software, _software);
         });
 
     // Writes a request with the long-term credential attributes once the server has challenged.

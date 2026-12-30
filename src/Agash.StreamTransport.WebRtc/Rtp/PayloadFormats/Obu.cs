@@ -1,6 +1,9 @@
+using System.Runtime.InteropServices;
+
 namespace Agash.StreamTransport.WebRtc.Rtp.PayloadFormats;
 
 /// <summary>An OBU located in a temporal unit: its header bytes and where its payload lies.</summary>
+[StructLayout(LayoutKind.Auto)]
 internal readonly record struct Obu(
     byte Header,
     byte Extension,

@@ -23,7 +23,7 @@ internal sealed partial class FFmpegVideoDecoder : IVideoDecoder, IVideoFrameRet
     // decoding while the last one finishes. Two in flight is enough to overlap them, and the decoder's
     // pool has a surface more for each.
     private const int InFlight = 2;
-    private static readonly FF.Rational TimeBase = new(1, 90_000);
+    private static readonly FF.Rational _timeBase = new(1, 90_000);
 
     private readonly FF.Decoder _decoder;
     private readonly FF.HardwareDevice? _device;
@@ -84,7 +84,7 @@ internal sealed partial class FFmpegVideoDecoder : IVideoDecoder, IVideoFrameRet
             {
                 HardwareDevice = device,
                 LowDelay = true,
-                PacketTimeBase = TimeBase,
+                PacketTimeBase = _timeBase,
                 DrmModifiers = drmModifiers,
                 ExtraHardwareFrames =
                     heldFrames + (output == VideoStorageKind.DmaBuf ? InFlight : 0),
@@ -110,7 +110,7 @@ internal sealed partial class FFmpegVideoDecoder : IVideoDecoder, IVideoFrameRet
             ObjectDisposedException.ThrowIf(_disposed, this);
             ThrowDeliveryFault();
             long pts = (long)(
-                (Int128)frame.Timestamp.Time.Nanoseconds * TimeBase.Denominator / 1_000_000_000
+                (Int128)frame.Timestamp.Time.Nanoseconds * _timeBase.Denominator / 1_000_000_000
             );
             if (pts <= _lastPts)
             {
@@ -121,7 +121,7 @@ internal sealed partial class FFmpegVideoDecoder : IVideoDecoder, IVideoFrameRet
             _timestamps.Add(pts, frame.Timestamp);
             _packet.CopyFrom(frame.Data);
             _packet.PresentationTimestamp = pts;
-            _packet.TimeBase = TimeBase;
+            _packet.TimeBase = _timeBase;
             foreach (FF.Frame decoded in _decoder.Decode(_packet))
             {
                 Deliver(decoded, consumer);
@@ -532,7 +532,7 @@ internal sealed partial class FFmpegVideoDecoder : IVideoDecoder, IVideoFrameRet
             }
 
             return MediaTimestamp.Observed(
-                new MediaTime(pts * 1_000_000_000 / TimeBase.Denominator)
+                new MediaTime(pts * 1_000_000_000 / _timeBase.Denominator)
             );
         }
     }

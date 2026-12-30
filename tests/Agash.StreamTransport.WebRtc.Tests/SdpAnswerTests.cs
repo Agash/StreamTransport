@@ -11,9 +11,9 @@ namespace Agash.StreamTransport.WebRtc.Tests;
 [TestClass]
 public sealed class SdpAnswerTests
 {
-    private static readonly RtcCertificate Certificate = RtcCertificate.Generate();
+    private static readonly RtcCertificate _certificate = RtcCertificate.Generate();
 
-    private static readonly SdpCodec H264 = new(
+    private static readonly SdpCodec _h264 = new(
         96,
         "H264",
         90000,
@@ -22,7 +22,7 @@ public sealed class SdpAnswerTests
         ["nack", "nack pli", "ccm fir"]
     );
 
-    private static readonly SdpCodec Opus = new(111, "opus", 48000, 2, FormatParameters: null, []);
+    private static readonly SdpCodec _opus = new(111, "opus", 48000, 2, FormatParameters: null, []);
 
     [TestMethod]
     public async Task Answer_MirrorsTheBrowserOffer()
@@ -149,7 +149,7 @@ public sealed class SdpAnswerTests
             answer.Media[1].Rejected,
             "video is outside the group, so it would need a transport of its own (RFC 9143 section 7.3)"
         );
-        Assert.AreSequenceEqual(new[] { "0" }, answer.BundleGroup!.Value.ToArray());
+        Assert.AreSequenceEqual(["0"], [.. answer.BundleGroup!.Value]);
     }
 
     [TestMethod]
@@ -174,7 +174,7 @@ public sealed class SdpAnswerTests
 
         // RFC 9143 section 7.3.1: the first tag whose section is accepted is the offerer-tagged one, and
         // the answer's BUNDLE-tag, its first, names the matching answerer-tagged section.
-        Assert.AreSequenceEqual(answered, answer.BundleGroup!.Value.ToArray());
+        Assert.AreSequenceEqual(answered, [.. answer.BundleGroup!.Value]);
     }
 
     [TestMethod]
@@ -186,7 +186,7 @@ public sealed class SdpAnswerTests
             "\r\n",
             "a=ice-ufrag:abcd",
             "a=ice-pwd:0123456789abcdef0123456789",
-            $"a=fingerprint:{Certificate.Fingerprint}",
+            $"a=fingerprint:{_certificate.Fingerprint}",
             "a=setup:actpass",
             "a=mid:0"
         );
@@ -255,12 +255,12 @@ public sealed class SdpAnswerTests
             {
                 Media =
                 [
-                    new MediaLine("0", SdpMediaKind.Audio, 0xA1, [Opus]),
-                    new MediaLine("1", SdpMediaKind.Video, 0xB1, [H264]),
+                    new MediaLine("0", SdpMediaKind.Audio, 0xA1, [_opus]),
+                    new MediaLine("1", SdpMediaKind.Video, 0xB1, [_h264]),
                 ],
                 SocketFactory = new InMemoryIceNetwork().Factory(IPAddress.Parse("10.0.0.2")),
             },
-            Certificate
+            _certificate
         );
 
     private static SdpDescription Parse(string sdp)
@@ -284,7 +284,7 @@ public sealed class SdpAnswerTests
             "a=rtcp:9 IN IP4 0.0.0.0",
             "a=ice-ufrag:abcd",
             "a=ice-pwd:0123456789abcdef0123456789",
-            $"a=fingerprint:{Certificate.Fingerprint}",
+            $"a=fingerprint:{_certificate.Fingerprint}",
             "a=setup:actpass",
             "a=mid:0",
             "a=sendrecv",
@@ -296,7 +296,7 @@ public sealed class SdpAnswerTests
             "a=rtcp:9 IN IP4 0.0.0.0",
             "a=ice-ufrag:abcd",
             "a=ice-pwd:0123456789abcdef0123456789",
-            $"a=fingerprint:{Certificate.Fingerprint}",
+            $"a=fingerprint:{_certificate.Fingerprint}",
             "a=setup:actpass",
             "a=mid:1",
             "a=sendrecv",
@@ -310,7 +310,7 @@ public sealed class SdpAnswerTests
             "c=IN IP4 0.0.0.0",
             "a=ice-ufrag:abcd",
             "a=ice-pwd:0123456789abcdef0123456789",
-            $"a=fingerprint:{Certificate.Fingerprint}",
+            $"a=fingerprint:{_certificate.Fingerprint}",
             "a=setup:actpass",
             "a=mid:2",
             "a=sctp-port:5000",

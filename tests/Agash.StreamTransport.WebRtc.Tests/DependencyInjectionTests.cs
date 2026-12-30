@@ -11,7 +11,7 @@ namespace Agash.StreamTransport.WebRtc.Tests;
 public sealed class DependencyInjectionTests
 {
     // Negotiation only: ICE starts with the offer and gathers here, never on the machine's interfaces.
-    private static readonly InMemoryIceNetwork OfflineNetwork = new();
+    private static readonly InMemoryIceNetwork _offlineNetwork = new();
 
     [TestMethod]
     public async Task AddStreamTransportWebRtc_ResolvesFactoryAndCreatesPeerConnection()
@@ -27,7 +27,7 @@ public sealed class DependencyInjectionTests
         PeerConnectionFactory factory = provider.GetRequiredService<PeerConnectionFactory>();
         var options = new PeerConnectionOptions
         {
-            SocketFactory = OfflineNetwork.Factory(IPAddress.Parse("10.0.0.1")),
+            SocketFactory = _offlineNetwork.Factory(IPAddress.Parse("10.0.0.1")),
             Media =
             [
                 new MediaLine(

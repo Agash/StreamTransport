@@ -1,12 +1,13 @@
 using System.Buffers;
 using System.Buffers.Binary;
+using System.Runtime.InteropServices;
 using Agash.StreamTransport.WebRtc.Rtcp;
 using Agash.StreamTransport.WebRtc.Rtp;
 using Agash.StreamTransport.WebRtc.Srtp;
 
 namespace Agash.StreamTransport.WebRtc;
 
-/// <summary>
+/// <content>
 /// Receive-side loss recovery for <see cref="PeerConnection"/>: a NACK requester modelled on libwebrtc's
 /// <c>modules/video_coding/nack_requester</c>. For each media stream that has an RTX partner configured (so the
 /// peer can serve retransmissions), it tracks RTP sequence continuity, sends a Generic NACK (RFC 4585) the
@@ -14,13 +15,13 @@ namespace Agash.StreamTransport.WebRtc;
 /// be recovered within the retry budget or the missing set overflows - falls back to a Picture Loss Indication
 /// so the sender emits a fresh keyframe. Inbound RTX packets are unwrapped in <see cref="ReceiveRtp"/>; this
 /// half decides <i>what</i> to ask for.
-/// </summary>
+/// </content>
 public sealed partial class PeerConnection
 {
     // The round trip assumed before one is measured (kDefaultRtt), and the least time between two requests
     // for the same packet (kUpdateInterval).
-    private static readonly TimeSpan DefaultRoundTrip = TimeSpan.FromMilliseconds(100);
-    private static readonly TimeSpan MinimumRequestInterval = TimeSpan.FromMilliseconds(20);
+    private static readonly TimeSpan _defaultRoundTrip = TimeSpan.FromMilliseconds(100);
+    private static readonly TimeSpan _minimumRequestInterval = TimeSpan.FromMilliseconds(20);
 
     private readonly Lock _nackGate = new();
     private readonly Dictionary<uint, MissingPackets> _missingPackets = [];
@@ -29,7 +30,7 @@ public sealed partial class PeerConnection
     private TimeSpan RepairRoundTrip =>
         _iceAgent?.SelectedRoundTrip is { } measured && measured > TimeSpan.Zero
             ? measured
-            : DefaultRoundTrip;
+            : _defaultRoundTrip;
 
     /// <summary>
     /// Stops asking for the packets of a stream up to a sequence number, because a complete frame ends there
@@ -97,7 +98,7 @@ public sealed partial class PeerConnection
     private void OnMediaSequence(uint mediaSsrc, ushort sequence)
     {
         bool keyframe;
-        List<ushort> missing = t_missing ??= [];
+        List<ushort> missing = _t_missing ??= [];
         missing.Clear();
         lock (_nackGate)
         {
@@ -117,7 +118,7 @@ public sealed partial class PeerConnection
 
         if (keyframe)
         {
-            _ = RequestKeyframeAsync(mediaSsrc);
+            _ = AskForKeyframeAsync(mediaSsrc, CancellationToken.None);
         }
     }
 
@@ -128,9 +129,9 @@ public sealed partial class PeerConnection
         long now = NowMicros();
         long interval = Math.Max(
             RepairRoundTrip.Ticks / TimeSpan.TicksPerMicrosecond,
-            MinimumRequestInterval.Ticks / TimeSpan.TicksPerMicrosecond
+            _minimumRequestInterval.Ticks / TimeSpan.TicksPerMicrosecond
         );
-        List<ushort> missing = t_missing ??= [];
+        List<ushort> missing = _t_missing ??= [];
         lock (_nackGate)
         {
             foreach ((uint mediaSsrc, MissingPackets stream) in _missingPackets)
@@ -144,7 +145,7 @@ public sealed partial class PeerConnection
 
                 if (keyframe)
                 {
-                    _ = RequestKeyframeAsync(mediaSsrc);
+                    _ = AskForKeyframeAsync(mediaSsrc, CancellationToken.None);
                 }
             }
         }
@@ -152,51 +153,17 @@ public sealed partial class PeerConnection
 
     private void SendNack(uint mediaSsrc, List<ushort> sequences)
     {
-        if (_srtp is not { } srtp || _iceAgent is not { } agent)
-        {
-            return;
-        }
-
-        // Built behind the headroom a relay frames into, so the packet goes out in place.
-        byte[] buffer = ArrayPool<byte>.Shared.Rent(
-            Ice.IceAgent.SendHeadroom
-                + Ice.IceAgent.SendTailroom
-                + FeedbackPrefixCapacity
-                + 12
-                + (sequences.Count * 4)
-                + SrtpSession.MaxRtcpProtectionOverhead
+        OutgoingRtcp packet = BeginFeedback(12 + (sequences.Count * 4));
+        packet.Advance(
+            RtcpFeedback.BuildNack(
+                packet.Free,
+                FeedbackSenderFor(mediaSsrc),
+                mediaSsrc,
+                CollectionsMarshal.AsSpan(sequences)
+            )
         );
-        Span<byte> rtcp = buffer.AsSpan(Ice.IceAgent.SendHeadroom);
-        try
-        {
-            int prefix = WriteFeedbackPrefix(rtcp);
-            int length =
-                prefix
-                + RtcpFeedback.BuildNack(
-                    rtcp[prefix..],
-                    FeedbackSenderFor(mediaSsrc),
-                    mediaSsrc,
-                    System.Runtime.InteropServices.CollectionsMarshal.AsSpan(sequences)
-                );
-            int protectedLength = srtp.ProtectRtcp(rtcp, length);
-            CountRtcpSent(protectedLength);
-            Interlocked.Add(ref _nackSequencesRequested, sequences.Count);
-            _metrics.NackedSequences.Add(sequences.Count);
-            _ = agent.SendInPlaceAsync(
-                buffer,
-                Ice.IceAgent.SendHeadroom,
-                protectedLength,
-                default,
-                default
-            );
-        }
-        catch (Exception)
-        {
-            // NACK is best-effort; a send race during teardown is benign.
-        }
-        finally
-        {
-            ArrayPool<byte>.Shared.Return(buffer);
-        }
+        Interlocked.Add(ref _nackSequencesRequested, sequences.Count);
+        _metrics.NackedSequences.Add(sequences.Count);
+        _ = SendRtcpAsync(packet, "NACK", CancellationToken.None);
     }
 }

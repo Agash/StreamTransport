@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using Agash.StreamTransport.Linux.Vulkan;
 using Agash.StreamTransport.Media;
@@ -60,15 +61,15 @@ public sealed class VulkanCostTests
     {
         // Mapped memory, as a PipeWire memfd buffer is: the GPU copies into it where it imports host
         // memory, with no staging and no CPU copy.
-        const int size = Width * Height * 4;
-        void* memory = NativeMemory.AlignedAlloc(size, 4096);
+        const int Size = Width * Height * 4;
+        void* memory = NativeMemory.AlignedAlloc(Size, 4096);
         PooledDmaBuf input = Nv12();
         try
         {
             TestContext.WriteLine(
                 $"host memory import: {(TestDmaBufs.Engine.Gpu.HostImportAlignment is { } a ? $"aligned to {a}" : "not available")}"
             );
-            using ReadBack read = new((nint)memory, size);
+            using ReadBack read = new((nint)memory, Size);
             (double ms, long bytes) = Measure(input, read);
             Report("NV12 to RGBA, read back into page-aligned memory", ms, bytes);
             Assert.AreEqual(0, bytes / Frames, "a read-back allocates nothing per frame");
@@ -108,7 +109,7 @@ public sealed class VulkanCostTests
             }
 
             long allocated = GC.GetAllocatedBytesForCurrentThread();
-            long started = Stopwatch.GetTimestamp();
+            long started = TimeProvider.System.GetTimestamp();
             for (int i = 0; i < Frames; i++)
             {
                 readback.Read(
@@ -120,7 +121,7 @@ public sealed class VulkanCostTests
                 );
             }
 
-            double ms = Stopwatch.GetElapsedTime(started).TotalMilliseconds / Frames;
+            double ms = TimeProvider.System.GetElapsedTime(started).TotalMilliseconds / Frames;
             long bytes = GC.GetAllocatedBytesForCurrentThread() - allocated;
             Report("NV12, read back into memory without conversion", ms, bytes);
             Assert.AreEqual(0, bytes / Frames, "a read-back allocates nothing per frame");
@@ -205,7 +206,7 @@ public sealed class VulkanCostTests
         }
 
         long allocated = GC.GetAllocatedBytesForCurrentThread();
-        long started = Stopwatch.GetTimestamp();
+        long started = TimeProvider.System.GetTimestamp();
         for (int i = 0; i < frames; i++)
         {
             processor.Process(in frame, consumer);
@@ -213,13 +214,14 @@ public sealed class VulkanCostTests
 
         // Disposing waits for the last submission, so the time covers the GPU work, not its queueing.
         processor.Dispose();
-        double ms = Stopwatch.GetElapsedTime(started).TotalMilliseconds / frames;
+        double ms = TimeProvider.System.GetElapsedTime(started).TotalMilliseconds / frames;
         return (ms, GC.GetAllocatedBytesForCurrentThread() - allocated);
     }
 
     private void Report(string what, double ms, long bytes) =>
         TestContext.WriteLine(
-            FormattableString.Invariant(
+            string.Create(
+                CultureInfo.InvariantCulture,
                 $"{what}: {ms:0.000} ms a frame ({1000 / ms:0} fps), {bytes / (double)Frames:0} bytes allocated a frame"
             )
         );

@@ -203,8 +203,8 @@ public sealed class DecoderTests
         }
 
         Assert.AreSequenceEqual(
-            stream.Select(static unit => unit.Timestamp).ToArray(),
-            stamps.Values.ToArray()
+            [.. stream.Select(static unit => unit.Timestamp)],
+            [.. stamps.Values]
         );
     }
 

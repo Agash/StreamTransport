@@ -9,7 +9,9 @@ namespace Agash.StreamTransport.WebRtc.Rtcp;
 /// The AVPF minimum is 0 between two peers (RFC 4585 section 3.5.1), with
 /// <see cref="RegularInterval"/> as the lower bound between regular reports (T_rr_interval, section 3.5.3).
 /// </summary>
-internal sealed class RtcpScheduler
+/// <param name="regularInterval">T_rr_interval; zero for none.</param>
+/// <param name="random">Uniform in [0, 1); the shared generator when null.</param>
+internal sealed class RtcpScheduler(TimeSpan regularInterval, Func<double>? random = null)
 {
     // RFC 3550 appendix A.7: e - 3/2, compensating timer reconsideration's bias toward short intervals.
     private const double Compensation = Math.E - 1.5;
@@ -24,20 +26,11 @@ internal sealed class RtcpScheduler
     // A timer cannot fire sooner than this; it bounds the interval at very high RTCP bandwidth.
     private const long TimerGranularityMicros = 1_000;
 
-    private readonly Func<double> _random;
+    private readonly Func<double> _random = random ?? Random.Shared.NextDouble;
     private long _lastSent = -1;
 
-    /// <summary>Initializes a new instance of the <see cref="RtcpScheduler"/> class: a scheduler.</summary>
-    /// <param name="regularInterval">T_rr_interval; zero for none.</param>
-    /// <param name="random">Uniform in [0, 1); the shared generator when null.</param>
-    public RtcpScheduler(TimeSpan regularInterval, Func<double>? random = null)
-    {
-        RegularInterval = regularInterval;
-        _random = random ?? Random.Shared.NextDouble;
-    }
-
     /// <summary>Gets the least time between regular reports (RFC 4585 section 3.5.3's T_rr_interval).</summary>
-    public TimeSpan RegularInterval { get; }
+    public TimeSpan RegularInterval { get; } = regularInterval;
 
     /// <summary>
     /// Gets the average compound packet size per reporting source, in bytes with the UDP and IP headers

@@ -6,7 +6,20 @@ namespace Agash.StreamTransport.Media;
 /// the frame on a GPU keeps the lease until that work has finished, since the producer may reuse the
 /// surface as soon as the lease is released.
 /// </summary>
-public abstract class VideoFrameLease : IDisposable
+/// <param name="storage">Where the pixels are.</param>
+/// <param name="format">The pixel format and geometry.</param>
+/// <param name="timestamp">When the frame was made.</param>
+/// <param name="color">How samples map to colours.</param>
+/// <param name="orientation">How to turn the buffer upright.</param>
+/// <param name="duration">How long the frame is shown.</param>
+public abstract class VideoFrameLease(
+    VideoStorage storage,
+    VideoFormat format,
+    MediaTimestamp timestamp,
+    VideoColor color,
+    VideoOrientation orientation,
+    TimeSpan duration
+) : IDisposable
 {
     private int _disposed;
 
@@ -17,47 +30,23 @@ public abstract class VideoFrameLease : IDisposable
     // Made once: every read of Frame hands it out, and a pooled lease keeps it for its next frame.
     private Sharer? _sharer;
 
-    /// <summary>Initializes a new instance of the <see cref="VideoFrameLease"/> class: a lease on a frame's description.</summary>
-    /// <param name="storage">Where the pixels are.</param>
-    /// <param name="format">The pixel format and geometry.</param>
-    /// <param name="timestamp">When the frame was made.</param>
-    /// <param name="color">How samples map to colours.</param>
-    /// <param name="orientation">How to turn the buffer upright.</param>
-    /// <param name="duration">How long the frame is shown.</param>
-    protected VideoFrameLease(
-        VideoStorage storage,
-        VideoFormat format,
-        MediaTimestamp timestamp,
-        VideoColor color,
-        VideoOrientation orientation,
-        TimeSpan duration
-    )
-    {
-        Storage = storage;
-        Format = format;
-        Timestamp = timestamp;
-        Color = color;
-        Orientation = orientation;
-        Duration = duration;
-    }
-
     /// <summary>Gets where the pixels are.</summary>
-    public VideoStorage Storage { get; private set; }
+    public VideoStorage Storage { get; private set; } = storage;
 
     /// <summary>Gets the pixel format and geometry.</summary>
-    public VideoFormat Format { get; private set; }
+    public VideoFormat Format { get; private set; } = format;
 
     /// <summary>Gets when the frame was made.</summary>
-    public MediaTimestamp Timestamp { get; private set; }
+    public MediaTimestamp Timestamp { get; private set; } = timestamp;
 
     /// <summary>Gets how samples map to colours.</summary>
-    public VideoColor Color { get; private set; }
+    public VideoColor Color { get; private set; } = color;
 
     /// <summary>Gets how to turn the buffer upright.</summary>
-    public VideoOrientation Orientation { get; private set; }
+    public VideoOrientation Orientation { get; private set; } = orientation;
 
     /// <summary>Gets how long the frame is shown.</summary>
-    public TimeSpan Duration { get; private set; }
+    public TimeSpan Duration { get; private set; } = duration;
 
     /// <summary>Gets a value indicating whether the lease has been released.</summary>
     public bool IsDisposed => Volatile.Read(ref _disposed) != 0;

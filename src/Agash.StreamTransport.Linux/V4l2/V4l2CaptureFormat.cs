@@ -61,7 +61,7 @@ internal sealed record V4l2CaptureFormat(
     /// <param name="format">Its answer.</param>
     /// <param name="pixels">The media format of its V4L2 pixel format.</param>
     /// <returns>The format.</returns>
-    public static V4l2CaptureFormat Of(in Format format, PixelFormat pixels)
+    public static V4l2CaptureFormat Of(Format format, PixelFormat pixels)
     {
         if (format.Type == BufTypeVideoCaptureMplane)
         {
@@ -77,7 +77,7 @@ internal sealed record V4l2CaptureFormat(
                     pixels
                 ),
                 multi.PlaneCount > 1
-                    ? Separate(in multi, pixels)
+                    ? Separate(multi, pixels)
                     : Contiguous((int)multi.Planes[0].BytesPerLine, (int)multi.Height, pixels)
             );
         }
@@ -98,10 +98,7 @@ internal sealed record V4l2CaptureFormat(
     }
 
     // One memory plane per plane of the picture (NV12M and its kin).
-    private static ImmutableArray<CapturePlane> Separate(
-        in PixFormatMplane format,
-        PixelFormat pixels
-    )
+    private static ImmutableArray<CapturePlane> Separate(PixFormatMplane format, PixelFormat pixels)
     {
         ImmutableArray<CapturePlane>.Builder planes = ImmutableArray.CreateBuilder<CapturePlane>(
             PlaneLayout.PlaneCount(pixels)

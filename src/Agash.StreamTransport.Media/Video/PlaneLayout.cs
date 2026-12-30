@@ -1,6 +1,10 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Runtime.InteropServices;
+
 namespace Agash.StreamTransport.Media;
 
 /// <summary>The plane layout of a CPU frame.</summary>
+[StructLayout(LayoutKind.Auto)]
 public readonly struct PlaneLayout : IEquatable<PlaneLayout>
 {
     private readonly VideoPlanes _planes;
@@ -166,7 +170,8 @@ public readonly struct PlaneLayout : IEquatable<PlaneLayout>
     }
 
     /// <inheritdoc/>
-    public override bool Equals(object? obj) => obj is PlaneLayout other && Equals(other);
+    public override bool Equals([NotNullWhen(true)] object? obj) =>
+        obj is PlaneLayout other && Equals(other);
 
     /// <inheritdoc/>
     public override int GetHashCode()

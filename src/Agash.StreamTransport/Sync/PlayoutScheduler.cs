@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Agash.StreamTransport.Media;
 using Agash.StreamTransport.Threading;
 using Microsoft.Extensions.Logging;
@@ -17,7 +18,7 @@ namespace Agash.StreamTransport.Sync;
 internal sealed partial class PlayoutScheduler : IAsyncDisposable
 {
     // How late past its slot a picture may arrive and still queue behind others.
-    private static readonly TimeSpan StaleAfter = TimeSpan.FromMilliseconds(500);
+    private static readonly TimeSpan _staleAfter = TimeSpan.FromMilliseconds(500);
     private readonly PlayoutTimeline _timeline;
     private readonly MediaClock _clock;
     private readonly ILogger _logger;
@@ -162,7 +163,7 @@ internal sealed partial class PlayoutScheduler : IAsyncDisposable
                 if (
                     _stream == PlayoutStream.Video
                     && _queue.Count > 0
-                    && slot.Release + StaleAfter < _owner._clock.Now
+                    && slot.Release + _staleAfter < _owner._clock.Now
                 )
                 {
                     entry.Dispose();
@@ -295,6 +296,7 @@ internal sealed partial class PlayoutScheduler : IAsyncDisposable
     }
 
     // When an entry is released, and, among entries released together, the capture order.
+    [StructLayout(LayoutKind.Auto)]
     private readonly record struct Slot(MediaTime Release, NtpTime Capture) : IComparable<Slot>
     {
         public int CompareTo(Slot other)

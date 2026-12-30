@@ -44,7 +44,7 @@ internal sealed class D3D12Readback(D3D12Engine engine) : IDisposable
         D3D12Recording commands = engine.Begin();
         for (int plane = 0; plane < planes; plane++)
         {
-            commands.CopyToBuffer(texture, (uint)plane, _buffer, in footprints[plane]);
+            commands.CopyToBuffer(texture, (uint)plane, _buffer, footprints[plane]);
         }
 
         engine.WaitFor(engine.Submit());

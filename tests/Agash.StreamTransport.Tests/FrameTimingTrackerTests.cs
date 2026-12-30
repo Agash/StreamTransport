@@ -8,20 +8,20 @@ namespace Agash.StreamTransport.Tests;
 [TestClass]
 public sealed class FrameTimingTrackerTests
 {
-    private static readonly MediaTime Start = MediaTime.FromTimeSpan(TimeSpan.FromSeconds(10));
+    private static readonly MediaTime _start = MediaTime.FromTimeSpan(TimeSpan.FromSeconds(10));
 
     [TestMethod]
     public void FirstFrame_IsTimedByTheTimer_WithItsEncodeOffsets()
     {
         FrameTimingTracker tracker = new();
-        tracker.EncodeStarted(Start, Start + TimeSpan.FromMilliseconds(4));
+        tracker.EncodeStarted(_start, _start + TimeSpan.FromMilliseconds(4));
 
         FrameSendTiming? timing = tracker.EncodeFinished(
-            Start,
+            _start,
             1000,
             1_000_000,
             30,
-            Start + TimeSpan.FromMilliseconds(9)
+            _start + TimeSpan.FromMilliseconds(9)
         );
 
         Assert.AreEqual(
@@ -41,7 +41,7 @@ public sealed class FrameTimingTrackerTests
         List<FrameTimingReasons> reasons = [];
         for (int i = 0; i <= 12; i++)
         {
-            MediaTime capture = Start + TimeSpan.FromMilliseconds(i * 33.4);
+            MediaTime capture = _start + TimeSpan.FromMilliseconds(i * 33.4);
             tracker.EncodeStarted(capture, capture);
             reasons.Add(
                 tracker.EncodeFinished(capture, 1000, 1_000_000, 30, capture)?.Reasons
@@ -50,7 +50,7 @@ public sealed class FrameTimingTrackerTests
         }
 
         // 33.4 ms apart: frames 0, 6 (200.4 ms) and 12 are timed.
-        Assert.AreSequenceEqual(new[] { 0, 6, 12 }, Timed(reasons));
+        Assert.AreSequenceEqual([0, 6, 12], Timed(reasons));
     }
 
     // 1 Mbit/s at 25 fps averages 5000 bytes; five times that or more is an outlier.
@@ -58,9 +58,9 @@ public sealed class FrameTimingTrackerTests
     public void LargeFrame_IsTimedForItsSize()
     {
         FrameTimingTracker tracker = new();
-        tracker.EncodeStarted(Start, Start);
-        _ = tracker.EncodeFinished(Start, 1000, 1_000_000, 25, Start);
-        MediaTime next = Start + TimeSpan.FromMilliseconds(40);
+        tracker.EncodeStarted(_start, _start);
+        _ = tracker.EncodeFinished(_start, 1000, 1_000_000, 25, _start);
+        MediaTime next = _start + TimeSpan.FromMilliseconds(40);
         tracker.EncodeStarted(next, next);
 
         Assert.AreEqual(
@@ -75,7 +75,7 @@ public sealed class FrameTimingTrackerTests
     {
         FrameTimingTracker tracker = new();
 
-        Assert.IsNull(tracker.EncodeFinished(Start, 1000, 1_000_000, 30, Start));
+        Assert.IsNull(tracker.EncodeFinished(_start, 1000, 1_000_000, 30, _start));
     }
 
     private static int[] Timed(List<FrameTimingReasons> reasons) =>

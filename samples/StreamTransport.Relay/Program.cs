@@ -17,7 +17,6 @@ using Agash.StreamTransport.Stun;
 //   STREAMTRANSPORT_ADVERTISED_HOST  Host peers reach STUN/TURN. default localhost
 //   STREAMTRANSPORT_TURN_URLS        Optional external coturn TURN URLs (comma-separated).
 //   STREAMTRANSPORT_TURN_SECRET      coturn static-auth-secret (required to advertise TURN).
-
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
 string advertisedHost = Env("STREAMTRANSPORT_ADVERTISED_HOST") ?? "localhost";

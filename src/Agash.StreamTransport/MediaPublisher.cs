@@ -119,7 +119,7 @@ public sealed partial class MediaPublisher : IAsyncDisposable
         );
         if (!_served.TryAdd(peer.PeerId, session))
         {
-            _ = session.DisposeAsync();
+            _ = session.DisposeAsync().AsTask();
             return;
         }
 

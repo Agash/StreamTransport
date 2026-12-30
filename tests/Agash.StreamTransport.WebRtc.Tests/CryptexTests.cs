@@ -12,9 +12,9 @@ namespace Agash.StreamTransport.WebRtc.Tests;
 [TestClass]
 public sealed class CryptexTests
 {
-    private static readonly RtcCertificate Certificate = RtcCertificate.Generate();
+    private static readonly RtcCertificate _certificate = RtcCertificate.Generate();
 
-    private static readonly SdpCodec H264 = new(
+    private static readonly SdpCodec _h264 = new(
         96,
         "H264",
         90000,
@@ -131,7 +131,7 @@ public sealed class CryptexTests
     // Section 4: negotiated both ways, the wire shows a 0xC0DE block and no MID; with either side off, the
     // RFC 8285 block and its MID travel in the clear.
     [TestMethod]
-    [Timeout(60_000)]
+    [Timeout(60_000, CooperativeCancellation = true)]
     [DataRow(true, true, true)]
     [DataRow(true, false, false)]
     [DataRow(false, true, false)]
@@ -174,7 +174,7 @@ public sealed class CryptexTests
         receiver.SetRemoteDescription(sender.CreateOffer(), SdpType.Offer);
         sender.SetRemoteDescription(receiver.CreateAnswer(), SdpType.Answer);
 
-        using PeriodicTimer frames = new(TimeSpan.FromMilliseconds(20));
+        using PeriodicTimer frames = new(TimeSpan.FromMilliseconds(20), TimeProvider.System);
         for (
             uint i = 0;
             !received.Task.IsCompleted
@@ -226,11 +226,11 @@ public sealed class CryptexTests
         new(
             new PeerConnectionOptions
             {
-                Media = [new MediaLine("0", SdpMediaKind.Video, ssrc, [H264])],
+                Media = [new MediaLine("0", SdpMediaKind.Video, ssrc, [_h264])],
                 SocketFactory = network.Factory(IPAddress.Parse(address)),
                 Cryptex = cryptex,
             },
-            Certificate
+            _certificate
         );
 
     private static void Check(

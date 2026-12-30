@@ -7,13 +7,13 @@ using Microsoft.Extensions.Logging;
 
 namespace Agash.StreamTransport.WebRtc;
 
-/// <summary>
+/// <content>
 /// Streams and their media sections under BUNDLE (RFC 9143 sections 9.2 and 15). Each local stream names
 /// its section with the MID header extension until the peer's reports show it was received, and with an
 /// SDES MID item in every report. Each received stream is associated with a section by the MID it
 /// carries, then by its SSRC, then by a payload type only one section uses; a stream that fits no
 /// section is not decoded.
-/// </summary>
+/// </content>
 public sealed partial class PeerConnection
 {
     private readonly Lock _sectionGate = new();

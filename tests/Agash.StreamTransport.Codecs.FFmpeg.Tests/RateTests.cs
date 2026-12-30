@@ -10,7 +10,7 @@ public sealed class RateTests(TestContext context)
     private const int FramesPerSecond = 60;
     private const int FrameCount = 4 * FramesPerSecond;
     private const long Target = 4_000_000;
-    private static readonly VideoSize Size = new(1280, 720);
+    private static readonly VideoSize _size = new(1280, 720);
 
     public static IEnumerable<object[]> Cases =>
         from row in Backends.EncoderCodecs
@@ -49,7 +49,7 @@ public sealed class RateTests(TestContext context)
         }
 
         using IVideoEncoder encoder = factory.Create(
-            new VideoEncoderConfiguration(format, Size, new RateTarget(Target, FramesPerSecond)),
+            new VideoEncoderConfiguration(format, _size, new RateTarget(Target, FramesPerSecond)),
             device: null
         );
         Collector collector = new();
@@ -73,8 +73,8 @@ public sealed class RateTests(TestContext context)
 
             byte[] pixels = Grain(pixelFormat, random);
             VideoFrame frame = new(
-                new CpuImage(PlaneLayout.Packed(pixelFormat, Size)),
-                new VideoFormat(pixelFormat, Size.Width, Size.Height),
+                new CpuImage(PlaneLayout.Packed(pixelFormat, _size)),
+                new VideoFormat(pixelFormat, _size.Width, _size.Height),
                 Timestamp(i),
                 pixels
             );
@@ -109,9 +109,9 @@ public sealed class RateTests(TestContext context)
     // A grey picture whose lowest quarter is fine noise, new in each picture.
     private static byte[] Grain(PixelFormat format, Random random)
     {
-        byte[] pixels = new byte[PlaneLayout.PackedSize(format, Size)];
+        byte[] pixels = new byte[PlaneLayout.PackedSize(format, _size)];
         pixels.AsSpan().Fill(128);
-        int luma = Size.Width * Size.Height;
+        int luma = _size.Width * _size.Height;
         Span<byte> noise = pixels.AsSpan(luma * 3 / 4, luma / 4);
         random.NextBytes(noise);
         foreach (ref byte level in noise)

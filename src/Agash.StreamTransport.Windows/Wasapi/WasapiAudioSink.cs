@@ -46,7 +46,7 @@ public sealed partial class WasapiAudioSink : IAudioSink, IDisposable
     /// </summary>
     public TimeSpan? OutputLatency { get; private set; }
 
-    /// <summary>Gets completes once the device has started; faults when there is no output device.</summary>
+    /// <summary>Gets a task that completes once the device has started and faults when there is no output device.</summary>
     public Task Started => _started.Task;
 
     /// <inheritdoc/>

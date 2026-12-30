@@ -9,30 +9,23 @@ namespace Agash.StreamTransport.Codecs.FFmpeg;
 // A DMA-BUF imported as DRM PRIME and mapped into the encoder's VA-API surfaces, which take the
 // buffer's memory as it is.
 [SupportedOSPlatform("linux")]
-internal sealed class DmaBufInput : EncoderInput
+internal sealed class DmaBufInput(FF.HardwareDevice device, PixelFormat format, VideoSize size)
+    : EncoderInput
 {
     // Surfaces kept for buffers: a decoder cycles its whole surface pool, references included.
     private const int KeptSurfaces = 32;
-    private readonly FF.HardwareDevice _device;
+    private readonly FF.HardwareDevice _device = device;
 
-    private readonly FF.HardwareFramePool _pool;
-    private readonly VideoSize _size;
+    private readonly FF.HardwareFramePool _pool = FF.HardwareFramePool.Create(
+        device,
+        device.SurfaceFormat,
+        Formats.ToFFmpeg(format),
+        size.Width,
+        size.Height
+    );
+    private readonly VideoSize _size = size;
     private readonly Dictionary<ImportKey, Surface> _surfaces = [];
     private long _uses;
-
-    // Takes ownership of the device.
-    public DmaBufInput(FF.HardwareDevice device, PixelFormat format, VideoSize size)
-    {
-        _device = device;
-        _size = size;
-        _pool = FF.HardwareFramePool.Create(
-            device,
-            device.SurfaceFormat,
-            Formats.ToFFmpeg(format),
-            size.Width,
-            size.Height
-        );
-    }
 
     public override FF.PixelFormat ContextFormat => _pool.Format;
 

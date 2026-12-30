@@ -7,23 +7,17 @@ namespace Agash.StreamTransport.Linux.Vulkan;
 /// Pictures of one format and size on exported DMA-BUFs, reused once nothing holds them: NV12 as a
 /// luma and a chroma image, BGRA or RGBA as one.
 /// </summary>
-internal sealed class DmaBufPool : IDisposable
+internal sealed class DmaBufPool(VulkanEngine engine, PixelFormat format, VideoSize size)
+    : IDisposable
 {
-    private readonly VulkanEngine _engine;
+    private readonly VulkanEngine _engine = engine;
     private readonly Stack<PooledDmaBuf> _free = new();
     private readonly Lock _gate = new();
     private bool _disposed;
 
-    public DmaBufPool(VulkanEngine engine, PixelFormat format, VideoSize size)
-    {
-        _engine = engine;
-        Format = format;
-        Size = size;
-    }
+    public PixelFormat Format { get; } = format;
 
-    public PixelFormat Format { get; }
-
-    public VideoSize Size { get; }
+    public VideoSize Size { get; } = size;
 
     public bool Makes(PixelFormat format, VideoSize size) => Format == format && Size == size;
 

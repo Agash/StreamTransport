@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using Agash.StreamTransport.Media;
 
@@ -6,6 +7,7 @@ namespace Agash.StreamTransport.Codecs.FFmpeg;
 // A buffer and the layout read from it, keyed by the buffers' identities so a descriptor number reused for
 // another buffer is another key: the same DMA-BUF described another way is another import. Made from the
 // picture without allocating, so an import seen before is found without building its descriptor.
+[StructLayout(LayoutKind.Auto)]
 [SupportedOSPlatform("linux")]
 internal readonly record struct ImportKey(
     (ulong Device, ulong Inode) Buffer,

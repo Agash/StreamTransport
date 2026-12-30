@@ -1,6 +1,10 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Runtime.InteropServices;
+
 namespace Agash.StreamTransport.Media;
 
 /// <summary>A Linux DMA-BUF, whatever made it: PipeWire, V4L2, a DRM plane or a capture block.</summary>
+[StructLayout(LayoutKind.Auto)]
 public readonly struct DmaBufImage : IEquatable<DmaBufImage>
 {
     /// <summary><c>DRM_FORMAT_MOD_LINEAR</c>: rows one after another, which every importer takes.</summary>
@@ -104,7 +108,8 @@ public readonly struct DmaBufImage : IEquatable<DmaBufImage>
     }
 
     /// <inheritdoc/>
-    public override bool Equals(object? obj) => obj is DmaBufImage other && Equals(other);
+    public override bool Equals([NotNullWhen(true)] object? obj) =>
+        obj is DmaBufImage other && Equals(other);
 
     /// <inheritdoc/>
     public override int GetHashCode() =>

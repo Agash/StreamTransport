@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Diagnostics.CodeAnalysis;
 
 namespace Agash.StreamTransport.Media;
 
@@ -59,7 +60,8 @@ public readonly struct EncodedFrameBuffer : IDisposable, IEquatable<EncodedFrame
         ReferenceEquals(_array, other._array) && Length == other.Length;
 
     /// <inheritdoc/>
-    public override bool Equals(object? obj) => obj is EncodedFrameBuffer other && Equals(other);
+    public override bool Equals([NotNullWhen(true)] object? obj) =>
+        obj is EncodedFrameBuffer other && Equals(other);
 
     /// <inheritdoc/>
     public override int GetHashCode() => HashCode.Combine(_array, Length);

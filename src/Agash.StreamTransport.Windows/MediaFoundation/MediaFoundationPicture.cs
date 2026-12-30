@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Agash.StreamTransport.Media;
 
 namespace Agash.StreamTransport.Windows.MediaFoundation;
@@ -9,6 +10,7 @@ namespace Agash.StreamTransport.Windows.MediaFoundation;
 /// The bytes from one row to the next in a buffer that does not say so itself, negative when the bottom row comes
 /// first; null when the camera leaves it out.
 /// </param>
+[StructLayout(LayoutKind.Auto)]
 internal readonly record struct MediaFoundationPicture(
     VideoFormat Format,
     VideoColor Color,
@@ -16,7 +18,7 @@ internal readonly record struct MediaFoundationPicture(
 )
 {
     // RGB with its bottom row first: upright after a mirror and half a turn.
-    private static readonly VideoOrientation BottomUp = new(
+    private static readonly VideoOrientation _bottomUp = new(
         VideoRotation.Rotate180,
         Mirrored: true
     );
@@ -70,7 +72,7 @@ internal readonly record struct MediaFoundationPicture(
                 memory[..luma],
                 stride,
                 color: Color,
-                orientation: pitch < 0 ? BottomUp : default
+                orientation: pitch < 0 ? _bottomUp : default
             ),
         };
     }

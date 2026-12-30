@@ -41,7 +41,7 @@ public sealed class AlphaRowsTests
 
         Assert.AreSequenceEqual(expected, alpha);
         Assert.AreSequenceEqual(
-            Values.SelectMany((c, i) => new byte[] { c, 2, 3, expected[i] }).ToArray(),
+            [.. Values.SelectMany((c, i) => new byte[] { c, 2, 3, expected[i] })],
             pixels
         );
     }
@@ -64,9 +64,6 @@ public sealed class AlphaRowsTests
 
         AlphaRows.Interleave(Values, v, pairs);
 
-        Assert.AreSequenceEqual(
-            Values.SelectMany(static u => new[] { u, (byte)~u }).ToArray(),
-            pairs
-        );
+        Assert.AreSequenceEqual([.. Values.SelectMany(static u => new[] { u, (byte)~u })], pairs);
     }
 }

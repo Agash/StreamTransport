@@ -4,14 +4,14 @@ namespace Agash.StreamTransport.Adaptation.Tests;
 [TestClass]
 public sealed class RecoveryPolicyTests
 {
-    private static readonly RecoveryPolicy Policy = new();
+    private static readonly RecoveryPolicy _policy = new();
 
     // A repair that cannot make the receiver's playout budget is not asked for; FEC carries the loss even
     // on a round trip that would otherwise retransmit only.
     [TestMethod]
     public void RoundTripBeyondThePlayoutBudget_RepairsWithFecOnly()
     {
-        RecoveryPlan plan = Policy.Plan(
+        RecoveryPlan plan = _policy.Plan(
             Inputs(0.05, 10) with
             {
                 RoundTrip = TimeSpan.FromMilliseconds(120),
@@ -26,18 +26,18 @@ public sealed class RecoveryPolicyTests
     [TestMethod]
     public void RoundTripWithinThePlayoutBudget_Retransmits() =>
         Assert.IsTrue(
-            Policy
+            _policy
                 .Plan(Inputs(0.05, 10) with { PlayoutBudget = TimeSpan.FromMilliseconds(100) })
                 .Retransmit
         );
 
     [TestMethod]
-    public void NoLoss_SendsNoFec() => Assert.IsFalse(Policy.Plan(Inputs(0, 80)).Fec);
+    public void NoLoss_SendsNoFec() => Assert.IsFalse(_policy.Plan(Inputs(0, 80)).Fec);
 
     [TestMethod]
     public void ShortRoundTrip_RetransmitsOnly()
     {
-        RecoveryPlan plan = Policy.Plan(Inputs(0.05, 10));
+        RecoveryPlan plan = _policy.Plan(Inputs(0.05, 10));
 
         Assert.IsFalse(plan.Fec);
         Assert.IsTrue(plan.Retransmit);
@@ -47,8 +47,8 @@ public sealed class RecoveryPolicyTests
     public void SmallFrames_OnAModerateRoundTrip_SendNoFec()
     {
         // 150 kbit/s at 30 fps is 625 bytes a frame.
-        Assert.IsFalse(Policy.Plan(Inputs(0.05, 60, bps: 150_000)).Fec);
-        Assert.IsTrue(Policy.Plan(Inputs(0.05, 250, bps: 150_000)).Fec);
+        Assert.IsFalse(_policy.Plan(Inputs(0.05, 60, bps: 150_000)).Fec);
+        Assert.IsTrue(_policy.Plan(Inputs(0.05, 250, bps: 150_000)).Fec);
     }
 
     [TestMethod]
@@ -57,7 +57,7 @@ public sealed class RecoveryPolicyTests
         int previous = int.MaxValue;
         foreach (double loss in new[] { 0.002, 0.01, 0.03, 0.08 })
         {
-            RecoveryPlan plan = Policy.Plan(Inputs(loss, 80));
+            RecoveryPlan plan = _policy.Plan(Inputs(loss, 80));
             Assert.IsTrue(plan.Fec);
             Assert.IsTrue(plan.Retransmit, "retransmission repairs what FEC leaves.");
             Assert.IsLessThanOrEqualTo(previous, plan.FecGroupSize);
@@ -75,17 +75,17 @@ public sealed class RecoveryPolicyTests
 
         Assert.AreEqual(
             60,
-            Policy.Plan(Inputs(0.002, 80)).FecGroupSize,
+            _policy.Plan(Inputs(0.002, 80)).FecGroupSize,
             "low loss: the group reaches the span limit, five frames of twelve packets, so one repair goes per 60."
         );
-        Assert.AreEqual(2, Policy.Plan(Inputs(0.08, 80)).FecGroupSize, "dense as it gets: 50%.");
+        Assert.AreEqual(2, _policy.Plan(Inputs(0.08, 80)).FecGroupSize, "dense as it gets: 50%.");
     }
 
     [TestMethod]
     public void Group_SpansAtMostTwoRoundTripsOfFrames()
     {
         // 30 fps and a 20 ms round trip: about one frame, two packets a frame here.
-        RecoveryPlan plan = Policy.Plan(
+        RecoveryPlan plan = _policy.Plan(
             new RecoveryInputs(0.001, TimeSpan.FromMilliseconds(20), 4_000_000, 30, 2)
         );
 

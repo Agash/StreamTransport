@@ -7,14 +7,14 @@ using Agash.StreamTransport.WebRtc.Srtp;
 
 namespace Agash.StreamTransport.WebRtc;
 
-/// <summary>
+/// <content>
 /// Congestion-control wiring for <see cref="PeerConnection"/>, the RTP adapter onto the transport-neutral
 /// adaptation layer: the receive side records RTP arrivals and sends RFC 8888 congestion-control feedback;
 /// the send side numbers every packet it sends, maps inbound feedback onto those numbers for a
 /// <see cref="DeliveryTracker"/>, feeds the resolved outcomes to the <see cref="ICongestionController"/>, and
 /// raises the resulting <see cref="CapacityEstimate"/> so the pacer and the media layer follow it. With no
 /// controller (a pure receiver) only the feedback-generating half runs.
-/// </summary>
+/// </content>
 public sealed partial class PeerConnection
 {
     // Feedback timing (SCReAMv2 section 5, after libwebrtc's): a report goes once a frame's last packet (the
@@ -36,7 +36,7 @@ public sealed partial class PeerConnection
     // The most packets one report block covers, so a block alone fits a packet.
     private const int MaxReportRun = 512;
 
-    private static readonly TimeSpan ProcessInterval = TimeSpan.FromMilliseconds(25); // how often the sender's controller self-adapts
+    private static readonly TimeSpan _processInterval = TimeSpan.FromMilliseconds(25); // how often the sender's controller self-adapts
     private readonly ICongestionController? _controller;
     private readonly Lock _ccGate = new();
 
@@ -167,16 +167,6 @@ public sealed partial class PeerConnection
     private static int BlockLength(CcfbStreamReport report) =>
         8 + ((report.Metrics.Length + 1) / 2 * 4);
 
-    [Microsoft.Extensions.Logging.LoggerMessage(
-        EventId = 1158,
-        Level = Microsoft.Extensions.Logging.LogLevel.Debug,
-        Message = "A congestion feedback report could not be sent"
-    )]
-    private static partial void LogFeedbackFailed(
-        Microsoft.Extensions.Logging.ILogger logger,
-        Exception exception
-    );
-
     // Microseconds on the connection's monotonic clock, counted from its creation.
     // A new estimate retunes the pacer here, so media and repairs follow it, then the media layer.
     private void OnEstimate(CapacityEstimate estimate)
@@ -263,6 +253,7 @@ public sealed partial class PeerConnection
             {
                 _sentByTransport[transport] = id;
             }
+
             _delivery.OnSent(packet);
         }
 
@@ -366,8 +357,8 @@ public sealed partial class PeerConnection
             _processTimer ??= _time.CreateTimer(
                 static s => ((PeerConnection)s!).RunProcessInterval(),
                 this,
-                ProcessInterval,
-                ProcessInterval
+                _processInterval,
+                _processInterval
             );
         }
     }
@@ -429,7 +420,7 @@ public sealed partial class PeerConnection
     // SRTP-protected and behind the compound prefix when that is needed.
     private void SendCongestionFeedback()
     {
-        if (_srtp is not { } srtp || _iceAgent is not { } agent)
+        if (_srtp is null)
         {
             return;
         }
@@ -448,7 +439,7 @@ public sealed partial class PeerConnection
                 _firstUnreportedArrivalMicros = -1;
                 _markerSinceFeedback = false;
                 _unreportedPackets = 0;
-                SendTransportFeedback(srtp, agent, now);
+                SendTransportFeedback(now);
                 return;
             }
 
@@ -495,8 +486,6 @@ public sealed partial class PeerConnection
                 }
 
                 SendFeedbackPacket(
-                    srtp,
-                    agent,
                     CollectionsMarshal.AsSpan(_reportScratch).Slice(start, count),
                     reportTimestamp
                 );
@@ -505,46 +494,11 @@ public sealed partial class PeerConnection
         }
     }
 
-    private void SendFeedbackPacket(
-        SrtpSession srtp,
-        Ice.IceAgent agent,
-        ReadOnlySpan<CcfbStreamReport> reports,
-        uint reportTimestamp
-    )
+    private void SendFeedbackPacket(ReadOnlySpan<CcfbStreamReport> reports, uint reportTimestamp)
     {
-        // Built behind the headroom a relay frames into, so the packet goes out in place.
-        byte[] buffer = ArrayPool<byte>.Shared.Rent(
-            Ice.IceAgent.SendHeadroom
-                + Ice.IceAgent.SendTailroom
-                + FeedbackPrefixCapacity
-                + MaxFeedbackPacketBytes
-                + 64
-                + SrtpSession.MaxRtcpProtectionOverhead
-        );
-        Span<byte> rtcp = buffer.AsSpan(Ice.IceAgent.SendHeadroom);
-        try
-        {
-            int prefix = WriteFeedbackPrefix(rtcp);
-            int length =
-                prefix + Ccfb.Build(rtcp[prefix..], _rtcpSenderSsrc, reports, reportTimestamp);
-            int protectedLength = srtp.ProtectRtcp(rtcp, length);
-            CountRtcpSent(protectedLength);
-            _ = agent.SendInPlaceAsync(
-                buffer,
-                Ice.IceAgent.SendHeadroom,
-                protectedLength,
-                default,
-                default
-            );
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
-        {
-            LogFeedbackFailed(_logger, ex);
-        }
-        finally
-        {
-            ArrayPool<byte>.Shared.Return(buffer);
-        }
+        OutgoingRtcp packet = BeginFeedback(MaxFeedbackPacketBytes + 64);
+        packet.Advance(Ccfb.Build(packet.Free, _rtcpSenderSsrc, reports, reportTimestamp));
+        _ = SendRtcpAsync(packet, "congestion feedback", CancellationToken.None);
     }
 
     // Under _ccGate: when the next report may go, from the bytes reports have cost against the rate limit.

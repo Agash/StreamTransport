@@ -63,8 +63,8 @@ public sealed class CcfbReceiveTrackerTests
         tracker.OnPacket(12, 1000, 0);
         CcfbStreamReport first = Single(tracker, 2000);
         Assert.AreSequenceEqual(
-            new[] { true, false, true },
-            first.Metrics.ToArray().Select(static m => m.Received).ToArray()
+            [true, false, true],
+            [.. first.Metrics.ToArray().Select(static m => m.Received)]
         );
 
         tracker.OnPacket(11, 3000, 0);

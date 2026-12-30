@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Agash.StreamTransport.Media;
 
 namespace Agash.StreamTransport;
@@ -14,6 +15,7 @@ namespace Agash.StreamTransport;
 /// <param name="PacerExit">When its last packet left the sender.</param>
 /// <param name="FirstPacketReceived">When its first packet arrived here.</param>
 /// <param name="LastPacketReceived">When its last packet arrived here.</param>
+[StructLayout(LayoutKind.Auto)]
 public readonly record struct VideoReceiveTiming(
     FrameTimingReasons Reasons,
     TimeSpan EncodeStart,

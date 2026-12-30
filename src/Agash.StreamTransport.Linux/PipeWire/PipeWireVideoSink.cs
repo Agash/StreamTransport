@@ -30,14 +30,14 @@ namespace Agash.StreamTransport.Linux.PipeWire;
 public sealed partial class PipeWireVideoSink : IVideoSink, IDisposable
 {
     // Shared buffers are drawn in these; memory takes I420 besides.
-    private static readonly ImmutableArray<PixelFormat> GpuFormats =
+    private static readonly ImmutableArray<PixelFormat> _gpuFormats =
     [
         PixelFormat.Bgra,
         PixelFormat.Rgba,
         PixelFormat.Nv12,
     ];
 
-    private static readonly ImmutableArray<PixelFormat> AnyFormats =
+    private static readonly ImmutableArray<PixelFormat> _anyFormats =
     [
         PixelFormat.Bgra,
         PixelFormat.Rgba,
@@ -45,9 +45,9 @@ public sealed partial class PipeWireVideoSink : IVideoSink, IDisposable
         PixelFormat.I420,
     ];
 
-    private static readonly VideoConstraints Any = new(
+    private static readonly VideoConstraints _any = new(
         [VideoStorageKind.DmaBuf, VideoStorageKind.Cpu],
-        AnyFormats,
+        _anyFormats,
         DrmModifiers: [VulkanEngine.LinearModifier]
     );
     private readonly PipeWireContext _context;
@@ -114,7 +114,7 @@ public sealed partial class PipeWireVideoSink : IVideoSink, IDisposable
                 || PipeWireMapping.ToMedia(output.NegotiatedPixelFormat) is not { } picked
             )
             {
-                return Any;
+                return _any;
             }
 
             Narrowed? narrowed = Volatile.Read(ref _narrowed);
@@ -123,7 +123,7 @@ public sealed partial class PipeWireVideoSink : IVideoSink, IDisposable
                 narrowed = new Narrowed(
                     picked,
                     new VideoConstraints(
-                        GpuFormats.Contains(picked)
+                        _gpuFormats.Contains(picked)
                             ? [VideoStorageKind.DmaBuf, VideoStorageKind.Cpu]
                             : [VideoStorageKind.Cpu],
                         [picked],
@@ -154,7 +154,7 @@ public sealed partial class PipeWireVideoSink : IVideoSink, IDisposable
     {
         bool gpu = frame.Storage.Kind == VideoStorageKind.DmaBuf;
         PixelFormat pixels = frame.Format.PixelFormat;
-        if (!Any.Accepts(frame.Storage, pixels) || (gpu && !GpuFormats.Contains(pixels)))
+        if (!_any.Accepts(frame.Storage, pixels) || (gpu && !_gpuFormats.Contains(pixels)))
         {
             throw new ArgumentException(
                 $"The sink takes BGRA, RGBA or NV12 on DMA-BUFs, or those and I420 in memory; a processor makes them. The frame is {pixels} {frame.Storage.Kind}.",
@@ -402,7 +402,7 @@ public sealed partial class PipeWireVideoSink : IVideoSink, IDisposable
         _format = format;
         _color = color;
         _gpu = gpu;
-        _offered = [format.PixelFormat, .. AnyFormats.Where(f => f != format.PixelFormat)];
+        _offered = [format.PixelFormat, .. _anyFormats.Where(f => f != format.PixelFormat)];
         PipeWireVideoOutput output = new(
             _context,
             _name,
@@ -446,7 +446,7 @@ public sealed partial class PipeWireVideoSink : IVideoSink, IDisposable
                     PipeWireMapping.ToPipeWire(_engine.Identity),
                     [
                         .. _offered
-                            .Where(GpuFormats.Contains)
+                            .Where(_gpuFormats.Contains)
                             .Select(f => new DmaBufFormatModifiers(
                                 PipeWireMapping.ToPipeWire(f)!.Value,
                                 [(long)VulkanEngine.LinearModifier]

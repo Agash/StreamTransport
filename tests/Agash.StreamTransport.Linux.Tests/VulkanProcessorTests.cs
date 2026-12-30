@@ -10,7 +10,7 @@ public sealed class VulkanProcessorTests
 {
     private const int Width = 64;
     private const int Height = 32;
-    private static readonly VulkanVideoProcessorFactory Factory = new();
+    private static readonly VulkanVideoProcessorFactory _factory = new();
 
     [TestMethod]
     public void BgraToNv12_MatchesTheBt709MatrixWithLeftSitedChroma()
@@ -149,7 +149,7 @@ public sealed class VulkanProcessorTests
         VideoSize packedSize = layout.PackedSize(new VideoSize(Width, Height));
         Assert.AreEqual(packedSize, packing.Output.Size);
 
-        using IVideoProcessor unpack = Factory.Create(
+        using IVideoProcessor unpack = _factory.Create(
             Description(PixelFormat.Nv12, Width * 2) with
             {
                 Size = packedSize,
@@ -214,7 +214,7 @@ public sealed class VulkanProcessorTests
     [TestMethod]
     public void OpaqueNv12_PacksAnOpaqueHalfThroughAChainOnTheGpu()
     {
-        MediaCodecRegistry registry = new([], [], [Factory], [], []);
+        MediaCodecRegistry registry = new([], [], [_factory], [], []);
         byte[] luma = [.. Enumerable.Repeat((byte)128, Width * Height)];
         byte[] chroma = [.. Enumerable.Repeat((byte)128, Width * Height / 2)];
         PooledDmaBuf surface = TestDmaBufs.Upload(PixelFormat.Nv12, Width, Height, luma, chroma);
@@ -253,7 +253,7 @@ public sealed class VulkanProcessorTests
     {
         byte[] first = Picture();
         byte[] second = [.. first.Select(b => (byte)(255 - b))];
-        using IVideoProcessor processor = Factory.Create(
+        using IVideoProcessor processor = _factory.Create(
             Description(PixelFormat.Bgra, Width),
             new VideoProcessing(Nv12Output())
         );
@@ -273,7 +273,7 @@ public sealed class VulkanProcessorTests
     [TestMethod]
     public void ABufferSeenAgain_IsImportedOnce()
     {
-        using IVideoProcessor processor = Factory.Create(
+        using IVideoProcessor processor = _factory.Create(
             Description(PixelFormat.Bgra, Width),
             new VideoProcessing(Nv12Output())
         );
@@ -313,7 +313,7 @@ public sealed class VulkanProcessorTests
 
         Assert.AreEqual(
             VideoStorageKind.DmaBuf,
-            Factory
+            _factory
                 .QueryCapabilities(
                     bgra with
                     {
@@ -325,7 +325,7 @@ public sealed class VulkanProcessorTests
             "RGB in memory is converted and packed on the GPU for a consumer there"
         );
         Assert.IsNull(
-            Factory.QueryCapabilities(
+            _factory.QueryCapabilities(
                 bgra with
                 {
                     Storage = VideoStorageKind.Cpu,
@@ -336,7 +336,7 @@ public sealed class VulkanProcessorTests
         );
         Assert.AreEqual(
             VideoStorageKind.Cpu,
-            Factory
+            _factory
                 .QueryCapabilities(
                     bgra,
                     new VideoProcessing(VideoConstraints.Cpu(PixelFormat.Nv12))
@@ -345,13 +345,13 @@ public sealed class VulkanProcessorTests
             "a consumer in memory gets the result read back"
         );
         Assert.IsNull(
-            Factory.QueryCapabilities(
+            _factory.QueryCapabilities(
                 bgra,
                 new VideoProcessing(nv12, Alpha: AlphaLayout.UnpackSideBySide)
             )
         );
         Assert.IsNull(
-            Factory.QueryCapabilities(
+            _factory.QueryCapabilities(
                 bgra with
                 {
                     Size = new VideoSize(63, 32),
@@ -360,7 +360,7 @@ public sealed class VulkanProcessorTests
             )
         );
         Assert.IsNotNull(
-            Factory.QueryCapabilities(
+            _factory.QueryCapabilities(
                 bgra with
                 {
                     PixelFormat = PixelFormat.Rgba,
@@ -370,14 +370,14 @@ public sealed class VulkanProcessorTests
             "PipeWire producers hand over RGBA as often as BGRA"
         );
         Assert.IsNull(
-            Factory.QueryCapabilities(
+            _factory.QueryCapabilities(
                 bgra,
                 new VideoProcessing(nv12 with { DrmModifiers = [0x0100000000000001] })
             ),
             "the output is in rows; a consumer that takes only a tiled layout is refused"
         );
         Assert.IsNull(
-            Factory.QueryCapabilities(
+            _factory.QueryCapabilities(
                 bgra with
                 {
                     PixelFormat = PixelFormat.Nv12,
@@ -388,7 +388,7 @@ public sealed class VulkanProcessorTests
         );
         Assert.AreEqual(
             new VideoSize(32, 16),
-            Factory
+            _factory
                 .QueryCapabilities(bgra, new VideoProcessing(nv12, new VideoSize(32, 16)))!
                 .Output.Size,
             "BGRA to NV12 scales"
@@ -454,7 +454,7 @@ public sealed class VulkanProcessorTests
         out VideoProcessorInfo info
     )
     {
-        using IVideoProcessor processor = Factory.Create(description, processing);
+        using IVideoProcessor processor = _factory.Create(description, processing);
         info = processor.Info;
         Keeper keeper = new();
         processor.Process(in input, keeper);

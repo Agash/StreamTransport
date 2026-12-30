@@ -7,7 +7,7 @@ namespace Agash.StreamTransport.Tests;
 public sealed class TestSignalTests
 {
     [TestMethod]
-    [Timeout(20_000)]
+    [Timeout(20_000, CooperativeCancellation = true)]
     public async Task Signal_StraightIntoTheAnalyzer_IsAlignedAndQuick()
     {
         var generator = new TestSignalGenerator();
@@ -48,10 +48,10 @@ public sealed class TestSignalTests
 
     // 60 a second are 16.67 ms apart; a timer of whole milliseconds sends 62.5, and a rate cap then takes frames out.
     [TestMethod]
-    [Timeout(20_000)]
+    [Timeout(20_000, CooperativeCancellation = true)]
     public async Task Video_AtSixtyASecond_IsNotFaster()
     {
-        const int count = 121;
+        const int Count = 121;
         using IVideoInput video = await new TestSignalVideoInputProvider(
             new TestSignalGenerator()
         ).OpenAsync(
@@ -59,13 +59,13 @@ public sealed class TestSignalTests
             new VideoInputRequest { Size = new VideoSize(320, 180), FrameRate = 60 },
             CancellationToken.None
         );
-        CaptureTimes times = new(count);
+        CaptureTimes times = new(Count);
         using (video.Connect(times, VideoConstraints.Cpu(PixelFormat.Nv12)))
         {
             (MediaTime first, MediaTime last) = await times.Taken;
 
             // The first may be late by up to a frame.
-            Assert.IsGreaterThan((count - 2) / 60d, (last - first).TotalSeconds);
+            Assert.IsGreaterThan((Count - 2) / 60d, (last - first).TotalSeconds);
         }
     }
 
@@ -123,7 +123,7 @@ public sealed class TestSignalTests
                 picture,
                 size.Width,
                 size,
-                DateTimeOffset.UtcNow,
+                TimeProvider.System.GetUtcNow(),
                 out DateTimeOffset read
             )
         );
@@ -196,7 +196,7 @@ public sealed class TestSignalTests
                 scratch,
                 size.Width,
                 size,
-                DateTimeOffset.UtcNow,
+                TimeProvider.System.GetUtcNow(),
                 out _
             )
         );
@@ -209,7 +209,13 @@ public sealed class TestSignalTests
         byte[] grey = [.. Enumerable.Repeat((byte)128, size.Width * size.Height)];
 
         Assert.IsFalse(
-            TestSignalGenerator.TryReadBarcode(grey, size.Width, size, DateTimeOffset.UtcNow, out _)
+            TestSignalGenerator.TryReadBarcode(
+                grey,
+                size.Width,
+                size,
+                TimeProvider.System.GetUtcNow(),
+                out _
+            )
         );
     }
 

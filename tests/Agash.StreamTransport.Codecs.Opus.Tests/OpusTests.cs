@@ -6,20 +6,20 @@ namespace Agash.StreamTransport.Codecs.Opus.Tests;
 [TestClass]
 public sealed class OpusTests
 {
-    private static readonly AudioFormat Stereo = new(SampleFormat.F32, 48_000, 2);
+    private static readonly AudioFormat _stereo = new(SampleFormat.F32, 48_000, 2);
 
-    private static readonly MediaTime Start = new(5_000_000_000);
-    private static readonly AudioCodecFormat Format = new(AudioCodecId.Opus);
-    private static readonly OpusAudioDecoderFactory Decoders = new();
+    private static readonly MediaTime _start = new(5_000_000_000);
+    private static readonly AudioCodecFormat _format = new(AudioCodecId.Opus);
+    private static readonly OpusAudioDecoderFactory _decoders = new();
 
     [TestMethod]
     public void Encode_TenMillisecondChunks_GivesTwentyMillisecondPacketsAtTheirCaptureTimes()
     {
-        using IAudioEncoder encoder = Encoder(Stereo);
+        using IAudioEncoder encoder = Encoder(_stereo);
         Packets packets = new();
         for (int chunk = 0; chunk < 100; chunk++)
         {
-            Feed(encoder, Stereo, chunk, samples: 480, packets);
+            Feed(encoder, _stereo, chunk, samples: 480, packets);
         }
 
         Assert.HasCount(50, packets.All);
@@ -27,7 +27,7 @@ public sealed class OpusTests
         {
             Assert.AreEqual(TimeSpan.FromMilliseconds(20), packets.All[i].Duration);
             Assert.AreEqual(
-                Start + TimeSpan.FromMilliseconds(20 * i),
+                _start + TimeSpan.FromMilliseconds(20 * i),
                 packets.All[i].Timestamp.Time
             );
             Assert.AreEqual(TimestampKind.Capture, packets.All[i].Timestamp.Kind);
@@ -37,14 +37,14 @@ public sealed class OpusTests
     [TestMethod]
     public void Decode_StereoTone_KeepsItsLevelInBothChannels()
     {
-        using IAudioEncoder encoder = Encoder(Stereo);
+        using IAudioEncoder encoder = Encoder(_stereo);
         Packets packets = new();
         for (int chunk = 0; chunk < 100; chunk++)
         {
-            Feed(encoder, Stereo, chunk, samples: 480, packets);
+            Feed(encoder, _stereo, chunk, samples: 480, packets);
         }
 
-        using var decoder = (OpusAudioDecoder)Decoders.Create(Format);
+        using var decoder = (OpusAudioDecoder)_decoders.Create(_format);
         Pcm pcm = new();
         foreach ((byte[] data, MediaTimestamp timestamp, TimeSpan duration) in packets.All)
         {
@@ -59,7 +59,7 @@ public sealed class OpusTests
         (double left, double right) = pcm.Rms(skip: 4_800);
         Assert.AreEqual(0.354, left, 0.05);
         Assert.AreEqual(0.354, right, 0.05);
-        Assert.AreEqual(Start, pcm.FirstTimestamp!.Value.Time);
+        Assert.AreEqual(_start, pcm.FirstTimestamp!.Value.Time);
     }
 
     [TestMethod]
@@ -73,7 +73,7 @@ public sealed class OpusTests
             Feed(encoder, mono, chunk, samples: 960, packets);
         }
 
-        using var decoder = (OpusAudioDecoder)Decoders.Create(Format);
+        using var decoder = (OpusAudioDecoder)_decoders.Create(_format);
         Pcm pcm = new();
         foreach ((byte[] data, MediaTimestamp timestamp, TimeSpan duration) in packets.All)
         {
@@ -91,14 +91,14 @@ public sealed class OpusTests
     [TestMethod]
     public void Conceal_LostPacket_FillsItsDuration()
     {
-        using IAudioEncoder encoder = Encoder(Stereo);
+        using IAudioEncoder encoder = Encoder(_stereo);
         Packets packets = new();
         for (int chunk = 0; chunk < 10; chunk++)
         {
-            Feed(encoder, Stereo, chunk, samples: 480, packets);
+            Feed(encoder, _stereo, chunk, samples: 480, packets);
         }
 
-        using var decoder = (OpusAudioDecoder)Decoders.Create(Format);
+        using var decoder = (OpusAudioDecoder)_decoders.Create(_format);
         Pcm pcm = new();
         (byte[] first, MediaTimestamp at, TimeSpan duration) = packets.All[0];
         decoder.Decode(new EncodedAudioFrame(first, AudioCodecId.Opus, at, duration), pcm);
@@ -114,14 +114,14 @@ public sealed class OpusTests
     [TestMethod]
     public void Recover_FromTheNextPacket_ProducesTheLostDuration()
     {
-        using IAudioEncoder encoder = Encoder(Stereo, expectedLossPercent: 20);
+        using IAudioEncoder encoder = Encoder(_stereo, expectedLossPercent: 20);
         Packets packets = new();
         for (int chunk = 0; chunk < 20; chunk++)
         {
-            Feed(encoder, Stereo, chunk, samples: 480, packets);
+            Feed(encoder, _stereo, chunk, samples: 480, packets);
         }
 
-        using var decoder = (OpusAudioDecoder)Decoders.Create(Format);
+        using var decoder = (OpusAudioDecoder)_decoders.Create(_format);
         Pcm pcm = new();
         for (int i = 0; i < 4; i++)
         {
@@ -145,7 +145,7 @@ public sealed class OpusTests
     [TestMethod]
     public void Reconfigure_LowerRate_ShrinksThePackets()
     {
-        using IAudioEncoder encoder = Encoder(Stereo, bitsPerSecond: 128_000);
+        using IAudioEncoder encoder = Encoder(_stereo, bitsPerSecond: 128_000);
         Packets packets = new();
         for (int chunk = 0; chunk < 100; chunk++)
         {
@@ -154,7 +154,7 @@ public sealed class OpusTests
                 encoder.Reconfigure(24_000);
             }
 
-            Feed(encoder, Stereo, chunk, samples: 480, packets, noise: true);
+            Feed(encoder, _stereo, chunk, samples: 480, packets, noise: true);
         }
 
         double high = packets.All.Skip(5).Take(20).Average(static p => p.Data.Length);
@@ -168,20 +168,20 @@ public sealed class OpusTests
         OpusAudioEncoderFactory encoders = new();
         AudioCodecFormat other = new(new AudioCodecId("G722"));
 
-        Assert.IsNotNull(encoders.QueryCapabilities(Format));
+        Assert.IsNotNull(encoders.QueryCapabilities(_format));
         Assert.IsNull(encoders.QueryCapabilities(other));
-        Assert.IsNull(Decoders.QueryCapabilities(other));
-        Assert.IsTrue(encoders.QueryCapabilities(Format)!.Input.Accepts(Stereo));
+        Assert.IsNull(_decoders.QueryCapabilities(other));
+        Assert.IsTrue(encoders.QueryCapabilities(_format)!.Input.Accepts(_stereo));
         Assert.IsFalse(
             encoders
-                .QueryCapabilities(Format)!
+                .QueryCapabilities(_format)!
                 .Input.Accepts(new AudioFormat(SampleFormat.F32, 44_100, 2))
         );
-        Assert.ThrowsExactly<ArgumentException>(() => Decoders.Create(other));
+        Assert.ThrowsExactly<ArgumentException>(() => _decoders.Create(other));
         Assert.ThrowsExactly<ArgumentOutOfRangeException>(() =>
             encoders.Create(
                 new AudioEncoderConfiguration(
-                    Format,
+                    _format,
                     new AudioFormat(SampleFormat.F32, 44_100, 2),
                     64_000
                 )
@@ -191,7 +191,7 @@ public sealed class OpusTests
 
     [TestMethod]
     public void Decoder_RecoversThroughTheLossRecoveryContract() =>
-        Assert.IsInstanceOfType<IAudioLossRecovery>(Decoders.Create(Format));
+        Assert.IsInstanceOfType<IAudioLossRecovery>(_decoders.Create(_format));
 
     // Encoders come from the factory, as a pipeline makes them.
     private static IAudioEncoder Encoder(
@@ -201,7 +201,7 @@ public sealed class OpusTests
     ) =>
         new OpusAudioEncoderFactory().Create(
             new AudioEncoderConfiguration(
-                Format,
+                _format,
                 input,
                 bitsPerSecond,
                 ExpectedLossPercent: expectedLossPercent
@@ -240,7 +240,7 @@ public sealed class OpusTests
                         .AsBytes(values.Select(static v => (short)(v * 32767)).ToArray().AsSpan())
                         .ToArray()
                 );
-        MediaTime at = Start + new ClockRate(format.SampleRate).ToTimeSpan((long)chunk * samples);
+        MediaTime at = _start + new ClockRate(format.SampleRate).ToTimeSpan((long)chunk * samples);
         encoder.Encode(new AudioFrame(bytes, format, MediaTimestamp.Captured(at)), packets);
     }
 

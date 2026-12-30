@@ -8,7 +8,7 @@ namespace Agash.StreamTransport.Windows.Tests;
 [OSCondition(OperatingSystems.Windows)]
 public sealed class MediaFoundationPictureTests
 {
-    private static readonly MediaTimestamp Time = MediaTimestamp.Captured(new MediaTime(7));
+    private static readonly MediaTimestamp _time = MediaTimestamp.Captured(new MediaTime(7));
 
     [TestMethod]
     [DataRow(PixelFormat.Nv12, new[] { 32, 16 }, new[] { 8, 8 })]
@@ -27,7 +27,7 @@ public sealed class MediaFoundationPictureTests
         );
         byte[] memory = [.. Enumerable.Range(0, lengths.Sum()).Select(static i => (byte)i)];
 
-        VideoFrame frame = picture.Frame(memory, 8, Time);
+        VideoFrame frame = picture.Frame(memory, 8, _time);
 
         Assert.AreEqual(lengths.Length, frame.PlaneCount);
         Assert.IsTrue(frame.Storage.TryGetValue(out CpuImage image));
@@ -53,8 +53,8 @@ public sealed class MediaFoundationPictureTests
             StatedStride: -8
         );
 
-        VideoFrame flipped = picture.Frame(new byte[16], picture.Stride, Time);
-        VideoFrame upright = picture.Frame(new byte[16], 8, Time);
+        VideoFrame flipped = picture.Frame(new byte[16], picture.Stride, _time);
+        VideoFrame upright = picture.Frame(new byte[16], 8, _time);
 
         Assert.AreEqual(
             new VideoOrientation(VideoRotation.Rotate180, Mirrored: true),

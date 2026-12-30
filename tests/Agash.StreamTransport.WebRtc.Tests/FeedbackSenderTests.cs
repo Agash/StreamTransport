@@ -8,11 +8,11 @@ namespace Agash.StreamTransport.WebRtc.Tests;
 [TestClass]
 public sealed class FeedbackSenderTests
 {
-    private static readonly RtcCertificate Certificate = RtcCertificate.Generate();
+    private static readonly RtcCertificate _certificate = RtcCertificate.Generate();
 
-    private static readonly SdpCodec Opus = new(111, "opus", 48000, 2, FormatParameters: null, []);
+    private static readonly SdpCodec _opus = new(111, "opus", 48000, 2, FormatParameters: null, []);
 
-    private static readonly SdpCodec H264 = new(
+    private static readonly SdpCodec _h264 = new(
         96,
         "H264",
         90000,
@@ -51,10 +51,10 @@ public sealed class FeedbackSenderTests
                 SocketFactory = network.Factory(IPAddress.Parse(address)),
                 Media =
                 [
-                    new MediaLine("0", SdpMediaKind.Audio, audio, [Opus]),
-                    new MediaLine("1", SdpMediaKind.Video, video, [H264]),
+                    new MediaLine("0", SdpMediaKind.Audio, audio, [_opus]),
+                    new MediaLine("1", SdpMediaKind.Video, video, [_h264]),
                 ],
             },
-            Certificate
+            _certificate
         );
 }

@@ -5,7 +5,7 @@ namespace Agash.StreamTransport.WebRtc.Tests;
 [TestClass]
 public sealed class SectionRejectionTests
 {
-    private static readonly RtcCertificate Certificate = RtcCertificate.Generate();
+    private static readonly RtcCertificate _certificate = RtcCertificate.Generate();
 
     [TestMethod]
     public async Task Answer_NoCodecInCommon_RejectsTheSection()
@@ -15,14 +15,14 @@ public sealed class SectionRejectionTests
                 0xAAAA_0001,
                 new SdpCodec(96, "VP8", 90000, Channels: null, FormatParameters: null, [])
             ),
-            Certificate
+            _certificate
         );
         await using var answerer = new PeerConnection(
             Options(
                 0xBBBB_0001,
                 new SdpCodec(96, "H264", 90000, Channels: null, "packetization-mode=1", [])
             ),
-            Certificate
+            _certificate
         );
 
         answerer.SetRemoteDescription(offerer.CreateOffer(), SdpType.Offer);

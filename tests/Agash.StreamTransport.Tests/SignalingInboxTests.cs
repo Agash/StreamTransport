@@ -4,15 +4,15 @@ namespace Agash.StreamTransport.Tests;
 [TestClass]
 public sealed class SignalingInboxTests(TestContext context)
 {
-    private static readonly SessionDescription Offer = new(SdpKind.Offer, "offer");
-    private static readonly IceCandidateInit Candidate = new("candidate", "0", 0);
+    private static readonly SessionDescription _offer = new(SdpKind.Offer, "offer");
+    private static readonly IceCandidateInit _candidate = new("candidate", "0", 0);
 
     [TestMethod]
     public async Task Connect_AfterMessagesArrived_HandsThemOverInOrder()
     {
         SignalingInbox inbox = new();
-        await inbox.DeliverAsync(Offer, context.CancellationToken);
-        await inbox.DeliverAsync(Candidate, context.CancellationToken);
+        await inbox.DeliverAsync(_offer, context.CancellationToken);
+        await inbox.DeliverAsync(_candidate, context.CancellationToken);
         RecordingSignalingReceiver receiver = new();
 
         using IDisposable connection = await inbox.ConnectAsync(
@@ -20,7 +20,24 @@ public sealed class SignalingInboxTests(TestContext context)
             context.CancellationToken
         );
 
-        CollectionAssert.AreEqual(new object[] { Offer, Candidate }, receiver.Received);
+        CollectionAssert.AreEqual(new object[] { _offer, _candidate }, receiver.Received);
+    }
+
+    // Trickled candidates that overtake their offer are still that offer's.
+    [TestMethod]
+    public async Task Connect_AfterCandidatesCameBeforeTheOffer_HandsThemOver()
+    {
+        SignalingInbox inbox = new();
+        await inbox.DeliverAsync(_candidate, context.CancellationToken);
+        await inbox.DeliverAsync(_offer, context.CancellationToken);
+        RecordingSignalingReceiver receiver = new();
+
+        using IDisposable connection = await inbox.ConnectAsync(
+            receiver,
+            context.CancellationToken
+        );
+
+        CollectionAssert.AreEqual(new object[] { _candidate, _offer }, receiver.Received);
     }
 
     [TestMethod]
@@ -28,8 +45,8 @@ public sealed class SignalingInboxTests(TestContext context)
     {
         SignalingInbox inbox = new();
         SessionDescription second = new(SdpKind.Offer, "second");
-        await inbox.DeliverAsync(Offer, context.CancellationToken);
-        await inbox.DeliverAsync(Candidate, context.CancellationToken);
+        await inbox.DeliverAsync(_offer, context.CancellationToken);
+        await inbox.DeliverAsync(_candidate, context.CancellationToken);
         await inbox.DeliverAsync(second, context.CancellationToken);
         RecordingSignalingReceiver receiver = new();
 
@@ -72,9 +89,9 @@ public sealed class SignalingInboxTests(TestContext context)
         );
 
         await Assert.ThrowsExactlyAsync<FormatException>(async () =>
-            await inbox.DeliverAsync(Offer, context.CancellationToken)
+            await inbox.DeliverAsync(_offer, context.CancellationToken)
         );
-        await inbox.DeliverAsync(Candidate, context.CancellationToken);
+        await inbox.DeliverAsync(_candidate, context.CancellationToken);
 
         Assert.AreEqual(1, receiver.Candidates);
     }
@@ -89,9 +106,9 @@ public sealed class SignalingInboxTests(TestContext context)
             context.CancellationToken
         );
 
-        Task offer = inbox.DeliverAsync(Offer, context.CancellationToken).AsTask();
+        Task offer = inbox.DeliverAsync(_offer, context.CancellationToken).AsTask();
         await receiver.Entered.Task.WaitAsync(context.CancellationToken);
-        Task candidate = inbox.DeliverAsync(Candidate, context.CancellationToken).AsTask();
+        Task candidate = inbox.DeliverAsync(_candidate, context.CancellationToken).AsTask();
         Assert.IsFalse(candidate.IsCompleted);
         Assert.AreEqual(0, receiver.Candidates);
 

@@ -8,7 +8,7 @@ namespace Agash.StreamTransport.WebRtc.Rtp.PayloadFormats;
 // parameter for encoders with H264ProfileLevelId.
 internal static class H264Parameters
 {
-    private static readonly (byte ProfileIdc, string Flags, string Profile)[] Patterns =
+    private static readonly (byte ProfileIdc, string Flags, string Profile)[] _patterns =
     [
         (0x42, "x1xx0000", "ConstrainedBaseline"),
         (0x4D, "1xxx0000", "ConstrainedBaseline"),
@@ -44,7 +44,7 @@ internal static class H264Parameters
 
         byte idc = (byte)(bytes >> 16);
         byte flags = (byte)(bytes >> 8);
-        foreach ((byte profileIdc, string pattern, string profile) in Patterns)
+        foreach ((byte profileIdc, string pattern, string profile) in _patterns)
         {
             if (profileIdc == idc && Fits(flags, pattern))
             {

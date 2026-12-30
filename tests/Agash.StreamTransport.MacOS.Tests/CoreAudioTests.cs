@@ -9,7 +9,7 @@ public sealed class CoreAudioTests
     // Plays a quiet tone on the default output for a moment.
     [TestMethod]
     [TestCategory("Integration")]
-    [Timeout(20_000)]
+    [Timeout(20_000, CooperativeCancellation = true)]
     public async Task Sink_PlaysOnTheDefaultOutput()
     {
         CoreAudioSink sink;
@@ -31,7 +31,7 @@ public sealed class CoreAudioTests
                     && latency < TimeSpan.FromSeconds(1),
                 $"Latency {sink.OutputLatency}."
             );
-            using PeriodicTimer period = new(TimeSpan.FromMilliseconds(10));
+            using PeriodicTimer period = new(TimeSpan.FromMilliseconds(10), TimeProvider.System);
             for (int chunk = 0; chunk < 30 && await period.WaitForNextTickAsync(); chunk++)
             {
                 float[] samples = new float[480 * 2];
@@ -87,7 +87,7 @@ public sealed class CoreAudioTests
     // to hear.
     [TestMethod]
     [TestCategory("Integration")]
-    [Timeout(20_000)]
+    [Timeout(20_000, CooperativeCancellation = true)]
     public async Task Source_DeliversStereoFloatWithRisingCaptureTimes()
     {
         using CoreAudioSource source = new();
@@ -105,7 +105,7 @@ public sealed class CoreAudioTests
 
         using (connection)
         {
-            await heard.Done.WaitAsync(TimeSpan.FromSeconds(10));
+            await heard.Done.WaitAsync(TimeSpan.FromSeconds(10), TimeProvider.System);
         }
 
         Assert.AreEqual(CoreAudioSink.Format, heard.Format);

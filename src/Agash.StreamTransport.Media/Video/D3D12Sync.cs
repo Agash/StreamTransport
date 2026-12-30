@@ -1,9 +1,12 @@
+using System.Runtime.InteropServices;
+
 namespace Agash.StreamTransport.Media;
 
 /// <summary>
 /// When a Direct3D 12 resource is ready: after the work already submitted to <see cref="ProducerQueue"/>, or when
 /// <see cref="Fence"/> reaches <see cref="Value"/>. Both zero means it is ready when the frame is delivered.
 /// </summary>
+[StructLayout(LayoutKind.Auto)]
 public readonly record struct D3D12Sync
 {
     /// <summary>Initializes a new instance of the <see cref="D3D12Sync"/> struct: a resource's synchronisation.</summary>

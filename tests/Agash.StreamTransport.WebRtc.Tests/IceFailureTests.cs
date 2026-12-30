@@ -202,6 +202,7 @@ public sealed class IceFailureTests
         {
             machine.HandleTimeout(next);
             while (machine.TryPollTransmit(out _)) { }
+
             while (machine.TryPollEvent(out IceEvent iceEvent))
             {
                 if (iceEvent.Candidate is null)

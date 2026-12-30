@@ -13,8 +13,8 @@ namespace Agash.StreamTransport.WebRtc.Tests;
 [TestClass]
 public sealed class MediaExtensionTests
 {
-    private static readonly InMemoryIceNetwork OfflineNetwork = new();
-    private static readonly RtcCertificate Certificate = RtcCertificate.Generate();
+    private static readonly InMemoryIceNetwork _offlineNetwork = new();
+    private static readonly RtcCertificate _certificate = RtcCertificate.Generate();
 
     // Section 3: -dBov of the RMS; full scale is 0, a half-scale sine -9, and silence 127.
     [TestMethod]
@@ -178,9 +178,9 @@ public sealed class MediaExtensionTests
         new(
             new PeerConnectionOptions
             {
-                SocketFactory = OfflineNetwork.Factory(IPAddress.Parse(address)),
+                SocketFactory = _offlineNetwork.Factory(IPAddress.Parse(address)),
                 Media = [new MediaLine("0", SdpMediaKind.Audio, ssrc, [codec])],
             },
-            Certificate
+            _certificate
         );
 }

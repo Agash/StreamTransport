@@ -18,9 +18,9 @@ public sealed class FecNegotiationTests
     private const uint SenderVideo = 0xAAAA_0001;
     private const uint SenderRtx = 0xAAAA_0002;
     private const uint SenderFec = 0xAAAA_0003;
-    private static readonly RtcCertificate Certificate = RtcCertificate.Generate();
+    private static readonly RtcCertificate _certificate = RtcCertificate.Generate();
 
-    private static readonly SdpCodec H264 = new(
+    private static readonly SdpCodec _h264 = new(
         96,
         "H264",
         90000,
@@ -42,10 +42,10 @@ public sealed class FecNegotiationTests
                 {
                     Kind = SdpMediaKind.Video,
                     Mid = "0",
-                    Codecs = [H264, FlexFec.Codec(100)],
+                    Codecs = [_h264, FlexFec.Codec(100)],
                     IceUfrag = "ufrag",
                     IcePwd = "passwordpasswordpassword",
-                    Fingerprints = [Certificate.Fingerprint],
+                    Fingerprints = [_certificate.Fingerprint],
                     Ssrc = SenderVideo,
                     FecSsrc = SenderFec,
                     Cname = "test",
@@ -69,7 +69,7 @@ public sealed class FecNegotiationTests
     // of the packets as they left, with the pacer's stamp and the transport-wide sequence number in them, and
     // a packet that came back by retransmission, which has other header extensions, is no part of it.
     [TestMethod]
-    [Timeout(60_000)]
+    [Timeout(60_000, CooperativeCancellation = true)]
     [DataRow(false, false)]
     [DataRow(true, false)]
     [DataRow(false, true)]
@@ -79,8 +79,8 @@ public sealed class FecNegotiationTests
         bool retransmits
     )
     {
-        const int frames = 120;
-        const int packets = 4;
+        const int Frames = 120;
+        const int Packets = 4;
         int mediaSeen = 0;
         int retransmissionsSeen = 0;
         ConcurrentDictionary<ushort, byte> dropped = new();
@@ -116,8 +116,8 @@ public sealed class FecNegotiationTests
             },
         };
         ImmutableArray<SdpCodec> codecs = retransmits
-            ? [H264, Rtx.For(97, 96), FlexFec.Codec(100)]
-            : [H264, FlexFec.Codec(100)];
+            ? [_h264, Rtx.For(97, 96), FlexFec.Codec(100)]
+            : [_h264, FlexFec.Codec(100)];
         await using PeerConnection sender = new(
             new PeerConnectionOptions
             {
@@ -141,7 +141,7 @@ public sealed class FecNegotiationTests
                     SmallFrameRoundTrip = TimeSpan.Zero,
                 },
             },
-            Certificate,
+            _certificate,
             controller: new ScreamCongestionController()
         );
         using MeterRecorder meters = new();
@@ -157,7 +157,7 @@ public sealed class FecNegotiationTests
                 ],
                 SocketFactory = network.Factory(IPAddress.Parse("10.0.0.2")),
             },
-            Certificate,
+            _certificate,
             controller: new ScreamCongestionController(),
             meterFactory: meters
         );
@@ -168,9 +168,9 @@ public sealed class FecNegotiationTests
             arrived.TryAdd(packet.Header.SequenceNumber, 0);
             int index = BinaryPrimitives.ReadInt32BigEndian(packet.Payload.Span);
             if (
-                packet.Header.Timestamp != (uint)(index / packets) * 3000
+                packet.Header.Timestamp != (uint)(index / Packets) * 3000
                 || !packet.Payload.Span.SequenceEqual(Payload(index))
-                || packet.Header.Extensions.VideoTiming is null != (index % packets != packets - 1)
+                || packet.Header.Extensions.VideoTiming is null != (index % Packets != Packets - 1)
             )
             {
                 wrong.Enqueue(
@@ -195,13 +195,13 @@ public sealed class FecNegotiationTests
 
         // The first loss turns FEC on. The last packet of a frame carries its timing, which the pacer
         // completes.
-        for (int index = 0; index < frames * packets; index++)
+        for (int index = 0; index < Frames * Packets; index++)
         {
-            bool last = index % packets == packets - 1;
+            bool last = index % Packets == Packets - 1;
             _ = sender.TrySendRtp(
                 96,
                 SenderVideo,
-                (uint)(index / packets) * 3000,
+                (uint)(index / Packets) * 3000,
                 last,
                 Payload(index),
                 last
@@ -213,11 +213,19 @@ public sealed class FecNegotiationTests
             );
 
             // Deliberate: spaces the packets of a frame, so a retransmission arrives before the repair.
-            await Task.Delay(8, TestContext.CancellationToken);
+            await Task.Delay(
+                TimeSpan.FromMilliseconds(8),
+                TimeProvider.System,
+                TestContext.CancellationToken
+            );
         }
 
         // Deliberate: a drain window; nothing signals that the last repairs have arrived.
-        await Task.Delay(500, TestContext.CancellationToken);
+        await Task.Delay(
+            TimeSpan.FromMilliseconds(500),
+            TimeProvider.System,
+            TestContext.CancellationToken
+        );
         double recovered = meters.Sum("streamtransport.webrtc.fec.packets", "recovered");
         TestContext.WriteLine(
             $"dropped {dropped.Count}, arrived after all {dropped.Keys.Count(arrived.ContainsKey)}, recovered from repairs {recovered}, retransmissions {retransmissionsSeen}"
@@ -254,6 +262,6 @@ public sealed class FecNegotiationTests
         b.StateChanged += OnState;
         b.SetRemoteDescription(offer, SdpType.Offer);
         a.SetRemoteDescription(b.CreateAnswer(), SdpType.Answer);
-        await connected.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        await connected.Task.WaitAsync(TimeSpan.FromSeconds(30), TimeProvider.System);
     }
 }

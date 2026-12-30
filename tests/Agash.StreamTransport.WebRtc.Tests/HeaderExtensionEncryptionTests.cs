@@ -19,20 +19,20 @@ public sealed class HeaderExtensionEncryptionTests
         + "55996386b395fb00"
         + "abababababababababababababababab";
 
-    private static readonly byte[] MasterKey = Convert.FromHexString(
+    private static readonly byte[] _masterKey = Convert.FromHexString(
         "e1f97a0d3e018be0d64fa32c06de4139"
     );
 
-    private static readonly RtpExtensionIdSet Encrypted = default(RtpExtensionIdSet)
+    private static readonly RtpExtensionIdSet _encrypted = default(RtpExtensionIdSet)
         .With(1)
         .With(3)
         .With(4);
 
-    private static readonly RtcCertificate Certificate = RtcCertificate.Generate();
+    private static readonly RtcCertificate _certificate = RtcCertificate.Generate();
 
-    private static readonly SdpCodec Opus = new(111, "opus", 48000, 2, FormatParameters: null, []);
+    private static readonly SdpCodec _opus = new(111, "opus", 48000, 2, FormatParameters: null, []);
 
-    private static readonly SdpCodec H264 = new(
+    private static readonly SdpCodec _h264 = new(
         96,
         "H264",
         90000,
@@ -47,7 +47,7 @@ public sealed class HeaderExtensionEncryptionTests
     public void AesCm_EncryptsTheChosenElements()
     {
         using SrtpCmTransform transform = new(
-            MasterKey,
+            _masterKey,
             Convert.FromHexString("0ec675ad498afeebb6960b3aabe6")
         );
 
@@ -63,7 +63,7 @@ public sealed class HeaderExtensionEncryptionTests
     public void AesGcm_EncryptsTheChosenElementsWithCounterMode()
     {
         using var transform = SrtpGcmTransform.FromMaster(
-            MasterKey,
+            _masterKey,
             Convert.FromHexString("0ec675ad498afeebb6960b3a")
         );
 
@@ -81,7 +81,7 @@ public sealed class HeaderExtensionEncryptionTests
     public void WithoutTheSet_TheBlockStaysInTheClear()
     {
         using SrtpCmTransform transform = new(
-            MasterKey,
+            _masterKey,
             Convert.FromHexString("0ec675ad498afeebb6960b3aabe6")
         );
         byte[] buffer = new byte[66];
@@ -95,7 +95,7 @@ public sealed class HeaderExtensionEncryptionTests
     // Section 4: both sides offering encrypted elements and no Cryptex, the capture time's element header
     // stays readable on the wire and its value does not, and the receiver reads the value back.
     [TestMethod]
-    [Timeout(60_000)]
+    [Timeout(60_000, CooperativeCancellation = true)]
     public async Task Negotiated_EncryptsTheCaptureTimeOnTheWire()
     {
         const ulong Capture = 0x0123_4567_89AB_CDEF;
@@ -138,7 +138,7 @@ public sealed class HeaderExtensionEncryptionTests
             )
         );
 
-        using PeriodicTimer frames = new(TimeSpan.FromMilliseconds(20));
+        using PeriodicTimer frames = new(TimeSpan.FromMilliseconds(20), TimeProvider.System);
         for (
             uint i = 0;
             !received.Task.IsCompleted
@@ -178,13 +178,13 @@ public sealed class HeaderExtensionEncryptionTests
             {
                 Media =
                 [
-                    new MediaLine("0", SdpMediaKind.Audio, 0xA1, [Opus]),
-                    new MediaLine("1", SdpMediaKind.Video, 0xB1, [H264]),
+                    new MediaLine("0", SdpMediaKind.Audio, 0xA1, [_opus]),
+                    new MediaLine("1", SdpMediaKind.Video, 0xB1, [_h264]),
                 ],
                 SocketFactory = new InMemoryIceNetwork().Factory(IPAddress.Parse("10.0.0.1")),
                 EncryptHeaderExtensions = true,
             },
-            Certificate
+            _certificate
         );
         SdpExtension[] offered = [.. peer.CreateOffer().Media.SelectMany(static m => m.Extensions)];
 
@@ -199,12 +199,12 @@ public sealed class HeaderExtensionEncryptionTests
         new(
             new PeerConnectionOptions
             {
-                Media = [new MediaLine("0", SdpMediaKind.Video, ssrc, [H264])],
+                Media = [new MediaLine("0", SdpMediaKind.Video, ssrc, [_h264])],
                 SocketFactory = network.Factory(IPAddress.Parse(address)),
                 Cryptex = false,
                 EncryptHeaderExtensions = true,
             },
-            Certificate
+            _certificate
         );
 
     private static void Check(ISrtpTransform transform, string ciphertext)
@@ -213,10 +213,10 @@ public sealed class HeaderExtensionEncryptionTests
         byte[] buffer = new byte[expected.Length];
         Convert.FromHexString(Plaintext).CopyTo(buffer, 0);
 
-        int length = transform.ProtectRtp(0, buffer, 56, cryptex: false, Encrypted);
+        int length = transform.ProtectRtp(0, buffer, 56, cryptex: false, _encrypted);
 
         Assert.AreSequenceEqual(expected, buffer[..length]);
-        Assert.IsTrue(transform.UnprotectRtp(0, buffer, length, out int plain, Encrypted));
+        Assert.IsTrue(transform.UnprotectRtp(0, buffer, length, out int plain, _encrypted));
         Assert.AreSequenceEqual(Convert.FromHexString(Plaintext), buffer[..plain]);
     }
 }

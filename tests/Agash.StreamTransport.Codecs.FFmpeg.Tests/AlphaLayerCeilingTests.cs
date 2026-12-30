@@ -6,26 +6,26 @@ namespace Agash.StreamTransport.Codecs.FFmpeg.Tests;
 [TestClass]
 public sealed class AlphaLayerCeilingTests
 {
-    private static readonly VideoSize Size = new(1920, 1080);
+    private static readonly VideoSize _size = new(1920, 1080);
 
     [TestMethod]
     public void For_RateAboveWhatIsNeeded_IsTheRate() =>
         Assert.AreEqual(
             5_000_000,
-            new AlphaLayerCeiling().For(new RateTarget(5_000_000, 60), Size)
+            new AlphaLayerCeiling().For(new RateTarget(5_000_000, 60), _size)
         );
 
     [TestMethod]
     public void TryRaise_AfterARefusal_DoublesTheCeilingForEverySize()
     {
         AlphaLayerCeiling ceiling = new();
-        long refused = ceiling.For(new RateTarget(100_000, 60), Size);
+        long refused = ceiling.For(new RateTarget(100_000, 60), _size);
         long smaller = ceiling.For(new RateTarget(1, 30), new VideoSize(640, 360));
 
-        Assert.IsTrue(ceiling.TryRaise(refused, Size, 60));
+        Assert.IsTrue(ceiling.TryRaise(refused, _size, 60));
 
         Assert.AreEqual(2.0, ceiling.Scale, 0.01);
-        Assert.AreEqual(2.0 * refused, ceiling.For(new RateTarget(100_000, 60), Size), 2);
+        Assert.AreEqual(2.0 * refused, ceiling.For(new RateTarget(100_000, 60), _size), 2);
         Assert.AreEqual(
             2.0 * smaller,
             ceiling.For(new RateTarget(1, 30), new VideoSize(640, 360)),
@@ -39,7 +39,7 @@ public sealed class AlphaLayerCeilingTests
         AlphaLayerCeiling ceiling = new();
 
         Assert.IsFalse(
-            ceiling.TryRaise(20_000_000, Size, 60),
+            ceiling.TryRaise(20_000_000, _size, 60),
             "a frame that large is refused for another reason"
         );
         Assert.AreEqual(1.0, ceiling.Scale);
@@ -61,11 +61,11 @@ public sealed class AlphaLayerCeilingTests
     [TestMethod]
     public void Encode_CeilingTooLow_IsRaisedUntilTheEncoderWorks()
     {
-        const int frames = 360;
+        const int Frames = 360;
         AlphaLayerCeiling ceiling = new(scale: 0.05);
         Collector collector = new();
         using IVideoEncoder encoder = Encoder(ceiling, new RateTarget(50_000, 60));
-        Encode(encoder, 0, frames, collector);
+        Encode(encoder, 0, Frames, collector);
         encoder.Flush(collector);
 
         Assert.IsGreaterThan(
@@ -75,7 +75,7 @@ public sealed class AlphaLayerCeilingTests
         );
         Assert.AreEqual(
             60,
-            CountFrom(collector, frames - 60),
+            CountFrom(collector, Frames - 60),
             $"frames were still refused at scale {ceiling.Scale}"
         );
     }
@@ -87,17 +87,17 @@ public sealed class AlphaLayerCeilingTests
     [DataRow(12_000_000, 2_000_000)]
     public void Reconfigure_RateFallsSuddenly_NoFrameIsRefused(int before, int after)
     {
-        const int frames = 240;
+        const int Frames = 240;
         AlphaLayerCeiling ceiling = new();
         Collector collector = new();
         using IVideoEncoder encoder = Encoder(ceiling, new RateTarget(before, 60));
-        Encode(encoder, 0, frames / 2, collector);
+        Encode(encoder, 0, Frames / 2, collector);
         encoder.Reconfigure(new RateTarget(after, 60));
-        Encode(encoder, frames / 2, frames, collector);
+        Encode(encoder, Frames / 2, Frames, collector);
         encoder.Flush(collector);
 
         Assert.AreEqual(1.0, ceiling.Scale, "a frame was refused");
-        Assert.HasCount(frames, collector.Units);
+        Assert.HasCount(Frames, collector.Units);
     }
 
     // A link that all but stops, time and again: the rate falls in steps within a second to less than the encoder
@@ -105,11 +105,11 @@ public sealed class AlphaLayerCeilingTests
     [TestMethod]
     [DataRow(60)]
     [DataRow(30)]
-    [Timeout(120_000)]
+    [Timeout(120_000, CooperativeCancellation = true)]
     public void Reconfigure_RateFallsBelowWhatTheEncoderSends_NoFrameIsRefused(int framesPerSecond)
     {
-        const int cycle = 150;
-        const int frames = cycle * 10;
+        const int Cycle = 150;
+        const int Frames = Cycle * 10;
         (int Frame, long Rate)[] steps =
         [
             (0, 300_000),
@@ -123,12 +123,12 @@ public sealed class AlphaLayerCeilingTests
         AlphaLayerCeiling ceiling = new();
         Collector collector = new();
         using IVideoEncoder encoder = Encoder(ceiling, new RateTarget(300_000, framesPerSecond));
-        for (int start = 0; start < frames; start += cycle)
+        for (int start = 0; start < Frames; start += Cycle)
         {
             for (int i = 0; i < steps.Length; i++)
             {
                 encoder.Reconfigure(new RateTarget(steps[i].Rate, framesPerSecond));
-                int end = i + 1 < steps.Length ? steps[i + 1].Frame : cycle;
+                int end = i + 1 < steps.Length ? steps[i + 1].Frame : Cycle;
                 Encode(encoder, start + steps[i].Frame, start + end, collector, framesPerSecond);
             }
         }
@@ -136,15 +136,15 @@ public sealed class AlphaLayerCeilingTests
         encoder.Flush(collector);
 
         Assert.AreEqual(1.0, ceiling.Scale, "a frame was refused");
-        Assert.HasCount(frames, collector.Units);
+        Assert.HasCount(Frames, collector.Units);
     }
 
     // The rate changes whenever feedback arrives, also while a frame is being encoded.
     [TestMethod]
-    [Timeout(60_000)]
+    [Timeout(60_000, CooperativeCancellation = true)]
     public async Task Reconfigure_WhileFramesAreEncoded_NoFrameIsRefused()
     {
-        const int frames = 600;
+        const int Frames = 600;
         AlphaLayerCeiling ceiling = new();
         Collector collector = new();
         using IVideoEncoder encoder = Encoder(ceiling, new RateTarget(3_000_000, 60));
@@ -162,13 +162,13 @@ public sealed class AlphaLayerCeilingTests
             },
             TestContext.CancellationToken
         );
-        Encode(encoder, 0, frames, collector);
+        Encode(encoder, 0, Frames, collector);
         await stop.CancelAsync();
         await changes;
         encoder.Flush(collector);
 
         Assert.AreEqual(1.0, ceiling.Scale, "a frame was refused");
-        Assert.HasCount(frames, collector.Units);
+        Assert.HasCount(Frames, collector.Units);
     }
 
     private static int CountFrom(Collector collector, int frame)
@@ -197,7 +197,7 @@ public sealed class AlphaLayerCeilingTests
         }
 
         return factory.Create(
-            new VideoEncoderConfiguration(format, Size, rate) { Alpha = AlphaLayout.Layer },
+            new VideoEncoderConfiguration(format, _size, rate) { Alpha = AlphaLayout.Layer },
             device: null
         );
     }
@@ -210,13 +210,13 @@ public sealed class AlphaLayerCeilingTests
         int framesPerSecond = 60
     )
     {
-        byte[] pixels = new byte[PlaneLayout.PackedSize(PixelFormat.Bgra, Size)];
+        byte[] pixels = new byte[PlaneLayout.PackedSize(PixelFormat.Bgra, _size)];
         for (int i = from; i < to; i++)
         {
             Draw(pixels, i);
             VideoFrame frame = new(
-                new CpuImage(PlaneLayout.Packed(PixelFormat.Bgra, Size)),
-                new VideoFormat(PixelFormat.Bgra, Size.Width, Size.Height),
+                new CpuImage(PlaneLayout.Packed(PixelFormat.Bgra, _size)),
+                new VideoFormat(PixelFormat.Bgra, _size.Width, _size.Height),
                 MediaTimestamp.Observed(TimeOf(i, framesPerSecond)),
                 pixels
             );
@@ -229,10 +229,10 @@ public sealed class AlphaLayerCeilingTests
     {
         pixels.Clear();
         Random noise = new(index);
-        int left = index * 30 % (Size.Width - 120);
-        for (int y = Size.Height / 4; y < Size.Height; y++)
+        int left = index * 30 % (_size.Width - 120);
+        for (int y = _size.Height / 4; y < _size.Height; y++)
         {
-            Span<byte> bar = pixels.Slice(((y * Size.Width) + left) * 4, 120 * 4);
+            Span<byte> bar = pixels.Slice(((y * _size.Width) + left) * 4, 120 * 4);
             noise.NextBytes(bar);
             for (int x = 3; x < bar.Length; x += 4)
             {

@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Agash.StreamTransport.Media;
 using Vortice.Vulkan;
 
@@ -7,6 +8,7 @@ namespace Agash.StreamTransport.Linux.Vulkan;
 /// <param name="Format">The texels' format.</param>
 /// <param name="Width">The plane's width in texels.</param>
 /// <param name="Height">The plane's height in rows.</param>
+[StructLayout(LayoutKind.Auto)]
 internal readonly record struct PicturePlane(VkFormat Format, int Width, int Height)
 {
     /// <summary>The planes of a picture: luma and chroma for NV12, one for BGRA and RGBA.</summary>

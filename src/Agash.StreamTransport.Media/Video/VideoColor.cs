@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace Agash.StreamTransport.Media;
 
 /// <summary>How a frame's samples map to colours.</summary>
@@ -6,6 +8,7 @@ namespace Agash.StreamTransport.Media;
 /// <param name="Primaries">The colour primaries.</param>
 /// <param name="Transfer">The transfer characteristic.</param>
 /// <param name="ChromaSiting">Where chroma sits.</param>
+[StructLayout(LayoutKind.Auto)]
 public readonly record struct VideoColor(
     ColorMatrix Matrix,
     ColorRange Range,

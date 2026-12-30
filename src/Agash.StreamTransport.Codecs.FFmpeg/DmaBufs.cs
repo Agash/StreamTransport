@@ -10,7 +10,7 @@ namespace Agash.StreamTransport.Codecs.FFmpeg;
 [SupportedOSPlatform("linux")]
 internal static class DmaBufs
 {
-    private static readonly TimeSpan WriterTimeout = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan _writerTimeout = TimeSpan.FromSeconds(1);
 
     // The frame's picture.
     public static DmaBufImage Picture(in VideoFrame frame) =>
@@ -31,7 +31,7 @@ internal static class DmaBufs
                         "A picture with a sync point names the GPU it is on.",
                         nameof(image)
                     ),
-                WriterTimeout
+                _writerTimeout
             );
         }
     }

@@ -134,6 +134,7 @@ public static class SdpWriter
                 $"a=ice-options:{IceOptionsText.Format(media.IceOptions)}\r\n"
             );
         }
+
         foreach (DtlsFingerprint fingerprint in media.Fingerprints)
         {
             sb.Append(CultureInfo.InvariantCulture, $"a=fingerprint:{fingerprint}\r\n");
@@ -144,6 +145,7 @@ public static class SdpWriter
         {
             sb.Append(CultureInfo.InvariantCulture, $"a=tls-id:{tlsId}\r\n");
         }
+
         sb.Append(CultureInfo.InvariantCulture, $"a=mid:{media.Mid}\r\n");
         sb.Append(CultureInfo.InvariantCulture, $"a={DirectionText(media.Direction)}\r\n");
         if (media.MediaStreamId is { } stream && media.TrackId is { } track)
@@ -268,6 +270,7 @@ public static class SdpWriter
                     $"a=ssrc:{ssrc} previous-ssrc:{string.Join(' ', media.PreviousSsrcs)}\r\n"
                 );
             }
+
             if (media.RtxSsrc is { } rtxSsrc)
             {
                 sb.Append(CultureInfo.InvariantCulture, $"a=ssrc:{rtxSsrc} cname:{cname}\r\n");

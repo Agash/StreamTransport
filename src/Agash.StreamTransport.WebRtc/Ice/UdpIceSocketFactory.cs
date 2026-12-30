@@ -8,19 +8,17 @@ using Agash.StreamTransport.WebRtc.Ice.Sockets;
 namespace Agash.StreamTransport.WebRtc.Ice;
 
 /// <summary>The production <see cref="IIceSocketFactory"/>: real UDP sockets over the host's interfaces.</summary>
-public sealed class UdpIceSocketFactory : IIceSocketFactory
+/// <param name="localAddressPreferences">
+/// The local addresses to gather on, as <see cref="LocalAddressFilter"/> reads them; empty for all of them.
+/// </param>
+public sealed class UdpIceSocketFactory(ImmutableArray<string> localAddressPreferences)
+    : IIceSocketFactory
 {
-    private readonly ImmutableArray<string> _preferences;
+    private readonly ImmutableArray<string> _preferences = localAddressPreferences;
 
     /// <summary>Initializes a new instance of the <see cref="UdpIceSocketFactory"/> class: gather on every usable local address.</summary>
     public UdpIceSocketFactory()
         : this([]) { }
-
-    /// <summary>
-    /// Initializes a new instance of the <see cref="UdpIceSocketFactory"/> class: gather only on local addresses matching <paramref name="localAddressPreferences"/> (see
-    /// <see cref="LocalAddressFilter"/>). An empty list gathers everything.</summary>
-    public UdpIceSocketFactory(ImmutableArray<string> localAddressPreferences) =>
-        _preferences = localAddressPreferences;
 
     /// <inheritdoc/>
     public EcnSupport Ecn => NativeDatagrams.IsSupported ? EcnSupport.SetRead : EcnSupport.None;

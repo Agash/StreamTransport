@@ -9,30 +9,30 @@ namespace Agash.StreamTransport.Linux.Tests;
 [TestClass]
 public sealed class PipeWireMappingTests
 {
-    private static readonly MediaTime Now = new(1_000_000_000_000);
+    private static readonly MediaTime _now = new(1_000_000_000_000);
 
     [TestMethod]
     public void Timestamp_OnTheMonotonicClock_IsTheCaptureTime()
     {
-        long pts = Now.Nanoseconds - 20_000_000;
+        long pts = _now.Nanoseconds - 20_000_000;
         Assert.AreEqual(
             MediaTimestamp.Captured(new MediaTime(pts)),
-            PipeWireMapping.Timestamp(pts, 5, Now)
+            PipeWireMapping.Timestamp(pts, 5, _now)
         );
     }
 
     [TestMethod]
     public void Timestamp_OnAClockOfItsOwn_FallsBackToTheQueuedCycle()
     {
-        long queued = Now.Nanoseconds - 1_000_000;
+        long queued = _now.Nanoseconds - 1_000_000;
         Assert.AreEqual(
             MediaTimestamp.Observed(new MediaTime(queued)),
-            PipeWireMapping.Timestamp(40_000_000, queued, Now),
+            PipeWireMapping.Timestamp(40_000_000, queued, _now),
             "a running time from zero is not a monotonic time"
         );
         Assert.AreEqual(
-            MediaTimestamp.Observed(Now),
-            PipeWireMapping.Timestamp(presentation: null, queued: null, Now)
+            MediaTimestamp.Observed(_now),
+            PipeWireMapping.Timestamp(presentation: null, queued: null, _now)
         );
     }
 

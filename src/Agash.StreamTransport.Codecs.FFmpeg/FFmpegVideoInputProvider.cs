@@ -21,7 +21,7 @@ public sealed partial class FFmpegVideoInputProvider(
 {
     // A device that is listed but delivers nothing holds the first read for good, and DirectShow's read
     // waits without checking FFmpeg's interrupt callback, so the wait has to give up from outside.
-    private static readonly TimeSpan OpenTimeout = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan _openTimeout = TimeSpan.FromSeconds(10);
 
     private readonly ILoggerFactory _loggers = loggerFactory ?? NullLoggerFactory.Instance;
     private readonly TimeProvider _time = timeProvider ?? TimeProvider.System;
@@ -77,7 +77,10 @@ public sealed partial class FFmpegVideoInputProvider(
         Dictionary<string, string> options = [];
         if (request.Size is { } size)
         {
-            options["video_size"] = FormattableString.Invariant($"{size.Width}x{size.Height}");
+            options["video_size"] = string.Create(
+                CultureInfo.InvariantCulture,
+                $"{size.Width}x{size.Height}"
+            );
         }
 
         if (request.FrameRate is { } rate)
@@ -94,7 +97,7 @@ public sealed partial class FFmpegVideoInputProvider(
         try
         {
             reader = await opening
-                .WaitAsync(OpenTimeout, _time, cancellationToken)
+                .WaitAsync(_openTimeout, _time, cancellationToken)
                 .ConfigureAwait(false);
         }
         catch (FF.FFmpegException exception)

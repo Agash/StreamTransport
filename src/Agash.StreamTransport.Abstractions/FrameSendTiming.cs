@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace Agash.StreamTransport;
 
 /// <summary>
@@ -7,6 +9,7 @@ namespace Agash.StreamTransport;
 /// <param name="EncodeStart">When the encoder took the frame.</param>
 /// <param name="EncodeFinish">When the encoder produced it.</param>
 /// <param name="Reasons">Why the frame is timed.</param>
+[StructLayout(LayoutKind.Auto)]
 public readonly record struct FrameSendTiming(
     TimeSpan EncodeStart,
     TimeSpan EncodeFinish,

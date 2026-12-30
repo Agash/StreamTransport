@@ -21,13 +21,11 @@ public sealed partial class FFmpegVideoEncoderFactory : IVideoEncoderFactory
     // The other side of a size probe: thin, so a probe at 8192 costs little, and above every encoder's
     // minimum.
     private const int Thin = 256;
-    private static readonly ConcurrentDictionary<
-        (string Encoder, string Adapter),
-        Probe?
-    > s_probes = new();
+    private static readonly ConcurrentDictionary<(string Encoder, string Adapter), Probe?> _probes =
+        new();
 
     // The Media formats a probe tries, most preferred first.
-    private static readonly ImmutableArray<PixelFormat> s_candidates =
+    private static readonly ImmutableArray<PixelFormat> _candidates =
     [
         PixelFormat.Nv12,
         PixelFormat.I420,
@@ -37,7 +35,7 @@ public sealed partial class FFmpegVideoEncoderFactory : IVideoEncoderFactory
     ];
 
     // The sides tried, largest first: the 8K and 4K limits encoders have, and 2048, which every one takes.
-    private static readonly int[] s_sides = [8192, 4096, 2048];
+    private static readonly int[] _sides = [8192, 4096, 2048];
 
     private readonly BackendSpec _spec;
     private readonly FFmpegCodecOptions _options;
@@ -291,7 +289,7 @@ public sealed partial class FFmpegVideoEncoderFactory : IVideoEncoderFactory
         }
 
         string adapterKey = adapter?.ToString() ?? "default";
-        Probe? probe = s_probes.GetOrAdd(
+        Probe? probe = _probes.GetOrAdd(
             (name, adapterKey),
             static (_, state) => state.Self.CountedProbe(state.Codec, state.Id, state.Adapter),
             (Self: this, Codec: codec, Id: format.Codec, Adapter: adapter)
@@ -556,7 +554,7 @@ public sealed partial class FFmpegVideoEncoderFactory : IVideoEncoderFactory
     private ImmutableArray<PixelFormat> FormatsFor(FF.Codec codec, FF.GpuAdapter? adapter)
     {
         ImmutableArray<PixelFormat>.Builder formats = ImmutableArray.CreateBuilder<PixelFormat>();
-        foreach (PixelFormat candidate in s_candidates)
+        foreach (PixelFormat candidate in _candidates)
         {
             if (FFmpegVideoEncoder.Takes(codec, Formats.ToFFmpeg(candidate)))
             {
@@ -584,7 +582,7 @@ public sealed partial class FFmpegVideoEncoderFactory : IVideoEncoderFactory
             }
 
             FF.HardwareFrameConstraints constraints = device.GetFrameConstraints();
-            foreach (PixelFormat candidate in s_candidates)
+            foreach (PixelFormat candidate in _candidates)
             {
                 if (constraints.SoftwareFormats.Contains(Formats.ToFFmpeg(candidate)))
                 {
@@ -620,7 +618,7 @@ public sealed partial class FFmpegVideoEncoderFactory : IVideoEncoderFactory
 
         int Largest(int limit, Func<int, VideoSize> picture)
         {
-            foreach (int side in s_sides)
+            foreach (int side in _sides)
             {
                 if (side <= limit && Opens(codec, id, adapter, format, picture(side)))
                 {
@@ -628,7 +626,7 @@ public sealed partial class FFmpegVideoEncoderFactory : IVideoEncoderFactory
                 }
             }
 
-            return Math.Min(limit, s_sides[^1]);
+            return Math.Min(limit, _sides[^1]);
         }
     }
 
@@ -660,10 +658,10 @@ public sealed partial class FFmpegVideoEncoderFactory : IVideoEncoderFactory
 
     private VideoSize DeviceMaximumSize(FF.GpuAdapter? adapter)
     {
-        const int fallback = 8192;
+        const int Fallback = 8192;
         if (_spec.DeviceType is not { } type)
         {
-            return new VideoSize(fallback, fallback);
+            return new VideoSize(Fallback, Fallback);
         }
 
         try
@@ -671,14 +669,14 @@ public sealed partial class FFmpegVideoEncoderFactory : IVideoEncoderFactory
             using FF.HardwareDevice device = SharedDevices.Open(type, adapter);
             FF.HardwareFrameConstraints constraints = device.GetFrameConstraints();
             return new VideoSize(
-                constraints.MaxWidth > 0 ? constraints.MaxWidth : fallback,
-                constraints.MaxHeight > 0 ? constraints.MaxHeight : fallback
+                constraints.MaxWidth > 0 ? constraints.MaxWidth : Fallback,
+                constraints.MaxHeight > 0 ? constraints.MaxHeight : Fallback
             );
         }
         catch (Exception ex) when (ex is FF.FFmpegException or NotSupportedException)
         {
             LogProbeFailed(_logger, _spec.Backend.ToString(), ex.Message, ex);
-            return new VideoSize(fallback, fallback);
+            return new VideoSize(Fallback, Fallback);
         }
     }
 

@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Diagnostics.CodeAnalysis;
 
 namespace Agash.StreamTransport.Media;
 
@@ -19,7 +20,7 @@ public sealed record VideoCodecFormat(
         : this(codec, ImmutableSortedDictionary<string, string>.Empty) { }
 
     /// <inheritdoc/>
-    public bool Equals(VideoCodecFormat? other) =>
+    public bool Equals([NotNullWhen(true)] VideoCodecFormat? other) =>
         other is not null
         && Codec == other.Codec
         && Parameters.Count == other.Parameters.Count

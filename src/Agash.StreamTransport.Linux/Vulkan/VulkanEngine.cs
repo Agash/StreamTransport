@@ -15,7 +15,7 @@ internal sealed class VulkanEngine
     /// <summary>DRM_FORMAT_MOD_LINEAR: rows one after another, which every importer takes.</summary>
     public const ulong LinearModifier = DmaBufImage.LinearModifier;
 
-    private static readonly ConcurrentDictionary<ulong, Lazy<VulkanEngine>> Engines = new();
+    private static readonly ConcurrentDictionary<ulong, Lazy<VulkanEngine>> _engines = new();
 
     private readonly VkDescriptorPool _descriptors;
 
@@ -106,14 +106,14 @@ internal sealed class VulkanEngine
     {
         var gpu = VulkanGpu.Find(device);
         ulong id = gpu.Identity.Value;
-        Lazy<VulkanEngine> shared = Engines.GetOrAdd(id, static (_, gpu) => Of(gpu), gpu);
+        Lazy<VulkanEngine> shared = _engines.GetOrAdd(id, static (_, gpu) => Of(gpu), gpu);
         if (!shared.Value.Queue.IsLost)
         {
             return shared.Value;
         }
 
-        _ = Engines.TryUpdate(id, Of(gpu), shared);
-        return Engines[id].Value;
+        _ = _engines.TryUpdate(id, Of(gpu), shared);
+        return _engines[id].Value;
 
         static Lazy<VulkanEngine> Of(VulkanGpu gpu) => new(() => new VulkanEngine(gpu));
     }

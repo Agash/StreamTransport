@@ -183,7 +183,7 @@ internal static class Serve
             "Serving WHEP at /whep, WHIP at /whip/{{name}} and a test page at / on {Urls}; Ctrl+C stops.",
             command.Relay
         );
-        using PeriodicTimer every = new(TimeSpan.FromSeconds(5));
+        using PeriodicTimer every = new(TimeSpan.FromSeconds(5), TimeProvider.System);
         try
         {
             while (await every.WaitForNextTickAsync(stop))

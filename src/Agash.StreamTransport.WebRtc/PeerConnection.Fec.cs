@@ -7,12 +7,12 @@ using Agash.StreamTransport.WebRtc.Srtp;
 
 namespace Agash.StreamTransport.WebRtc;
 
-/// <summary>
+/// <content>
 /// FlexFEC (RFC 8627) wiring for <see cref="PeerConnection"/>, as negotiated: the send side emits a repair
 /// packet per group of its protected video packets on its FEC SSRC when the peer accepted the
 /// <c>flexfec</c> codec; the receive side caches the peer's protected media and recovers a single lost
 /// packet per group from the peer's repair, delivering it through the normal receive path.
-/// </summary>
+/// </content>
 public sealed partial class PeerConnection
 {
     // The peer's last 256 protected packets for recovery, a slot per sequence number modulo 256, each
@@ -20,7 +20,7 @@ public sealed partial class PeerConnection
     private const int ReceiveSlots = 256;
     private const int SlotBytes = 1500;
 
-    private static readonly TimeSpan ReplanInterval = TimeSpan.FromMilliseconds(500);
+    private static readonly TimeSpan _replanInterval = TimeSpan.FromMilliseconds(500);
     private readonly FlexFecAccumulator _fecAccumulator = new();
     private readonly Lock _fecGate = new();
     private readonly byte[][] _fecRecvBodies = new byte[ReceiveSlots][];
@@ -171,7 +171,7 @@ public sealed partial class PeerConnection
     // Plans the repair from the path and what was sent since the last plan; runs on the process timer.
     private void ReplanRecovery(CapacityEstimate estimate, TimeSpan now)
     {
-        if (!FecEnabled || now - _replannedAt < ReplanInterval)
+        if (!FecEnabled || now - _replannedAt < _replanInterval)
         {
             return;
         }

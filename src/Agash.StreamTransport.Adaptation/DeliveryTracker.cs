@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace Agash.StreamTransport.Adaptation;
 
 /// <summary>
@@ -363,6 +365,7 @@ public sealed class DeliveryTracker
 
     // Since is when the packet was seen missing, or when it was declared lost; Window is the reordering
     // allowance a lost packet was judged with.
+    [StructLayout(LayoutKind.Auto)]
     private readonly record struct Entry(
         SentPacket Packet,
         State State,

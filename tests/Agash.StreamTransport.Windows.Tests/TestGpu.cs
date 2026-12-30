@@ -66,7 +66,7 @@ internal sealed class TestGpu : IDisposable
         commands.Transition(texture, D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COPY_DEST);
         for (int plane = 0; plane < planes.Length; plane++)
         {
-            commands.CopyFromBuffer(texture, (uint)plane, buffer, in footprints[plane]);
+            commands.CopyFromBuffer(texture, (uint)plane, buffer, footprints[plane]);
         }
 
         commands.Transition(texture, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_COMMON);
@@ -90,7 +90,7 @@ internal sealed class TestGpu : IDisposable
         D3D12Recording commands = _engine.Begin();
         for (int plane = 0; plane < planes; plane++)
         {
-            commands.CopyToBuffer(texture, (uint)plane, buffer, in footprints[plane]);
+            commands.CopyToBuffer(texture, (uint)plane, buffer, footprints[plane]);
         }
 
         _engine.WaitFor(_engine.Submit());

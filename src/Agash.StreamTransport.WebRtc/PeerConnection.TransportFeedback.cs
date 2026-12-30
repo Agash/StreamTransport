@@ -1,16 +1,17 @@
 using System.Buffers;
+using System.Runtime.InteropServices;
 using Agash.StreamTransport.Adaptation;
 using Agash.StreamTransport.WebRtc.Rtcp;
 using Agash.StreamTransport.WebRtc.Srtp;
 
 namespace Agash.StreamTransport.WebRtc;
 
-/// <summary>
+/// <content>
 /// Transport-wide congestion control feedback for <see cref="PeerConnection"/>, the feedback browsers send
 /// where they do not offer RFC 8888: each packet leaving takes the next transport-wide sequence number in
 /// a header extension, the receiver reports arrivals by that number, and the reports feed the same delivery
 /// tracking and controller as RFC 8888's. It carries no ECN, so ECN stays off with it.
-/// </summary>
+/// </content>
 public sealed partial class PeerConnection
 {
     // Room a packet needs for the transport-wide sequence number when it has no extension block: a block
@@ -81,7 +82,7 @@ public sealed partial class PeerConnection
     }
 
     // Under _ccGate: what is due goes out as transport feedback packets, as many as the report needs.
-    private void SendTransportFeedback(SrtpSession srtp, Ice.IceAgent agent, long now)
+    private void SendTransportFeedback(long now)
     {
         _transportScratch.Clear();
         _transportFeedback.TakeReport(_transportScratch);
@@ -102,52 +103,20 @@ public sealed partial class PeerConnection
                 break;
             }
 
-            // Built behind the headroom a relay frames into, so the packet goes out in place.
-            byte[] buffer = ArrayPool<byte>.Shared.Rent(
-                Ice.IceAgent.SendHeadroom
-                    + Ice.IceAgent.SendTailroom
-                    + FeedbackPrefixCapacity
-                    + MaxFeedbackPacketBytes
-                    + 64
-                    + SrtpSession.MaxRtcpProtectionOverhead
+            OutgoingRtcp packet = BeginFeedback(MaxFeedbackPacketBytes + 64);
+            packet.Advance(
+                TransportFeedback.Build(
+                    packet.Free,
+                    _rtcpSenderSsrc,
+                    _lastReceivedSsrc,
+                    _transportFeedbackCount++,
+                    CollectionsMarshal.AsSpan(_transportScratch)[start..],
+                    MaxFeedbackPacketBytes,
+                    out int consumed
+                )
             );
-            Span<byte> rtcp = buffer.AsSpan(Ice.IceAgent.SendHeadroom);
-            try
-            {
-                int prefix = WriteFeedbackPrefix(rtcp);
-                int length =
-                    prefix
-                    + TransportFeedback.Build(
-                        rtcp[prefix..],
-                        _rtcpSenderSsrc,
-                        _lastReceivedSsrc,
-                        _transportFeedbackCount++,
-                        System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_transportScratch)[
-                            start..
-                        ],
-                        MaxFeedbackPacketBytes,
-                        out int consumed
-                    );
-                start += Math.Max(1, consumed);
-                int protectedLength = srtp.ProtectRtcp(rtcp, length);
-                CountRtcpSent(protectedLength);
-                _ = agent.SendInPlaceAsync(
-                    buffer,
-                    Ice.IceAgent.SendHeadroom,
-                    protectedLength,
-                    default,
-                    default
-                );
-            }
-            catch (Exception ex) when (ex is not OutOfMemoryException)
-            {
-                LogFeedbackFailed(_logger, ex);
-                return;
-            }
-            finally
-            {
-                ArrayPool<byte>.Shared.Return(buffer);
-            }
+            start += Math.Max(1, consumed);
+            _ = SendRtcpAsync(packet, "transport feedback", CancellationToken.None);
         }
     }
 

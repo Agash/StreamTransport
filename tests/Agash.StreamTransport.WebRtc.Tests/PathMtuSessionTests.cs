@@ -11,8 +11,8 @@ namespace Agash.StreamTransport.WebRtc.Tests;
 [TestClass]
 public sealed class PathMtuSessionTests
 {
-    private static readonly RtcCertificate Certificate = RtcCertificate.Generate();
-    private static readonly SdpCodec H264 = new(
+    private static readonly RtcCertificate _certificate = RtcCertificate.Generate();
+    private static readonly SdpCodec _h264 = new(
         96,
         "H264",
         90000,
@@ -24,25 +24,25 @@ public sealed class PathMtuSessionTests
     public TestContext TestContext { get; set; } = null!;
 
     [TestMethod]
-    [Timeout(60_000)]
+    [Timeout(60_000, CooperativeCancellation = true)]
     public async Task SmallerPath_MediaGrowsToJustUnderIt()
     {
-        const int limit = 1350;
-        await using Session session = await Session.ConnectAsync(() => limit);
+        const int Limit = 1350;
+        await using Session session = await Session.ConnectAsync(() => Limit);
 
         await session.SendUntilAsync(
-            () => session.Sender.MaximumDatagramSize > limit - 40,
+            () => session.Sender.MaximumDatagramSize > Limit - 40,
             TestContext.CancellationToken
         );
 
-        Assert.IsLessThanOrEqualTo(limit, session.Sender.MaximumDatagramSize);
+        Assert.IsLessThanOrEqualTo(Limit, session.Sender.MaximumDatagramSize);
         // The binary search stops once its next step is under the 20-byte minimum change from the size last
         // probed, which after a failed probe leaves it up to twice that below the path's limit.
-        Assert.IsGreaterThan(limit - 40, session.Sender.MaximumDatagramSize);
+        Assert.IsGreaterThan(Limit - 40, session.Sender.MaximumDatagramSize);
     }
 
     [TestMethod]
-    [Timeout(60_000)]
+    [Timeout(60_000, CooperativeCancellation = true)]
     public async Task PathWithoutRtx_StaysAtTheBase()
     {
         await using Session session = await Session.ConnectAsync(() => 1500, rtx: false);
@@ -54,7 +54,7 @@ public sealed class PathMtuSessionTests
 
     // RFC 8899 section 4.3: once the path stops carrying the confirmed size, media falls back to the base.
     [TestMethod]
-    [Timeout(60_000)]
+    [Timeout(60_000, CooperativeCancellation = true)]
     public async Task PathShrinks_BlackHoleDetectionFallsBackToTheBase()
     {
         int limit = 1452;
@@ -78,7 +78,7 @@ public sealed class PathMtuSessionTests
     // media that stopped arriving (RFC 8083 section 4.2), so the circuit breaker stays closed while the
     // search probes above a smaller path.
     [TestMethod]
-    [Timeout(90_000)]
+    [Timeout(90_000, CooperativeCancellation = true)]
     public async Task ProbesLostAboveTheLimit_NeverTripTheCircuitBreaker()
     {
         int limit = 1452;
@@ -106,7 +106,7 @@ public sealed class PathMtuSessionTests
     // Retransmissions and probes share the RTX stream and wait in different queues. RFC 4588 section 4
     // has each sequence number one higher than that of the packet sent before it, whichever goes first.
     [TestMethod]
-    [Timeout(60_000)]
+    [Timeout(60_000, CooperativeCancellation = true)]
     public async Task ProbesAndRetransmissions_AreNumberedInTheOrderTheyLeave()
     {
         List<ushort> sent = [];
@@ -153,7 +153,7 @@ public sealed class PathMtuSessionTests
     // Repairs of packets made for the larger path cannot go out any more. Counted as sent, they would take
     // the video's share of the rate for as long as they are asked for.
     [TestMethod]
-    [Timeout(60_000)]
+    [Timeout(60_000, CooperativeCancellation = true)]
     public async Task PathShrinks_RepairsTooLargeForIt_AreNotCountedAsSent()
     {
         int limit = 1452;
@@ -179,7 +179,7 @@ public sealed class PathMtuSessionTests
     // RFC 3550 section 5.1: the number increments by one for each packet sent, so video dropped before it
     // was sent leaves no gap, which would count as loss.
     [TestMethod]
-    [Timeout(60_000)]
+    [Timeout(60_000, CooperativeCancellation = true)]
     public async Task DiscardedVideo_LeavesNoGapInTheNumbers()
     {
         List<ushort> sent = [];
@@ -286,12 +286,12 @@ public sealed class PathMtuSessionTests
             InMemoryIceNetwork network = new() { Drop = (_, _, data) => lost(data) };
             PeerConnection sender = new(
                 Options(network, "10.0.0.1", VideoSsrc, rtx ? RtxSsrc : null),
-                Certificate,
+                _certificate,
                 controller: controller ?? new ScreamCongestionController()
             );
             PeerConnection receiver = new(
                 Options(network, "10.0.0.2", 0xBBBB_0001, rtx ? 0xBBBB_0002 : null),
-                Certificate,
+                _certificate,
                 controller: new ScreamCongestionController()
             );
             sender.LocalIceCandidate += (_, item) => receiver.AddRemoteIceCandidate(item);
@@ -312,7 +312,7 @@ public sealed class PathMtuSessionTests
             receiver.StateChanged += OnState;
             receiver.SetRemoteDescription(sender.CreateOffer(), SdpType.Offer);
             sender.SetRemoteDescription(receiver.CreateAnswer(), SdpType.Answer);
-            await connected.Task.WaitAsync(TimeSpan.FromSeconds(30));
+            await connected.Task.WaitAsync(TimeSpan.FromSeconds(30), TimeProvider.System);
             return new Session(sender, receiver);
         }
 
@@ -352,7 +352,7 @@ public sealed class PathMtuSessionTests
                         "0",
                         SdpMediaKind.Video,
                         ssrc,
-                        rtxSsrc is null ? [H264] : [H264, Rtx.For(97, 96)]
+                        rtxSsrc is null ? [_h264] : [_h264, Rtx.For(97, 96)]
                     )
                     {
                         RtxSsrc = rtxSsrc,
@@ -363,7 +363,7 @@ public sealed class PathMtuSessionTests
 
         private async Task SendAsync(Func<bool> condition, CancellationToken cancellationToken)
         {
-            using PeriodicTimer frames = new(TimeSpan.FromMilliseconds(10));
+            using PeriodicTimer frames = new(TimeSpan.FromMilliseconds(10), TimeProvider.System);
             uint timestamp = 0;
             try
             {

@@ -4,25 +4,19 @@ using FF = FFmpeg.Interop;
 namespace Agash.StreamTransport.Codecs.FFmpeg;
 
 // System memory uploaded into the encoder's surfaces, for encoders that take only surfaces.
-internal sealed class UploadInput : EncoderInput
+internal sealed class UploadInput(FF.HardwareDevice device, PixelFormat format, VideoSize size)
+    : EncoderInput
 {
-    private readonly FF.HardwareDevice _device;
-    private readonly FF.HardwareFramePool _pool;
+    private readonly FF.HardwareDevice _device = device;
+    private readonly FF.HardwareFramePool _pool = FF.HardwareFramePool.Create(
+        device,
+        device.SurfaceFormat,
+        Formats.ToFFmpeg(format),
+        size.Width,
+        size.Height
+    );
     private readonly FF.Frame _staging = new();
     private readonly FF.FramePool _pictures = new();
-
-    // Takes ownership of the device.
-    public UploadInput(FF.HardwareDevice device, PixelFormat format, VideoSize size)
-    {
-        _device = device;
-        _pool = FF.HardwareFramePool.Create(
-            device,
-            device.SurfaceFormat,
-            Formats.ToFFmpeg(format),
-            size.Width,
-            size.Height
-        );
-    }
 
     public override FF.PixelFormat ContextFormat => _pool.Format;
 

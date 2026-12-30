@@ -11,15 +11,13 @@ namespace Agash.StreamTransport.WebRtc.Transport;
 /// they are live. Reactive consent-loss recovery still runs inside each <see cref="PeerConnection"/>; this is
 /// the fast, proactive trigger on top.
 /// </summary>
-public sealed class MobilityEngine : IDisposable
+/// <param name="monitor">Reports the network changes.</param>
+public sealed class MobilityEngine(INetworkMonitor monitor) : IDisposable
 {
-    private readonly INetworkMonitor _monitor;
+    private readonly INetworkMonitor _monitor = monitor;
     private readonly ConcurrentDictionary<Registration, byte> _recoverers = new();
     private readonly Lock _gate = new();
     private bool _started;
-
-    /// <summary>Initializes a new instance of the <see cref="MobilityEngine"/> class: create the engine over a network monitor (resolved from DI).</summary>
-    public MobilityEngine(INetworkMonitor monitor) => _monitor = monitor;
 
     /// <summary>
     /// Register a recovery callback (typically <see cref="PeerConnection.TriggerNetworkRecovery"/>), invoked

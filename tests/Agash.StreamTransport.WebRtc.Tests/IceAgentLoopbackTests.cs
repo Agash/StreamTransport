@@ -14,7 +14,7 @@ namespace Agash.StreamTransport.WebRtc.Tests;
 public sealed class IceAgentLoopbackTests
 {
     [TestMethod]
-    [Timeout(20_000)]
+    [Timeout(20_000, CooperativeCancellation = true)]
     public async Task TwoAgents_OverLoopback_ConnectAndCarryData()
     {
         var offererCreds = IceCredentials.Generate();
@@ -68,7 +68,11 @@ public sealed class IceAgentLoopbackTests
         answerer.Start();
 
         await Task.WhenAll(offererConnected.Task, answererConnected.Task)
-            .WaitAsync(TimeSpan.FromSeconds(15), TestContext.CancellationToken);
+            .WaitAsync(
+                TimeSpan.FromSeconds(15),
+                TimeProvider.System,
+                TestContext.CancellationToken
+            );
 
         Assert.AreEqual(IceConnectionState.Connected, offerer.State);
         Assert.AreEqual(IceConnectionState.Connected, answerer.State);
@@ -79,6 +83,7 @@ public sealed class IceAgentLoopbackTests
 
         byte[] got = await received.Task.WaitAsync(
             TimeSpan.FromSeconds(5),
+            TimeProvider.System,
             TestContext.CancellationToken
         );
         Assert.AreSequenceEqual(payload, got);

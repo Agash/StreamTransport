@@ -20,7 +20,7 @@ internal sealed class EncoderRate(long bitsPerSecond)
     private const double SmallestChange = 0.03;
     private const double Tolerance = 0.05;
     private const double LeastCorrection = 0.5;
-    private static readonly TimeSpan ReviewInterval = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan _reviewInterval = TimeSpan.FromSeconds(1);
 
     private long _given = bitsPerSecond;
     private double _correction = 1;
@@ -57,7 +57,7 @@ internal sealed class EncoderRate(long bitsPerSecond)
 
         _lastFrame = now;
         _lastTarget = target;
-        bool review = now - reviewedAt >= ReviewInterval && _framesSinceReview >= ReviewFrames;
+        bool review = now - reviewedAt >= _reviewInterval && _framesSinceReview >= ReviewFrames;
         if (review)
         {
             Correct();

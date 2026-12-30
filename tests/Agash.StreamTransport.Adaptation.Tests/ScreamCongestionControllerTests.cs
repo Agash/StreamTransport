@@ -4,7 +4,7 @@ namespace Agash.StreamTransport.Adaptation.Tests;
 [TestClass]
 public sealed class ScreamCongestionControllerTests
 {
-    private static readonly ScreamOptions Options = new()
+    private static readonly ScreamOptions _options = new()
     {
         MinBitrateBps = 150_000,
         MaxBitrateBps = 20_000_000,
@@ -17,7 +17,7 @@ public sealed class ScreamCongestionControllerTests
     [TestMethod]
     public void CleanPath_ConvergesNearCapacityWithAShortQueue()
     {
-        PathSimulator path = new(new ScreamCongestionController(Options))
+        PathSimulator path = new(new ScreamCongestionController(_options))
         {
             CapacityBps = 5_000_000,
         };
@@ -40,7 +40,7 @@ public sealed class ScreamCongestionControllerTests
     [DataRow(true)]
     public void JitteryPath_IsNotTakenForLoss_AndKeepsTheRate(bool reorderFeedback)
     {
-        PathSimulator path = new(new ScreamCongestionController(Options))
+        PathSimulator path = new(new ScreamCongestionController(_options))
         {
             CapacityBps = 8_000_000,
             BaseDelay = TimeSpan.FromMilliseconds(25),
@@ -65,7 +65,7 @@ public sealed class ScreamCongestionControllerTests
     [TestMethod]
     public void CapacityDrop_FollowsItDown()
     {
-        ScreamCongestionController controller = new(Options);
+        ScreamCongestionController controller = new(_options);
         PathSimulator path = new(controller) { CapacityBps = 5_000_000 };
         path.Run(TimeSpan.FromSeconds(20));
         path.CapacityBps = 1_000_000;
@@ -82,7 +82,7 @@ public sealed class ScreamCongestionControllerTests
     [TestMethod]
     public void L4sBottleneck_KeepsTheQueueShallowAtFullRate()
     {
-        PathSimulator path = new(new ScreamCongestionController(Options))
+        PathSimulator path = new(new ScreamCongestionController(_options))
         {
             CapacityBps = 5_000_000,
             Kind = Bottleneck.L4sMarking,
@@ -107,7 +107,7 @@ public sealed class ScreamCongestionControllerTests
         EcnCodepoint codepoint
     )
     {
-        ScreamCongestionController controller = new(Options);
+        ScreamCongestionController controller = new(_options);
         PathSimulator path = new(controller) { CapacityBps = 5_000_000, Kind = kind };
         path.Run(TimeSpan.FromSeconds(20));
 
@@ -120,7 +120,7 @@ public sealed class ScreamCongestionControllerTests
     [TestMethod]
     public void LinkLayerLossBelowTheThreshold_KeepsTheRate()
     {
-        PathSimulator path = new(new ScreamCongestionController(Options))
+        PathSimulator path = new(new ScreamCongestionController(_options))
         {
             CapacityBps = 5_000_000,
             RandomLoss = 0.003,
@@ -137,7 +137,7 @@ public sealed class ScreamCongestionControllerTests
     [TestMethod]
     public void Policer_SettlesUnderItsRate()
     {
-        PathSimulator path = new(new ScreamCongestionController(Options))
+        PathSimulator path = new(new ScreamCongestionController(_options))
         {
             CapacityBps = 3_000_000,
             Kind = Bottleneck.Policer,
@@ -159,7 +159,7 @@ public sealed class ScreamCongestionControllerTests
     [TestMethod]
     public void WithoutArrivalTimes_StillHoldsTheQueueDown()
     {
-        PathSimulator path = new(new ScreamCongestionController(Options))
+        PathSimulator path = new(new ScreamCongestionController(_options))
         {
             CapacityBps = 5_000_000,
             ReportArrivalTimes = false,
@@ -199,7 +199,7 @@ public sealed class ScreamCongestionControllerTests
     [TestMethod]
     public void SendWindow_ClosesWhenFullAndReleasesAfterHalfASecond()
     {
-        ScreamCongestionController controller = new(Options);
+        ScreamCongestionController controller = new(_options);
         var now = TimeSpan.FromSeconds(1);
         long id = 0;
         while (controller.CanTransmit(1200, now))
@@ -216,7 +216,7 @@ public sealed class ScreamCongestionControllerTests
     [TestMethod]
     public void FeedbackSilence_HalvesTheReferenceWindowAtEachRelease()
     {
-        ScreamCongestionController controller = new(Options);
+        ScreamCongestionController controller = new(_options);
         var now = TimeSpan.FromSeconds(1);
         long id = 0;
         double start = controller.ReferenceWindow;
@@ -230,7 +230,7 @@ public sealed class ScreamCongestionControllerTests
             now += TimeSpan.FromMilliseconds(600);
             Assert.IsTrue(controller.CanTransmit(1200, now));
             Assert.AreEqual(
-                Math.Max(Options.MinReferenceWindow, start / Math.Pow(2, release)),
+                Math.Max(_options.MinReferenceWindow, start / Math.Pow(2, release)),
                 controller.ReferenceWindow,
                 1
             );
@@ -242,7 +242,7 @@ public sealed class ScreamCongestionControllerTests
     [TestMethod]
     public void LossesWithinARoundTrip_ReduceTheWindowOnce()
     {
-        ScreamCongestionController controller = new(Options);
+        ScreamCongestionController controller = new(_options);
         var roundTrip = TimeSpan.FromMilliseconds(100);
         List<TimeSpan> reductions = [];
         long id = 0;
@@ -293,7 +293,7 @@ public sealed class ScreamCongestionControllerTests
     [TestMethod]
     public void IdleWithNothingInFlight_KeepsTheReferenceWindow()
     {
-        ScreamCongestionController controller = new(Options);
+        ScreamCongestionController controller = new(_options);
         var now = TimeSpan.FromSeconds(1);
         controller.OnPacketSent(new SentPacket(1, 1200, now, TrafficClass.Video));
         _ = controller.OnFeedback(
@@ -319,14 +319,14 @@ public sealed class ScreamCongestionControllerTests
     [TestMethod]
     public void OnPathChanged_StartsOverAsANewController_AndConvergesOnTheNewPath()
     {
-        ScreamCongestionController controller = new(Options);
+        ScreamCongestionController controller = new(_options);
         PathSimulator wifi = new(controller) { CapacityBps = 8_000_000 };
         wifi.Run(TimeSpan.FromSeconds(20));
         Assert.IsGreaterThan(4_000_000, controller.Current.TargetBitsPerSecond);
 
         controller.OnPathChanged(TimeSpan.FromMilliseconds(60), TimeSpan.FromSeconds(20));
 
-        ScreamCongestionController fresh = new(Options);
+        ScreamCongestionController fresh = new(_options);
         Assert.AreEqual(fresh.Current.TargetBitsPerSecond, controller.Current.TargetBitsPerSecond);
         Assert.AreEqual(fresh.ReferenceWindow, controller.ReferenceWindow);
         Assert.AreEqual(0, controller.BytesInFlight);

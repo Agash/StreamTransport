@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Runtime.InteropServices;
 using System.Threading.Channels;
 using Agash.StreamTransport.Codecs.FFmpeg;
 using Agash.StreamTransport.Media;
@@ -15,7 +16,7 @@ public sealed class MediaFoundationTests
     private const int EncodedFrames = 30;
     private const int ReferenceFrame = 10;
 
-    private static readonly TimeSpan FrameWait = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan _frameWait = TimeSpan.FromSeconds(10);
 
     public TestContext TestContext { get; set; } = null!;
 
@@ -110,7 +111,7 @@ public sealed class MediaFoundationTests
         Encoding encoding = new(video);
         using (input.Connect(encoding, encoder.Input))
         {
-            await encoding.Enough.Task.WaitAsync(FrameWait, TestContext.CancellationToken);
+            await encoding.Enough.Task.WaitAsync(_frameWait, TestContext.CancellationToken);
         }
 
         video.Flush(encoding);
@@ -137,9 +138,13 @@ public sealed class MediaFoundationTests
             frames,
             VideoConstraints.Cpu(input.Mode!.Value.PixelFormat)
         );
-        await Task.Delay(TimeSpan.FromMilliseconds(500), TestContext.CancellationToken);
+        await Task.Delay(
+            TimeSpan.FromMilliseconds(500),
+            TimeProvider.System,
+            TestContext.CancellationToken
+        );
         await Task.Run(connection.Dispose, TestContext.CancellationToken)
-            .WaitAsync(TimeSpan.FromSeconds(3), TestContext.CancellationToken);
+            .WaitAsync(TimeSpan.FromSeconds(3), TimeProvider.System, TestContext.CancellationToken);
     }
 
     private static List<double> DecodedMeanLuma(List<byte[]> units)
@@ -271,6 +276,7 @@ public sealed class MediaFoundationTests
         }
     }
 
+    [StructLayout(LayoutKind.Auto)]
     private readonly record struct Seen(
         VideoStorageKind Storage,
         VideoFormat Format,
@@ -311,7 +317,7 @@ public sealed class MediaFoundationTests
         public async Task<Seen> NextAsync(CancellationToken cancellationToken)
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeout.CancelAfter(FrameWait);
+            timeout.CancelAfter(_frameWait);
             return await _seen.Reader.ReadAsync(timeout.Token);
         }
 

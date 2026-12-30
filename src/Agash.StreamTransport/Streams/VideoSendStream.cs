@@ -122,7 +122,7 @@ internal sealed partial class VideoSendStream : IVideoFrameConsumer, IAsyncDispo
         );
     }
 
-    /// <summary>Gets frames the source delivered faster than the encoder took them, dropped unencoded.</summary>
+    /// <summary>Gets the number of frames the source delivered faster than the encoder took them, dropped unencoded.</summary>
     public int FramesDropped => Volatile.Read(ref _framesDropped);
 
     /// <summary>Gets encoded frames handed to the link.</summary>

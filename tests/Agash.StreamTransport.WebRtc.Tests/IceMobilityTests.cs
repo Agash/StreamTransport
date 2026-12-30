@@ -12,7 +12,7 @@ namespace Agash.StreamTransport.WebRtc.Tests;
 [TestClass]
 public sealed class IceMobilityTests
 {
-    private static readonly IceTimings Timings = IceTimings.Default;
+    private static readonly IceTimings _timings = IceTimings.Default;
 
     [TestMethod]
     public void TwoMachines_Connect_AndSelectAPairEachWay()
@@ -36,7 +36,7 @@ public sealed class IceMobilityTests
         IceStateMachine machine = new(
             IceCredentials.Generate(),
             IceRole.Controlling,
-            Timings,
+            _timings,
             Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance
         );
         machine.AddLocalEndpoint(0, new IPEndPoint(IPAddress.Parse("2001:db8::1"), 5000));
@@ -77,7 +77,7 @@ public sealed class IceMobilityTests
         (IceSwitchboard.Peer a, IceSwitchboard.Peer b) = board.Pair(
             [controlling],
             [IPAddress.Parse("10.0.0.2")],
-            Timings
+            _timings
         );
 
         Assert.IsTrue(board.RunUntil(() => a.Connected, TimeSpan.FromSeconds(10)));
@@ -107,7 +107,7 @@ public sealed class IceMobilityTests
         Assert.IsTrue(
             board.RunUntil(
                 () => a.SelectedAddress is { } now && !now.Equals(original),
-                Timings.ConsentTimeout * 2
+                _timings.ConsentTimeout * 2
             ),
             $"the machine should switch off the cut path {original}; still on {a.SelectedAddress}."
         );
@@ -120,7 +120,7 @@ public sealed class IceMobilityTests
             $"it stays established across the switch: {string.Join(", ", states)}."
         );
         Assert.IsTrue(board.SendData(a), "data flows over the warm alternate after the switch.");
-        Assert.IsTrue(board.RunUntil(() => board.SendData(b), Timings.ConsentTimeout * 2));
+        Assert.IsTrue(board.RunUntil(() => board.SendData(b), _timings.ConsentTimeout * 2));
     }
 
     [TestMethod]
@@ -141,7 +141,7 @@ public sealed class IceMobilityTests
         int delivered = 0;
         for (
             TimeSpan elapsed = TimeSpan.Zero;
-            elapsed < Timings.ConsentTimeout * 2;
+            elapsed < _timings.ConsentTimeout * 2;
             elapsed += step
         )
         {
@@ -176,7 +176,7 @@ public sealed class IceMobilityTests
 
         board.Cut(address);
         Assert.IsTrue(
-            board.RunUntil(() => a.Machine.Selected is null, Timings.ConsentTimeout * 2),
+            board.RunUntil(() => a.Machine.Selected is null, _timings.ConsentTimeout * 2),
             "consent lapses on a dead path."
         );
 
@@ -222,7 +222,7 @@ public sealed class IceMobilityTests
         (IceSwitchboard.Peer a, _) = board.Pair(
             [IPAddress.Parse("10.0.0.1")],
             [IPAddress.Parse("10.0.0.2")],
-            Timings
+            _timings
         );
         TimeSpan due = a.Machine.NextTimeout!.Value;
 
@@ -232,7 +232,7 @@ public sealed class IceMobilityTests
         // A driver that fell a long way behind gets one step, then paces at Ta again.
         TimeSpan late = due + TimeSpan.FromSeconds(3);
         a.Machine.HandleTimeout(late);
-        Assert.AreEqual(late + Timings.Ta, a.Machine.NextTimeout);
+        Assert.AreEqual(late + _timings.Ta, a.Machine.NextTimeout);
     }
 
     [TestMethod]
@@ -280,7 +280,7 @@ public sealed class IceMobilityTests
         TimeSpan cutAt = board.Now;
         while (
             (a.SelectedAddress!.Equals(dead) || IsOnPeerOf(b, dead))
-            && board.Now - cutAt < Timings.ConsentTimeout
+            && board.Now - cutAt < _timings.ConsentTimeout
         )
         {
             _ = board.Stream(TimeSpan.FromMilliseconds(100));
@@ -290,7 +290,7 @@ public sealed class IceMobilityTests
         // alternates: seconds, where consent alone takes thirty.
         TimeSpan failover = board.Now - cutAt;
         Assert.IsLessThan(
-            Timings.ReceivingTimeout + Timings.SwitchingDelay + TimeSpan.FromSeconds(2),
+            _timings.ReceivingTimeout + _timings.SwitchingDelay + TimeSpan.FromSeconds(2),
             failover,
             $"both sides move off the dead path in seconds; took {failover}."
         );
@@ -317,7 +317,7 @@ public sealed class IceMobilityTests
         Assert.AreEqual(AddressFamily.InterNetwork, a.SelectedAddress!.AddressFamily);
 
         board.Uncut(v6);
-        _ = board.Stream(Timings.StandbyPingInterval + TimeSpan.FromSeconds(5));
+        _ = board.Stream(_timings.StandbyPingInterval + TimeSpan.FromSeconds(5));
         Assert.AreEqual(v6, a.SelectedAddress, "media returns to the higher-priority path.");
         Assert.AreEqual(AddressFamily.InterNetworkV6, b.SelectedAddress!.AddressFamily);
         (int sent, int fromA, int fromB) = board.Stream(TimeSpan.FromSeconds(1));
@@ -488,13 +488,13 @@ public sealed class IceMobilityTests
         (IceSwitchboard.Peer a, IceSwitchboard.Peer b) = board.Pair(
             controlling,
             controlled,
-            Timings
+            _timings
         );
         Assert.IsTrue(
             board.RunUntil(() => a.Connected && b.Connected, TimeSpan.FromSeconds(10)),
             "the machines connect within ten seconds"
         );
-        board.Run(Timings.StandbyPingInterval * 2);
+        board.Run(_timings.StandbyPingInterval * 2);
         return (a, b);
     }
 }

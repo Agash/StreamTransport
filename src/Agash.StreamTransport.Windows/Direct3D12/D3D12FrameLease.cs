@@ -10,7 +10,7 @@ namespace Agash.StreamTransport.Windows.Direct3D12;
 internal sealed class D3D12FrameLease : VideoFrameLease, IVideoFrameRetainer
 {
     // Released leases, for the next frame kept; any lease holds any texture.
-    private static readonly ConcurrentBag<D3D12FrameLease> Spare = [];
+    private static readonly ConcurrentBag<D3D12FrameLease> _spare = [];
 
     private PooledTexture _texture;
 
@@ -32,7 +32,7 @@ internal sealed class D3D12FrameLease : VideoFrameLease, IVideoFrameRetainer
     /// <summary>A lease on a frame of the texture, which the caller has already held for it.</summary>
     public static D3D12FrameLease Of(in VideoFrame frame, PooledTexture texture)
     {
-        if (!Spare.TryTake(out D3D12FrameLease? lease))
+        if (!_spare.TryTake(out D3D12FrameLease? lease))
         {
             return new D3D12FrameLease(in frame, texture);
         }
@@ -51,7 +51,7 @@ internal sealed class D3D12FrameLease : VideoFrameLease, IVideoFrameRetainer
     protected override void Release()
     {
         PooledTexture texture = _texture;
-        Spare.Add(this);
+        _spare.Add(this);
         texture.Release();
     }
 }

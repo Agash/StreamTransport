@@ -162,9 +162,11 @@ internal sealed class CaptureBuffer
     /// <summary>A memory plane to map.</summary>
     /// <param name="Offset">Where the driver offers it.</param>
     /// <param name="Length">Its length.</param>
+    [StructLayout(LayoutKind.Auto)]
     internal readonly record struct Mapping(long Offset, nuint Length);
 
     // A memory plane: its mapping, its DMA-BUF (-1 when the driver exports none), and where the picture starts.
+    [StructLayout(LayoutKind.Auto)]
     private readonly record struct MemoryPlane(
         nint Address,
         nuint Length,

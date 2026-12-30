@@ -9,7 +9,7 @@ namespace Agash.StreamTransport.Media;
 public readonly record struct NtpTime(ulong Value)
 {
     private const long NanosecondsPerSecond = 1_000_000_000;
-    private static readonly DateTimeOffset Epoch = new(1900, 1, 1, 0, 0, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset _epoch = new(1900, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
     /// <summary>Gets nanoseconds since the NTP epoch.</summary>
     public long Nanoseconds =>
@@ -26,7 +26,7 @@ public readonly record struct NtpTime(ulong Value)
     /// <summary>A wall-clock instant as NTP time.</summary>
     /// <param name="time">The instant, after 1900.</param>
     /// <returns>The NTP time.</returns>
-    public static NtpTime From(DateTimeOffset time) => FromNanoseconds((time - Epoch).Ticks * 100);
+    public static NtpTime From(DateTimeOffset time) => FromNanoseconds((time - _epoch).Ticks * 100);
 
     /// <summary>NTP time from nanoseconds since the NTP epoch.</summary>
     /// <param name="nanoseconds">Nanoseconds since 1900.</param>

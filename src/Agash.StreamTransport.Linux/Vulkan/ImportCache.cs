@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Agash.StreamTransport.Media;
 using Vortice.Vulkan;
 
@@ -154,12 +155,14 @@ internal sealed class ImportCache(VulkanEngine engine)
     }
 
     // Where a plane lies: its DMA-BUF, by device and inode, and the place in it.
+    [StructLayout(LayoutKind.Auto)]
     private readonly record struct Place((ulong Device, ulong Inode) Buffer, int Offset, int Stride)
     {
         public static Place Of(DmaBufPlane plane) =>
             new(DmaBufIdentity.Of(plane.Fd), plane.Offset, plane.Stride);
     }
 
+    [StructLayout(LayoutKind.Auto)]
     private readonly record struct Key(
         Place Luma,
         Place Chroma,

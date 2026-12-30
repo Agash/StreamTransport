@@ -18,7 +18,7 @@ public sealed class GpuAlphaSessionTests
     private const int Height = 240;
 
     [TestMethod]
-    [Timeout(90_000)]
+    [Timeout(90_000, CooperativeCancellation = true)]
     public async Task Av1SideBySide_FromTextureToTexture_KeepsTheAlpha()
     {
         using var gpu = TestGpu.Open();
@@ -78,8 +78,16 @@ public sealed class GpuAlphaSessionTests
             await receiver.StartAsync(TestContext.CancellationToken);
             await sender.StartAsync(TestContext.CancellationToken);
             await Task.WhenAll(sender.Connected, receiver.Connected)
-                .WaitAsync(TimeSpan.FromSeconds(20), TestContext.CancellationToken);
-            await sink.Reached.WaitAsync(TimeSpan.FromSeconds(60), TestContext.CancellationToken);
+                .WaitAsync(
+                    TimeSpan.FromSeconds(20),
+                    TimeProvider.System,
+                    TestContext.CancellationToken
+                );
+            await sink.Reached.WaitAsync(
+                TimeSpan.FromSeconds(60),
+                TimeProvider.System,
+                TestContext.CancellationToken
+            );
         }
 
         using VideoFrameLease last = sink.Last!;
@@ -88,12 +96,12 @@ public sealed class GpuAlphaSessionTests
             "the sink got a texture"
         );
         byte[] received = gpu.Download(image, 1)[0];
-        const int row = Height / 2;
+        const int Row = Height / 2;
         foreach (int x in (int[])[Width / 4, Width / 2, Width * 3 / 4])
         {
             Assert.AreEqual(
                 x * 255.0 / (Width - 1),
-                received[(((row * Width) + x) * 4) + 3],
+                received[(((Row * Width) + x) * 4) + 3],
                 16.0,
                 $"alpha at {x}"
             );
@@ -115,7 +123,7 @@ public sealed class GpuAlphaSessionTests
 
         private async Task RunAsync(IVideoFrameConsumer consumer, CancellationToken cancellation)
         {
-            using PeriodicTimer timer = new(TimeSpan.FromMilliseconds(33));
+            using PeriodicTimer timer = new(TimeSpan.FromMilliseconds(33), TimeProvider.System);
             try
             {
                 while (await timer.WaitForNextTickAsync(cancellation))

@@ -29,10 +29,10 @@ public sealed class SdpBandwidthTests
         a=rtpmap:96 H264/90000
 
         """;
-    private static readonly InMemoryIceNetwork OfflineNetwork = new();
-    private static readonly RtcCertificate Certificate = RtcCertificate.Generate();
+    private static readonly InMemoryIceNetwork _offlineNetwork = new();
+    private static readonly RtcCertificate _certificate = RtcCertificate.Generate();
 
-    private static readonly SdpCodec H264 = new(
+    private static readonly SdpCodec _h264 = new(
         96,
         "H264",
         90000,
@@ -97,16 +97,16 @@ public sealed class SdpBandwidthTests
         await using PeerConnection peer = new(
             new PeerConnectionOptions
             {
-                SocketFactory = OfflineNetwork.Factory(IPAddress.Parse("10.0.0.1")),
+                SocketFactory = _offlineNetwork.Factory(IPAddress.Parse("10.0.0.1")),
                 Media =
                 [
-                    new MediaLine("0", SdpMediaKind.Video, 0xAAAA_0001, [H264])
+                    new MediaLine("0", SdpMediaKind.Video, 0xAAAA_0001, [_h264])
                     {
                         MaximumReceiveBitsPerSecond = 2_500_000,
                     },
                 ],
             },
-            Certificate
+            _certificate
         );
 
         Assert.IsTrue(
@@ -153,9 +153,9 @@ public sealed class SdpBandwidthTests
         new(
             new PeerConnectionOptions
             {
-                SocketFactory = OfflineNetwork.Factory(IPAddress.Parse(address)),
-                Media = [new MediaLine("0", SdpMediaKind.Video, ssrc, [H264])],
+                SocketFactory = _offlineNetwork.Factory(IPAddress.Parse(address)),
+                Media = [new MediaLine("0", SdpMediaKind.Video, ssrc, [_h264])],
             },
-            Certificate
+            _certificate
         );
 }

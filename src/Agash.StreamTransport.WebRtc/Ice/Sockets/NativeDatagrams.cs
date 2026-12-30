@@ -20,7 +20,7 @@ internal abstract class NativeDatagrams : IDisposable
     protected const int Ipv6Level = 41;
 
     // IPV6_DONTFRAG: ws2ipdef.h on Windows, netinet/in.h on Linux and macOS.
-    private static readonly int Ipv6DontFragment = OperatingSystem.IsWindows() ? 14 : 62;
+    private static readonly int _ipv6DontFragment = OperatingSystem.IsWindows() ? 14 : 62;
 
     private readonly DestinationCache _destinations = new();
 
@@ -72,7 +72,7 @@ internal abstract class NativeDatagrams : IDisposable
     /// </summary>
     /// <param name="socket">An IPv6 UDP socket.</param>
     public static void ForbidIpv6Fragmentation(Socket socket) =>
-        SetOption(socket, Ipv6Level, Ipv6DontFragment, 1);
+        SetOption(socket, Ipv6Level, _ipv6DontFragment, 1);
 
     /// <summary>Sends one datagram.</summary>
     /// <param name="payload">The datagram.</param>

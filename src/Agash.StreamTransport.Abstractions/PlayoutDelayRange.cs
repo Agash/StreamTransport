@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace Agash.StreamTransport;
 
 /// <summary>
@@ -6,4 +8,5 @@ namespace Agash.StreamTransport;
 /// </summary>
 /// <param name="Minimum">The least delay.</param>
 /// <param name="Maximum">The most delay.</param>
+[StructLayout(LayoutKind.Auto)]
 public readonly record struct PlayoutDelayRange(TimeSpan Minimum, TimeSpan Maximum);

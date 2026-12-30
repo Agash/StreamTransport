@@ -453,7 +453,7 @@ public static class SdpReader
 
     private sealed class MediaBuilder
     {
-        private static readonly System.Buffers.SearchValues<char> TokenChars =
+        private static readonly System.Buffers.SearchValues<char> _tokenChars =
             System.Buffers.SearchValues.Create(
                 "!#$%&'*+-.0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxyz{|}~"
             );
@@ -462,7 +462,7 @@ public static class SdpReader
         private static readonly Dictionary<
             int,
             (string Name, int Clock, int? Channels)
-        > StaticPayloadTypes = new()
+        > _staticPayloadTypes = new()
         {
             [0] = ("PCMU", 8000, 1),
             [3] = ("GSM", 8000, 1),
@@ -734,7 +734,7 @@ public static class SdpReader
             {
                 if (
                     !_rtpmap.TryGetValue(pt, out (string Name, int Clock, int? Channels) map)
-                    && !StaticPayloadTypes.TryGetValue(pt, out map)
+                    && !_staticPayloadTypes.TryGetValue(pt, out map)
                 )
                 {
                     continue;
@@ -760,7 +760,7 @@ public static class SdpReader
 
         // RFC 8830 section 2 and RFC 8866 section 9: 1*64 token-char.
         private static bool IsMsidId(string id) =>
-            id.Length is > 0 and <= 64 && !id.AsSpan().ContainsAnyExcept(TokenChars);
+            id.Length is > 0 and <= 64 && !id.AsSpan().ContainsAnyExcept(_tokenChars);
 
         // "rtp,ice mode=setread; ect=1": the initiation methods, then parameters (RFC 6679 section 6.1);
         // unknown methods and parameters are ignored.

@@ -7,7 +7,7 @@ namespace Agash.StreamTransport.Adaptation.Tests;
 public sealed class PacerTests
 {
     // Guards against a hang; every wait here ends on a signal long before it.
-    private static readonly TimeSpan Guard = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan _guard = TimeSpan.FromSeconds(10);
 
     [TestMethod]
     public void Queue_SpreadsVideoOverTimeAtTheRate()
@@ -62,13 +62,12 @@ public sealed class PacerTests
         TrafficClass[] order = [.. Run(queue, TimeSpan.Zero).Select(static p => p.Class)];
 
         Assert.AreSequenceEqual(
-            new[]
-            {
+            [
                 TrafficClass.Audio,
                 TrafficClass.Retransmission,
                 TrafficClass.Video,
                 TrafficClass.Repair,
-            },
+            ],
             order
         );
     }
@@ -173,7 +172,7 @@ public sealed class PacerTests
         await sends.WaitForAsync(2);
 
         Assert.AreSequenceEqual(
-            new[] { TimeSpan.FromMilliseconds(10), TimeSpan.FromMilliseconds(20) },
+            [TimeSpan.FromMilliseconds(10), TimeSpan.FromMilliseconds(20)],
             sends.Times
         );
     }
@@ -352,7 +351,7 @@ public sealed class PacerTests
                 _waiting.Add((count, reached));
             }
 
-            return reached.Task.WaitAsync(Guard);
+            return reached.Task.WaitAsync(_guard);
         }
     }
 }

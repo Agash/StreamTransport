@@ -12,7 +12,7 @@ public sealed class SpoutTests
     private const int Height = 32;
 
     [TestMethod]
-    [Timeout(30_000)]
+    [Timeout(30_000, CooperativeCancellation = true)]
     public async Task SinkToSource_KeptFrameHoldsThePicture()
     {
         using var gpu = TestGpu.Open();
@@ -38,8 +38,8 @@ public sealed class SpoutTests
 
         // Published at a frame rate, as a real sender does, until the receiver has one; a frame is a
         // view for one call, so each is made for its call.
-        using (PeriodicTimer frames = new(TimeSpan.FromMilliseconds(10)))
-        using (CancellationTokenSource expiry = new(TimeSpan.FromSeconds(10)))
+        using (PeriodicTimer frames = new(TimeSpan.FromMilliseconds(10), TimeProvider.System))
+        using (CancellationTokenSource expiry = new(TimeSpan.FromSeconds(10), TimeProvider.System))
         {
             do
             {
@@ -49,6 +49,7 @@ public sealed class SpoutTests
 
         using VideoFrameLease kept = await keeper.Kept.WaitAsync(
             TimeSpan.FromSeconds(5),
+            TimeProvider.System,
             TestContext.CancellationToken
         );
         Assert.AreEqual(new VideoFormat(PixelFormat.Bgra, Width, Height), kept.Frame.Format);
@@ -64,7 +65,7 @@ public sealed class SpoutTests
     // A received frame is lent for GPU reads ordered before Spout's release, so the processor converts
     // the sender's texture in place, without a copy, and the picture comes out as published.
     [TestMethod]
-    [Timeout(30_000)]
+    [Timeout(30_000, CooperativeCancellation = true)]
     public async Task SourceToProcessor_ReadsTheSendersTextureInPlace()
     {
         using var gpu = TestGpu.Open();
@@ -104,8 +105,8 @@ public sealed class SpoutTests
             new VideoConstraints([VideoStorageKind.D3D12], [PixelFormat.Bgra], gpu.Adapter)
         );
 
-        using (PeriodicTimer frames = new(TimeSpan.FromMilliseconds(10)))
-        using (CancellationTokenSource expiry = new(TimeSpan.FromSeconds(10)))
+        using (PeriodicTimer frames = new(TimeSpan.FromMilliseconds(10), TimeProvider.System))
+        using (CancellationTokenSource expiry = new(TimeSpan.FromSeconds(10), TimeProvider.System))
         {
             do
             {
@@ -115,6 +116,7 @@ public sealed class SpoutTests
 
         using VideoFrameLease kept = await keeper.Kept.WaitAsync(
             TimeSpan.FromSeconds(5),
+            TimeProvider.System,
             TestContext.CancellationToken
         );
         Assert.IsTrue(converter.Lent, "the frame did not name a release queue to read it in place");
@@ -136,7 +138,7 @@ public sealed class SpoutTests
     // The sink lends Spout's shared texture and the processor draws the frame straight into it: what a
     // receiver gets was never copied into the sink.
     [TestMethod]
-    [Timeout(30_000)]
+    [Timeout(30_000, CooperativeCancellation = true)]
     public async Task ProcessorToSink_DrawsIntoTheSharedTexture()
     {
         using var gpu = TestGpu.Open();
@@ -161,8 +163,8 @@ public sealed class SpoutTests
         Keeper keeper = new();
         using IDisposable connection = source.Connect(keeper, sink.Constraints);
 
-        using (PeriodicTimer frames = new(TimeSpan.FromMilliseconds(10)))
-        using (CancellationTokenSource expiry = new(TimeSpan.FromSeconds(10)))
+        using (PeriodicTimer frames = new(TimeSpan.FromMilliseconds(10), TimeProvider.System))
+        using (CancellationTokenSource expiry = new(TimeSpan.FromSeconds(10), TimeProvider.System))
         {
             do
             {
@@ -188,6 +190,7 @@ public sealed class SpoutTests
 
         using VideoFrameLease kept = await keeper.Kept.WaitAsync(
             TimeSpan.FromSeconds(5),
+            TimeProvider.System,
             TestContext.CancellationToken
         );
         Assert.IsTrue(kept.Frame.Storage.TryGetValue(out D3D12Image image));

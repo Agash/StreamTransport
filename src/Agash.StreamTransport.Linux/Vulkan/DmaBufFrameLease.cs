@@ -10,7 +10,7 @@ namespace Agash.StreamTransport.Linux.Vulkan;
 internal sealed class DmaBufFrameLease : VideoFrameLease, IVideoFrameRetainer
 {
     // Released leases, for the next frame kept; any lease holds any picture.
-    private static readonly ConcurrentBag<DmaBufFrameLease> Spare = [];
+    private static readonly ConcurrentBag<DmaBufFrameLease> _spare = [];
 
     private PooledDmaBuf _picture;
 
@@ -32,7 +32,7 @@ internal sealed class DmaBufFrameLease : VideoFrameLease, IVideoFrameRetainer
     /// <summary>A lease on a frame of the picture, which the caller has already held for it.</summary>
     public static DmaBufFrameLease Of(in VideoFrame frame, PooledDmaBuf picture)
     {
-        if (!Spare.TryTake(out DmaBufFrameLease? lease))
+        if (!_spare.TryTake(out DmaBufFrameLease? lease))
         {
             return new DmaBufFrameLease(in frame, picture);
         }
@@ -51,7 +51,7 @@ internal sealed class DmaBufFrameLease : VideoFrameLease, IVideoFrameRetainer
     protected override void Release()
     {
         PooledDmaBuf picture = _picture;
-        Spare.Add(this);
+        _spare.Add(this);
         picture.Release();
     }
 }

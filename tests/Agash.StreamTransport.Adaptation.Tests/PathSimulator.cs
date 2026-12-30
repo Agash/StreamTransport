@@ -6,7 +6,7 @@ namespace Agash.StreamTransport.Adaptation.Tests;
 internal sealed class PathSimulator(ScreamCongestionController controller, int seed = 1)
 {
     private const int PacketSize = 1200;
-    private static readonly TimeSpan Step = TimeSpan.FromMilliseconds(1);
+    private static readonly TimeSpan _step = TimeSpan.FromMilliseconds(1);
 
     private readonly DeliveryTracker _tracker = new();
     private readonly Random _random = new(seed);
@@ -78,7 +78,7 @@ internal sealed class PathSimulator(ScreamCongestionController controller, int s
         _deliveredSince = Now;
         while (Now < end)
         {
-            Now += Step;
+            Now += _step;
             Send();
             Deliver();
             if (Now - _lastFeedback >= FeedbackInterval)
@@ -107,11 +107,11 @@ internal sealed class PathSimulator(ScreamCongestionController controller, int s
     {
         CapacityEstimate capacity = controller.Current;
         _sendCredit = Math.Min(
-            _sendCredit + (capacity.TargetBitsPerSecond / 8.0 * Step.TotalSeconds),
+            _sendCredit + (capacity.TargetBitsPerSecond / 8.0 * _step.TotalSeconds),
             50 * PacketSize
         );
         _paceCredit = Math.Min(
-            _paceCredit + (capacity.PacingBitsPerSecond / 8.0 * Step.TotalSeconds),
+            _paceCredit + (capacity.PacingBitsPerSecond / 8.0 * _step.TotalSeconds),
             4 * PacketSize
         );
         while (

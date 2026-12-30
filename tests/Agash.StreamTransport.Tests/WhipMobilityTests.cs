@@ -22,12 +22,12 @@ namespace Agash.StreamTransport.Tests;
 [TestClass]
 public sealed class WhipMobilityTests
 {
-    private static readonly IPAddress Wifi = IPAddress.Parse("10.0.0.1");
-    private static readonly IPAddress Cellular = IPAddress.Parse("10.1.0.1");
-    private static readonly IPAddress Server = IPAddress.Parse("10.0.0.2");
+    private static readonly IPAddress _wifi = IPAddress.Parse("10.0.0.1");
+    private static readonly IPAddress _cellular = IPAddress.Parse("10.1.0.1");
+    private static readonly IPAddress _server = IPAddress.Parse("10.0.0.2");
 
     // Consent that lapses in a second and a half, so an outage outlasts it quickly.
-    private static readonly IceTimings QuickConsent = IceTimings.Default with
+    private static readonly IceTimings _quickConsent = IceTimings.Default with
     {
         ConsentTimeout = TimeSpan.FromMilliseconds(1500),
         ConsentInterval = TimeSpan.FromMilliseconds(200),
@@ -38,7 +38,7 @@ public sealed class WhipMobilityTests
     // Wi-Fi goes and a modem comes up in one change, as when a backpack leaves a venue's network: the
     // publisher binds the modem, sends its candidate to the server by PATCH, and media carries on there.
     [TestMethod]
-    [Timeout(90_000)]
+    [Timeout(90_000, CooperativeCancellation = true)]
     public async Task Publisher_OnANewInterface_PatchesItsCandidate_AndKeepsMediaFlowing()
     {
         InMemoryIceNetwork network = new();
@@ -50,7 +50,7 @@ public sealed class WhipMobilityTests
                 return gone.Contains(from.Address) || gone.Contains(to.Address);
             }
         };
-        List<IPAddress> interfaces = [Wifi];
+        List<IPAddress> interfaces = [_wifi];
         IIceSocketFactory publisherSockets = network.Factory(() =>
         {
             lock (interfaces)
@@ -75,7 +75,7 @@ public sealed class WhipMobilityTests
                         context.Request.EnableBuffering();
                         using StreamReader reader = new(context.Request.Body, leaveOpen: true);
                         string body = await reader.ReadToEndAsync(context.RequestAborted);
-                        if (body.Contains($" {Cellular} ", StringComparison.Ordinal))
+                        if (body.Contains($" {_cellular} ", StringComparison.Ordinal))
                         {
                             _ = cellularPatched.TrySetResult();
                         }
@@ -90,7 +90,7 @@ public sealed class WhipMobilityTests
                 ValueTask.FromResult<HttpMediaSetup?>(
                     new HttpMediaSetup(
                         new MediaEndpoints { VideoSink = watch.WrapVideo() },
-                        Options(network.Factory(Server))
+                        Options(network.Factory(_server))
                     )
                 )
             );
@@ -113,6 +113,7 @@ public sealed class WhipMobilityTests
         {
             await publishing.Session.Connected.WaitAsync(
                 TimeSpan.FromSeconds(20),
+                TimeProvider.System,
                 TestContext.CancellationToken
             );
             await watch.UntilAsync(
@@ -124,18 +125,19 @@ public sealed class WhipMobilityTests
             lock (interfaces)
             {
                 interfaces.Clear();
-                interfaces.Add(Cellular);
+                interfaces.Add(_cellular);
             }
 
             lock (gone)
             {
-                _ = gone.Add(Wifi);
+                _ = gone.Add(_wifi);
             }
 
             monitor.Change();
 
             await cellularPatched.Task.WaitAsync(
                 TimeSpan.FromSeconds(20),
+                TimeProvider.System,
                 TestContext.CancellationToken
             );
 
@@ -146,14 +148,17 @@ public sealed class WhipMobilityTests
                 TestContext.CancellationToken
             );
             Assert.AreEqual(TransportState.Connected, publishing.Session.State);
-            Assert.IsEmpty(network.BoundOn(Wifi), "the socket on the network that went is closed.");
+            Assert.IsEmpty(
+                network.BoundOn(_wifi),
+                "the socket on the network that went is closed."
+            );
         }
     }
 
     // An outage longer than consent spends the credentials (RFC 7675 section 5.1): the publisher restarts
     // ICE by PATCH, and once the network is back media carries on under the new credentials.
     [TestMethod]
-    [Timeout(90_000)]
+    [Timeout(90_000, CooperativeCancellation = true)]
     public async Task Publisher_AfterAnOutageLongerThanConsent_RestartsAndCarriesOn()
     {
         InMemoryIceNetwork network = new();
@@ -186,7 +191,7 @@ public sealed class WhipMobilityTests
                 ValueTask.FromResult<HttpMediaSetup?>(
                     new HttpMediaSetup(
                         new MediaEndpoints { VideoSink = watch.WrapVideo() },
-                        Options(network.Factory(Server), QuickConsent)
+                        Options(network.Factory(_server), _quickConsent)
                     )
                 )
             );
@@ -202,13 +207,14 @@ public sealed class WhipMobilityTests
             app.Services.GetRequiredService<IMediaSessionFactory>(),
             new Uri(Address(app), "/whip"),
             new MediaEndpoints { VideoSource = video },
-            Options(network.Factory(Wifi), QuickConsent),
+            Options(network.Factory(_wifi), _quickConsent),
             cancellationToken: TestContext.CancellationToken
         );
         await using (publishing)
         {
             await publishing.Session.Connected.WaitAsync(
                 TimeSpan.FromSeconds(20),
+                TimeProvider.System,
                 TestContext.CancellationToken
             );
             await watch.UntilAsync(
@@ -218,7 +224,11 @@ public sealed class WhipMobilityTests
             );
 
             Volatile.Write(ref down, true);
-            await restarted.Task.WaitAsync(TimeSpan.FromSeconds(20), TestContext.CancellationToken);
+            await restarted.Task.WaitAsync(
+                TimeSpan.FromSeconds(20),
+                TimeProvider.System,
+                TestContext.CancellationToken
+            );
             Volatile.Write(ref down, false);
 
             int atRestart = watch.Analyzer.Measure().Frames;

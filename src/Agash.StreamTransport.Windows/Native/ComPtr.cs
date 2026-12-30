@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 
 namespace Agash.StreamTransport.Windows.Native;
@@ -9,44 +10,42 @@ namespace Agash.StreamTransport.Windows.Native;
 internal readonly struct ComPtr<T> : IDisposable, IEquatable<ComPtr<T>>
     where T : unmanaged
 {
-    private readonly T* _pointer;
-
     /// <summary>Initializes a new instance of the <see cref="ComPtr{T}"/> struct: takes a pointer to an object.</summary>
     /// <safety>
     /// The pointer is null or a <typeparamref name="T"/>, whose reference lasts as long as this and every copy is used.
     /// </safety>
     /// <param name="pointer">The object.</param>
-    public unsafe ComPtr(T* pointer) => _pointer = pointer;
+    public unsafe ComPtr(T* pointer) => Pointer = pointer;
 
     /// <summary>Initializes a new instance of the <see cref="ComPtr{T}"/> struct: takes the address of an object, as frames and other libraries state it.</summary>
     /// <safety>As for the pointer.</safety>
     /// <param name="address">The object.</param>
-    public unsafe ComPtr(nint address) => _pointer = (T*)address;
+    public unsafe ComPtr(nint address) => Pointer = (T*)address;
 
     /// <summary>Gets the interface's identifier.</summary>
     public static Guid Id { get; } = typeof(T).GUID;
 
     /// <summary>Gets the object's pointer, for a native call.</summary>
-    public T* Pointer => _pointer;
+    public T* Pointer { get; }
 
     /// <summary>Gets the object's address, for a frame or another library.</summary>
-    public nint Address => (nint)_pointer;
+    public nint Address => (nint)Pointer;
 
     /// <summary>Gets a value indicating whether there is no object.</summary>
-    public bool IsNull => _pointer is null;
+    public bool IsNull => Pointer is null;
 
     /// <summary>Gets the object, to call its methods.</summary>
     public ref T Object
     {
         get
         {
-            if (_pointer is null)
+            if (Pointer is null)
             {
                 throw new InvalidOperationException($"There is no {typeof(T).Name}.");
             }
 
             // SAFETY: who made this promised a live object.
-            return ref unsafe(*_pointer);
+            return ref unsafe(*Pointer);
         }
     }
 
@@ -94,9 +93,10 @@ internal readonly struct ComPtr<T> : IDisposable, IEquatable<ComPtr<T>>
         }
     }
 
-    public bool Equals(ComPtr<T> other) => _pointer == other._pointer;
+    public bool Equals(ComPtr<T> other) => Pointer == other.Pointer;
 
-    public override bool Equals(object? obj) => obj is ComPtr<T> other && Equals(other);
+    public override bool Equals([NotNullWhen(true)] object? obj) =>
+        obj is ComPtr<T> other && Equals(other);
 
     public override int GetHashCode() => Address.GetHashCode();
 

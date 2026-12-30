@@ -1,6 +1,9 @@
+using System.Runtime.InteropServices;
+
 namespace Agash.StreamTransport.Media;
 
 /// <summary>A Direct3D 11 texture (Windows).</summary>
+[StructLayout(LayoutKind.Auto)]
 public readonly record struct D3D11Image
 {
     /// <summary>Initializes a new instance of the <see cref="D3D11Image"/> struct: a Direct3D 11 texture.</summary>

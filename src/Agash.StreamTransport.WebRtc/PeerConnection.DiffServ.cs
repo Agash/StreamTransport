@@ -3,12 +3,12 @@ using Microsoft.Extensions.Logging;
 
 namespace Agash.StreamTransport.WebRtc;
 
-/// <summary>
+/// <content>
 /// DSCP marking of media (RFC 8837): each packet is marked by what it carries, at the priority the options
 /// give, beside its ECN codepoint. STUN, DTLS and RTCP stay unmarked. A network may drop marked packets
 /// (RFC 8835 section 4.2): when the media timeout trips while media is marked, marking stops for the rest
 /// of the connection, so the path that worked unmarked keeps working.
-/// </summary>
+/// </content>
 public sealed partial class PeerConnection
 {
     private volatile bool _marksDropped;

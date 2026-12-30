@@ -9,17 +9,13 @@ namespace Agash.StreamTransport.Linux.PipeWire;
 /// One connection to the PipeWire daemon and its graph, started on first use and shared by every
 /// PipeWire input and output a host makes through its providers.
 /// </summary>
-public sealed class PipeWireConnection : IAsyncDisposable
+/// <param name="loggerFactory">Where the connection logs.</param>
+public sealed class PipeWireConnection(ILoggerFactory? loggerFactory = null) : IAsyncDisposable
 {
-    private readonly ILoggerFactory _loggers;
+    private readonly ILoggerFactory _loggers = loggerFactory ?? NullLoggerFactory.Instance;
     private readonly SemaphoreSlim _start = new(1, 1);
     private PipeWireContext? _context;
     private PipeWireRegistry? _registry;
-
-    /// <summary>Initializes a new instance of the <see cref="PipeWireConnection"/> class: a connection, made on first use.</summary>
-    /// <param name="loggerFactory">Where the connection logs.</param>
-    public PipeWireConnection(ILoggerFactory? loggerFactory = null) =>
-        _loggers = loggerFactory ?? NullLoggerFactory.Instance;
 
     /// <summary>The started context and the graph it sees.</summary>
     /// <param name="cancellationToken">Cancels connecting.</param>

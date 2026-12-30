@@ -4,7 +4,7 @@ namespace Agash.StreamTransport.Adaptation.Tests;
 [TestClass]
 public sealed class EcnValidatorTests
 {
-    private static readonly TimeSpan Now = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan _now = TimeSpan.FromSeconds(1);
 
     [TestMethod]
     public void MarkFor_Disabled_MarksNothing()
@@ -14,7 +14,7 @@ public sealed class EcnValidatorTests
         Assert.IsTrue(
             Enumerable
                 .Range(0, 20)
-                .All(i => validator.MarkFor(i, EcnCodepoint.Ect1, Now) == EcnCodepoint.NotEct)
+                .All(i => validator.MarkFor(i, EcnCodepoint.Ect1, _now) == EcnCodepoint.NotEct)
         );
     }
 
@@ -27,7 +27,7 @@ public sealed class EcnValidatorTests
 
         int marked = Enumerable
             .Range(0, 40)
-            .Count(i => validator.MarkFor(i, EcnCodepoint.Ect1, Now) != EcnCodepoint.NotEct);
+            .Count(i => validator.MarkFor(i, EcnCodepoint.Ect1, _now) != EcnCodepoint.NotEct);
 
         Assert.AreEqual(10, marked);
     }
@@ -40,11 +40,11 @@ public sealed class EcnValidatorTests
         validator.Start();
         List<PacketObservation> observations = Send(validator, 40);
 
-        validator.OnFeedback(Arrive(observations, static sent => sent), Now);
+        validator.OnFeedback(Arrive(observations, static sent => sent), _now);
 
         Assert.AreEqual(EcnState.Capable, validator.State);
-        Assert.AreEqual(EcnCodepoint.Ect1, validator.MarkFor(100, EcnCodepoint.Ect1, Now));
-        Assert.AreEqual(EcnCodepoint.Ect1, validator.MarkFor(101, EcnCodepoint.Ect1, Now));
+        Assert.AreEqual(EcnCodepoint.Ect1, validator.MarkFor(100, EcnCodepoint.Ect1, _now));
+        Assert.AreEqual(EcnCodepoint.Ect1, validator.MarkFor(101, EcnCodepoint.Ect1, _now));
     }
 
     [TestMethod]
@@ -58,7 +58,7 @@ public sealed class EcnValidatorTests
             Arrive(observations, static sent =>
                 sent == EcnCodepoint.NotEct ? sent : EcnCodepoint.Ce
             ),
-            Now
+            _now
         );
 
         Assert.AreEqual(EcnState.Capable, validator.State);
@@ -76,11 +76,11 @@ public sealed class EcnValidatorTests
 
         validator.OnFeedback(
             Arrive(observations, sent => sent == EcnCodepoint.NotEct ? sent : arrivesAs),
-            Now
+            _now
         );
 
         Assert.AreEqual(EcnState.Failed, validator.State);
-        Assert.AreEqual(EcnCodepoint.NotEct, validator.MarkFor(100, EcnCodepoint.Ect1, Now));
+        Assert.AreEqual(EcnCodepoint.NotEct, validator.MarkFor(100, EcnCodepoint.Ect1, _now));
     }
 
     // A path that drops ECT packets while unmarked ones get through.
@@ -105,7 +105,7 @@ public sealed class EcnValidatorTests
                         }
                 ),
             ],
-            Now
+            _now
         );
 
         Assert.AreEqual(EcnState.Failed, validator.State);
@@ -120,12 +120,12 @@ public sealed class EcnValidatorTests
         EcnValidator validator = new();
         validator.Start();
         List<PacketObservation> sent = Send(validator, before + 12);
-        validator.OnFeedback(Arrive(sent[..before], static mark => mark), Now);
+        validator.OnFeedback(Arrive(sent[..before], static mark => mark), _now);
 
         // Sent while testing, mostly unmarked, and reported after the path became capable.
-        validator.OnFeedback(Arrive(sent[before..], static mark => mark), Now);
-        validator.OnFeedback([.. Send(validator, 12, 200).Select(Lost)], Now);
-        validator.OnFeedback(Arrive(Send(validator, 3, 300), static sent => sent), Now);
+        validator.OnFeedback(Arrive(sent[before..], static mark => mark), _now);
+        validator.OnFeedback([.. Send(validator, 12, 200).Select(Lost)], _now);
+        validator.OnFeedback(Arrive(Send(validator, 3, 300), static sent => sent), _now);
 
         Assert.AreEqual(EcnState.Capable, validator.State);
     }
@@ -137,12 +137,12 @@ public sealed class EcnValidatorTests
     {
         EcnValidator validator = new();
         validator.Start();
-        validator.OnFeedback(Arrive(Send(validator, 40), static sent => sent), Now);
+        validator.OnFeedback(Arrive(Send(validator, 40), static sent => sent), _now);
 
-        validator.OnFeedback([.. Send(validator, 40, 100).Select(Lost)], Now);
+        validator.OnFeedback([.. Send(validator, 40, 100).Select(Lost)], _now);
 
         Assert.AreEqual(EcnState.Testing, validator.State);
-        validator.OnFeedback(Arrive(Send(validator, 40, 200), static sent => sent), Now);
+        validator.OnFeedback(Arrive(Send(validator, 40, 200), static sent => sent), _now);
         Assert.AreEqual(EcnState.Capable, validator.State);
     }
 
@@ -153,16 +153,16 @@ public sealed class EcnValidatorTests
         EcnValidator validator = new(TimeSpan.FromSeconds(10));
         validator.Start();
         List<PacketObservation> observations = Send(validator, 40);
-        validator.OnFeedback(Arrive(observations, static _ => EcnCodepoint.NotEct), Now);
+        validator.OnFeedback(Arrive(observations, static _ => EcnCodepoint.NotEct), _now);
         Assert.AreEqual(EcnState.Failed, validator.State);
 
         Assert.AreEqual(
             EcnCodepoint.NotEct,
-            validator.MarkFor(200, EcnCodepoint.Ect1, Now + TimeSpan.FromSeconds(5))
+            validator.MarkFor(200, EcnCodepoint.Ect1, _now + TimeSpan.FromSeconds(5))
         );
         Assert.AreEqual(
             EcnCodepoint.Ect1,
-            validator.MarkFor(201, EcnCodepoint.Ect1, Now + TimeSpan.FromSeconds(11))
+            validator.MarkFor(201, EcnCodepoint.Ect1, _now + TimeSpan.FromSeconds(11))
         );
         Assert.AreEqual(EcnState.Testing, validator.State);
     }
@@ -174,11 +174,11 @@ public sealed class EcnValidatorTests
                 .Range(from, count)
                 .Select(i =>
                 {
-                    EcnCodepoint sent = validator.MarkFor(i, EcnCodepoint.Ect1, Now);
+                    EcnCodepoint sent = validator.MarkFor(i, EcnCodepoint.Ect1, _now);
                     return new PacketObservation(
-                        new SentPacket(i, 1200, Now, TrafficClass.Video),
+                        new SentPacket(i, 1200, _now, TrafficClass.Video),
                         PacketOutcome.Delivered,
-                        Now,
+                        _now,
                         sent
                     );
                 }),

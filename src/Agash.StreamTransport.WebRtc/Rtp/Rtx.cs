@@ -41,7 +41,7 @@ public static class Rtx
             EncodingName,
             clockRate,
             Channels: null,
-            FormattableString.Invariant($"apt={repairs}"),
+            string.Create(CultureInfo.InvariantCulture, $"apt={repairs}"),
             []
         );
 }

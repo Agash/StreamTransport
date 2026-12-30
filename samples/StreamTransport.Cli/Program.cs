@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.InteropServices;
 using Agash.StreamTransport;
 using Agash.StreamTransport.Http;
@@ -13,7 +14,6 @@ using Syphon.NET;
 
 // streamtransport: publish this machine's shared video and audio to a relay room, or receive a room's
 // stream into the platform's own sharing (Spout, Syphon, PipeWire), for OBS and the like to pick up.
-
 if (args is ["analyze", string recording])
 {
     return Analyze.Run(recording, CommandLine.RepositoryFFmpeg());
@@ -303,7 +303,7 @@ static async Task ReportAsync(
     TestSignalAnalyzer? analyzer = null
 )
 {
-    using PeriodicTimer every = new(TimeSpan.FromSeconds(5));
+    using PeriodicTimer every = new(TimeSpan.FromSeconds(5), TimeProvider.System);
     try
     {
         while (await every.WaitForNextTickAsync(stop))
@@ -332,7 +332,10 @@ static async Task ReportAsync(
                 statistics.AudioFramesDecoded,
                 session.Transport.Capacity.TargetBitsPerSecond / 1000,
                 statistics.AvSyncOffset is { } offset
-                    ? FormattableString.Invariant($"{offset.TotalMilliseconds:0.0} ms")
+                    ? string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"{offset.TotalMilliseconds:0.0} ms"
+                    )
                     : "not measured",
                 statistics.AudioOutputOffset.TotalMilliseconds
             );

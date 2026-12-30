@@ -19,11 +19,11 @@ public sealed class FlexFecTests
         byte[] fec = FlexFec.BuildRepair(run);
 
         // Lose the middle packet (seq 102); everything else is available.
-        const ushort lost = 102;
+        const ushort Lost = 102;
         byte[] body = new byte[2048];
         FecRecoveredPacket? recovered = FlexFec.TryRecover(
             fec,
-            seq => seq == lost ? null : Find(run, seq),
+            seq => seq == Lost ? null : Find(run, seq),
             body,
             out FecRecoveredPacket r
         )
@@ -31,8 +31,8 @@ public sealed class FlexFecTests
             : null;
 
         Assert.IsNotNull(recovered);
-        FecSourcePacket original = Find(run, lost)!.Value;
-        Assert.AreEqual(lost, recovered.Value.SequenceNumber);
+        FecSourcePacket original = Find(run, Lost)!.Value;
+        Assert.AreEqual(Lost, recovered.Value.SequenceNumber);
         Assert.AreEqual(original.HeaderBits, recovered.Value.HeaderBits);
         Assert.AreEqual(original.MarkerAndPayloadType, recovered.Value.MarkerAndPayloadType);
         Assert.AreEqual(original.Timestamp, recovered.Value.Timestamp);
@@ -48,11 +48,11 @@ public sealed class FlexFecTests
         FecSourcePacket[] run = SampleRun();
         byte[] fec = FlexFec.BuildRepair(run);
 
-        const ushort lost = 101; // the 1100-byte one - exercises the length-recovery path.
+        const ushort Lost = 101; // the 1100-byte one - exercises the length-recovery path.
         byte[] body = new byte[2048];
         FecRecoveredPacket? recovered = FlexFec.TryRecover(
             fec,
-            seq => seq == lost ? null : Find(run, seq),
+            seq => seq == Lost ? null : Find(run, seq),
             body,
             out FecRecoveredPacket r
         )
@@ -61,7 +61,7 @@ public sealed class FlexFecTests
 
         Assert.IsNotNull(recovered);
         Assert.AreSequenceEqual(
-            Find(run, lost)!.Value.BodyAfterHeader.ToArray(),
+            Find(run, Lost)!.Value.BodyAfterHeader.ToArray(),
             body[..recovered.Value.BodyLength]
         );
     }
@@ -172,13 +172,13 @@ public sealed class FlexFecTests
     [DataRow(109)]
     public void Recover_AcrossTheLongestMask(int lostOffset)
     {
-        const ushort start = 65_500;
+        const ushort Start = 65_500;
         FecSourcePacket[] run =
         [
             .. Enumerable
                 .Range(0, 110)
                 .Select(o => new FecSourcePacket(
-                    (ushort)(start + o),
+                    (ushort)(Start + o),
                     0,
                     (byte)(o == 109 ? 0x80 | 96 : 96),
                     (uint)(o * 3000),
@@ -186,7 +186,7 @@ public sealed class FlexFecTests
                 )),
         ];
         byte[] fec = FlexFec.BuildRepair(run);
-        ushort lost = (ushort)(start + lostOffset);
+        ushort lost = (ushort)(Start + lostOffset);
 
         byte[] body = new byte[2048];
         FecRecoveredPacket? recovered = FlexFec.TryRecover(

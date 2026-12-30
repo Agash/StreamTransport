@@ -10,7 +10,7 @@ namespace Agash.StreamTransport.Threading;
 internal sealed class DeadlineSignal : IDisposable
 {
     // How long a wait with no deadline sleeps on a waitable timer, which always has a due time.
-    private static readonly TimeSpan Idle = TimeSpan.FromHours(1);
+    private static readonly TimeSpan _idle = TimeSpan.FromHours(1);
 
     private readonly TimeProvider _time;
     private readonly Func<TimeSpan> _now;
@@ -63,7 +63,7 @@ internal sealed class DeadlineSignal : IDisposable
 
         if (OperatingSystem.IsWindows() && _waitable is { } waitable)
         {
-            waitable.Set(remaining ?? Idle);
+            waitable.Set(remaining ?? _idle);
 
             // A signal before the timer was armed above was overwritten by it, and left its flag.
             if (Volatile.Read(ref _signalled) == 0)

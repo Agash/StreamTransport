@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace Agash.StreamTransport.WebRtc.Rtcp;
 
 /// <summary>
@@ -6,6 +8,7 @@ namespace Agash.StreamTransport.WebRtc.Rtcp;
 /// </summary>
 /// <param name="BytesPerSecond">The RTCP bandwidth.</param>
 /// <param name="SenderFraction">The senders' share, 0 to 1.</param>
+[StructLayout(LayoutKind.Auto)]
 internal readonly record struct RtcpBandwidth(double BytesPerSecond, double SenderFraction)
 {
     // RFC 3550 section 6.2 and RFC 3556 section 3: RTCP is 5% of the session, a quarter of it the senders'.

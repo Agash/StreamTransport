@@ -16,7 +16,7 @@ internal sealed class SyncMonitor(MediaClock clock, StreamTransportMetrics metri
 {
     // How much each new measurement moves the smoothed offset.
     private const double Smoothing = 1.0 / 16;
-    private static readonly TimeSpan AudioStale = TimeSpan.FromMilliseconds(500);
+    private static readonly TimeSpan _audioStale = TimeSpan.FromMilliseconds(500);
 
     private readonly Lock _gate = new();
     private NtpTime _audioCapture;
@@ -54,7 +54,7 @@ internal sealed class SyncMonitor(MediaClock clock, StreamTransportMetrics metri
         lock (_gate)
         {
             TimeSpan sinceAudio = now - _audioPresented;
-            if (!_audioSeen || sinceAudio > AudioStale)
+            if (!_audioSeen || sinceAudio > _audioStale)
             {
                 return;
             }

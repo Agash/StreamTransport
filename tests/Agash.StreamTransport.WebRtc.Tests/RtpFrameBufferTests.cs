@@ -22,12 +22,12 @@ public sealed class RtpFrameBufferTests
     {
         using var pb = new RtpFrameBuffer(H265PayloadFormat.Instance);
         ushort seq = 1000;
-        const uint ts = 90000;
+        const uint Ts = 90000;
 
-        Assert.IsEmpty(pb.Insert(seq++, ts, marker: false, SingleNal(Vps)).Frames);
-        Assert.IsEmpty(pb.Insert(seq++, ts, marker: false, SingleNal(Sps)).Frames);
-        Assert.IsEmpty(pb.Insert(seq++, ts, marker: false, SingleNal(Pps)).Frames);
-        InsertOutcome result = pb.Insert(seq, ts, marker: true, SingleNal(IdrWRadl));
+        Assert.IsEmpty(pb.Insert(seq++, Ts, marker: false, SingleNal(Vps)).Frames);
+        Assert.IsEmpty(pb.Insert(seq++, Ts, marker: false, SingleNal(Sps)).Frames);
+        Assert.IsEmpty(pb.Insert(seq++, Ts, marker: false, SingleNal(Pps)).Frames);
+        InsertOutcome result = pb.Insert(seq, Ts, marker: true, SingleNal(IdrWRadl));
 
         Assert.HasCount(1, result.Frames, "the IDR marker packet completes the keyframe.");
         Assert.IsTrue(result.Frames[0].IsKeyframe, "VPS+SPS+PPS+IDR is a keyframe.");
@@ -39,13 +39,13 @@ public sealed class RtpFrameBufferTests
     {
         using var pb = new RtpFrameBuffer(H265PayloadFormat.Instance);
         ushort seq = 2000;
-        const uint kfTs = 180000;
+        const uint KfTs = 180000;
 
         // Keyframe (4 single-NAL packets, seq 2000..2003).
-        pb.Insert(seq++, kfTs, marker: false, SingleNal(Vps));
-        pb.Insert(seq++, kfTs, marker: false, SingleNal(Sps));
-        pb.Insert(seq++, kfTs, marker: false, SingleNal(Pps));
-        Assert.HasCount(1, pb.Insert(seq++, kfTs, marker: true, SingleNal(IdrWRadl)).Frames);
+        pb.Insert(seq++, KfTs, marker: false, SingleNal(Vps));
+        pb.Insert(seq++, KfTs, marker: false, SingleNal(Sps));
+        pb.Insert(seq++, KfTs, marker: false, SingleNal(Pps));
+        Assert.HasCount(1, pb.Insert(seq++, KfTs, marker: true, SingleNal(IdrWRadl)).Frames);
 
         // Two one-packet delta frames at seq 2004 and 2005, but 2005 arrives BEFORE 2004 (reordering / RTX).
         InsertOutcome outOfOrder = pb.Insert(2005, 183000, marker: true, SingleNal(TrailR));
@@ -71,14 +71,14 @@ public sealed class RtpFrameBufferTests
     public void RetransmittedPacketsOfAnEmittedFrame_AreNotEmittedAgain()
     {
         using var pb = new RtpFrameBuffer(H265PayloadFormat.Instance);
-        const uint ts = 360000;
+        const uint Ts = 360000;
         byte[][] keyframe = [SingleNal(Vps), SingleNal(Sps), SingleNal(Pps), SingleNal(IdrWRadl)];
         int emitted = 0;
         for (int i = 0; i < keyframe.Length; i++)
         {
             emitted += pb.Insert(
                 (ushort)(4000 + i),
-                ts,
+                Ts,
                 i == keyframe.Length - 1,
                 keyframe[i]
             ).Frames.Count;
@@ -89,7 +89,7 @@ public sealed class RtpFrameBufferTests
         {
             again += pb.Insert(
                 (ushort)(4000 + i),
-                ts,
+                Ts,
                 i == keyframe.Length - 1,
                 keyframe[i]
             ).Frames.Count;
@@ -108,9 +108,9 @@ public sealed class RtpFrameBufferTests
         // start assembly - and when an IRAP lacks its parameter sets the buffer asks for a fresh keyframe.
         // Drive it via a VPS-led frame missing SPS/PPS: VPS + IDR only.
         ushort seq = 3000;
-        const uint ts = 270000;
-        pb.Insert(seq++, ts, marker: false, SingleNal(Vps));
-        InsertOutcome result = pb.Insert(seq, ts, marker: true, SingleNal(IdrWRadl));
+        const uint Ts = 270000;
+        pb.Insert(seq++, Ts, marker: false, SingleNal(Vps));
+        InsertOutcome result = pb.Insert(seq, Ts, marker: true, SingleNal(IdrWRadl));
 
         Assert.IsEmpty(result.Frames, "an IRAP without SPS/PPS is not assembled.");
         Assert.IsTrue(

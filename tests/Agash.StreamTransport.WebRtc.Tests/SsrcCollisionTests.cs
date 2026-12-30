@@ -8,9 +8,9 @@ namespace Agash.StreamTransport.WebRtc.Tests;
 [TestClass]
 public sealed class SsrcCollisionTests
 {
-    private static readonly RtcCertificate Certificate = RtcCertificate.Generate();
+    private static readonly RtcCertificate _certificate = RtcCertificate.Generate();
 
-    private static readonly SdpCodec H264 = new(
+    private static readonly SdpCodec _h264 = new(
         96,
         "H264",
         90000,
@@ -33,10 +33,10 @@ public sealed class SsrcCollisionTests
                 {
                     Kind = SdpMediaKind.Video,
                     Mid = "0",
-                    Codecs = [H264],
+                    Codecs = [_h264],
                     IceUfrag = "ufrag",
                     IcePwd = "passwordpasswordpassword",
-                    Fingerprints = [Certificate.Fingerprint],
+                    Fingerprints = [_certificate.Fingerprint],
                     Ssrc = 7,
                     PreviousSsrcs = [5, 6],
                     Cname = "c",
@@ -49,13 +49,13 @@ public sealed class SsrcCollisionTests
         Assert.Contains("a=ssrc:7 previous-ssrc:5 6", text);
         Assert.IsTrue(SdpReader.TryParse(text, out SdpDescription read));
         Assert.AreEqual(7u, read.Media[0].Ssrc);
-        Assert.AreSequenceEqual(new uint[] { 5, 6 }, read.Media[0].PreviousSsrcs.ToArray());
+        Assert.AreSequenceEqual(new uint[] { 5, 6 }, [.. read.Media[0].PreviousSsrcs]);
     }
 
     // RFC 5576 section 5: two signalled sources that collide are acted on at once. The answerer picks a
     // new SSRC before it answers, names the old one as previous, and its media comes from the new one.
     [TestMethod]
-    [Timeout(60_000)]
+    [Timeout(60_000, CooperativeCancellation = true)]
     public async Task SignalledCollision_IsResolvedBeforeTheAnswer()
     {
         InMemoryIceNetwork network = new();
@@ -76,10 +76,10 @@ public sealed class SsrcCollisionTests
         Assert.IsNotNull(changed);
         Assert.AreEqual(0xAAAA_0001u, changed.Value.Old);
         Assert.AreEqual(changed.Value.New, answer.Media[0].Ssrc);
-        Assert.AreSequenceEqual(new[] { 0xAAAA_0001u }, answer.Media[0].PreviousSsrcs.ToArray());
+        Assert.AreSequenceEqual([0xAAAA_0001u], [.. answer.Media[0].PreviousSsrcs]);
 
         offerer.SetRemoteDescription(answer, SdpType.Answer);
-        using PeriodicTimer frames = new(TimeSpan.FromMilliseconds(20));
+        using PeriodicTimer frames = new(TimeSpan.FromMilliseconds(20), TimeProvider.System);
         for (uint i = 0; !arrived.Task.IsCompleted && i < 500; i++)
         {
             _ = await frames.WaitForNextTickAsync(TestContext.CancellationToken);
@@ -88,7 +88,11 @@ public sealed class SsrcCollisionTests
 
         Assert.AreEqual(
             changed.Value.New,
-            await arrived.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.CancellationToken),
+            await arrived.Task.WaitAsync(
+                TimeSpan.FromSeconds(10),
+                TimeProvider.System,
+                TestContext.CancellationToken
+            ),
             "the answerer's media leaves from the new SSRC"
         );
     }
@@ -96,7 +100,7 @@ public sealed class SsrcCollisionTests
     // Section 8.2: the peer sends from this side's SSRC after the session is up; this side says goodbye on
     // it and its media goes on from a fresh one.
     [TestMethod]
-    [Timeout(60_000)]
+    [Timeout(60_000, CooperativeCancellation = true)]
     public async Task RuntimeCollision_MovesToAFreshSsrc()
     {
         InMemoryIceNetwork network = new();
@@ -111,7 +115,7 @@ public sealed class SsrcCollisionTests
         await ConnectAsync(a, b);
 
         // A sends from B's SSRC (unsignalled), as a colliding source would.
-        using PeriodicTimer frames = new(TimeSpan.FromMilliseconds(20));
+        using PeriodicTimer frames = new(TimeSpan.FromMilliseconds(20), TimeProvider.System);
         for (uint i = 0; !changed.Task.IsCompleted && i < 100; i++)
         {
             _ = await frames.WaitForNextTickAsync(TestContext.CancellationToken);
@@ -120,6 +124,7 @@ public sealed class SsrcCollisionTests
 
         uint replacement = await changed.Task.WaitAsync(
             TimeSpan.FromSeconds(10),
+            TimeProvider.System,
             TestContext.CancellationToken
         );
         Assert.AreNotEqual(0xBBBB_0001u, replacement);
@@ -139,10 +144,10 @@ public sealed class SsrcCollisionTests
         new(
             new PeerConnectionOptions
             {
-                Media = [new MediaLine("0", SdpMediaKind.Video, ssrc, [H264])],
+                Media = [new MediaLine("0", SdpMediaKind.Video, ssrc, [_h264])],
                 SocketFactory = network.Factory(IPAddress.Parse(address)),
             },
-            Certificate
+            _certificate
         );
 
     private async Task ConnectAsync(PeerConnection a, PeerConnection b)
@@ -163,6 +168,10 @@ public sealed class SsrcCollisionTests
         b.StateChanged += OnState;
         b.SetRemoteDescription(a.CreateOffer(), SdpType.Offer);
         a.SetRemoteDescription(b.CreateAnswer(), SdpType.Answer);
-        await connected.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.CancellationToken);
+        await connected.Task.WaitAsync(
+            TimeSpan.FromSeconds(30),
+            TimeProvider.System,
+            TestContext.CancellationToken
+        );
     }
 }

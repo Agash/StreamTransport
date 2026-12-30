@@ -10,7 +10,7 @@ namespace Agash.StreamTransport;
 internal sealed class StreamTransportMetrics : IDisposable
 {
     // Encode and decode take from a fraction of a millisecond (GPU) to tens (software 4K).
-    private static readonly double[] DurationBuckets =
+    private static readonly double[] _durationBuckets =
     [
         0.0005,
         0.001,
@@ -57,7 +57,7 @@ internal sealed class StreamTransportMetrics : IDisposable
             "streamtransport.video.encode.duration",
             "s",
             "Time to encode one video frame, by codec and encoder.",
-            advice: new InstrumentAdvice<double> { HistogramBucketBoundaries = DurationBuckets }
+            advice: new InstrumentAdvice<double> { HistogramBucketBoundaries = _durationBuckets }
         );
         VideoEncoderFailures = _meter.CreateCounter<long>(
             "streamtransport.video.encoder.failures",
@@ -88,7 +88,7 @@ internal sealed class StreamTransportMetrics : IDisposable
             "streamtransport.video.decode.duration",
             "s",
             "Time to decode one video frame, by codec.",
-            advice: new InstrumentAdvice<double> { HistogramBucketBoundaries = DurationBuckets }
+            advice: new InstrumentAdvice<double> { HistogramBucketBoundaries = _durationBuckets }
         );
         KeyframeRequests = _meter.CreateCounter<long>(
             "streamtransport.video.keyframe_requests",

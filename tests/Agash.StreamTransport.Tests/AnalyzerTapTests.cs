@@ -11,7 +11,7 @@ namespace Agash.StreamTransport.Tests;
 [TestClass]
 public sealed class AnalyzerTapTests
 {
-    private static readonly VideoSize Size = new(64, 32);
+    private static readonly VideoSize _size = new(64, 32);
 
     [TestMethod]
     public void Tap_FrameNotInYuv_ReachesTheOutputAndIsReadBack()
@@ -26,7 +26,7 @@ public sealed class AnalyzerTapTests
         IVideoFrameConsumer consumer = tap;
         consumer.OnFrame(Frame(PixelFormat.Bgra));
 
-        Assert.AreSequenceEqual(new[] { PixelFormat.Bgra }, output.Received.ToArray());
+        Assert.AreSequenceEqual([PixelFormat.Bgra], [.. output.Received]);
         Assert.AreEqual(1, factory.Processed, "the BGRA frame was read back for the analyzer");
         Assert.AreEqual(
             1,
@@ -47,7 +47,7 @@ public sealed class AnalyzerTapTests
 
         tap.OnFrame(Frame(PixelFormat.Nv12));
 
-        Assert.AreSequenceEqual(new[] { PixelFormat.Nv12 }, output.Received.ToArray());
+        Assert.AreSequenceEqual([PixelFormat.Nv12], [.. output.Received]);
         Assert.AreEqual(0, factory.Processed, "NV12 in memory needs no read-back");
         Assert.AreEqual(1, analyzer.Measure().Unreadable);
         ((IDisposable)tap).Dispose();
@@ -137,10 +137,10 @@ public sealed class AnalyzerTapTests
 
     private static VideoFrame Frame(PixelFormat format) =>
         new(
-            new CpuImage(PlaneLayout.Packed(format, Size)),
-            new VideoFormat(format, Size.Width, Size.Height),
+            new CpuImage(PlaneLayout.Packed(format, _size)),
+            new VideoFormat(format, _size.Width, _size.Height),
             MediaTimestamp.Captured(MediaTime.Zero),
-            new byte[PlaneLayout.PackedSize(format, Size)],
+            new byte[PlaneLayout.PackedSize(format, _size)],
             VideoColor.Bt709
         );
 

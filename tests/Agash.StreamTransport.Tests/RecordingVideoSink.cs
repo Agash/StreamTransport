@@ -4,16 +4,14 @@ using Agash.StreamTransport.Media;
 namespace Agash.StreamTransport.Tests;
 
 // Keeps what arrives: the luma of each picture, and when it arrived.
-internal sealed class RecordingVideoSink : IVideoSink
+internal sealed class RecordingVideoSink(int target) : IVideoSink
 {
     private readonly Lock _gate = new();
     private readonly List<double> _lumas = [];
     private readonly TaskCompletionSource _reached = new(
         TaskCreationOptions.RunContinuationsAsynchronously
     );
-    private readonly int _target;
-
-    public RecordingVideoSink(int target) => _target = target;
+    private readonly int _target = target;
 
     public VideoConstraints Constraints { get; } =
         VideoConstraints.Cpu(PixelFormat.I420, PixelFormat.Nv12);

@@ -6,15 +6,12 @@ namespace Agash.StreamTransport.WebRtc.Rtp;
 /// frame, <see cref="Add"/> one writable span per payload, then read them back via <see cref="Count"/> and the
 /// indexer. The produced payloads stay valid until the next <see cref="Reset"/>. Not thread-safe.
 /// </summary>
-public sealed class RtpPayloadWriter
+/// <param name="initialCapacity">The starting buffer size; it grows on demand and is reused across frames.</param>
+public sealed class RtpPayloadWriter(int initialCapacity = 64 * 1024)
 {
-    private byte[] _buffer;
+    private byte[] _buffer = new byte[initialCapacity];
     private (int Offset, int Length)[] _segments = new (int, int)[32];
     private int _used;
-
-    /// <summary>Initializes a new instance of the <see cref="RtpPayloadWriter"/> class: creates a writer with an initial backing buffer of <paramref name="initialCapacity"/> bytes.</summary>
-    /// <param name="initialCapacity">The starting buffer size; it grows on demand and is reused across frames.</param>
-    public RtpPayloadWriter(int initialCapacity = 64 * 1024) => _buffer = new byte[initialCapacity];
 
     /// <summary>Gets the number of payloads produced since the last <see cref="Reset"/>.</summary>
     public int Count { get; private set; }

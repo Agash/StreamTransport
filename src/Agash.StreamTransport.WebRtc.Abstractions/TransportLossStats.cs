@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace Agash.StreamTransport.WebRtc;
 
 /// <summary>
@@ -11,6 +13,7 @@ namespace Agash.StreamTransport.WebRtc;
 /// <param name="NackSequencesRequested">Sequence numbers requested across all NACKs sent.</param>
 /// <param name="RtxPacketsRecovered">Inbound RTX packets successfully unwrapped to their original packet.</param>
 /// <param name="KeyframeRequestsSent">Keyframe (PLI) requests sent to the peer.</param>
+[StructLayout(LayoutKind.Auto)]
 public readonly record struct TransportLossStats(
     long MediaPacketsSent,
     long RtxPacketsSent,

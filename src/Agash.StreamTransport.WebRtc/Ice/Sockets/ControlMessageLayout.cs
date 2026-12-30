@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Runtime.InteropServices;
 
 namespace Agash.StreamTransport.WebRtc.Ice.Sockets;
 
@@ -9,6 +10,7 @@ namespace Agash.StreamTransport.WebRtc.Ice.Sockets;
 /// </summary>
 /// <param name="HeaderSize">The bytes before the data.</param>
 /// <param name="Alignment">What each message's start is rounded up to.</param>
+[StructLayout(LayoutKind.Auto)]
 internal readonly record struct ControlMessageLayout(int HeaderSize, int Alignment)
 {
     private const int LevelFromEnd = 8;

@@ -8,7 +8,7 @@ internal sealed class CpuVideoFrameLease : VideoFrameLease
 {
     // Released leases with their buffers, for the next frame copied: a source that cannot lend its
     // frames is copied every frame, so neither the lease nor its megabytes are new each time.
-    private static readonly ConcurrentBag<CpuVideoFrameLease> Spare = [];
+    private static readonly ConcurrentBag<CpuVideoFrameLease> _spare = [];
 
     private byte[] _buffer;
     private int _length;
@@ -39,7 +39,7 @@ internal sealed class CpuVideoFrameLease : VideoFrameLease
         }
 
         PlaneLayout layout = new(planes);
-        if (!Spare.TryTake(out CpuVideoFrameLease? lease))
+        if (!_spare.TryTake(out CpuVideoFrameLease? lease))
         {
             return new CpuVideoFrameLease(in frame, layout, offset);
         }
@@ -64,7 +64,7 @@ internal sealed class CpuVideoFrameLease : VideoFrameLease
     }
 
     // The buffer stays with the lease for the next frame copied.
-    protected override void Release() => Spare.Add(this);
+    protected override void Release() => _spare.Add(this);
 
     private void Fill(in VideoFrame frame, PlaneLayout layout, int length)
     {

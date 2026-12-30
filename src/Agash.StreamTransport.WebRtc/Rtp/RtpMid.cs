@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace Agash.StreamTransport.WebRtc.Rtp;
@@ -8,6 +9,7 @@ namespace Agash.StreamTransport.WebRtc.Rtp;
 /// 1 to 16 bytes of UTF-8, the most the one-byte header extension form holds. Held by value, so reading
 /// one from a packet allocates nothing.
 /// </summary>
+[StructLayout(LayoutKind.Auto)]
 public readonly record struct RtpMid
 {
     /// <summary>The longest identification-tag, in bytes of UTF-8.</summary>

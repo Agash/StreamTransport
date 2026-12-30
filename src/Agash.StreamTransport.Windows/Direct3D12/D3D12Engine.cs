@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Agash.StreamTransport.Media;
 using Agash.StreamTransport.Windows.Native;
 using static Agash.StreamTransport.Windows.Native.D3D12_COMMAND_LIST_TYPE;
@@ -13,10 +14,6 @@ namespace Agash.StreamTransport.Windows.Direct3D12;
 internal sealed class D3D12Engine : IDisposable
 {
     private const int Ring = 8;
-
-    private readonly ComPtr<ID3D12Device> _device;
-    private readonly ComPtr<ID3D12CommandQueue> _queue;
-    private readonly ComPtr<ID3D12Fence> _fence;
     private readonly ComPtr<ID3D12Fence> _ordering;
     private readonly ComPtr<ID3D12GraphicsCommandList> _list;
     private readonly Submission[] _ring = new Submission[Ring];
@@ -37,30 +34,30 @@ internal sealed class D3D12Engine : IDisposable
         D3D12_COMMAND_LIST_TYPE type = direct
             ? D3D12_COMMAND_LIST_TYPE_DIRECT
             : D3D12_COMMAND_LIST_TYPE_COMPUTE;
-        _device = device.Share();
-        Memory = new D3D12Memory(_device);
+        Device = device.Share();
+        Memory = new D3D12Memory(Device);
         try
         {
             // SAFETY: every description is read during its call, and every call returns its object with a reference.
             unsafe
             {
-                LUID luid = _device.Object.GetAdapterLuid();
+                LUID luid = Device.Object.GetAdapterLuid();
                 Adapter = GpuIdentity.FromAdapterLuid(
                     ((ulong)(uint)luid.HighPart << 32) | luid.LowPart
                 );
 
                 D3D12_COMMAND_QUEUE_DESC description = new() { Type = type };
                 ID3D12CommandQueue* queue;
-                _device.Object.CreateCommandQueue(
+                Device.Object.CreateCommandQueue(
                     &description,
                     ComPtr<ID3D12CommandQueue>.Id,
                     (void**)&queue
                 );
-                _queue = new ComPtr<ID3D12CommandQueue>(queue);
+                Queue = new ComPtr<ID3D12CommandQueue>(queue);
                 for (int i = 0; i < Ring; i++)
                 {
                     ID3D12CommandAllocator* allocator;
-                    _device.Object.CreateCommandAllocator(
+                    Device.Object.CreateCommandAllocator(
                         type,
                         ComPtr<ID3D12CommandAllocator>.Id,
                         (void**)&allocator
@@ -69,7 +66,7 @@ internal sealed class D3D12Engine : IDisposable
                 }
 
                 ID3D12GraphicsCommandList* list;
-                _device.Object.CreateCommandList(
+                Device.Object.CreateCommandList(
                     0,
                     type,
                     _ring[0].Allocator.Pointer,
@@ -82,9 +79,9 @@ internal sealed class D3D12Engine : IDisposable
             }
 
             // Shared, so a native Direct3D 11 device can wait for this engine's work (D3D11Bridge).
-            _fence = CreateFence(D3D12_FENCE_FLAG_SHARED);
+            Fence = CreateFence(D3D12_FENCE_FLAG_SHARED);
             _ordering = CreateFence(D3D12_FENCE_FLAG_NONE);
-            _shaders = new D3D12Shaders(_device, Ring);
+            _shaders = new D3D12Shaders(Device, Ring);
         }
         catch
         {
@@ -94,10 +91,10 @@ internal sealed class D3D12Engine : IDisposable
     }
 
     /// <summary>Gets the device, borrowed.</summary>
-    public ComPtr<ID3D12Device> Device => _device;
+    public ComPtr<ID3D12Device> Device { get; }
 
     /// <summary>Gets the engine's command queue, borrowed.</summary>
-    public ComPtr<ID3D12CommandQueue> Queue => _queue;
+    public ComPtr<ID3D12CommandQueue> Queue { get; }
 
     /// <summary>Gets the textures and buffers of the device.</summary>
     public D3D12Memory Memory { get; }
@@ -106,7 +103,7 @@ internal sealed class D3D12Engine : IDisposable
     public GpuIdentity Adapter { get; }
 
     /// <summary>Gets the fence the engine's queue signals as its work completes, borrowed.</summary>
-    public ComPtr<ID3D12Fence> Fence => _fence;
+    public ComPtr<ID3D12Fence> Fence { get; }
 
     /// <summary>Gets the fence value of the last submitted work.</summary>
     public ulong Submitted { get; private set; }
@@ -114,7 +111,7 @@ internal sealed class D3D12Engine : IDisposable
     /// <summary>Gets the fence value the engine's queue has reached.</summary>
     public ulong Completed =>
         // SAFETY: the method takes no pointer.
-        unsafe(_fence.Object.GetCompletedValue());
+        unsafe(Fence.Object.GetCompletedValue());
 
     /// <summary>The device a resource was made on.</summary>
     /// <param name="resource">The resource.</param>
@@ -147,7 +144,7 @@ internal sealed class D3D12Engine : IDisposable
     public bool Owns(ComPtr<ID3D12Resource> resource)
     {
         using ComPtr<ID3D12Device> device = DeviceOf(resource);
-        return device == _device;
+        return device == Device;
     }
 
     /// <summary>A texture of this engine as a frame states it.</summary>
@@ -167,7 +164,7 @@ internal sealed class D3D12Engine : IDisposable
                 0,
                 Adapter,
                 new D3D12Sync(
-                    fence: _fence.Address,
+                    fence: Fence.Address,
                     value: done,
                     releaseQueue: readOnQueue ? Queue.Address : 0
                 )
@@ -198,8 +195,8 @@ internal sealed class D3D12Engine : IDisposable
             _list.Object.Close();
             _recording = false;
             var list = (ID3D12CommandList*)_list.Pointer;
-            _queue.Object.ExecuteCommandLists(1, &list);
-            _queue.Object.Signal(_fence.Pointer, ++Submitted);
+            Queue.Object.ExecuteCommandLists(1, &list);
+            Queue.Object.Signal(Fence.Pointer, ++Submitted);
         }
 
         _ring[_slot].Done = Submitted;
@@ -215,7 +212,7 @@ internal sealed class D3D12Engine : IDisposable
         {
             if (sync.Fence != 0)
             {
-                _queue.Object.Wait((ID3D12Fence*)sync.Fence, sync.Value);
+                Queue.Object.Wait((ID3D12Fence*)sync.Fence, sync.Value);
             }
             else if (sync.ProducerQueue != 0)
             {
@@ -224,7 +221,7 @@ internal sealed class D3D12Engine : IDisposable
                     _ordering.Pointer,
                     ++_ordered
                 );
-                _queue.Object.Wait(_ordering.Pointer, _ordered);
+                Queue.Object.Wait(_ordering.Pointer, _ordered);
             }
         }
     }
@@ -240,7 +237,7 @@ internal sealed class D3D12Engine : IDisposable
         // SAFETY: a frame's producer keeps the queue it states alive while it lends the frame.
         unsafe
         {
-            new ComPtr<ID3D12CommandQueue>(sync.ReleaseQueue).Object.Wait(_fence.Pointer, value);
+            new ComPtr<ID3D12CommandQueue>(sync.ReleaseQueue).Object.Wait(Fence.Pointer, value);
         }
     }
 
@@ -253,7 +250,7 @@ internal sealed class D3D12Engine : IDisposable
             // SAFETY: the event lives as long as the engine, which waits for it here.
             unsafe
             {
-                _fence.Object.SetEventOnCompletion(
+                Fence.Object.SetEventOnCompletion(
                     value,
                     _reached.SafeWaitHandle.DangerousGetHandle()
                 );
@@ -291,9 +288,9 @@ internal sealed class D3D12Engine : IDisposable
         }
 
         _ordering.Dispose();
-        _fence.Dispose();
-        _queue.Dispose();
-        _device.Dispose();
+        Fence.Dispose();
+        Queue.Dispose();
+        Device.Dispose();
         _reached.Dispose();
     }
 
@@ -328,12 +325,13 @@ internal sealed class D3D12Engine : IDisposable
         // SAFETY: the call returns the fence with a reference.
         unsafe
         {
-            _device.Object.CreateFence(0, flags, ComPtr<ID3D12Fence>.Id, (void**)&fence);
+            Device.Object.CreateFence(0, flags, ComPtr<ID3D12Fence>.Id, (void**)&fence);
             return new ComPtr<ID3D12Fence>(fence);
         }
     }
 
     // A command allocator, and the fence value its last work is done at.
+    [StructLayout(LayoutKind.Auto)]
     private struct Submission
     {
         public ComPtr<ID3D12CommandAllocator> Allocator;

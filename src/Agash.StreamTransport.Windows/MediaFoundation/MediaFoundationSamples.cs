@@ -8,7 +8,7 @@ namespace Agash.StreamTransport.Windows.MediaFoundation;
 internal sealed class MediaFoundationSamples : IVideoFrameRetainer
 {
     // How far a sample time may stand from now and still be taken for a capture time on the media clock.
-    private static readonly TimeSpan PlausibleSkew = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan _plausibleSkew = TimeSpan.FromSeconds(2);
 
     // The sample whose frame the consumer is being handed, for Retain.
     private ComPtr<IMFSample> _delivering;
@@ -57,7 +57,7 @@ internal sealed class MediaFoundationSamples : IVideoFrameRetainer
     {
         MediaTime now = MediaClock.System.Now;
         MediaTime captured = new(hundredNanoseconds * 100);
-        return (now - captured).Duration() < PlausibleSkew
+        return (now - captured).Duration() < _plausibleSkew
             ? MediaTimestamp.Captured(captured)
             : MediaTimestamp.Observed(now);
     }
@@ -191,7 +191,7 @@ internal sealed class MediaFoundationSamples : IVideoFrameRetainer
     private sealed class Lease : VideoFrameLease, IVideoFrameRetainer
     {
         // Released leases, for the next frame kept.
-        private static readonly ConcurrentBag<Lease> Spare = [];
+        private static readonly ConcurrentBag<Lease> _spare = [];
 
         private ComPtr<IMFSample> _sample;
 
@@ -210,7 +210,7 @@ internal sealed class MediaFoundationSamples : IVideoFrameRetainer
         // A lease on a frame of the sample, which it owns from here.
         public static Lease Of(in VideoFrame frame, ComPtr<IMFSample> sample)
         {
-            if (!Spare.TryTake(out Lease? lease))
+            if (!_spare.TryTake(out Lease? lease))
             {
                 return new Lease(in frame, sample);
             }
@@ -226,7 +226,7 @@ internal sealed class MediaFoundationSamples : IVideoFrameRetainer
         {
             ComPtr<IMFSample> sample = _sample;
             _sample = default;
-            Spare.Add(this);
+            _spare.Add(this);
             sample.Dispose();
         }
     }

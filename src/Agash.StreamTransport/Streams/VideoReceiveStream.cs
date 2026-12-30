@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Runtime.InteropServices;
 using Agash.StreamTransport.Media;
 using Agash.StreamTransport.Sync;
 using Agash.StreamTransport.Threading;
@@ -21,7 +22,7 @@ internal sealed partial class VideoReceiveStream : IVideoFrameConsumer, IAsyncDi
     private const double MaxFrameRate = 60;
 
     // How long the decoder has to work a backlog off.
-    private static readonly TimeSpan s_patience = TimeSpan.FromMilliseconds(500);
+    private static readonly TimeSpan _patience = TimeSpan.FromMilliseconds(500);
 
     private readonly VideoReceiveSetup _setup;
     private readonly IVideoSink _sink;
@@ -97,7 +98,7 @@ internal sealed partial class VideoReceiveStream : IVideoFrameConsumer, IAsyncDi
     /// <summary>Gets frames decoded.</summary>
     public int FramesDecoded => Volatile.Read(ref _framesDecoded);
 
-    /// <summary>Gets frames the decoder rejected, usually for a loss inside them that was not repaired.</summary>
+    /// <summary>Gets the number of frames the decoder rejected, usually for a loss inside them that was not repaired.</summary>
     public int FramesFailed => Volatile.Read(ref _framesFailed);
 
     /// <summary>Gets frames dropped undecoded because the decoder or the output fell behind.</summary>
@@ -332,7 +333,7 @@ internal sealed partial class VideoReceiveStream : IVideoFrameConsumer, IAsyncDi
         {
             _behindSince = null;
         }
-        else if (_clock.Now - (_behindSince ??= _clock.Now) >= s_patience)
+        else if (_clock.Now - (_behindSince ??= _clock.Now) >= _patience)
         {
             _behindSince = null;
             CatchUp(frame.Timestamp, waiting);
@@ -558,6 +559,7 @@ internal sealed partial class VideoReceiveStream : IVideoFrameConsumer, IAsyncDi
     private partial void LogKeyframeRequested();
 
     // A timing frame's stamps so far: what arrived with it, then its decoding.
+    [StructLayout(LayoutKind.Auto)]
     private struct PendingTiming(VideoReceiveTiming received, NtpTime capture)
     {
         public VideoReceiveTiming Received { get; } = received;

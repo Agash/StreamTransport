@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Runtime.InteropServices;
 
 namespace Agash.StreamTransport.WebRtc.Rtp;
 
@@ -14,6 +15,7 @@ namespace Agash.StreamTransport.WebRtc.Rtp;
 /// <param name="PacerExit">When the frame's last packet left the pacer.</param>
 /// <param name="Network">A relay's stamp.</param>
 /// <param name="Network2">A second relay's stamp.</param>
+[StructLayout(LayoutKind.Auto)]
 public readonly record struct VideoTiming(
     byte Flags,
     ushort EncodeStart,

@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace Agash.StreamTransport.Adaptation;
 
 /// <summary>
@@ -6,6 +8,7 @@ namespace Agash.StreamTransport.Adaptation;
 /// </summary>
 /// <param name="DiffServ">The DSCP.</param>
 /// <param name="Ecn">The ECN codepoint.</param>
+[StructLayout(LayoutKind.Auto)]
 public readonly record struct IpMarking(
     DiffServCodepoint DiffServ,
     EcnCodepoint Ecn = EcnCodepoint.NotEct

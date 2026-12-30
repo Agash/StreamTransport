@@ -1,4 +1,6 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 
 namespace Agash.StreamTransport.Media;
 
@@ -8,6 +10,7 @@ namespace Agash.StreamTransport.Media;
 /// it must handle each case, so adding a storage breaks the build wherever one is missed. Matching
 /// does not box.
 /// </summary>
+[StructLayout(LayoutKind.Auto)]
 [Union]
 public readonly struct VideoStorage : IUnion, IEquatable<VideoStorage>
 {
@@ -172,7 +175,8 @@ public readonly struct VideoStorage : IUnion, IEquatable<VideoStorage>
         };
 
     /// <inheritdoc/>
-    public override bool Equals(object? obj) => obj is VideoStorage other && Equals(other);
+    public override bool Equals([NotNullWhen(true)] object? obj) =>
+        obj is VideoStorage other && Equals(other);
 
     /// <inheritdoc/>
     public override int GetHashCode() =>

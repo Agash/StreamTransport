@@ -12,7 +12,7 @@ namespace Agash.StreamTransport.Tests;
 [TestClass]
 public sealed class RoomClientControlTests
 {
-    private static readonly RoomCode Room = new("ctrlroom");
+    private static readonly RoomCode _room = new("ctrlroom");
 
     [TestMethod]
     public async Task ControlMessage_RoundTripsThroughRouter_WithFromStamped()
@@ -23,13 +23,13 @@ public sealed class RoomClientControlTests
 
         await using RoomClient publisher = await RoomClient.JoinAsync(
             pubLink,
-            Room,
+            _room,
             PeerRole.Publisher,
             TestContext.CancellationToken
         );
         await using RoomClient subscriber = await RoomClient.JoinAsync(
             subLink,
-            Room,
+            _room,
             PeerRole.Subscriber,
             TestContext.CancellationToken
         );
@@ -48,6 +48,7 @@ public sealed class RoomClientControlTests
 
         PeerControlMessage got = await received.Task.WaitAsync(
             TimeSpan.FromSeconds(5),
+            TimeProvider.System,
             TestContext.CancellationToken
         );
         Assert.AreEqual("stream.alpha", got.Topic);
@@ -69,13 +70,13 @@ public sealed class RoomClientControlTests
         {
             await using RoomClient publisher = await RoomClient.JoinAsync(
                 pubLink,
-                Room,
+                _room,
                 PeerRole.Publisher,
                 TestContext.CancellationToken
             );
             await using RoomClient subscriber = await RoomClient.JoinAsync(
                 subLink,
-                Room,
+                _room,
                 PeerRole.Subscriber,
                 TestContext.CancellationToken
             );
@@ -90,7 +91,11 @@ public sealed class RoomClientControlTests
                 subscriber.Self,
                 TestContext.CancellationToken
             );
-            await received.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken);
+            await received.Task.WaitAsync(
+                TimeSpan.FromSeconds(5),
+                TimeProvider.System,
+                TestContext.CancellationToken
+            );
 
             Assert.AreEqual(1, meters.Sum("streamtransport.signaling.rooms.active"));
             Assert.AreEqual(2, meters.Sum("streamtransport.signaling.peers.active"));
@@ -114,13 +119,13 @@ public sealed class RoomClientControlTests
 
         await using RoomClient publisher = await RoomClient.JoinAsync(
             pubLink,
-            Room,
+            _room,
             PeerRole.Publisher,
             TestContext.CancellationToken
         );
         await using RoomClient subscriber = await RoomClient.JoinAsync(
             subLink,
-            Room,
+            _room,
             PeerRole.Subscriber,
             TestContext.CancellationToken
         );
@@ -139,6 +144,7 @@ public sealed class RoomClientControlTests
 
         PeerControlMessage got = await received.Task.WaitAsync(
             TimeSpan.FromSeconds(5),
+            TimeProvider.System,
             TestContext.CancellationToken
         );
         Assert.AreEqual("room.note", got.Topic);

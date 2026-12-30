@@ -32,7 +32,7 @@ internal sealed partial class WindowsDatagrams : NativeDatagrams
     private const int SocketError = -1;
 
     // WSAID_WSARECVMSG.
-    private static readonly Guid ReceiveMessageId = new("f689d7c8-6f1f-436b-8a53-e54fe351c322");
+    private static readonly Guid _receiveMessageId = new("f689d7c8-6f1f-436b-8a53-e54fe351c322");
 
     // Whether a datagram takes its whole traffic class. Asked of an IPv6 socket: an IPv4 one accepts the option
     // and ignores it where the system does not support it.
@@ -83,7 +83,7 @@ internal sealed partial class WindowsDatagrams : NativeDatagrams
         _ = socket.IOControl(UdpConnectionReset, new byte[sizeof(int)], optionOutValue: null);
 
         byte[] function = new byte[nint.Size];
-        _ = socket.IOControl(GetExtensionFunction, ReceiveMessageId.ToByteArray(), function);
+        _ = socket.IOControl(GetExtensionFunction, _receiveMessageId.ToByteArray(), function);
         _receiveMessage = (nint)BitConverter.ToInt64(function);
     }
 

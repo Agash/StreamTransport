@@ -14,7 +14,7 @@ namespace Agash.StreamTransport.Streams;
 internal sealed partial class AudioReceiveStream : IAudioFrameConsumer, IAsyncDisposable
 {
     // The longest gap concealed; a longer outage restarts the timeline at the next packet.
-    private static readonly TimeSpan MaxConcealment = TimeSpan.FromMilliseconds(120);
+    private static readonly TimeSpan _maxConcealment = TimeSpan.FromMilliseconds(120);
 
     private readonly AudioCodecFormat _format;
     private readonly IAudioSink _sink;
@@ -187,7 +187,7 @@ internal sealed partial class AudioReceiveStream : IAudioFrameConsumer, IAsyncDi
     private void FillGap(in Packet next, int lost)
     {
         TimeSpan gap = next.Position - _nextPosition;
-        if (gap <= TimeSpan.Zero || gap > MaxConcealment)
+        if (gap <= TimeSpan.Zero || gap > _maxConcealment)
         {
             return;
         }

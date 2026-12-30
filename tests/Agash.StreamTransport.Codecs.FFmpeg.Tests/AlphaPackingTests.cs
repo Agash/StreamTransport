@@ -12,7 +12,7 @@ public sealed class AlphaPackingTests
     private const int Width = 64;
     private const int Height = 32;
 
-    private static readonly FFmpegVideoProcessorFactory Factory = new();
+    private static readonly FFmpegVideoProcessorFactory _factory = new();
 
     [TestMethod]
     [DataRow(PixelFormat.Nv12)]
@@ -20,7 +20,7 @@ public sealed class AlphaPackingTests
     public void Pack_PutsAlphaInTheRightHalfLumaWithNeutralChroma(PixelFormat packed)
     {
         byte[] pixels = Picture();
-        using IVideoProcessor processor = Factory.Create(
+        using IVideoProcessor processor = _factory.Create(
             Description(PixelFormat.Bgra, Width),
             new VideoProcessing(VideoConstraints.Cpu(packed), Alpha: AlphaLayout.PackSideBySide)
         );
@@ -58,7 +58,7 @@ public sealed class AlphaPackingTests
     public void Pack_FullRangeFrame_CarriesAlphaAsFullRangeLuma()
     {
         byte[] pixels = Picture();
-        using IVideoProcessor processor = Factory.Create(
+        using IVideoProcessor processor = _factory.Create(
             Description(PixelFormat.Bgra, Width),
             new VideoProcessing(
                 VideoConstraints.Cpu(PixelFormat.Nv12),
@@ -97,7 +97,7 @@ public sealed class AlphaPackingTests
     public void PackThenUnpack_ReturnsColourAndAlpha(PixelFormat unpacked, AlphaLayout layout)
     {
         byte[] pixels = Picture();
-        using IVideoProcessor pack = Factory.Create(
+        using IVideoProcessor pack = _factory.Create(
             Description(PixelFormat.Bgra, Width),
             new VideoProcessing(VideoConstraints.Cpu(PixelFormat.Nv12), Alpha: layout)
         );
@@ -107,7 +107,7 @@ public sealed class AlphaPackingTests
         pack.Process(Bgra(pixels), packed);
         using VideoFrameLease packedLease = packed.Lease!;
 
-        using IVideoProcessor unpack = Factory.Create(
+        using IVideoProcessor unpack = _factory.Create(
             new VideoStreamDescription(VideoStorageKind.Cpu, PixelFormat.Nv12, packedSize),
             new VideoProcessing(VideoConstraints.Cpu(unpacked), Alpha: layout.Unpacking())
         );
@@ -165,7 +165,7 @@ public sealed class AlphaPackingTests
         }
 
         nv12.AsSpan(Width * Height).Fill(128);
-        using IVideoProcessor processor = Factory.Create(
+        using IVideoProcessor processor = _factory.Create(
             Description(PixelFormat.Nv12, Width),
             new VideoProcessing(
                 VideoConstraints.Cpu(PixelFormat.Nv12),

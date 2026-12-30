@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace Agash.StreamTransport.WebRtc.Rtp;
 
 /// <summary>A repair's FEC header, read.</summary>
@@ -8,6 +10,7 @@ namespace Agash.StreamTransport.WebRtc.Rtp;
 /// <param name="SequenceBase">The lowest protected sequence number.</param>
 /// <param name="Mask">The protected offsets, bit 127 for offset 0.</param>
 /// <param name="HeaderLength">Where the parity starts.</param>
+[StructLayout(LayoutKind.Auto)]
 internal readonly record struct RepairHeader(
     byte HeaderBits,
     byte MarkerAndPayloadType,

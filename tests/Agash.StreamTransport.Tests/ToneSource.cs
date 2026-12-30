@@ -39,7 +39,7 @@ internal sealed class ToneSource(int rate = 48_000, int channels = 2, bool obser
             using CancellationTokenSource owned = stop;
             CancellationToken cancellationToken = stop.Token;
             int samples = format.SampleRate / 100;
-            using PeriodicTimer timer = new(TimeSpan.FromMilliseconds(10));
+            using PeriodicTimer timer = new(TimeSpan.FromMilliseconds(10), TimeProvider.System);
             float[] values = new float[samples * format.Channels];
             MediaTime start = MediaClock.System.Now;
             for (long chunk = 0; await timer.WaitForNextTickAsync(cancellationToken); chunk++)

@@ -19,7 +19,7 @@ internal sealed partial class MediaSession : IMediaSession, IReceivedMediaConsum
     private const long DefaultStartBitsPerSecond = 2_000_000;
     private const long MinimumVideoBitsPerSecond = 100_000;
 
-    private static readonly TimeSpan OutputLatencyInterval = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan _outputLatencyInterval = TimeSpan.FromSeconds(1);
 
     private readonly MediaSessionRole _role;
     private readonly MediaEndpoints _endpoints;
@@ -84,9 +84,10 @@ internal sealed partial class MediaSession : IMediaSession, IReceivedMediaConsum
                 static state => ((MediaSession)state!).ApplyAudioOutputOffset(),
                 this,
                 TimeSpan.Zero,
-                OutputLatencyInterval
+                _outputLatencyInterval
             );
         }
+
         services.Metrics.SessionsActive.Add(1, StreamTransportMetrics.Role(role));
     }
 
@@ -192,6 +193,7 @@ internal sealed partial class MediaSession : IMediaSession, IReceivedMediaConsum
         {
             await _outputLatency.DisposeAsync().ConfigureAwait(false);
         }
+
         if (_videoSend is not null)
         {
             await _videoSend.DisposeAsync().ConfigureAwait(false);

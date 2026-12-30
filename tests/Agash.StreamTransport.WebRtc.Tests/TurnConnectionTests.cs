@@ -12,7 +12,7 @@ public sealed class TurnConnectionTests(TestContext context)
 {
     [TestMethod]
     [OSCondition(OperatingSystems.Linux | OperatingSystems.OSX | OperatingSystems.Windows)]
-    [Timeout(10_000)]
+    [Timeout(10_000, CooperativeCancellation = true)]
     public async Task Udp_CarriesTheEcnFieldBothWays()
     {
         using IIceSocket server = UdpIceSocketFactory.Bind(IPAddress.Loopback);
@@ -39,7 +39,7 @@ public sealed class TurnConnectionTests(TestContext context)
     }
 
     [TestMethod]
-    [Timeout(10_000)]
+    [Timeout(10_000, CooperativeCancellation = true)]
     public async Task Udp_DatagramsOfOthers_AreNotTheServers()
     {
         using IIceSocket server = UdpIceSocketFactory.Bind(IPAddress.Loopback);

@@ -14,10 +14,10 @@ internal sealed class PacingQueue
     /// <summary>The longest a queued packet waits before the queue drains faster than the rate.</summary>
     public static readonly TimeSpan MaxQueueDelay = TimeSpan.FromMilliseconds(250);
 
-    private static readonly TimeSpan MaxBurst = TimeSpan.FromMilliseconds(5);
+    private static readonly TimeSpan _maxBurst = TimeSpan.FromMilliseconds(5);
 
     // While the send window is closed the queue looks again this often, besides being woken by feedback.
-    private static readonly TimeSpan GateRecheck = TimeSpan.FromMilliseconds(10);
+    private static readonly TimeSpan _gateRecheck = TimeSpan.FromMilliseconds(10);
 
     private readonly Queue<PacedPacket> _audio = new();
 
@@ -131,7 +131,7 @@ internal sealed class PacingQueue
             int cost = Cost(next.Packet);
             if (Gate is { } gate && !gate(cost))
             {
-                return new PacingStep(Packet: null, GateRecheck);
+                return new PacingStep(Packet: null, _gateRecheck);
             }
 
             TimeSpan wait = WaitFor(cost, next.Enqueued, now);
@@ -190,7 +190,7 @@ internal sealed class PacingQueue
         _lastRefill = now;
         _budgetBytes = Math.Min(
             _budgetBytes + (Math.Max(elapsed, 0) * bytesPerSecond),
-            Math.Max(bytesPerSecond * MaxBurst.TotalSeconds, bytes)
+            Math.Max(bytesPerSecond * _maxBurst.TotalSeconds, bytes)
         );
         double deficit = bytes - _budgetBytes;
         return deficit <= 0 ? TimeSpan.Zero : TimeSpan.FromSeconds(deficit / bytesPerSecond);

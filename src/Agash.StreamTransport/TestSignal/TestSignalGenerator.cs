@@ -30,11 +30,11 @@ public sealed class TestSignalGenerator
 
     // Each video-range luma level as a whole BGRA pixel: full-range grey in B, G and R, and opaque
     // except the background's level, so a row is one lookup and one store per pixel.
-    private static readonly uint[] s_bgra = BuildBgra();
+    private static readonly uint[] _bgra = BuildBgra();
 
     // Grey levels a few steps around the middle: a coarse encoding smooths them away and a fine one spends all it is
     // given on them.
-    private static readonly byte[] s_grain = BuildGrain();
+    private static readonly byte[] _grain = BuildGrain();
 
     /// <summary>Initializes a new instance of the <see cref="TestSignalGenerator"/> class: a generator on a clock.</summary>
     /// <param name="timeProvider">The clock; the system's when null.</param>
@@ -147,16 +147,16 @@ public sealed class TestSignalGenerator
         }
 
         // Restore the high bits from the receiver's own clock, choosing the closest candidate.
-        const long mask = (1L << BarcodeBits) - 1;
+        const long Mask = (1L << BarcodeBits) - 1;
         long nearMs = near.ToUnixTimeMilliseconds();
-        long candidate = (nearMs & ~mask) | (long)bits;
-        if (candidate - nearMs > mask / 2)
+        long candidate = (nearMs & ~Mask) | (long)bits;
+        if (candidate - nearMs > Mask / 2)
         {
-            candidate -= mask + 1;
+            candidate -= Mask + 1;
         }
-        else if (nearMs - candidate > mask / 2)
+        else if (nearMs - candidate > Mask / 2)
         {
-            candidate += mask + 1;
+            candidate += Mask + 1;
         }
 
         sent = DateTimeOffset.FromUnixTimeMilliseconds(candidate);
@@ -173,12 +173,12 @@ public sealed class TestSignalGenerator
     /// <returns>Whether every sampled pixel has its alpha, give or take what a codec changes.</returns>
     public static bool HasAlpha(ReadOnlySpan<byte> pixels, int stride, VideoSize size)
     {
-        const int tolerance = 32;
+        const int Tolerance = 32;
         ReadOnlySpan<byte> opaque = pixels[(Math.Max(1, size.Height / 48) / 2 * stride)..];
         ReadOnlySpan<byte> clear = pixels[(size.Height / 8 * stride)..];
         for (int x = size.Width / BarcodeBits / 2; x < size.Width * 15 / 16; x += 16)
         {
-            if (opaque[(x * 4) + 3] < 255 - tolerance || clear[(x * 4) + 3] > tolerance)
+            if (opaque[(x * 4) + 3] < 255 - Tolerance || clear[(x * 4) + 3] > Tolerance)
             {
                 return false;
             }
@@ -255,7 +255,7 @@ public sealed class TestSignalGenerator
             Random offsets = new(unchecked((int)(time.Nanoseconds / 1000)));
             for (int y = h * 3 / 4; y < h; y++)
             {
-                s_grain.AsSpan(offsets.Next(s_grain.Length - w), w).CopyTo(luma[(y * w)..]);
+                _grain.AsSpan(offsets.Next(_grain.Length - w), w).CopyTo(luma[(y * w)..]);
             }
         }
 
@@ -289,7 +289,7 @@ public sealed class TestSignalGenerator
         ArgumentOutOfRangeException.ThrowIfLessThan(stride, w * 4);
         Span<byte> luma = scratch[..(w * h)];
         Draw(luma, scratch[(w * h)..], size, time, flash, grain);
-        ReadOnlySpan<uint> bgra = s_bgra;
+        ReadOnlySpan<uint> bgra = _bgra;
         for (int y = 0; y < h; y++)
         {
             ReadOnlySpan<byte> source = luma.Slice(y * w, w);

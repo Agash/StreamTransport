@@ -11,21 +11,21 @@ namespace Agash.StreamTransport.Tests;
 [TestClass]
 public sealed class VideoReceiveStreamTests
 {
-    private static readonly VideoCodecFormat H264 = new(VideoCodecId.H264);
+    private static readonly VideoCodecFormat _h264 = new(VideoCodecId.H264);
 
     public TestContext TestContext { get; set; } = null!;
 
     // Opening a hardware decoder takes long enough for a third of a second of frames to arrive.
     [TestMethod]
-    [Timeout(30_000)]
+    [Timeout(30_000, CooperativeCancellation = true)]
     public async Task FramesThatCameWhileTheDecoderOpened_AreDecoded()
     {
-        const int frames = 20;
-        using Decoders decoders = new(expected: frames);
+        const int Frames = 20;
+        using Decoders decoders = new(expected: Frames);
         int keyframeRequests = 0;
         await using VideoReceiveStream stream = Create(decoders, () => keyframeRequests++);
 
-        Send(stream, 0, frames);
+        Send(stream, 0, Frames);
         decoders.Open.Set();
         await decoders.Done.WaitAsync(TestContext.CancellationToken);
 
@@ -35,11 +35,11 @@ public sealed class VideoReceiveStreamTests
 
     // A network that stalls delivers what it held back at once.
     [TestMethod]
-    [Timeout(30_000)]
+    [Timeout(30_000, CooperativeCancellation = true)]
     public async Task BurstOfFrames_IsDecoded()
     {
-        const int frames = 21;
-        using Decoders decoders = new(expected: frames);
+        const int Frames = 21;
+        using Decoders decoders = new(expected: Frames);
         int keyframeRequests = 0;
         await using VideoReceiveStream stream = Create(decoders, () => keyframeRequests++);
         decoders.Open.Set();
@@ -47,7 +47,7 @@ public sealed class VideoReceiveStreamTests
         Send(stream, 0, 1);
         await decoders.Started.WaitAsync(TestContext.CancellationToken);
 
-        Send(stream, 1, frames - 1);
+        Send(stream, 1, Frames - 1);
         decoders.Decode.Set();
         await decoders.Done.WaitAsync(TestContext.CancellationToken);
 
@@ -56,7 +56,7 @@ public sealed class VideoReceiveStreamTests
     }
 
     [TestMethod]
-    [Timeout(30_000)]
+    [Timeout(30_000, CooperativeCancellation = true)]
     public async Task DecoderThatFallsBehind_SkipsToTheNextKeyframe()
     {
         FakeTimeProvider time = new();
@@ -88,7 +88,7 @@ public sealed class VideoReceiveStreamTests
         StreamTransportMetrics metrics = new(meterFactory: null);
         MediaClock clock = new(time ?? TimeProvider.System);
         return new VideoReceiveStream(
-            new VideoReceiveSetup(H264, AlphaLayout.None, requestKeyframe),
+            new VideoReceiveSetup(_h264, AlphaLayout.None, requestKeyframe),
             new RecordingVideoSink(target: 1),
             new MediaCodecRegistry([], [decoders], [], [], []),
             new Playout(
@@ -138,7 +138,7 @@ public sealed class VideoReceiveStreamTests
 
         public int Rank => 1;
 
-        public ImmutableArray<VideoCodecFormat> SupportedFormats => [H264];
+        public ImmutableArray<VideoCodecFormat> SupportedFormats => [_h264];
 
         public VideoDecoderInfo Info { get; } =
             new("test", IsHardwareAccelerated: false, VideoConstraints.Cpu(PixelFormat.Nv12));

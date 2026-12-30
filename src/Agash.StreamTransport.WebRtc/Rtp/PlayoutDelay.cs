@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace Agash.StreamTransport.WebRtc.Rtp;
 
 /// <summary>
@@ -6,12 +8,13 @@ namespace Agash.StreamTransport.WebRtc.Rtp;
 /// </summary>
 /// <param name="Minimum">The least delay.</param>
 /// <param name="Maximum">The most delay.</param>
+[StructLayout(LayoutKind.Auto)]
 public readonly record struct PlayoutDelay(TimeSpan Minimum, TimeSpan Maximum)
 {
     /// <summary>The extension's length on the wire.</summary>
     public const int Length = 3;
 
-    private static readonly TimeSpan Unit = TimeSpan.FromMilliseconds(10);
+    private static readonly TimeSpan _unit = TimeSpan.FromMilliseconds(10);
 
     internal static PlayoutDelay? Read(ReadOnlySpan<byte> value)
     {
@@ -21,7 +24,7 @@ public readonly record struct PlayoutDelay(TimeSpan Minimum, TimeSpan Maximum)
         }
 
         uint raw = ((uint)value[0] << 16) | ((uint)value[1] << 8) | value[2];
-        return new PlayoutDelay(Unit * (raw >> 12), Unit * (raw & 0xFFF));
+        return new PlayoutDelay(_unit * (raw >> 12), _unit * (raw & 0xFFF));
     }
 
     internal void Write(Span<byte> value)
@@ -32,5 +35,5 @@ public readonly record struct PlayoutDelay(TimeSpan Minimum, TimeSpan Maximum)
         value[2] = (byte)raw;
     }
 
-    private static uint Units(TimeSpan delay) => (uint)Math.Clamp(delay / Unit, 0, 0xFFF);
+    private static uint Units(TimeSpan delay) => (uint)Math.Clamp(delay / _unit, 0, 0xFFF);
 }

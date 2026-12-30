@@ -215,7 +215,7 @@ internal sealed class V4l2Device : IDisposable
                 continue;
             }
 
-            var format = V4l2CaptureFormat.Of(in request, mode.PixelFormat);
+            var format = V4l2CaptureFormat.Of(request, mode.PixelFormat);
             if (format.FourCc == fourcc)
             {
                 return format;

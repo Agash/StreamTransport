@@ -21,9 +21,7 @@ internal sealed class D3D11Bridge
 {
     private const uint GenericAll = 0x10000000;
 
-    private static readonly ConcurrentDictionary<ulong, Lazy<D3D11Bridge>> Bridges = new();
-
-    private readonly ComPtr<ID3D11Device5> _device;
+    private static readonly ConcurrentDictionary<ulong, Lazy<D3D11Bridge>> _bridges = new();
     private readonly ComPtr<ID3D11DeviceContext4> _context;
 
     private D3D11Bridge(GpuIdentity identity)
@@ -66,19 +64,19 @@ internal sealed class D3D11Bridge
 
             using ComPtr<ID3D11Multithread> multithread = context.Query<ID3D11Multithread>();
             _ = multithread.Object.SetMultithreadProtected(1);
-            _device = device.Query<ID3D11Device5>();
+            Device = device.Query<ID3D11Device5>();
             _context = context.Query<ID3D11DeviceContext4>();
         }
     }
 
     /// <summary>Gets the device, borrowed: a Media Foundation device manager shares it too.</summary>
-    public ComPtr<ID3D11Device5> Device => _device;
+    public ComPtr<ID3D11Device5> Device { get; }
 
     /// <summary>The bridge to a Direct3D 12 device's adapter, opened on first use.</summary>
     /// <param name="adapter">The adapter, by its DXGI LUID.</param>
     /// <returns>The bridge, which lives as long as the process.</returns>
     public static D3D11Bridge For(GpuIdentity adapter) =>
-        Bridges
+        _bridges
             .GetOrAdd(
                 adapter.Value,
                 static (_, identity) => new Lazy<D3D11Bridge>(() => new D3D11Bridge(identity)),
@@ -117,7 +115,7 @@ internal sealed class D3D11Bridge
         {
             using SafeFileHandle handle = Share(device, (ID3D12DeviceChild*)resource.Pointer);
             ID3D11Texture2D* texture;
-            _device.Object.OpenSharedResource1(
+            Device.Object.OpenSharedResource1(
                 handle.DangerousGetHandle(),
                 ComPtr<ID3D11Texture2D>.Id,
                 (void**)&texture
@@ -137,7 +135,7 @@ internal sealed class D3D11Bridge
         {
             using SafeFileHandle handle = Share(device, (ID3D12DeviceChild*)fence.Pointer);
             ID3D11Fence* opened;
-            _device.Object.OpenSharedFence(
+            Device.Object.OpenSharedFence(
                 handle.DangerousGetHandle(),
                 ComPtr<ID3D11Fence>.Id,
                 (void**)&opened
@@ -163,7 +161,7 @@ internal sealed class D3D11Bridge
             unsafe
             {
                 ID3D11Fence* created;
-                _device.Object.CreateFence(
+                Device.Object.CreateFence(
                     0,
                     D3D11_FENCE_FLAG.D3D11_FENCE_FLAG_SHARED,
                     ComPtr<ID3D11Fence>.Id,

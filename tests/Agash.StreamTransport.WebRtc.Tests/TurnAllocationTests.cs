@@ -17,7 +17,7 @@ public sealed class TurnAllocationTests
     [DataRow(TurnTransport.Udp)]
     [DataRow(TurnTransport.Tcp)]
     [DataRow(TurnTransport.Tls)]
-    [Timeout(20_000)]
+    [Timeout(20_000, CooperativeCancellation = true)]
     public async Task Allocation_EveryTransport_RelaysBothWaysAndMovesToAChannel(
         TurnTransport transport
     )
@@ -43,7 +43,10 @@ public sealed class TurnAllocationTests
                 default,
                 TestContext.CancellationToken
             );
-            using var wait = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
+            using var wait = new CancellationTokenSource(
+                TimeSpan.FromMilliseconds(100),
+                TimeProvider.System
+            );
             try
             {
                 arrived = await peer.ReceiveFromAsync(
@@ -87,7 +90,7 @@ public sealed class TurnAllocationTests
     }
 
     [TestMethod]
-    [Timeout(10_000)]
+    [Timeout(10_000, CooperativeCancellation = true)]
     public async Task AllocateAsync_WrongPassword_IsRefused()
     {
         await using var server = new TestTurnServer(IPAddress.Loopback);
@@ -115,7 +118,7 @@ public sealed class TurnAllocationTests
     // RFC 8656 section 11.1: nothing is relayed to a peer before its permission is installed. The
     // first datagram waits for the CreatePermission and then goes, so one send is enough.
     [TestMethod]
-    [Timeout(10_000)]
+    [Timeout(10_000, CooperativeCancellation = true)]
     public async Task SendAsync_NoPermissionYet_InstallsItBeforeRelaying()
     {
         await using var server = new TestTurnServer(IPAddress.Loopback);
@@ -136,7 +139,10 @@ public sealed class TurnAllocationTests
         );
 
         byte[] buffer = new byte[64];
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        using var timeout = new CancellationTokenSource(
+            TimeSpan.FromSeconds(5),
+            TimeProvider.System
+        );
         SocketReceiveFromResult arrived = await peer.ReceiveFromAsync(
             buffer,
             SocketFlags.None,
@@ -155,7 +161,7 @@ public sealed class TurnAllocationTests
     // RFC 8656 sections 11.4 and 12.4: a datagram with free bytes in front of it is framed there, a Send
     // indication before the channel is bound and ChannelData after, and the peer gets exactly the data.
     [TestMethod]
-    [Timeout(10_000)]
+    [Timeout(10_000, CooperativeCancellation = true)]
     public async Task SendInPlace_FramesInTheHeadroom_AndThePeerGetsTheData()
     {
         await using var server = new TestTurnServer(IPAddress.Loopback);
@@ -205,6 +211,7 @@ public sealed class TurnAllocationTests
             );
             await server.WhenChannelBound.WaitAsync(
                 TimeSpan.FromSeconds(5),
+                TimeProvider.System,
                 TestContext.CancellationToken
             );
         }
@@ -215,7 +222,7 @@ public sealed class TurnAllocationTests
 
     // RFC 8656 section 11.4: a Data indication from an address with no active permission is dropped.
     [TestMethod]
-    [Timeout(10_000)]
+    [Timeout(10_000, CooperativeCancellation = true)]
     public async Task ReceiveAsync_DataFromAnAddressWithoutPermission_IsDropped()
     {
         await using var server = new TestTurnServer(IPAddress.Loopback);
@@ -239,7 +246,7 @@ public sealed class TurnAllocationTests
                 SocketFlags.None,
                 new IPEndPoint(IPAddress.Any, 0)
             )
-            .WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken);
+            .WaitAsync(TimeSpan.FromSeconds(5), TimeProvider.System, TestContext.CancellationToken);
 
         await server.InjectDataAsync(
             new IPEndPoint(IPAddress.Parse("192.0.2.1"), 9),
@@ -250,7 +257,7 @@ public sealed class TurnAllocationTests
         (byte[] data, IPEndPoint source) = await received
             .Reader.ReadAsync(TestContext.CancellationToken)
             .AsTask()
-            .WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken);
+            .WaitAsync(TimeSpan.FromSeconds(5), TimeProvider.System, TestContext.CancellationToken);
         Assert.AreSequenceEqual("real"u8.ToArray(), data, "the forged datagram came first");
         Assert.AreEqual(peerEndPoint, source);
     }
@@ -258,7 +265,7 @@ public sealed class TurnAllocationTests
     // RFC 8656 section 8.3: a 437 to a Refresh means the allocation no longer exists. The relay's
     // receive loop then fails as a closed connection does, and sends are dropped.
     [TestMethod]
-    [Timeout(10_000)]
+    [Timeout(10_000, CooperativeCancellation = true)]
     public async Task Refresh_AllocationGone_FailsTheRelay()
     {
         var time = new FakeTimeProvider();
@@ -274,7 +281,11 @@ public sealed class TurnAllocationTests
                 received
                     .Reader.ReadAsync(TestContext.CancellationToken)
                     .AsTask()
-                    .WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken)
+                    .WaitAsync(
+                        TimeSpan.FromSeconds(5),
+                        TimeProvider.System,
+                        TestContext.CancellationToken
+                    )
         );
         Assert.IsInstanceOfType<IOException>(closed.InnerException);
         await allocation.SendAsync(
@@ -288,7 +299,7 @@ public sealed class TurnAllocationTests
     // RFC 8656 section 8: the refresh is due before the granted lifetime ends; a lifetime under two
     // minutes is refreshed at half, as libwebrtc does.
     [TestMethod]
-    [Timeout(10_000)]
+    [Timeout(10_000, CooperativeCancellation = true)]
     public async Task Refresh_ShortLifetime_IsDueAtHalfOfIt()
     {
         var time = new FakeTimeProvider();
@@ -299,12 +310,17 @@ public sealed class TurnAllocationTests
         time.Advance(TimeSpan.FromSeconds(29));
 
         // Deliberate: gives a refresh that was wrongly due the chance to reach the server.
-        await Task.Delay(200, TestContext.CancellationToken);
+        await Task.Delay(
+            TimeSpan.FromMilliseconds(200),
+            TimeProvider.System,
+            TestContext.CancellationToken
+        );
         Assert.AreEqual(0, server.Refreshes);
 
         time.Advance(TimeSpan.FromSeconds(1));
         await server.WhenRefreshed.WaitAsync(
             TimeSpan.FromSeconds(5),
+            TimeProvider.System,
             TestContext.CancellationToken
         );
         Assert.AreEqual(1, server.Refreshes);
@@ -313,7 +329,7 @@ public sealed class TurnAllocationTests
     // RFC 8656 section 7.4: a 437 to an Allocate is retried from another client port, three ports in
     // all, before giving up on the server.
     [TestMethod]
-    [Timeout(10_000)]
+    [Timeout(10_000, CooperativeCancellation = true)]
     [DataRow(2, true)]
     [DataRow(3, false)]
     public async Task AllocateAsync_AllocationMismatch_TriesAnotherClientPort(
@@ -343,7 +359,7 @@ public sealed class TurnAllocationTests
 
     // RFC 8489 section 10: a 300 sends the same request to the ALTERNATE-SERVER.
     [TestMethod]
-    [Timeout(10_000)]
+    [Timeout(10_000, CooperativeCancellation = true)]
     public async Task AllocateAsync_TryAlternate_AllocatesOnTheAlternateServer()
     {
         await using var alternate = new TestTurnServer(IPAddress.Loopback);
@@ -365,7 +381,7 @@ public sealed class TurnAllocationTests
     // RFC 8489 section 6.2.1: over UDP a request goes out Rc = 7 times, the RTO doubling from 500 ms,
     // and the last one is waited on for Rm = 16 RTOs: 39.5 s in all.
     [TestMethod]
-    [Timeout(10_000)]
+    [Timeout(10_000, CooperativeCancellation = true)]
     public async Task AllocateAsync_SilentServer_TransmitsSevenTimesOver39Point5Seconds()
     {
         var time = new FakeTimeProvider();
@@ -396,12 +412,20 @@ public sealed class TurnAllocationTests
         {
             _ = await silent
                 .ReceiveAsync(buffer)
-                .WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken);
+                .WaitAsync(
+                    TimeSpan.FromSeconds(5),
+                    TimeProvider.System,
+                    TestContext.CancellationToken
+                );
             time.Advance(wait);
         }
 
         TurnException failed = await Assert.ThrowsExactlyAsync<TurnException>(() =>
-            allocating.WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken)
+            allocating.WaitAsync(
+                TimeSpan.FromSeconds(5),
+                TimeProvider.System,
+                TestContext.CancellationToken
+            )
         );
         Assert.AreEqual(0, failed.Code);
         Assert.AreEqual(0, silent.Available, "no eighth transmission");
@@ -410,7 +434,7 @@ public sealed class TurnAllocationTests
     // RFC 8656 section 9: permissions last 300 s, so each is refreshed with CreatePermission before
     // then, whether or not its peer has a channel.
     [TestMethod]
-    [Timeout(10_000)]
+    [Timeout(10_000, CooperativeCancellation = true)]
     public async Task Maintenance_RefreshesPermissionsBeforeTheyLapse()
     {
         var time = new FakeTimeProvider();
@@ -430,21 +454,21 @@ public sealed class TurnAllocationTests
                 SocketFlags.None,
                 new IPEndPoint(IPAddress.Any, 0)
             )
-            .WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken);
+            .WaitAsync(TimeSpan.FromSeconds(5), TimeProvider.System, TestContext.CancellationToken);
 
-        using CancellationTokenSource guard = new(TimeSpan.FromSeconds(5));
+        using CancellationTokenSource guard = new(TimeSpan.FromSeconds(5), TimeProvider.System);
         time.Advance(TimeSpan.FromMinutes(4));
         while (server.CreatePermissions < 2)
         {
             // Deliberate: lets the refresh reach the server before checking again.
-            await Task.Delay(10, guard.Token);
+            await Task.Delay(TimeSpan.FromMilliseconds(10), TimeProvider.System, guard.Token);
         }
 
         Assert.AreEqual(2, server.CreatePermissions);
     }
 
     [TestMethod]
-    [Timeout(10_000)]
+    [Timeout(10_000, CooperativeCancellation = true)]
     public async Task ChannelBind_StaleNonce_RetriesWithTheFreshOne()
     {
         await using var server = new TestTurnServer(IPAddress.Loopback, staleNonces: 1);
@@ -459,6 +483,7 @@ public sealed class TurnAllocationTests
         await allocation.SendAsync("x"u8.ToArray(), peer, default, TestContext.CancellationToken);
         await server.WhenChannelBound.WaitAsync(
             TimeSpan.FromSeconds(5),
+            TimeProvider.System,
             TestContext.CancellationToken
         );
 
@@ -466,7 +491,7 @@ public sealed class TurnAllocationTests
     }
 
     [TestMethod]
-    [Timeout(10_000)]
+    [Timeout(10_000, CooperativeCancellation = true)]
     public async Task Maintenance_RefreshesTheAllocationAndBindingsBeforeTheyLapse()
     {
         var time = new FakeTimeProvider();
@@ -489,7 +514,11 @@ public sealed class TurnAllocationTests
             // Deliberate: retry pacing; sends repeat until the bind has taken effect, as ICE checks do.
             await Task.WhenAny(
                 server.WhenChannelData,
-                Task.Delay(20, TestContext.CancellationToken)
+                Task.Delay(
+                    TimeSpan.FromMilliseconds(20),
+                    TimeProvider.System,
+                    TestContext.CancellationToken
+                )
             );
         }
 
@@ -499,18 +528,22 @@ public sealed class TurnAllocationTests
         time.Advance(TimeSpan.FromMinutes(4));
         await server.WhenRefreshedBinding.WaitAsync(
             TimeSpan.FromSeconds(5),
+            TimeProvider.System,
             TestContext.CancellationToken
         );
 
         // A tick is skipped while the previous pass is still reading the server's answer, so the clock
         // keeps moving a tick at a time until the allocation refresh reaches the server.
-        using CancellationTokenSource guard = new(TimeSpan.FromSeconds(5));
+        using CancellationTokenSource guard = new(TimeSpan.FromSeconds(5), TimeProvider.System);
         while (!server.WhenRefreshed.IsCompleted)
         {
             time.Advance(TimeSpan.FromSeconds(30));
 
             // Deliberate: lets the allocation finish reading the answer before the clock moves again.
-            await Task.WhenAny(server.WhenRefreshed, Task.Delay(10, guard.Token));
+            await Task.WhenAny(
+                server.WhenRefreshed,
+                Task.Delay(TimeSpan.FromMilliseconds(10), TimeProvider.System, guard.Token)
+            );
         }
 
         Assert.IsGreaterThanOrEqualTo(2, server.ChannelBinds);
@@ -518,7 +551,7 @@ public sealed class TurnAllocationTests
     }
 
     [TestMethod]
-    [Timeout(10_000)]
+    [Timeout(10_000, CooperativeCancellation = true)]
     public async Task Dispose_ReleasesTheAllocation()
     {
         await using var server = new TestTurnServer(IPAddress.Loopback);
@@ -527,6 +560,7 @@ public sealed class TurnAllocationTests
         allocation.Dispose();
         await server.WhenDeallocated.WaitAsync(
             TimeSpan.FromSeconds(5),
+            TimeProvider.System,
             TestContext.CancellationToken
         );
 
@@ -536,7 +570,7 @@ public sealed class TurnAllocationTests
     // RFC 8656 section 7.4: once three client ports met a 437, the server is left alone for two
     // minutes, across ICE restarts.
     [TestMethod]
-    [Timeout(20_000)]
+    [Timeout(20_000, CooperativeCancellation = true)]
     public async Task Agent_AllocationMismatchOnEveryPort_LeavesTheServerAloneForTwoMinutes()
     {
         var time = new FakeTimeProvider();
@@ -560,7 +594,7 @@ public sealed class TurnAllocationTests
         agent.Start();
         await agent
             .WhenGatheredAsync(TimeSpan.FromMinutes(1), TestContext.CancellationToken)
-            .WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken);
+            .WaitAsync(TimeSpan.FromSeconds(5), TimeProvider.System, TestContext.CancellationToken);
         Assert.AreEqual(
             6,
             server.AllocateRequests,
@@ -571,19 +605,19 @@ public sealed class TurnAllocationTests
         agent.Restart(IceCredentials.Generate());
         await agent
             .WhenGatheredAsync(TimeSpan.FromMinutes(1), TestContext.CancellationToken)
-            .WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken);
+            .WaitAsync(TimeSpan.FromSeconds(5), TimeProvider.System, TestContext.CancellationToken);
         Assert.AreEqual(6, server.AllocateRequests, "held off within the two minutes");
 
         time.Advance(TimeSpan.FromSeconds(1));
         agent.Restart(IceCredentials.Generate());
         await agent
             .WhenGatheredAsync(TimeSpan.FromMinutes(1), TestContext.CancellationToken)
-            .WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken);
+            .WaitAsync(TimeSpan.FromSeconds(5), TimeProvider.System, TestContext.CancellationToken);
         Assert.AreEqual(12, server.AllocateRequests, "asked again after them");
     }
 
     [TestMethod]
-    [Timeout(30_000)]
+    [Timeout(30_000, CooperativeCancellation = true)]
     public async Task RelayPolicy_TwoAgents_ConnectThroughTurnAndCarryData()
     {
         await using var server = new TestTurnServer(IPAddress.Loopback);
@@ -645,7 +679,14 @@ public sealed class TurnAllocationTests
                 (byte[])[0x80, .. "media"u8],
                 cancellationToken: TestContext.CancellationToken
             );
-            await Task.WhenAny(data.Task, Task.Delay(50, TestContext.CancellationToken));
+            await Task.WhenAny(
+                data.Task,
+                Task.Delay(
+                    TimeSpan.FromMilliseconds(50),
+                    TimeProvider.System,
+                    TestContext.CancellationToken
+                )
+            );
         }
 
         Assert.AreSequenceEqual("media"u8.ToArray(), await data.Task);
@@ -703,7 +744,7 @@ public sealed class TurnAllocationTests
     // (SHA-256), echoed with the list, and MESSAGE-INTEGRITY-SHA256 on every request after; with the
     // username anonymity bit, USERHASH in place of USERNAME. The refresh, permission and bind all pass.
     [TestMethod]
-    [Timeout(10_000)]
+    [Timeout(10_000, CooperativeCancellation = true)]
     [DataRow(TurnSecurity.Sha256, false)]
     [DataRow(TurnSecurity.Sha256Anonymous, true)]
     public async Task PasswordAlgorithms_AuthenticateWithSha256(
@@ -727,6 +768,7 @@ public sealed class TurnAllocationTests
         );
         await server.WhenChannelBound.WaitAsync(
             TimeSpan.FromSeconds(5),
+            TimeProvider.System,
             TestContext.CancellationToken
         );
 
@@ -737,7 +779,7 @@ public sealed class TurnAllocationTests
     // Section 9.2.5: a cookie announcing password algorithms with no list means it was stripped on the
     // way (section 9.2.1), and a list with nothing this side has leaves no key to use; neither is answered.
     [TestMethod]
-    [Timeout(10_000)]
+    [Timeout(10_000, CooperativeCancellation = true)]
     [DataRow(TurnSecurity.StrippedAlgorithms)]
     [DataRow(TurnSecurity.UnknownAlgorithm)]
     public async Task PasswordAlgorithms_UnusableChallenge_IsNotAnswered(TurnSecurity security)
@@ -756,7 +798,10 @@ public sealed class TurnAllocationTests
     private static async Task<byte[]> ReceiveSkippingPingsAsync(Socket socket)
     {
         byte[] buffer = new byte[64];
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        using var timeout = new CancellationTokenSource(
+            TimeSpan.FromSeconds(5),
+            TimeProvider.System
+        );
         while (true)
         {
             SocketReceiveFromResult result = await socket.ReceiveFromAsync(

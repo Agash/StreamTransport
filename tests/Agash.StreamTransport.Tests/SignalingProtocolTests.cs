@@ -64,12 +64,12 @@ public sealed class SignalingProtocolTests
     [TestMethod]
     public void Coturn_MintsTurnRestEphemeralCredentials()
     {
-        const string secret = "topsecret";
+        const string Secret = "topsecret";
         var clock = new FixedClock(DateTimeOffset.FromUnixTimeSeconds(1_000_000));
         var provider = new CoturnSharedSecretIceServerProvider(
             stunUrls: ["stun:turn.example.com:3478"],
             turnUrls: ["turn:turn.example.com:3478?transport=udp"],
-            sharedSecret: secret,
+            sharedSecret: Secret,
             credentialLifetime: TimeSpan.FromSeconds(600),
             timeProvider: clock
         );
@@ -82,7 +82,7 @@ public sealed class SignalingProtocolTests
         Assert.AreEqual("1000600", turn.Username, "username is the unix expiry (now + lifetime).");
 
         string expected = Convert.ToBase64String(
-            HMACSHA1.HashData(Encoding.UTF8.GetBytes(secret), Encoding.UTF8.GetBytes("1000600"))
+            HMACSHA1.HashData(Encoding.UTF8.GetBytes(Secret), Encoding.UTF8.GetBytes("1000600"))
         );
         Assert.AreEqual(expected, turn.Credential);
         Assert.Contains(

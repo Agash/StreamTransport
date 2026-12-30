@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace Agash.StreamTransport;
 
 /// <summary>Counters of a session's media, for telemetry.</summary>
@@ -22,6 +24,7 @@ namespace Agash.StreamTransport;
 /// How much later than its slot audio plays: <see cref="IMediaSession.AudioOutputOffset"/> when set, else
 /// the video output's reported latency less the audio output's, so both reach the viewer together.
 /// </param>
+[StructLayout(LayoutKind.Auto)]
 public readonly record struct MediaSessionStatistics(
     int VideoFramesSent,
     int AudioFramesSent,

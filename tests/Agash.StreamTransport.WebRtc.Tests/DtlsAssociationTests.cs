@@ -13,9 +13,9 @@ public sealed class DtlsAssociationTests
 {
     private const string OfferTlsId = "abc3de65cddef001be82aa";
 
-    private static readonly RtcCertificate Certificate = RtcCertificate.Generate();
+    private static readonly RtcCertificate _certificate = RtcCertificate.Generate();
 
-    private static readonly SdpCodec Opus = new(111, "opus", 48000, 2, FormatParameters: null, []);
+    private static readonly SdpCodec _opus = new(111, "opus", 48000, 2, FormatParameters: null, []);
 
     [TestMethod]
     public async Task Offer_CarriesTlsId_OnTheTransportSectionOnly()
@@ -135,25 +135,25 @@ public sealed class DtlsAssociationTests
     [TestMethod]
     public void Reader_SeveralFingerprints_KeepsEveryUsableOne()
     {
-        var sha512 = DtlsFingerprint.Compute(Certificate.Certificate, HashAlgorithmName.SHA512);
+        var sha512 = DtlsFingerprint.Compute(_certificate.Certificate, HashAlgorithmName.SHA512);
         string sdp = Offer(tlsId: null)
             .Replace(
-                $"a=fingerprint:{Certificate.Fingerprint}",
-                $"a=fingerprint:{Certificate.Fingerprint}\r\na=fingerprint:{sha512}\r\na=fingerprint:md5 AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89",
+                $"a=fingerprint:{_certificate.Fingerprint}",
+                $"a=fingerprint:{_certificate.Fingerprint}\r\na=fingerprint:{sha512}\r\na=fingerprint:md5 AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89",
                 StringComparison.Ordinal
             );
 
         Assert.IsTrue(SdpReader.TryParse(sdp, out SdpDescription description));
         Assert.AreSequenceEqual(
-            new[] { Certificate.Fingerprint, sha512 },
-            description.Media[0].Fingerprints.ToArray(),
+            [_certificate.Fingerprint, sha512],
+            [.. description.Media[0].Fingerprints],
             Microsoft.VisualStudio.TestTools.UnitTesting.SequenceOrder.InAnyOrder
         );
         Assert.Contains($"a=fingerprint:{sha512}\r\n", SdpWriter.Write(description));
 
         string md5Only = Offer(tlsId: null)
             .Replace(
-                $"a=fingerprint:{Certificate.Fingerprint}",
+                $"a=fingerprint:{_certificate.Fingerprint}",
                 "a=fingerprint:md5 AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89",
                 StringComparison.Ordinal
             );
@@ -164,10 +164,10 @@ public sealed class DtlsAssociationTests
         new(
             new PeerConnectionOptions
             {
-                Media = [new MediaLine("0", SdpMediaKind.Audio, 0xA1, [Opus])],
+                Media = [new MediaLine("0", SdpMediaKind.Audio, 0xA1, [_opus])],
                 SocketFactory = new InMemoryIceNetwork().Factory(IPAddress.Parse(address)),
             },
-            Certificate
+            _certificate
         );
 
     private static SdpDescription Parse(string sdp)
@@ -194,7 +194,7 @@ public sealed class DtlsAssociationTests
                 "c=IN IP4 0.0.0.0",
                 "a=ice-ufrag:abcd",
                 "a=ice-pwd:0123456789abcdef0123456789",
-                $"a=fingerprint:{(certificate ?? Certificate).Fingerprint}",
+                $"a=fingerprint:{(certificate ?? _certificate).Fingerprint}",
                 $"a=setup:{setup}",
                 tlsId is null ? null : $"a=tls-id:{tlsId}",
                 "a=mid:0",

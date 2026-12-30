@@ -13,10 +13,10 @@ public sealed class SrtpCmTransformTests
         "800F1234DECAFBADCAFEBABE" + "4E55DC4CE79978D88CA4D215949D2402" + "B78D6ACC99EA179B8DBB";
 
     // The master key and salt of the RFC 3711 appendix B.3 derivation and the libsrtp driver test.
-    private static readonly byte[] MasterKey = Convert.FromHexString(
+    private static readonly byte[] _masterKey = Convert.FromHexString(
         "E1F97A0D3E018BE0D64FA32C06DE4139"
     );
-    private static readonly byte[] MasterSalt = Convert.FromHexString(
+    private static readonly byte[] _masterSalt = Convert.FromHexString(
         "0EC675AD498AFEEBB6960B3AABE6"
     );
 
@@ -54,7 +54,7 @@ public sealed class SrtpCmTransformTests
         byte[] plaintext = Convert.FromHexString(ReferencePlaintext);
         byte[] buffer = new byte[plaintext.Length + SrtpCmTransform.TagLength];
         plaintext.CopyTo(buffer, 0);
-        using var transform = new SrtpCmTransform(MasterKey, MasterSalt);
+        using var transform = new SrtpCmTransform(_masterKey, _masterSalt);
 
         int length = transform.ProtectRtp(0, buffer, plaintext.Length, cryptex: false);
 
@@ -65,7 +65,7 @@ public sealed class SrtpCmTransformTests
     public void UnprotectRtp_LibsrtpReferencePacket_RecoversPlaintext()
     {
         byte[] buffer = Convert.FromHexString(ReferenceProtected);
-        using var transform = new SrtpCmTransform(MasterKey, MasterSalt);
+        using var transform = new SrtpCmTransform(_masterKey, _masterSalt);
 
         bool ok = transform.UnprotectRtp(0, buffer, buffer.Length, out int length);
 
@@ -79,7 +79,7 @@ public sealed class SrtpCmTransformTests
         byte[] buffer = new byte[12 + 20 + SrtpCmTransform.TagLength];
         buffer[0] = 0x80;
         buffer[11] = 7;
-        using var transform = new SrtpCmTransform(MasterKey, MasterSalt);
+        using var transform = new SrtpCmTransform(_masterKey, _masterSalt);
         int length = transform.ProtectRtp(3, buffer, 32, cryptex: false);
 
         Assert.IsFalse(transform.UnprotectRtp(4, buffer, length, out _));
@@ -91,7 +91,7 @@ public sealed class SrtpCmTransformTests
     {
         byte[] buffer = new byte[12 + 20 + SrtpCmTransform.TagLength];
         buffer[0] = 0x80;
-        using var transform = new SrtpCmTransform(MasterKey, MasterSalt);
+        using var transform = new SrtpCmTransform(_masterKey, _masterSalt);
         int length = transform.ProtectRtp(0, buffer, 32, cryptex: false);
         buffer[15] ^= 0x40;
 
@@ -106,7 +106,7 @@ public sealed class SrtpCmTransformTests
         );
         byte[] buffer = new byte[rtcp.Length + 14];
         rtcp.CopyTo(buffer, 0);
-        using var transform = new SrtpCmTransform(MasterKey, MasterSalt);
+        using var transform = new SrtpCmTransform(_masterKey, _masterSalt);
 
         int length = transform.ProtectRtcp(9, buffer, rtcp.Length);
         byte[] tampered = (byte[])buffer.Clone();

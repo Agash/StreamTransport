@@ -10,7 +10,7 @@ namespace Agash.StreamTransport.WebRtc.Tests;
 [TestClass]
 public sealed class DtlsReassociationTests
 {
-    private static readonly SdpCodec H264 = new(
+    private static readonly SdpCodec _h264 = new(
         96,
         "H264",
         90000,
@@ -25,7 +25,7 @@ public sealed class DtlsReassociationTests
     // certificate; the answerer agrees with a new tls-id of its own (section 5.2). Both sides end on the
     // new association, authenticated by the new certificate, and media keeps flowing both ways.
     [TestMethod]
-    [Timeout(60_000)]
+    [Timeout(60_000, CooperativeCancellation = true)]
     public async Task Renewal_MovesMediaToANewAssociation()
     {
         InMemoryIceNetwork network = new();
@@ -53,7 +53,11 @@ public sealed class DtlsReassociationTests
         Assert.AreEqual(SdpSetup.ActPass, offer.Media[0].Setup);
         Assert.AreNotEqual(firstAnswer.Media[0].TlsId, answer.Media[0].TlsId);
         await Task.WhenAll(aRenewed.Task, bRenewed.Task)
-            .WaitAsync(TimeSpan.FromSeconds(30), TestContext.CancellationToken);
+            .WaitAsync(
+                TimeSpan.FromSeconds(30),
+                TimeProvider.System,
+                TestContext.CancellationToken
+            );
         Assert.AreEqual(PeerConnectionState.Connected, a.State);
         Assert.AreEqual(PeerConnectionState.Connected, b.State);
 
@@ -64,7 +68,7 @@ public sealed class DtlsReassociationTests
     // Section 5.5: a peer that answers with the tls-id it had keeps the association; nothing moves, and
     // the offerer goes on with the certificate it had.
     [TestMethod]
-    [Timeout(60_000)]
+    [Timeout(60_000, CooperativeCancellation = true)]
     public async Task Renewal_ThePeerDeclines_KeepsTheAssociation()
     {
         InMemoryIceNetwork network = new();
@@ -106,7 +110,7 @@ public sealed class DtlsReassociationTests
         new(
             new PeerConnectionOptions
             {
-                Media = [new MediaLine("0", SdpMediaKind.Video, ssrc, [H264])],
+                Media = [new MediaLine("0", SdpMediaKind.Video, ssrc, [_h264])],
                 SocketFactory = network.Factory(IPAddress.Parse(address)),
             },
             certificate
@@ -125,14 +129,18 @@ public sealed class DtlsReassociationTests
         }
 
         to.RtpReceived += OnRtp;
-        using PeriodicTimer frames = new(TimeSpan.FromMilliseconds(20));
+        using PeriodicTimer frames = new(TimeSpan.FromMilliseconds(20), TimeProvider.System);
         for (uint i = 0; !arrived.Task.IsCompleted && i < 500; i++)
         {
             _ = await frames.WaitForNextTickAsync(TestContext.CancellationToken);
             _ = from.TrySendRtp(96, ssrc, i * 3000, marker: true, [0x65, 1, 2, 3]);
         }
 
-        await arrived.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.CancellationToken);
+        await arrived.Task.WaitAsync(
+            TimeSpan.FromSeconds(10),
+            TimeProvider.System,
+            TestContext.CancellationToken
+        );
         to.RtpReceived -= OnRtp;
     }
 
@@ -155,7 +163,11 @@ public sealed class DtlsReassociationTests
         b.SetRemoteDescription(a.CreateOffer(), SdpType.Offer);
         SdpDescription answer = b.CreateAnswer();
         a.SetRemoteDescription(answer, SdpType.Answer);
-        await connected.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.CancellationToken);
+        await connected.Task.WaitAsync(
+            TimeSpan.FromSeconds(30),
+            TimeProvider.System,
+            TestContext.CancellationToken
+        );
         a.StateChanged -= OnState;
         b.StateChanged -= OnState;
         return answer;

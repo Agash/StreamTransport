@@ -1,6 +1,9 @@
+using System.Runtime.InteropServices;
+
 namespace Agash.StreamTransport.Media;
 
 /// <summary>An IOSurface (macOS), shared with Metal, Core Video and VideoToolbox.</summary>
+[StructLayout(LayoutKind.Auto)]
 public readonly record struct IOSurfaceImage
 {
     /// <summary>Initializes a new instance of the <see cref="IOSurfaceImage"/> struct: an IOSurface.</summary>

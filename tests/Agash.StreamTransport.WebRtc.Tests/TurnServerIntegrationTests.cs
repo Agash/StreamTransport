@@ -17,7 +17,7 @@ public sealed class TurnServerIntegrationTests
     [DataRow(TurnTransport.Udp)]
     [DataRow(TurnTransport.Tcp)]
     [DataRow(TurnTransport.Tls)]
-    [Timeout(30_000)]
+    [Timeout(30_000, CooperativeCancellation = true)]
     public async Task Allocate_RealServer_EveryFamilyAndTransport(TurnTransport transport)
     {
         TurnServer server = Server(transport);
@@ -39,7 +39,7 @@ public sealed class TurnServerIntegrationTests
     }
 
     [TestMethod]
-    [Timeout(30_000)]
+    [Timeout(30_000, CooperativeCancellation = true)]
     public async Task RelayPolicy_RealServer_TwoAgentsConnect()
     {
         TurnServer server = Server(TurnTransport.Udp);

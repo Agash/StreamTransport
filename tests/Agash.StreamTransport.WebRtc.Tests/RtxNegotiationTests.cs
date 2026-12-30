@@ -9,9 +9,9 @@ namespace Agash.StreamTransport.WebRtc.Tests;
 [TestClass]
 public sealed class RtxNegotiationTests
 {
-    private static readonly RtcCertificate Certificate = RtcCertificate.Generate();
+    private static readonly RtcCertificate _certificate = RtcCertificate.Generate();
 
-    private static readonly SdpCodec H264 = new(
+    private static readonly SdpCodec _h264 = new(
         96,
         "H264",
         90000,
@@ -52,20 +52,17 @@ public sealed class RtxNegotiationTests
     {
         await using var offerer = new PeerConnection(
             Options(0xAAAA_0001, 0xAAAA_0002),
-            Certificate
+            _certificate
         );
         await using var answerer = new PeerConnection(
             Options(0xBBBB_0001, 0xBBBB_0002),
-            Certificate
+            _certificate
         );
 
         answerer.SetRemoteDescription(offerer.CreateOffer(), SdpType.Offer);
         SdpMediaDescription answered = answerer.CreateAnswer().Media[0];
 
-        Assert.AreSequenceEqual(
-            new[] { 96, 97 },
-            answered.Codecs.Select(static c => c.PayloadType).ToArray()
-        );
+        Assert.AreSequenceEqual([96, 97], [.. answered.Codecs.Select(static c => c.PayloadType)]);
         Assert.AreEqual(96, Rtx.Repairs(answered.Codecs[1]));
         Assert.AreEqual(0xBBBB_0002u, answered.RtxSsrc);
     }
@@ -75,11 +72,11 @@ public sealed class RtxNegotiationTests
     {
         await using var offerer = new PeerConnection(
             Options(0xAAAA_0001, 0xAAAA_0002),
-            Certificate
+            _certificate
         );
         await using var answerer = new PeerConnection(
             Options(0xBBBB_0001, rtxSsrc: null),
-            Certificate
+            _certificate
         );
 
         answerer.SetRemoteDescription(offerer.CreateOffer(), SdpType.Offer);
@@ -93,7 +90,7 @@ public sealed class RtxNegotiationTests
     // the same sequence number and payload type. Also when the sender's description names no SSRCs, as
     // SFU-style servers answer, and the receiver learns them from the packets' payload types.
     [TestMethod]
-    [Timeout(60_000)]
+    [Timeout(60_000, CooperativeCancellation = true)]
     [DataRow(true)]
     [DataRow(false)]
     public async Task LostPacket_IsRecoveredThroughNackAndRtx(bool ssrcsSignalled)
@@ -107,7 +104,7 @@ public sealed class RtxNegotiationTests
                 Media = senderOptions.Media,
                 SocketFactory = network.Factory(IPAddress.Parse("10.0.0.1")),
             },
-            Certificate
+            _certificate
         );
         await using var receiver = new PeerConnection(
             new PeerConnectionOptions
@@ -115,7 +112,7 @@ public sealed class RtxNegotiationTests
                 Media = receiverOptions.Media,
                 SocketFactory = network.Factory(IPAddress.Parse("10.0.0.2")),
             },
-            Certificate
+            _certificate
         );
         sender.LocalIceCandidate += (_, item) => receiver.AddRemoteIceCandidate(item);
         receiver.LocalIceCandidate += (_, item) => sender.AddRemoteIceCandidate(item);
@@ -142,7 +139,11 @@ public sealed class RtxNegotiationTests
 
         receiver.SetRemoteDescription(offer, SdpType.Offer);
         sender.SetRemoteDescription(receiver.CreateAnswer(), SdpType.Answer);
-        await connected.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.CancellationToken);
+        await connected.Task.WaitAsync(
+            TimeSpan.FromSeconds(30),
+            TimeProvider.System,
+            TestContext.CancellationToken
+        );
 
         // The network loses the fifth media packet the sender sends, once. RTP headers travel in the
         // clear under SRTP, so the payload type and sequence number are readable here.
@@ -182,7 +183,11 @@ public sealed class RtxNegotiationTests
             );
         }
 
-        await recovered.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.CancellationToken);
+        await recovered.Task.WaitAsync(
+            TimeSpan.FromSeconds(10),
+            TimeProvider.System,
+            TestContext.CancellationToken
+        );
 
         Assert.IsGreaterThanOrEqualTo(0, lost);
         Assert.Contains(((ushort)lost, (byte)96), received, "the repair arrives as the original");
@@ -205,7 +210,7 @@ public sealed class RtxNegotiationTests
                     "0",
                     SdpMediaKind.Video,
                     ssrc,
-                    rtxSsrc is null ? [H264] : [H264, Rtx.For(97, 96)]
+                    rtxSsrc is null ? [_h264] : [_h264, Rtx.For(97, 96)]
                 )
                 {
                     RtxSsrc = rtxSsrc,
@@ -222,10 +227,10 @@ public sealed class RtxNegotiationTests
                 {
                     Kind = SdpMediaKind.Video,
                     Mid = "0",
-                    Codecs = rtxSsrc is null ? [H264] : [H264, Rtx.For(97, 96)],
+                    Codecs = rtxSsrc is null ? [_h264] : [_h264, Rtx.For(97, 96)],
                     IceUfrag = "ufrag",
                     IcePwd = "passwordpasswordpassword",
-                    Fingerprints = [Certificate.Fingerprint],
+                    Fingerprints = [_certificate.Fingerprint],
                     Ssrc = ssrc,
                     RtxSsrc = rtxSsrc,
                     Cname = "test",

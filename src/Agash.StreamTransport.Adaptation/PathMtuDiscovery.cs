@@ -299,9 +299,9 @@ public sealed class PathMtuDiscovery
     }
 
     // Loss bursts, and how many could be explained by a smaller path MTU.
-    private sealed class BlackHoleDetector
+    private sealed class BlackHoleDetector(int baseSize)
     {
-        private readonly int _baseSize;
+        private readonly int _baseSize = baseSize;
         private readonly List<int> _suspicious = [with(BlackHoleThreshold + 1)];
 
         // The burst being gathered: its newest packet and smallest size.
@@ -311,13 +311,7 @@ public sealed class PathMtuDiscovery
         // The newest acknowledged packet as large as any acknowledged since the last suspicious burst, and
         // that size (the base size when none).
         private long _largestAfterLoss;
-        private int _acknowledgedSize;
-
-        public BlackHoleDetector(int baseSize)
-        {
-            _baseSize = baseSize;
-            _acknowledgedSize = baseSize;
-        }
+        private int _acknowledgedSize = baseSize;
 
         public void Reset()
         {

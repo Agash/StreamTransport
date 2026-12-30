@@ -11,7 +11,7 @@ namespace Agash.StreamTransport.Linux.Tests;
 [OSCondition(OperatingSystems.Linux)]
 public sealed class VisiblePictureTests
 {
-    private static readonly VulkanVideoProcessorFactory Factory = new();
+    private static readonly VulkanVideoProcessorFactory _factory = new();
 
     [TestMethod]
     [DataRow(PixelFormat.Bgra, PixelFormat.Nv12, false)]
@@ -100,7 +100,7 @@ public sealed class VisiblePictureTests
     )
     {
         VulkanEngine engine = TestDmaBufs.Engine;
-        using IVideoProcessor processor = Factory.Create(
+        using IVideoProcessor processor = _factory.Create(
             new VideoStreamDescription(
                 fromMemory ? VideoStorageKind.Cpu : VideoStorageKind.DmaBuf,
                 from,

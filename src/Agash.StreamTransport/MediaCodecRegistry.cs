@@ -11,42 +11,47 @@ namespace Agash.StreamTransport;
 /// by rank. A factory that fails to make what it said it could is logged and the next one is tried, so a
 /// driver that refuses at runtime falls back to the next backend.
 /// </summary>
-public sealed partial class MediaCodecRegistry
+/// <param name="videoEncoders">Video encoder factories.</param>
+/// <param name="videoDecoders">Video decoder factories.</param>
+/// <param name="videoProcessors">Video processor factories.</param>
+/// <param name="audioEncoders">Audio encoder factories.</param>
+/// <param name="audioDecoders">Audio decoder factories.</param>
+/// <param name="logger">The logger.</param>
+public sealed partial class MediaCodecRegistry(
+    IEnumerable<IVideoEncoderFactory> videoEncoders,
+    IEnumerable<IVideoDecoderFactory> videoDecoders,
+    IEnumerable<IVideoProcessorFactory> videoProcessors,
+    IEnumerable<IAudioEncoderFactory> audioEncoders,
+    IEnumerable<IAudioDecoderFactory> audioDecoders,
+    ILogger<MediaCodecRegistry>? logger = null
+)
 {
     // What a decoder of an alpha layer is asked to produce: frames with alpha, in memory.
-    private static readonly VideoConstraints AlphaOutput = VideoConstraints.Cpu(
+    private static readonly VideoConstraints _alphaOutput = VideoConstraints.Cpu(
         PixelFormat.Yuva420
     );
-    private readonly ImmutableArray<IVideoEncoderFactory> _videoEncoders;
-    private readonly ImmutableArray<IVideoDecoderFactory> _videoDecoders;
-    private readonly ImmutableArray<IVideoProcessorFactory> _videoProcessors;
-    private readonly ImmutableArray<IAudioEncoderFactory> _audioEncoders;
-    private readonly ImmutableArray<IAudioDecoderFactory> _audioDecoders;
-    private readonly ILogger<MediaCodecRegistry> _logger;
-
-    /// <summary>Initializes a new instance of the <see cref="MediaCodecRegistry"/> class: a registry of the given factories.</summary>
-    /// <param name="videoEncoders">Video encoder factories.</param>
-    /// <param name="videoDecoders">Video decoder factories.</param>
-    /// <param name="videoProcessors">Video processor factories.</param>
-    /// <param name="audioEncoders">Audio encoder factories.</param>
-    /// <param name="audioDecoders">Audio decoder factories.</param>
-    /// <param name="logger">The logger.</param>
-    public MediaCodecRegistry(
-        IEnumerable<IVideoEncoderFactory> videoEncoders,
-        IEnumerable<IVideoDecoderFactory> videoDecoders,
-        IEnumerable<IVideoProcessorFactory> videoProcessors,
-        IEnumerable<IAudioEncoderFactory> audioEncoders,
-        IEnumerable<IAudioDecoderFactory> audioDecoders,
-        ILogger<MediaCodecRegistry>? logger = null
-    )
-    {
-        _videoEncoders = [.. videoEncoders.OrderByDescending(static f => f.Rank)];
-        _videoDecoders = [.. videoDecoders.OrderByDescending(static f => f.Rank)];
-        _videoProcessors = [.. videoProcessors.OrderByDescending(static f => f.Rank)];
-        _audioEncoders = [.. audioEncoders.OrderByDescending(static f => f.Rank)];
-        _audioDecoders = [.. audioDecoders.OrderByDescending(static f => f.Rank)];
-        _logger = logger ?? NullLogger<MediaCodecRegistry>.Instance;
-    }
+    private readonly ImmutableArray<IVideoEncoderFactory> _videoEncoders =
+    [
+        .. videoEncoders.OrderByDescending(static f => f.Rank),
+    ];
+    private readonly ImmutableArray<IVideoDecoderFactory> _videoDecoders =
+    [
+        .. videoDecoders.OrderByDescending(static f => f.Rank),
+    ];
+    private readonly ImmutableArray<IVideoProcessorFactory> _videoProcessors =
+    [
+        .. videoProcessors.OrderByDescending(static f => f.Rank),
+    ];
+    private readonly ImmutableArray<IAudioEncoderFactory> _audioEncoders =
+    [
+        .. audioEncoders.OrderByDescending(static f => f.Rank),
+    ];
+    private readonly ImmutableArray<IAudioDecoderFactory> _audioDecoders =
+    [
+        .. audioDecoders.OrderByDescending(static f => f.Rank),
+    ];
+    private readonly ILogger<MediaCodecRegistry> _logger = logger
+        ?? NullLogger<MediaCodecRegistry>.Instance;
 
     /// <summary>Whether some registered factory encodes the codec.</summary>
     /// <param name="codec">The codec.</param>
@@ -84,7 +89,7 @@ public sealed partial class MediaCodecRegistry
     /// <returns>True when alpha sent as a layer of it can be received.</returns>
     public bool CanDecodeAlphaLayer(VideoCodecId codec) =>
         _videoDecoders.Any(factory =>
-            factory.QueryCapabilities(new VideoCodecFormat(codec), AlphaOutput)
+            factory.QueryCapabilities(new VideoCodecFormat(codec), _alphaOutput)
                 is { DecodesAlphaLayer: true }
         );
 

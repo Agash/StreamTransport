@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace Agash.StreamTransport.Adaptation;
 
 /// <summary>
@@ -8,6 +10,7 @@ namespace Agash.StreamTransport.Adaptation;
 /// <param name="PacingBitsPerSecond">The rate the pacer drains at, above the target to absorb frame bursts.</param>
 /// <param name="SmoothedRoundTrip">The smoothed round trip, or zero before one was measured.</param>
 /// <param name="MinimumRoundTrip">The least round trip seen, the propagation floor, or zero.</param>
+[StructLayout(LayoutKind.Auto)]
 public readonly record struct CapacityEstimate(
     long TargetBitsPerSecond,
     long PacingBitsPerSecond,

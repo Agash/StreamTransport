@@ -9,11 +9,11 @@ namespace Agash.StreamTransport.WebRtc.Tests;
 [TestClass]
 public sealed class DiffServTests
 {
-    private static readonly RtcCertificate Certificate = RtcCertificate.Generate();
+    private static readonly RtcCertificate _certificate = RtcCertificate.Generate();
 
-    private static readonly SdpCodec Opus = new(111, "opus", 48000, 2, FormatParameters: null, []);
+    private static readonly SdpCodec _opus = new(111, "opus", 48000, 2, FormatParameters: null, []);
 
-    private static readonly SdpCodec H264 = new(
+    private static readonly SdpCodec _h264 = new(
         96,
         "H264",
         90000,
@@ -53,7 +53,7 @@ public sealed class DiffServTests
     // A session marks its media and nothing else: RTP by what it carries, STUN, DTLS and RTCP not at all;
     // at Low priority nothing is marked.
     [TestMethod]
-    [Timeout(60_000)]
+    [Timeout(60_000, CooperativeCancellation = true)]
     [DataRow(NetworkPriority.Medium)]
     [DataRow(NetworkPriority.Low)]
     public async Task Session_MarksMediaByWhatItCarries(NetworkPriority priority)
@@ -80,9 +80,13 @@ public sealed class DiffServTests
         };
         receiver.SetRemoteDescription(sender.CreateOffer(), SdpType.Offer);
         sender.SetRemoteDescription(receiver.CreateAnswer(), SdpType.Answer);
-        await connected.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.CancellationToken);
+        await connected.Task.WaitAsync(
+            TimeSpan.FromSeconds(30),
+            TimeProvider.System,
+            TestContext.CancellationToken
+        );
 
-        using PeriodicTimer frames = new(TimeSpan.FromMilliseconds(20));
+        using PeriodicTimer frames = new(TimeSpan.FromMilliseconds(20), TimeProvider.System);
         for (uint i = 0; i < 10; i++)
         {
             _ = await frames.WaitForNextTickAsync(TestContext.CancellationToken);
@@ -117,12 +121,12 @@ public sealed class DiffServTests
             {
                 Media =
                 [
-                    new MediaLine("0", SdpMediaKind.Audio, audio, [Opus]),
-                    new MediaLine("1", SdpMediaKind.Video, video, [H264]),
+                    new MediaLine("0", SdpMediaKind.Audio, audio, [_opus]),
+                    new MediaLine("1", SdpMediaKind.Video, video, [_h264]),
                 ],
                 SocketFactory = network.Factory(IPAddress.Parse(address)),
                 NetworkPriority = priority,
             },
-            Certificate
+            _certificate
         );
 }

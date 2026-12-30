@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Agash.StreamTransport.Adaptation;
 
 namespace Agash.StreamTransport;
@@ -15,6 +16,7 @@ namespace Agash.StreamTransport;
 /// This side's wall clock less the peer's, as estimated from the peer's sender reports and the round trip;
 /// null before the first report. It places the peer's capture times on this side's clock.
 /// </param>
+[StructLayout(LayoutKind.Auto)]
 public readonly record struct TransportStatistics(
     CapacityEstimate Capacity,
     double LossRate,

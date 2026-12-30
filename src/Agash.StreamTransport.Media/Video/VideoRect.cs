@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace Agash.StreamTransport.Media;
 
 /// <summary>A rectangle in pixels.</summary>
@@ -5,6 +7,7 @@ namespace Agash.StreamTransport.Media;
 /// <param name="Y">Top edge.</param>
 /// <param name="Width">Width.</param>
 /// <param name="Height">Height.</param>
+[StructLayout(LayoutKind.Auto)]
 public readonly record struct VideoRect(int X, int Y, int Width, int Height)
 {
     /// <summary>The whole of a size.</summary>

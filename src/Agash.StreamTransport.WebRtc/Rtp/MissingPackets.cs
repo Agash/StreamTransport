@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace Agash.StreamTransport.WebRtc.Rtp;
 
 /// <summary>
@@ -131,5 +133,6 @@ internal sealed class MissingPackets
         }
     }
 
+    [StructLayout(LayoutKind.Auto)]
     private readonly record struct Request(int Retries, long LastSentMicros);
 }

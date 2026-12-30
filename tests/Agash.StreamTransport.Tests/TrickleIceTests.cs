@@ -46,14 +46,14 @@ public sealed class TrickleIceTests
     public void TryParse_ReadsTheRfc9725Example()
     {
         // RFC 9725 figure 3, its candidate lines unfolded.
-        const string body =
+        const string Body =
             "a=group:BUNDLE 0 1\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=mid:0\r\na=ice-ufrag:EsAw\r\n"
             + "a=ice-pwd:P2uYro0UCOQ4zxjKXaWCBui1\r\n"
             + "a=candidate:1387637174 1 udp 2122260223 192.0.2.1 61764 typ host generation 0 ufrag EsAw network-id 1\r\n"
             + "a=candidate:3471623853 1 udp 2122194687 198.51.100.2 61765 typ host generation 0 ufrag EsAw network-id 2\r\n"
             + "a=end-of-candidates\r\n";
 
-        Assert.IsTrue(TrickleIceFragment.TryParse(body, out TrickleIceFragment fragment));
+        Assert.IsTrue(TrickleIceFragment.TryParse(Body, out TrickleIceFragment fragment));
         Assert.AreEqual("EsAw", fragment.UsernameFragment);
         Assert.AreEqual("0", fragment.Mid);
         Assert.HasCount(2, fragment.Candidates);
@@ -118,13 +118,13 @@ public sealed class TrickleIceTests
             "0",
             [Cellular]
         );
-        const string answer =
+        const string Answer =
             "v=0\r\ns=-\r\nm=video 9 UDP/TLS/RTP/SAVPF 96\r\na=mid:0\r\na=ice-ufrag:OldU\r\n"
             + "a=ice-pwd:OldPasswordOldPassword\r\na=candidate:1 1 udp 1 192.0.2.1 1 typ host\r\n"
             + "a=end-of-candidates\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=mid:1\r\n"
             + "a=ice-ufrag:OldU\r\na=ice-pwd:OldPasswordOldPassword\r\n";
 
-        string applied = restart.ApplyTo(answer);
+        string applied = restart.ApplyTo(Answer);
 
         Assert.AreEqual(
             "v=0\r\ns=-\r\nm=video 9 UDP/TLS/RTP/SAVPF 96\r\na=mid:0\r\na=ice-ufrag:NewU\r\n"
@@ -136,8 +136,8 @@ public sealed class TrickleIceTests
             applied
         );
         Assert.AreSequenceEqual(
-            new[] { "candidate:1 1 udp 2130706431 192.0.2.1 50000 typ host" },
-            TrickleIceFragment.FromFirstSection(Offer).Candidates.ToArray()
+            ["candidate:1 1 udp 2130706431 192.0.2.1 50000 typ host"],
+            [.. TrickleIceFragment.FromFirstSection(Offer).Candidates]
         );
     }
 
@@ -229,11 +229,11 @@ public sealed class TrickleIceTests
         Assert.AreEqual(TrickleIceFragment.MediaType, type);
         Assert.IsTrue(TrickleIceFragment.TryParse(body, out TrickleIceFragment first));
         Assert.AreEqual("EsAw", first.UsernameFragment);
-        Assert.AreSequenceEqual(new[] { Cellular }, first.Candidates.ToArray());
+        Assert.AreSequenceEqual([Cellular], [.. first.Candidates]);
         Assert.IsTrue(
             TrickleIceFragment.TryParse(server.Patches[1].Body, out TrickleIceFragment next)
         );
-        Assert.AreSequenceEqual(new[] { Reflexive }, next.Candidates.ToArray());
+        Assert.AreSequenceEqual([Reflexive], [.. next.Candidates]);
     }
 
     [TestMethod]

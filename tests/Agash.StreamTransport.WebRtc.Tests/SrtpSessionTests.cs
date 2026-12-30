@@ -11,12 +11,11 @@ public sealed class SrtpSessionTests
     public void Profiles_OfferGcmFirstAndCmLast()
     {
         Assert.AreSequenceEqual(
-            new[]
-            {
+            [
                 SrtpProtectionProfile.AeadAes128Gcm,
                 SrtpProtectionProfile.AeadAes256Gcm,
                 SrtpProtectionProfile.Aes128CmHmacSha180,
-            },
+            ],
             SrtpSession.Profiles
         );
     }

@@ -6,7 +6,6 @@ using Agash.StreamTransport.WebRtc.Sdp;
 // A NativeAOT smoke test for the first-party WebRTC stack: two peer connections negotiate over loopback,
 // complete ICE -> DTLS-SRTP, and exchange an encrypted RTP packet. If this runs as an AOT single-file
 // binary, the stack (including Dtls.Core and the SCReAM controller) is AOT-safe end to end.
-
 var opusCodec = new SdpCodec(111, "opus", 48000, 2, FormatParameters: null, []);
 PeerConnectionOptions Options(uint ssrc) =>
     new()
@@ -49,7 +48,8 @@ offerer.SetRemoteDescription(answerer.CreateAnswer(), SdpType.Answer);
 
 try
 {
-    await Task.WhenAll(connected.Task, AwaitFirstRtp()).WaitAsync(TimeSpan.FromSeconds(20));
+    await Task.WhenAll(connected.Task, AwaitFirstRtp())
+        .WaitAsync(TimeSpan.FromSeconds(20), TimeProvider.System);
 }
 catch (TimeoutException)
 {
@@ -70,6 +70,7 @@ async Task AwaitFirstRtp()
     {
         throw new InvalidOperationException("SRTP was not established");
     }
+
     byte[] got = await received.Task.ConfigureAwait(false);
     if (!got.AsSpan().SequenceEqual(payload))
     {

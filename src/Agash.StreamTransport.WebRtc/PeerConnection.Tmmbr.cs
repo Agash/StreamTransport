@@ -6,13 +6,13 @@ using Microsoft.Extensions.Logging;
 
 namespace Agash.StreamTransport.WebRtc;
 
-/// <summary>
+/// <content>
 /// Temporary maximum bit rate requests (RFC 5104 section 4.2), which WebRTC endpoints support (RFC 8834
 /// section 5.1.6) where <c>ccm tmmbr</c> was agreed: a request from the peer about one of this side's
 /// streams caps what this side sends, beside the description's limits, and is confirmed with a TMMBN; this
 /// side can ask the peer to cap one of its streams the same way, which a receiver uses to change what it
 /// takes while the session runs.
-/// </summary>
+/// </content>
 public sealed partial class PeerConnection
 {
     // The overhead a request here counts in its limit: IPv4, UDP, RTP and the SRTP tag (RFC 5104 section
@@ -21,6 +21,9 @@ public sealed partial class PeerConnection
 
     // RFC 5104 section 4.2.1.1: the largest bit rate the fields hold, which takes a limit back off.
     private const long NoLimit = 0x1FFFFL << 46;
+
+    // A TMMBR or TMMBN with one entry (RFC 5104 section 4.2.1.1).
+    private const int TmmbCapacity = 20;
 
     private readonly Dictionary<uint, long> _tmmbrRequests = [];
     private long _tmmbrLimit = long.MaxValue;
@@ -56,14 +59,17 @@ public sealed partial class PeerConnection
             return false;
         }
 
-        long limit = bitsPerSecond ?? NoLimit;
-        return await SendTmmbAsync(
-                (buffer, sender) =>
-                    RtcpFeedback.BuildTmmbr(buffer, sender, mediaSsrc, limit, RequestOverhead),
+        OutgoingRtcp packet = BeginFeedback(TmmbCapacity);
+        packet.Advance(
+            RtcpFeedback.BuildTmmbr(
+                packet.Free,
                 FeedbackSenderFor(mediaSsrc),
-                cancellationToken
+                mediaSsrc,
+                bitsPerSecond ?? NoLimit,
+                RequestOverhead
             )
-            .ConfigureAwait(false);
+        );
+        return await SendRtcpAsync(packet, "TMMBR", cancellationToken).ConfigureAwait(false);
     }
 
     [LoggerMessage(
@@ -72,13 +78,6 @@ public sealed partial class PeerConnection
         Message = "Source {Requester} asked for at most {BitsPerSecond} bit/s (TMMBR, RFC 5104 section 4.2.1)"
     )]
     private static partial void LogTmmbr(ILogger logger, uint requester, long bitsPerSecond);
-
-    [LoggerMessage(
-        EventId = 1195,
-        Level = LogLevel.Debug,
-        Message = "A TMMBR or TMMBN could not be sent"
-    )]
-    private static partial void LogTmmbFailed(ILogger logger, Exception exception);
 
     // A request from the peer: its entries for this side's streams set its limit, the lowest of all
     // requesters' limits caps what is sent, and the request is confirmed with the bounding set (section
@@ -134,64 +133,14 @@ public sealed partial class PeerConnection
             OnEstimate(controller.Current);
         }
 
-        long confirmed = requested;
-        _ = SendTmmbAsync(
-            (buffer, sender) =>
-                RtcpFeedback.BuildTmmbn(
-                    buffer,
-                    sender,
-                    [new TmmbEntry(requester, confirmed, overhead)]
-                ),
-            _rtcpSenderSsrc,
-            CancellationToken.None
+        OutgoingRtcp packet = BeginFeedback(TmmbCapacity);
+        packet.Advance(
+            RtcpFeedback.BuildTmmbn(
+                packet.Free,
+                _rtcpSenderSsrc,
+                [new TmmbEntry(requester, requested, overhead)]
+            )
         );
-    }
-
-    private async ValueTask<bool> SendTmmbAsync(
-        Func<Span<byte>, uint, int> build,
-        uint senderSsrc,
-        CancellationToken cancellationToken
-    )
-    {
-        if (_srtp is not { } srtp || _iceAgent is not { } agent)
-        {
-            return false;
-        }
-
-        // Built behind the headroom a relay frames into, so the packet goes out in place.
-        byte[] buffer = ArrayPool<byte>.Shared.Rent(
-            Ice.IceAgent.SendHeadroom
-                + Ice.IceAgent.SendTailroom
-                + FeedbackPrefixCapacity
-                + 32
-                + SrtpSession.MaxRtcpProtectionOverhead
-        );
-        Span<byte> rtcp = buffer.AsSpan(Ice.IceAgent.SendHeadroom);
-        try
-        {
-            int prefix = WriteFeedbackPrefix(rtcp);
-            int length = prefix + build(rtcp[prefix..], senderSsrc);
-            int protectedLength = srtp.ProtectRtcp(rtcp, length);
-            CountRtcpSent(protectedLength);
-            await agent
-                .SendInPlaceAsync(
-                    buffer,
-                    Ice.IceAgent.SendHeadroom,
-                    protectedLength,
-                    default,
-                    cancellationToken
-                )
-                .ConfigureAwait(false);
-            return true;
-        }
-        catch (Exception exception) when (exception is not OutOfMemoryException)
-        {
-            LogTmmbFailed(_logger, exception);
-            return false;
-        }
-        finally
-        {
-            ArrayPool<byte>.Shared.Return(buffer);
-        }
+        _ = SendRtcpAsync(packet, "TMMBN", CancellationToken.None);
     }
 }

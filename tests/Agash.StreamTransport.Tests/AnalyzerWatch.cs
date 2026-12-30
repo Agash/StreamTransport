@@ -44,7 +44,7 @@ internal sealed class AnalyzerWatch(TestSignalAnalyzer analyzer)
         Check();
         try
         {
-            await done.Task.WaitAsync(timeout, cancellationToken);
+            await done.Task.WaitAsync(timeout, TimeProvider.System, cancellationToken);
         }
         finally
         {
@@ -120,7 +120,7 @@ internal sealed class AnalyzerWatch(TestSignalAnalyzer analyzer)
                 image.Planes[0].Stride,
                 frame.Format.CodedSize,
                 frame.Timestamp.Time,
-                DateTimeOffset.UtcNow
+                TimeProvider.System.GetUtcNow()
             );
             watch.Check();
         }

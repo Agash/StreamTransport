@@ -12,7 +12,7 @@ namespace Agash.StreamTransport.Codecs.FFmpeg;
 /// </summary>
 internal sealed partial class FFmpegVideoInput : IVideoInput
 {
-    private static readonly TimeSpan PlausibleSkew = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan _plausibleSkew = TimeSpan.FromSeconds(2);
 
     private readonly ILogger _logger;
     private readonly VideoConsumers _consumers;
@@ -233,7 +233,7 @@ internal sealed partial class FFmpegVideoInput : IVideoInput
         var captured = new MediaTime(
             (long)((Int128)value * timeBase.Numerator * 1_000_000_000 / timeBase.Denominator)
         );
-        return (now - captured).Duration() < PlausibleSkew
+        return (now - captured).Duration() < _plausibleSkew
             ? MediaTimestamp.Captured(captured)
             : MediaTimestamp.Observed(now);
     }

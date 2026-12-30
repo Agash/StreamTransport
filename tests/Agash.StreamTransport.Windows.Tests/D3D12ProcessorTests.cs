@@ -11,10 +11,10 @@ public sealed class D3D12ProcessorTests
 {
     private const int Width = 64;
     private const int Height = 32;
-    private static readonly D3D12VideoProcessorFactory Factory = new();
+    private static readonly D3D12VideoProcessorFactory _factory = new();
 
     // The size of a texture that holds a picture with room around it.
-    private static readonly VideoSize Around = new(128, 64);
+    private static readonly VideoSize _around = new(128, 64);
 
     [TestMethod]
     [DataRow(PixelFormat.Bgra)]
@@ -99,7 +99,7 @@ public sealed class D3D12ProcessorTests
 
         // The packed frame is 3838 wide, even, but a 4:2:0 chroma block would straddle the halves.
         Assert.IsNull(
-            Factory.QueryCapabilities(
+            _factory.QueryCapabilities(
                 odd,
                 new VideoProcessing(Nv12Output(gpu), Alpha: AlphaLayout.PackSideBySide)
             )
@@ -272,7 +272,7 @@ public sealed class D3D12ProcessorTests
 
         Assert.AreEqual(
             VideoStorageKind.D3D12,
-            Factory
+            _factory
                 .QueryCapabilities(
                     bgra with
                     {
@@ -284,7 +284,7 @@ public sealed class D3D12ProcessorTests
             "RGB in memory is converted and packed on the GPU for a consumer there"
         );
         Assert.IsNull(
-            Factory.QueryCapabilities(
+            _factory.QueryCapabilities(
                 bgra with
                 {
                     Storage = VideoStorageKind.Cpu,
@@ -295,7 +295,7 @@ public sealed class D3D12ProcessorTests
         );
         Assert.AreEqual(
             VideoStorageKind.Cpu,
-            Factory
+            _factory
                 .QueryCapabilities(
                     bgra,
                     new VideoProcessing(VideoConstraints.Cpu(PixelFormat.Nv12))
@@ -304,13 +304,13 @@ public sealed class D3D12ProcessorTests
             "a consumer in memory gets the result read back"
         );
         Assert.IsNull(
-            Factory.QueryCapabilities(
+            _factory.QueryCapabilities(
                 bgra,
                 new VideoProcessing(nv12, Alpha: AlphaLayout.UnpackSideBySide)
             )
         );
         Assert.IsNull(
-            Factory.QueryCapabilities(
+            _factory.QueryCapabilities(
                 bgra with
                 {
                     Size = new VideoSize(63, 32),
@@ -319,7 +319,7 @@ public sealed class D3D12ProcessorTests
             )
         );
         Assert.IsNull(
-            Factory.QueryCapabilities(
+            _factory.QueryCapabilities(
                 bgra with
                 {
                     PixelFormat = PixelFormat.Nv12,
@@ -333,7 +333,7 @@ public sealed class D3D12ProcessorTests
         );
         Assert.AreEqual(
             new VideoSize(32, 16),
-            Factory
+            _factory
                 .QueryCapabilities(bgra, new VideoProcessing(nv12, new VideoSize(32, 16)))!
                 .Output.Size,
             "RGB to NV12 scales"
@@ -345,7 +345,7 @@ public sealed class D3D12ProcessorTests
     {
         using var gpu = TestGpu.Open();
         byte[] pixels = Picture(PixelFormat.Bgra);
-        using IVideoProcessor processor = Factory.Create(
+        using IVideoProcessor processor = _factory.Create(
             new VideoStreamDescription(VideoStorageKind.Cpu, PixelFormat.Bgra, new(Width, Height)),
             new VideoProcessing(
                 new VideoConstraints([VideoStorageKind.D3D12], [PixelFormat.Bgra], gpu.Adapter)
@@ -376,7 +376,7 @@ public sealed class D3D12ProcessorTests
     public void OpaqueNv12_PacksAnOpaqueHalfThroughAChainOnTheGpu()
     {
         using var gpu = TestGpu.Open();
-        MediaCodecRegistry registry = new([], [], [Factory], [], []);
+        MediaCodecRegistry registry = new([], [], [_factory], [], []);
         byte[] luma = [.. Enumerable.Repeat((byte)128, Width * Height)];
         byte[] chroma = [.. Enumerable.Repeat((byte)128, Width * Height / 2)];
         D3D12Image texture = gpu.Upload(DXGI_FORMAT.DXGI_FORMAT_NV12, Width, Height, luma, chroma);
@@ -424,7 +424,7 @@ public sealed class D3D12ProcessorTests
         MediaCodecRegistry registry = new(
             [],
             [],
-            [new FFmpegVideoProcessorFactory(), Factory],
+            [new FFmpegVideoProcessorFactory(), _factory],
             [],
             []
         );
@@ -488,14 +488,14 @@ public sealed class D3D12ProcessorTests
             gpu,
             gpu.Upload(
                 DXGI_FORMAT.DXGI_FORMAT_B8G8R8A8_UNORM,
-                Around.Width,
-                Around.Height,
+                _around.Width,
+                _around.Height,
                 Surrounded(
                     pixels,
                     4,
                     Width,
                     Height,
-                    new VideoRect(16, 8, Around.Width, Around.Height)
+                    new VideoRect(16, 8, _around.Width, _around.Height)
                 )
             ),
             PixelFormat.Bgra,
@@ -529,21 +529,21 @@ public sealed class D3D12ProcessorTests
             gpu,
             gpu.Upload(
                 DXGI_FORMAT.DXGI_FORMAT_NV12,
-                Around.Width,
-                Around.Height,
+                _around.Width,
+                _around.Height,
                 Surrounded(
                     planes[0],
                     1,
                     Width,
                     Height,
-                    new VideoRect(16, 8, Around.Width, Around.Height)
+                    new VideoRect(16, 8, _around.Width, _around.Height)
                 ),
                 Surrounded(
                     planes[1],
                     2,
                     Width / 2,
                     Height / 2,
-                    new VideoRect(8, 4, Around.Width / 2, Around.Height / 2)
+                    new VideoRect(8, 4, _around.Width / 2, _around.Height / 2)
                 )
             ),
             PixelFormat.Nv12,
@@ -583,7 +583,7 @@ public sealed class D3D12ProcessorTests
         VideoColor color
     )
     {
-        using IVideoProcessor processor = Factory.Create(
+        using IVideoProcessor processor = _factory.Create(
             new VideoStreamDescription(
                 VideoStorageKind.D3D12,
                 format,
@@ -596,7 +596,7 @@ public sealed class D3D12ProcessorTests
         processor.Process(
             new VideoFrame(
                 new VideoStorage(texture),
-                new VideoFormat(format, Around, new VideoRect(16, 8, Width, Height)),
+                new VideoFormat(format, _around, new VideoRect(16, 8, Width, Height)),
                 MediaTimestamp.Captured(new MediaTime(42)),
                 color: color,
                 retainer: new NotRetained()
@@ -702,7 +702,7 @@ public sealed class D3D12ProcessorTests
         out VideoProcessorInfo info
     )
     {
-        using IVideoProcessor processor = Factory.Create(description, processing);
+        using IVideoProcessor processor = _factory.Create(description, processing);
         info = processor.Info;
         Keeper keeper = new();
         processor.Process(input.Lease.Frame, keeper);
@@ -720,7 +720,7 @@ public sealed class D3D12ProcessorTests
         out VideoProcessorInfo info
     )
     {
-        using IVideoProcessor processor = Factory.Create(description, processing);
+        using IVideoProcessor processor = _factory.Create(description, processing);
         info = processor.Info;
         Keeper keeper = new();
         processor.Process(
@@ -749,7 +749,7 @@ public sealed class D3D12ProcessorTests
     )
     {
         VideoSize size = new(Width, Height);
-        using IVideoProcessor processor = Factory.Create(
+        using IVideoProcessor processor = _factory.Create(
             new VideoStreamDescription(VideoStorageKind.Cpu, PixelFormat.Bgra, size),
             processing
         );

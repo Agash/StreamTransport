@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace Agash.StreamTransport.Media;
 
 /// <summary>
@@ -6,6 +8,7 @@ namespace Agash.StreamTransport.Media;
 /// </summary>
 /// <param name="Kind">How the GPU is named.</param>
 /// <param name="Value">The identifier.</param>
+[StructLayout(LayoutKind.Auto)]
 public readonly record struct GpuIdentity(GpuIdentityKind Kind, ulong Value)
 {
     /// <summary>A DXGI adapter.</summary>

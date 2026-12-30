@@ -10,7 +10,7 @@ namespace Agash.StreamTransport.Codecs.FFmpeg;
 internal sealed class FFmpegFrameLease : VideoFrameLease, IVideoFrameRetainer
 {
     // Released leases, for the next frame kept.
-    private static readonly ConcurrentBag<FFmpegFrameLease> Spare = [];
+    private static readonly ConcurrentBag<FFmpegFrameLease> _spare = [];
 
     private readonly FF.Frame _frame = new();
 
@@ -29,7 +29,7 @@ internal sealed class FFmpegFrameLease : VideoFrameLease, IVideoFrameRetainer
     // A lease on a frame, holding another reference to the source's buffers.
     public static FFmpegFrameLease Of(in VideoFrame frame, FF.Frame source)
     {
-        if (Spare.TryTake(out FFmpegFrameLease? lease))
+        if (_spare.TryTake(out FFmpegFrameLease? lease))
         {
             lease.Reuse(in frame);
         }
@@ -50,6 +50,6 @@ internal sealed class FFmpegFrameLease : VideoFrameLease, IVideoFrameRetainer
     protected override void Release()
     {
         _frame.Reset();
-        Spare.Add(this);
+        _spare.Add(this);
     }
 }

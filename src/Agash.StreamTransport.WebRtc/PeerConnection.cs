@@ -21,29 +21,29 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Agash.StreamTransport.WebRtc;
 
-/// <summary>
+/// <content>
 /// A point-to-point WebRTC peer connection: it composes the ICE agent, the DTLS-SRTP transport, and the
 /// SRTP/RTP layers behind a JSEP-style offer/answer surface. One BUNDLE transport carries all media
 /// (rtcp-mux). Media is paced and sent with <see cref="TrySendRtp"/> and surfaced via <see cref="RtpReceived"/>.
-/// </summary>
+/// </content>
 public sealed partial class PeerConnection : IAsyncDisposable
 {
     // UDP over IPv4 and the largest SRTP tag: what each packet costs the budget beyond itself.
-    private static readonly int PacketOverhead = 28 + SrtpSession.MaxProtectionOverhead;
+    private static readonly int _packetOverhead = 28 + SrtpSession.MaxProtectionOverhead;
 
     // A compound's feedback entries, kept per thread: the ICE agent may receive on several sockets at
     // once, and a list for each compound would be allocated for every RTCP packet.
     [ThreadStatic]
-    private static List<ushort>? t_lost;
+    private static List<ushort>? _t_lost;
 
     [ThreadStatic]
-    private static List<ushort>? t_missing;
+    private static List<ushort>? _t_missing;
 
     [ThreadStatic]
-    private static List<(uint, byte)>? t_fir;
+    private static List<(uint, byte)>? _t_fir;
 
     [ThreadStatic]
-    private static List<TmmbEntry>? t_tmmb;
+    private static List<TmmbEntry>? _t_tmmb;
     private readonly IMeterFactory? _meterFactory;
     private readonly WebRtcMetrics _metrics;
     private readonly PeerConnectionOptions _options;
@@ -175,7 +175,7 @@ public sealed partial class PeerConnection : IAsyncDisposable
             .ToFrozenSet();
         _pacer = new Pacer(
             TransmitAsync,
-            PacketOverhead,
+            _packetOverhead,
             _time,
             _loggerFactory.CreateLogger<Pacer>()
         )
@@ -846,71 +846,13 @@ public sealed partial class PeerConnection : IAsyncDisposable
     /// Requests a keyframe from the peer by sending a Picture Loss Indication (RFC 4585) for the given
     /// media SSRC. Called by a receiver whose decoder needs a fresh intra frame (e.g. on join or after loss).
     /// </summary>
-    public async ValueTask RequestKeyframeAsync(
+    /// <param name="mediaSsrc">The peer's stream.</param>
+    /// <param name="cancellationToken">Cancels the send.</param>
+    /// <returns>False when no keyframe request was agreed or nothing could be sent yet.</returns>
+    public async ValueTask<bool> RequestKeyframeAsync(
         uint mediaSsrc,
         CancellationToken cancellationToken = default
-    )
-    {
-        if (_srtp is not { } srtp || _iceAgent is not { } agent)
-        {
-            return;
-        }
-
-        // RFC 4585 section 4.2: only feedback the description agreed is sent. PLI when agreed, else FIR
-        // (RFC 5104 section 4.3.1), else nothing: the peer cannot be asked.
-        bool pli = FeedbackAgreed(SdpMediaKind.Video, "nack pli");
-        if (!pli && !FeedbackAgreed(SdpMediaKind.Video, "ccm fir"))
-        {
-            LogKeyframeRequestNotAgreed(_logger, mediaSsrc);
-            return;
-        }
-
-        // Built behind the headroom a relay frames into, so the packet goes out in place.
-        byte[] buffer = ArrayPool<byte>.Shared.Rent(
-            IceAgent.SendHeadroom
-                + IceAgent.SendTailroom
-                + FeedbackPrefixCapacity
-                + 32
-                + SrtpSession.MaxRtcpProtectionOverhead
-        );
-        try
-        {
-            Span<byte> rtcp = buffer.AsSpan(IceAgent.SendHeadroom);
-            int prefix = WriteFeedbackPrefix(rtcp);
-            int length =
-                prefix
-                + (
-                    pli
-                        ? RtcpFeedback.BuildPli(
-                            rtcp[prefix..],
-                            FeedbackSenderFor(mediaSsrc),
-                            mediaSsrc
-                        )
-                        : RtcpFeedback.BuildFir(
-                            rtcp[prefix..],
-                            FeedbackSenderFor(mediaSsrc),
-                            mediaSsrc,
-                            (byte)Interlocked.Increment(ref _firSequence)
-                        )
-                );
-            int protectedLength = srtp.ProtectRtcp(rtcp, length);
-            CountRtcpSent(protectedLength);
-            Interlocked.Increment(ref _keyframeRequestsSent);
-            await agent
-                .SendInPlaceAsync(
-                    buffer,
-                    IceAgent.SendHeadroom,
-                    protectedLength,
-                    default,
-                    cancellationToken
-                )
-                .ConfigureAwait(false);
-        }
-        finally
-        {
-            ArrayPool<byte>.Shared.Return(buffer);
-        }
-    }
+    ) => await AskForKeyframeAsync(mediaSsrc, cancellationToken).ConfigureAwait(false);
 
     /// <summary>
     /// The bytes the connection has sent in a traffic class, with per-packet overhead; two samples give
@@ -952,8 +894,34 @@ public sealed partial class PeerConnection : IAsyncDisposable
         ForgetPreviousKeys();
     }
 
-    // The line of a section: the same mid and kind, else the same kind. A peer's offer numbers its
-    // sections its own way (a browser may put video first), so the kind decides.
+    // The request without a task to await: a failed one is logged, and the next decode failure asks again.
+    internal Task<bool> AskForKeyframeAsync(uint mediaSsrc, CancellationToken cancellationToken)
+    {
+        // RFC 4585 section 4.2: only feedback the description agreed is sent. PLI when agreed, else FIR
+        // (RFC 5104 section 4.3.1), else nothing: the peer cannot be asked.
+        bool pli = FeedbackAgreed(SdpMediaKind.Video, "nack pli");
+        if (!pli && !FeedbackAgreed(SdpMediaKind.Video, "ccm fir"))
+        {
+            LogKeyframeRequestNotAgreed(_logger, mediaSsrc);
+            return Task.FromResult(false);
+        }
+
+        OutgoingRtcp packet = BeginFeedback(20);
+        uint sender = FeedbackSenderFor(mediaSsrc);
+        packet.Advance(
+            pli
+                ? RtcpFeedback.BuildPli(packet.Free, sender, mediaSsrc)
+                : RtcpFeedback.BuildFir(
+                    packet.Free,
+                    sender,
+                    mediaSsrc,
+                    (byte)Interlocked.Increment(ref _firSequence)
+                )
+        );
+        Interlocked.Increment(ref _keyframeRequestsSent);
+        return SendRtcpAsync(packet, pli ? "PLI" : "FIR", cancellationToken);
+    }
+
     // RFC 8108 section 5.2: feedback about a stream goes out from the local SSRC of the media section
     // that receives it. A stream this side cannot place, or a section without a local SSRC, takes the
     // session's.
@@ -1739,9 +1707,9 @@ public sealed partial class PeerConnection : IAsyncDisposable
         }
 
         // Every feedback element of the compound, which may carry several for different SSRCs (RFC 8108).
-        List<ushort> lost = t_lost ??= [];
-        List<(uint, byte)> fir = t_fir ??= [];
-        List<TmmbEntry> tmmb = t_tmmb ??= [];
+        List<ushort> lost = _t_lost ??= [];
+        List<(uint, byte)> fir = _t_fir ??= [];
+        List<TmmbEntry> tmmb = _t_tmmb ??= [];
         lost.Clear();
         fir.Clear();
         tmmb.Clear();

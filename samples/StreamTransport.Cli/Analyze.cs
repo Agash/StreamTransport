@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Numerics.Tensors;
 using Agash.StreamTransport.Media;
 using Agash.StreamTransport.TestSignal;
@@ -84,7 +85,8 @@ internal static class Analyze
 
         TestSignalMeasurement measured = analyzer.Measure();
         Console.WriteLine(
-            FormattableString.Invariant(
+            string.Create(
+                CultureInfo.InvariantCulture,
                 $"{path}: {pictures} pictures; A/V offset {measured.MeanOffset.TotalMilliseconds:0.0} ms ({measured.MinOffset.TotalMilliseconds:0.0} to {measured.MaxOffset.TotalMilliseconds:0.0}) over {measured.Pairs} clicks, positive when audio lags"
             )
         );

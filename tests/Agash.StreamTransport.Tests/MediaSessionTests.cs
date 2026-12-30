@@ -17,7 +17,7 @@ public sealed class MediaSessionTests
         ];
 
     [TestMethod]
-    [Timeout(60_000)]
+    [Timeout(60_000, CooperativeCancellation = true)]
     [DynamicData(nameof(Codecs))]
     public async Task Session_VideoAndAudio_ArriveDecoded(string codec)
     {
@@ -53,9 +53,17 @@ public sealed class MediaSessionTests
             await receiver.StartAsync(TestContext.CancellationToken);
             await sender.StartAsync(TestContext.CancellationToken);
             await Task.WhenAll(sender.Connected, receiver.Connected)
-                .WaitAsync(TimeSpan.FromSeconds(20), TestContext.CancellationToken);
+                .WaitAsync(
+                    TimeSpan.FromSeconds(20),
+                    TimeProvider.System,
+                    TestContext.CancellationToken
+                );
             await Task.WhenAll(video.Reached, audio.Reached)
-                .WaitAsync(TimeSpan.FromSeconds(20), TestContext.CancellationToken);
+                .WaitAsync(
+                    TimeSpan.FromSeconds(20),
+                    TimeProvider.System,
+                    TestContext.CancellationToken
+                );
 
             Assert.AreEqual(GradientSource.Width, video.LastFormat.VisibleRect.Width);
             foreach (double luma in video.Lumas)
@@ -77,7 +85,7 @@ public sealed class MediaSessionTests
     // (RFC 6464: a half-scale sine is -9 dBov) and shows a camera mounted sideways upright from the
     // orientation the sender signals (CVO, RFC 7742 section 4), the picture itself sent as captured.
     [TestMethod]
-    [Timeout(60_000)]
+    [Timeout(60_000, CooperativeCancellation = true)]
     public async Task Session_LevelAndOrientation_ReachTheReceiver()
     {
         await using ServiceProvider services = MediaServices.Create();
@@ -118,7 +126,11 @@ public sealed class MediaSessionTests
             await receiver.StartAsync(TestContext.CancellationToken);
             await sender.StartAsync(TestContext.CancellationToken);
             await Task.WhenAll(video.Reached, audio.Reached)
-                .WaitAsync(TimeSpan.FromSeconds(30), TestContext.CancellationToken);
+                .WaitAsync(
+                    TimeSpan.FromSeconds(30),
+                    TimeProvider.System,
+                    TestContext.CancellationToken
+                );
 
             Assert.AreEqual(sideways, video.LastOrientation);
             Assert.AreEqual(
@@ -144,7 +156,7 @@ public sealed class MediaSessionTests
     // A 44.1 kHz mono source into 48 kHz Opus, played to a sink that takes only 44.1 kHz stereo: both
     // ends convert, and the tone keeps its level and its pitch.
     [TestMethod]
-    [Timeout(60_000)]
+    [Timeout(60_000, CooperativeCancellation = true)]
     public async Task Session_AudioAtRatesTheCodecDoesNotTake_IsConvertedBothWays()
     {
         await using ServiceProvider services = MediaServices.Create();
@@ -171,8 +183,16 @@ public sealed class MediaSessionTests
             await receiver.StartAsync(TestContext.CancellationToken);
             await sender.StartAsync(TestContext.CancellationToken);
             await Task.WhenAll(sender.Connected, receiver.Connected)
-                .WaitAsync(TimeSpan.FromSeconds(20), TestContext.CancellationToken);
-            await audio.Reached.WaitAsync(TimeSpan.FromSeconds(20), TestContext.CancellationToken);
+                .WaitAsync(
+                    TimeSpan.FromSeconds(20),
+                    TimeProvider.System,
+                    TestContext.CancellationToken
+                );
+            await audio.Reached.WaitAsync(
+                TimeSpan.FromSeconds(20),
+                TimeProvider.System,
+                TestContext.CancellationToken
+            );
 
             Assert.AreEqual(new AudioFormat(SampleFormat.F32, 44_100, 2), audio.LastFormat);
             Assert.AreEqual(0.354, audio.Rms, 0.1, "a half-scale sine keeps its level");
@@ -188,7 +208,7 @@ public sealed class MediaSessionTests
     // A source whose times were only observed sends no capture time (abs-capture-time cannot say so); the
     // receiver aligns it from the sender's reports and plays it all the same.
     [TestMethod]
-    [Timeout(60_000)]
+    [Timeout(60_000, CooperativeCancellation = true)]
     public async Task Session_ObservedAudio_PlaysWithoutACaptureTime()
     {
         await using ServiceProvider services = MediaServices.Create();
@@ -215,15 +235,23 @@ public sealed class MediaSessionTests
             await receiver.StartAsync(TestContext.CancellationToken);
             await sender.StartAsync(TestContext.CancellationToken);
             await Task.WhenAll(sender.Connected, receiver.Connected)
-                .WaitAsync(TimeSpan.FromSeconds(20), TestContext.CancellationToken);
-            await audio.Reached.WaitAsync(TimeSpan.FromSeconds(20), TestContext.CancellationToken);
+                .WaitAsync(
+                    TimeSpan.FromSeconds(20),
+                    TimeProvider.System,
+                    TestContext.CancellationToken
+                );
+            await audio.Reached.WaitAsync(
+                TimeSpan.FromSeconds(20),
+                TimeProvider.System,
+                TestContext.CancellationToken
+            );
 
             Assert.AreEqual(0.354, audio.Rms, 0.1, "a half-scale sine keeps its level");
         }
     }
 
     [TestMethod]
-    [Timeout(60_000)]
+    [Timeout(60_000, CooperativeCancellation = true)]
     public async Task Session_AudioSourceThatCannotStart_StillSendsVideo()
     {
         await using ServiceProvider services = MediaServices.Create();
@@ -254,8 +282,16 @@ public sealed class MediaSessionTests
             await receiver.StartAsync(TestContext.CancellationToken);
             await sender.StartAsync(TestContext.CancellationToken);
             await Task.WhenAll(sender.Connected, receiver.Connected)
-                .WaitAsync(TimeSpan.FromSeconds(20), TestContext.CancellationToken);
-            await video.Reached.WaitAsync(TimeSpan.FromSeconds(20), TestContext.CancellationToken);
+                .WaitAsync(
+                    TimeSpan.FromSeconds(20),
+                    TimeProvider.System,
+                    TestContext.CancellationToken
+                );
+            await video.Reached.WaitAsync(
+                TimeSpan.FromSeconds(20),
+                TimeProvider.System,
+                TestContext.CancellationToken
+            );
 
             Assert.AreEqual(0, sender.Statistics.AudioFramesSent);
             Assert.IsGreaterThan(0, sender.Statistics.VideoFramesSent);
@@ -263,7 +299,7 @@ public sealed class MediaSessionTests
     }
 
     [TestMethod]
-    [Timeout(60_000)]
+    [Timeout(60_000, CooperativeCancellation = true)]
     public async Task Session_SyncedPlayout_HoldsBothStreamsInItsBuffer()
     {
         await using ServiceProvider services = MediaServices.Create();
@@ -300,7 +336,11 @@ public sealed class MediaSessionTests
             await receiver.StartAsync(TestContext.CancellationToken);
             await sender.StartAsync(TestContext.CancellationToken);
             await Task.WhenAll(video.Reached, audio.Reached)
-                .WaitAsync(TimeSpan.FromSeconds(30), TestContext.CancellationToken);
+                .WaitAsync(
+                    TimeSpan.FromSeconds(30),
+                    TimeProvider.System,
+                    TestContext.CancellationToken
+                );
 
             TimeSpan delay = receiver.Statistics.PlayoutDelay;
             Assert.IsTrue(
@@ -313,7 +353,7 @@ public sealed class MediaSessionTests
     // A sender asking for frames to play on arrival (the playout-delay extension at zero) takes the
     // receiver's buffer below its own 40 ms floor.
     [TestMethod]
-    [Timeout(60_000)]
+    [Timeout(60_000, CooperativeCancellation = true)]
     public async Task Session_SenderAskingForNoPlayoutDelay_EmptiesTheReceiversBuffer()
     {
         await using ServiceProvider services = MediaServices.Create();
@@ -352,7 +392,11 @@ public sealed class MediaSessionTests
 
             await receiver.StartAsync(TestContext.CancellationToken);
             await sender.StartAsync(TestContext.CancellationToken);
-            await video.Reached.WaitAsync(TimeSpan.FromSeconds(30), TestContext.CancellationToken);
+            await video.Reached.WaitAsync(
+                TimeSpan.FromSeconds(30),
+                TimeProvider.System,
+                TestContext.CancellationToken
+            );
 
             Assert.IsLessThan(
                 receiving.MinPlayoutDelay,

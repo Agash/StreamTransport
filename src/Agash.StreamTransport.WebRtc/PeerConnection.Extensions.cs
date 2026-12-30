@@ -5,12 +5,12 @@ using Microsoft.Extensions.Logging;
 
 namespace Agash.StreamTransport.WebRtc;
 
-/// <summary>
+/// <content>
 /// RTP header extension negotiation for <see cref="PeerConnection"/> (RFC 8285): an offer maps the
 /// extensions this endpoint understands; an answer keeps the offerer's identifier for each one it also
 /// understands and leaves out the rest (section 7); only extensions both descriptions map are sent or read.
 /// The identifiers hold for the whole BUNDLE group, so one map serves every section (RFC 8843 section 9.1).
-/// </summary>
+/// </content>
 public sealed partial class PeerConnection
 {
     // RFC 6464 section 4: this endpoint runs no voice activity detector, so it says the V bit is unused.

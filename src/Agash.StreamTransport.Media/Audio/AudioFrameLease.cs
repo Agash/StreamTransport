@@ -10,7 +10,7 @@ namespace Agash.StreamTransport.Media;
 /// </summary>
 public sealed class AudioFrameLease : IDisposable
 {
-    private static readonly ConcurrentBag<AudioFrameLease> Spare = [];
+    private static readonly ConcurrentBag<AudioFrameLease> _spare = [];
 
     private byte[] _buffer;
     private int _length;
@@ -40,14 +40,14 @@ public sealed class AudioFrameLease : IDisposable
     {
         if (Interlocked.Exchange(ref _disposed, 1) == 0)
         {
-            Spare.Add(this);
+            _spare.Add(this);
         }
     }
 
     internal static AudioFrameLease Of(in AudioFrame frame)
     {
         int length = frame.Samples.Length;
-        if (Spare.TryTake(out AudioFrameLease? lease))
+        if (_spare.TryTake(out AudioFrameLease? lease))
         {
             if (lease._buffer.Length < length)
             {

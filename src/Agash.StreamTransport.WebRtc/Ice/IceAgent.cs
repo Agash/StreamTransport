@@ -997,6 +997,7 @@ public sealed partial class IceAgent : IAsyncDisposable
                     );
                 }
             }
+
             pathChanged =
                 !ReferenceEquals(previous?.Socket, next?.Socket)
                 || !Equals(previous?.Remote, next?.Remote);

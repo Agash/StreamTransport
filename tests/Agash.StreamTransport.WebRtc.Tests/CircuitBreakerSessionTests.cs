@@ -10,9 +10,9 @@ namespace Agash.StreamTransport.WebRtc.Tests;
 [TestClass]
 public sealed class CircuitBreakerSessionTests
 {
-    private static readonly RtcCertificate Certificate = RtcCertificate.Generate();
+    private static readonly RtcCertificate _certificate = RtcCertificate.Generate();
 
-    private static readonly SdpCodec H264 = new(
+    private static readonly SdpCodec _h264 = new(
         96,
         "H264",
         90000,
@@ -22,25 +22,25 @@ public sealed class CircuitBreakerSessionTests
     );
 
     [TestMethod]
-    [Timeout(90_000)]
+    [Timeout(90_000, CooperativeCancellation = true)]
     public async Task ForwardPathOutage_CeasesMedia_ThenResumesOnceThePathWorks()
     {
         InMemoryIceNetwork network = new();
         await using var sender = new PeerConnection(
             new PeerConnectionOptions
             {
-                Media = [new MediaLine("0", SdpMediaKind.Video, 0xAAAA_0001, [H264])],
+                Media = [new MediaLine("0", SdpMediaKind.Video, 0xAAAA_0001, [_h264])],
                 SocketFactory = network.Factory(IPAddress.Parse("10.0.0.1")),
             },
-            Certificate
+            _certificate
         );
         await using var receiver = new PeerConnection(
             new PeerConnectionOptions
             {
-                Media = [new MediaLine("0", SdpMediaKind.Video, 0xBBBB_0001, [H264])],
+                Media = [new MediaLine("0", SdpMediaKind.Video, 0xBBBB_0001, [_h264])],
                 SocketFactory = network.Factory(IPAddress.Parse("10.0.0.2")),
             },
-            Certificate
+            _certificate
         );
         sender.LocalIceCandidate += (_, item) => receiver.AddRemoteIceCandidate(item);
         receiver.LocalIceCandidate += (_, item) => sender.AddRemoteIceCandidate(item);
@@ -58,7 +58,11 @@ public sealed class CircuitBreakerSessionTests
         receiver.StateChanged += OnState;
         receiver.SetRemoteDescription(sender.CreateOffer(), SdpType.Offer);
         sender.SetRemoteDescription(receiver.CreateAnswer(), SdpType.Answer);
-        await connected.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.CancellationToken);
+        await connected.Task.WaitAsync(
+            TimeSpan.FromSeconds(30),
+            TimeProvider.System,
+            TestContext.CancellationToken
+        );
 
         TaskCompletionSource opened = new(TaskCreationOptions.RunContinuationsAsynchronously);
         TaskCompletionSource closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -85,30 +89,58 @@ public sealed class CircuitBreakerSessionTests
                 for (uint i = 0; !stop.IsCancellationRequested; i++)
                 {
                     _ = sender.TrySendRtp(96, 0xAAAA_0001, i * 1800, marker: true, [0x65, (byte)i]);
-                    await Task.Delay(20, CancellationToken.None);
+                    await Task.Delay(
+                        TimeSpan.FromMilliseconds(20),
+                        TimeProvider.System,
+                        CancellationToken.None
+                    );
                 }
             },
             CancellationToken.None
         );
-        await Task.Delay(TimeSpan.FromSeconds(2), TestContext.CancellationToken);
+        await Task.Delay(
+            TimeSpan.FromSeconds(2),
+            TimeProvider.System,
+            TestContext.CancellationToken
+        );
 
         // Everything the sender sends is lost; the receiver's reports still arrive.
         var senderAddress = IPAddress.Parse("10.0.0.1");
         network.Drop = (from, _, _) => from.Address.Equals(senderAddress);
-        await opened.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.CancellationToken);
+        await opened.Task.WaitAsync(
+            TimeSpan.FromSeconds(30),
+            TimeProvider.System,
+            TestContext.CancellationToken
+        );
 
         // A send that passed the gate just before the trip may still be on its way out; once it is,
         // nothing more goes.
-        await Task.Delay(TimeSpan.FromMilliseconds(100), TestContext.CancellationToken);
+        await Task.Delay(
+            TimeSpan.FromMilliseconds(100),
+            TimeProvider.System,
+            TestContext.CancellationToken
+        );
         long sentWhileOpen = sender.SentBytes(TrafficClass.Video);
-        await Task.Delay(TimeSpan.FromSeconds(1), TestContext.CancellationToken);
+        await Task.Delay(
+            TimeSpan.FromSeconds(1),
+            TimeProvider.System,
+            TestContext.CancellationToken
+        );
         Assert.AreEqual(sentWhileOpen, sender.SentBytes(TrafficClass.Video), "media ceased");
 
         network.Drop = null;
-        await closed.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.CancellationToken);
+        await closed.Task.WaitAsync(
+            TimeSpan.FromSeconds(30),
+            TimeProvider.System,
+            TestContext.CancellationToken
+        );
         Assert.AreEqual(CircuitBreakerState.Closed, sender.CircuitBreakerState);
 
-        await Task.Delay(TimeSpan.FromSeconds(1), TestContext.CancellationToken);
+        await Task.Delay(
+            TimeSpan.FromSeconds(1),
+            TimeProvider.System,
+            TestContext.CancellationToken
+        );
         Assert.IsGreaterThan(
             sentWhileOpen,
             sender.SentBytes(TrafficClass.Video),

@@ -14,7 +14,7 @@ internal readonly ref struct VulkanBatch(VulkanEngine engine)
     private const uint ForeignQueueFamily = ~2u;
 
     // How long a producer's GPU may still be writing a frame when it hands it over.
-    private static readonly TimeSpan ProducerTimeout = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan _producerTimeout = TimeSpan.FromSeconds(1);
 
     /// <summary>Gets the command buffer being recorded.</summary>
     public VkCommandBuffer Commands => Slot.Commands;
@@ -63,7 +63,7 @@ internal readonly ref struct VulkanBatch(VulkanEngine engine)
             {
                 slot.Waits.Add((VulkanSemaphores.ImportSyncFile(engine.Api, fences), 0));
             }
-            else if (!DmaBufFences.Wait(fd, write, ProducerTimeout))
+            else if (!DmaBufFences.Wait(fd, write, _producerTimeout))
             {
                 throw new TimeoutException("The producer's GPU did not finish with the frame.");
             }

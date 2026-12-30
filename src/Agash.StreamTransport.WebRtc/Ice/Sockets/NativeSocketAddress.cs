@@ -18,7 +18,7 @@ internal static class NativeSocketAddress
 
     private const byte Ipv4Family = 2;
 
-    private static readonly byte Ipv6Family =
+    private static readonly byte _ipv6Family =
         OperatingSystem.IsMacOS() ? (byte)30
         : OperatingSystem.IsWindows() ? (byte)23
         : (byte)10;
@@ -37,7 +37,7 @@ internal static class NativeSocketAddress
     {
         int length = LengthOf(ipv6);
         into[..length].Clear();
-        byte family = ipv6 ? Ipv6Family : Ipv4Family;
+        byte family = ipv6 ? _ipv6Family : Ipv4Family;
         (into[0], into[1]) = OperatingSystem.IsMacOS() ? ((byte)length, family) : (family, (byte)0);
         BinaryPrimitives.WriteUInt16BigEndian(into[2..], (ushort)endpoint.Port);
         if (ipv6)

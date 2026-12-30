@@ -7,17 +7,17 @@ namespace Agash.StreamTransport.WebRtc.Tests;
 public sealed class SrtpGcmTransformTests
 {
     // RFC 7714 §16.1.1: AEAD_AES_128_GCM, session key + salt given directly.
-    private static readonly byte[] Key = Hex("000102030405060708090a0b0c0d0e0f");
-    private static readonly byte[] Salt = Hex("517569642070726f2071756f");
+    private static readonly byte[] _key = Hex("000102030405060708090a0b0c0d0e0f");
+    private static readonly byte[] _salt = Hex("517569642070726f2071756f");
 
     // The cleartext RTP packet (12-octet header + payload).
-    private static readonly byte[] Plaintext = Hex(
+    private static readonly byte[] _plaintext = Hex(
         "8040f17b 8041f8d3 5501a0b2 47616c6c 69612065 7374206f 6d6e6973"
             + "20646976 69736120 696e2070 61727465 73207472 6573"
     );
 
     // header || ciphertext || 16-octet GMAC tag.
-    private static readonly byte[] Protected = Hex(
+    private static readonly byte[] _protected = Hex(
         "8040f17b 8041f8d3 5501a0b2"
             + "f24de3a3 fb34de6c acba861c 9d7e4bca be633bd5 0d294e6f 42a5f47a 51c7d19b 36de3adf 8833"
             + "899d7f27 beb16a91 52cf765e e4390cce"
@@ -26,43 +26,43 @@ public sealed class SrtpGcmTransformTests
     [TestMethod]
     public void ProtectRtp_Rfc7714Vector_ProducesExpectedCipherAndTag()
     {
-        byte[] buffer = new byte[Plaintext.Length + SrtpGcmTransform.TagLength];
-        Plaintext.CopyTo(buffer, 0);
+        byte[] buffer = new byte[_plaintext.Length + SrtpGcmTransform.TagLength];
+        _plaintext.CopyTo(buffer, 0);
 
         using SrtpGcmTransform transform = Transform();
         int length = transform.ProtectRtp(
             rolloverCounter: 0,
             buffer,
-            Plaintext.Length,
+            _plaintext.Length,
             cryptex: false
         );
 
-        Assert.AreEqual(Protected.Length, length);
-        Assert.AreSequenceEqual(Protected, buffer[..length]);
+        Assert.AreEqual(_protected.Length, length);
+        Assert.AreSequenceEqual(_protected, buffer[..length]);
     }
 
     [TestMethod]
     public void UnprotectRtp_Rfc7714Vector_RecoversPlaintext()
     {
-        byte[] buffer = (byte[])Protected.Clone();
+        byte[] buffer = (byte[])_protected.Clone();
 
         using SrtpGcmTransform transform = Transform();
         bool ok = transform.UnprotectRtp(
             rolloverCounter: 0,
             buffer,
-            Protected.Length,
+            _protected.Length,
             out int plaintextLength
         );
 
         Assert.IsTrue(ok, "authentication should succeed for a genuine packet");
-        Assert.AreEqual(Plaintext.Length, plaintextLength);
-        Assert.AreSequenceEqual(Plaintext, buffer[..plaintextLength]);
+        Assert.AreEqual(_plaintext.Length, plaintextLength);
+        Assert.AreSequenceEqual(_plaintext, buffer[..plaintextLength]);
     }
 
     [TestMethod]
     public void UnprotectRtp_TamperedTag_FailsAuthentication()
     {
-        byte[] buffer = (byte[])Protected.Clone();
+        byte[] buffer = (byte[])_protected.Clone();
         buffer[^1] ^= 0xFF; // corrupt the tag
 
         using SrtpGcmTransform transform = Transform();
@@ -148,7 +148,12 @@ public sealed class SrtpGcmTransformTests
     }
 
     private static SrtpGcmTransform Transform() =>
-        new((byte[])Key.Clone(), (byte[])Salt.Clone(), (byte[])Key.Clone(), (byte[])Salt.Clone());
+        new(
+            (byte[])_key.Clone(),
+            (byte[])_salt.Clone(),
+            (byte[])_key.Clone(),
+            (byte[])_salt.Clone()
+        );
 
     private static byte[] Hex(string hex)
     {

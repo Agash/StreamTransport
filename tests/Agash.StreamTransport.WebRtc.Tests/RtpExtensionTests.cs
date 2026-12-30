@@ -11,17 +11,17 @@ namespace Agash.StreamTransport.WebRtc.Tests;
 public sealed class RtpExtensionTests
 {
     // Negotiation only: ICE starts with the offer and gathers here, never on the machine's interfaces.
-    private static readonly InMemoryIceNetwork OfflineNetwork = new();
+    private static readonly InMemoryIceNetwork _offlineNetwork = new();
 
-    private static readonly RtpExtensionValues All = new(
+    private static readonly RtpExtensionValues _all = new(
         0x0123456789ABCDEFUL,
         new VideoTiming(VideoTiming.ByTimer | VideoTiming.BySize, 1, 5, 6, 9, 0, 0),
         new PlayoutDelay(TimeSpan.Zero, TimeSpan.FromMilliseconds(250))
     );
 
-    private static readonly RtcCertificate Certificate = RtcCertificate.Generate();
+    private static readonly RtcCertificate _certificate = RtcCertificate.Generate();
 
-    private static readonly SdpCodec H264 = new(
+    private static readonly SdpCodec _h264 = new(
         96,
         "H264",
         90000,
@@ -47,7 +47,7 @@ public sealed class RtpExtensionTests
             0x1234,
             [1, 2, 3],
             map,
-            All
+            _all
         );
 
         Assert.IsTrue(
@@ -58,7 +58,7 @@ public sealed class RtpExtensionTests
                 out ReadOnlySpan<byte> payload
             )
         );
-        Assert.AreEqual(All, header.Extensions);
+        Assert.AreEqual(_all, header.Extensions);
         Assert.AreSequenceEqual(new byte[] { 1, 2, 3 }, payload.ToArray());
         Assert.AreEqual(
             capture > 14 ? 0x1000 : 0xBEDE,
@@ -81,7 +81,7 @@ public sealed class RtpExtensionTests
             0x1234,
             [1],
             RtpExtensionMap.Offered,
-            All,
+            _all,
             out int timingAt
         );
 
@@ -107,7 +107,7 @@ public sealed class RtpExtensionTests
             1,
             [9],
             RtpExtensionMap.None,
-            All
+            _all
         );
 
         Assert.AreEqual(13, length);
@@ -215,8 +215,8 @@ public sealed class RtpExtensionTests
         Assert.Contains("a=extmap-allow-mixed\r\n", text);
         Assert.IsTrue(SdpReader.TryParse(text, out SdpDescription read));
         Assert.AreSequenceEqual(
-            description.Media[0].Extensions.ToArray(),
-            read.Media[0].Extensions.ToArray()
+            [.. description.Media[0].Extensions],
+            [.. read.Media[0].Extensions]
         );
         Assert.IsTrue(read.Media[0].ExtmapAllowMixed);
     }
@@ -246,10 +246,10 @@ public sealed class RtpExtensionTests
         await using PeerConnection answerer = new(
             new PeerConnectionOptions
             {
-                SocketFactory = OfflineNetwork.Factory(IPAddress.Parse("10.0.0.1")),
-                Media = [new MediaLine("0", SdpMediaKind.Video, 0xBBBB_0001, [H264])],
+                SocketFactory = _offlineNetwork.Factory(IPAddress.Parse("10.0.0.1")),
+                Media = [new MediaLine("0", SdpMediaKind.Video, 0xBBBB_0001, [_h264])],
             },
-            Certificate
+            _certificate
         );
         SdpDescription offer = Description(
             [
@@ -265,13 +265,12 @@ public sealed class RtpExtensionTests
         SdpDescription answer = answerer.CreateAnswer();
 
         Assert.AreSequenceEqual(
-            new[]
-            {
+            [
                 new SdpExtension(3, RtpExtensionUris.Mid),
                 new SdpExtension(7, RtpExtensionUris.AbsoluteCaptureTime),
                 new SdpExtension(11, RtpExtensionUris.VideoTiming),
-            },
-            answer.Media[0].Extensions.ToArray()
+            ],
+            [.. answer.Media[0].Extensions]
         );
         Assert.AreEqual(new RtpExtensionMap(7, 11, 0, Mid: 3), answerer.NegotiatedExtensions);
     }
@@ -284,10 +283,10 @@ public sealed class RtpExtensionTests
         await using PeerConnection answerer = new(
             new PeerConnectionOptions
             {
-                SocketFactory = OfflineNetwork.Factory(IPAddress.Parse("10.0.0.1")),
-                Media = [new MediaLine("0", SdpMediaKind.Video, 0xBBBB_0001, [H264])],
+                SocketFactory = _offlineNetwork.Factory(IPAddress.Parse("10.0.0.1")),
+                Media = [new MediaLine("0", SdpMediaKind.Video, 0xBBBB_0001, [_h264])],
             },
-            Certificate
+            _certificate
         );
         SdpDescription offer = Description(
             [
@@ -302,8 +301,8 @@ public sealed class RtpExtensionTests
         SdpDescription answer = answerer.CreateAnswer();
 
         Assert.AreSequenceEqual(
-            new[] { new SdpExtension(11, RtpExtensionUris.VideoTiming) },
-            answer.Media[0].Extensions.ToArray()
+            [new SdpExtension(11, RtpExtensionUris.VideoTiming)],
+            [.. answer.Media[0].Extensions]
         );
         Assert.AreEqual(new RtpExtensionMap(0, 11, 0), answerer.NegotiatedExtensions);
     }
@@ -314,23 +313,22 @@ public sealed class RtpExtensionTests
         await using PeerConnection offerer = new(
             new PeerConnectionOptions
             {
-                SocketFactory = OfflineNetwork.Factory(IPAddress.Parse("10.0.0.1")),
-                Media = [new MediaLine("0", SdpMediaKind.Video, 0xAAAA_0001, [H264])],
+                SocketFactory = _offlineNetwork.Factory(IPAddress.Parse("10.0.0.1")),
+                Media = [new MediaLine("0", SdpMediaKind.Video, 0xAAAA_0001, [_h264])],
             },
-            Certificate
+            _certificate
         );
         SdpDescription offer = offerer.CreateOffer();
         Assert.AreSequenceEqual(
-            new[]
-            {
+            [
                 RtpExtensionUris.AbsoluteCaptureTime,
                 RtpExtensionUris.VideoTiming,
                 RtpExtensionUris.PlayoutDelay,
                 RtpExtensionUris.TransportWideSequence,
                 RtpExtensionUris.Mid,
                 RtpExtensionUris.VideoOrientation,
-            },
-            offer.Media[0].Extensions.Select(static e => e.Uri).ToArray(),
+            ],
+            [.. offer.Media[0].Extensions.Select(static e => e.Uri)],
             Microsoft.VisualStudio.TestTools.UnitTesting.SequenceOrder.InAnyOrder
         );
 
@@ -364,10 +362,10 @@ public sealed class RtpExtensionTests
                 {
                     Kind = SdpMediaKind.Video,
                     Mid = "0",
-                    Codecs = [H264],
+                    Codecs = [_h264],
                     IceUfrag = "abcd",
                     IcePwd = "abcdefghijklmnopqrstuvwx",
-                    Fingerprints = [Certificate.Fingerprint],
+                    Fingerprints = [_certificate.Fingerprint],
                     Extensions = extensions,
                     ExtmapAllowMixed = allowMixed,
                 },

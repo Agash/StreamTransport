@@ -5,7 +5,7 @@ namespace Agash.StreamTransport.WebRtc.Tests;
 [TestClass]
 public sealed class LateVideoTests
 {
-    private static readonly TimeSpan Frame = TimeSpan.FromMilliseconds(20);
+    private static readonly TimeSpan _frame = TimeSpan.FromMilliseconds(20);
 
     [TestMethod]
     public void VideoLeavingInTime_IsSent()
@@ -15,7 +15,7 @@ public sealed class LateVideoTests
         {
             Assert.AreEqual(
                 LateVideoStep.Send,
-                late.Next(i % 50 == 0, 1000, LateVideo.Limit, i * 1000, i * Frame)
+                late.Next(i % 50 == 0, 1000, LateVideo.Limit, i * 1000, i * _frame)
             );
         }
     }
@@ -30,7 +30,7 @@ public sealed class LateVideoTests
         bool keyframe = false;
         int requests = 0;
         TimeSpan longest = TimeSpan.Zero;
-        for (TimeSpan now = Frame; now < TimeSpan.FromSeconds(5); now += Frame)
+        for (TimeSpan now = _frame; now < TimeSpan.FromSeconds(5); now += _frame)
         {
             TimeSpan waited = oldest is { } since ? now - since : TimeSpan.Zero;
             longest = waited > longest ? waited : longest;
@@ -45,7 +45,7 @@ public sealed class LateVideoTests
             };
         }
 
-        Assert.IsLessThanOrEqualTo(LateVideo.Limit + (2 * Frame), longest);
+        Assert.IsLessThanOrEqualTo(LateVideo.Limit + (2 * _frame), longest);
         Assert.IsGreaterThan(5, requests);
         Assert.IsLessThanOrEqualTo(10, requests);
     }
@@ -56,7 +56,7 @@ public sealed class LateVideoTests
     {
         LateVideo late = new();
         var start = TimeSpan.FromSeconds(1);
-        TimeSpan waited = LateVideo.Limit + Frame;
+        TimeSpan waited = LateVideo.Limit + _frame;
         Assert.AreEqual(
             LateVideoStep.SkipAndRequestKeyframe,
             late.Next(keyframe: false, 1000, waited, 0, start)
@@ -71,13 +71,13 @@ public sealed class LateVideoTests
         {
             Assert.AreEqual(
                 LateVideoStep.Send,
-                late.Next(keyframe: false, 1000, i * Frame, i * 1000, start + (i * Frame))
+                late.Next(keyframe: false, 1000, i * _frame, i * 1000, start + (i * _frame))
             );
         }
 
         Assert.AreEqual(
             LateVideoStep.SkipAndRequestKeyframe,
-            late.Next(keyframe: false, 1000, waited, 100_000, start + (100 * Frame)),
+            late.Next(keyframe: false, 1000, waited, 100_000, start + (100 * _frame)),
             "what waits behind it is late"
         );
     }
@@ -86,7 +86,7 @@ public sealed class LateVideoTests
     public void KeyframeThatStopsLeaving_IsReplaced()
     {
         LateVideo late = new();
-        TimeSpan waited = LateVideo.Limit + Frame;
+        TimeSpan waited = LateVideo.Limit + _frame;
         _ = late.Next(keyframe: true, 100_000, waited, 0, TimeSpan.Zero);
         Assert.AreEqual(
             LateVideoStep.Send,

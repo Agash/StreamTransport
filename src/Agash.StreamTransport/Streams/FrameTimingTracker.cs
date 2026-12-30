@@ -13,7 +13,7 @@ internal sealed class FrameTimingTracker
 {
     private const int OutlierPercent = 500;
     private const int MaxPending = 150;
-    private static readonly TimeSpan TimerInterval = TimeSpan.FromMilliseconds(200);
+    private static readonly TimeSpan _timerInterval = TimeSpan.FromMilliseconds(200);
 
     private readonly Lock _gate = new();
     private readonly Dictionary<MediaTime, MediaTime> _starts = [];
@@ -65,7 +65,7 @@ internal sealed class FrameTimingTracker
             }
 
             FrameTimingReasons reasons = FrameTimingReasons.None;
-            if (_lastTimed is not { } last || capture - last >= TimerInterval)
+            if (_lastTimed is not { } last || capture - last >= _timerInterval)
             {
                 reasons |= FrameTimingReasons.Timer;
                 _lastTimed = capture;

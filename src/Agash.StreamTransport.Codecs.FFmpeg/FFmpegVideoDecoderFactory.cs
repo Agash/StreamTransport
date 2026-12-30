@@ -20,9 +20,9 @@ public sealed partial class FFmpegVideoDecoderFactory : IVideoDecoderFactory
     private static readonly ConcurrentDictionary<
         (DecoderBackend, VideoCodecId, string),
         bool
-    > s_probes = new();
+    > _probes = new();
 
-    private static readonly ImmutableArray<PixelFormat> s_cpuFormats =
+    private static readonly ImmutableArray<PixelFormat> _cpuFormats =
     [
         PixelFormat.Nv12,
         PixelFormat.I420,
@@ -33,7 +33,7 @@ public sealed partial class FFmpegVideoDecoderFactory : IVideoDecoderFactory
     ];
 
     // A few frames of the codec, shared by every probe of the codec.
-    private static readonly ConcurrentDictionary<VideoCodecId, ImmutableArray<byte[]>> s_samples =
+    private static readonly ConcurrentDictionary<VideoCodecId, ImmutableArray<byte[]>> _samples =
         new();
 
     private readonly DecoderSpec _spec;
@@ -173,7 +173,7 @@ public sealed partial class FFmpegVideoDecoderFactory : IVideoDecoderFactory
         };
 
     private static ImmutableArray<byte[]> SampleStream(VideoCodecId id) =>
-        s_samples.GetOrAdd(id, static codec =>
+        _samples.GetOrAdd(id, static codec =>
         {
             VideoSize size = new(256, 256);
             using IVideoEncoder encoder = AnyEncoder(codec, size);
@@ -277,10 +277,10 @@ public sealed partial class FFmpegVideoDecoderFactory : IVideoDecoderFactory
             && (output.Device is null || output.Device == identity)
             && SupportedHere(storage)
         );
-        PixelFormat? cpu = s_cpuFormats.FirstOrDefault(output.PixelFormats.Contains);
+        PixelFormat? cpu = _cpuFormats.FirstOrDefault(output.PixelFormats.Contains);
         bool cpuAllowed =
             output.Storages.Contains(VideoStorageKind.Cpu)
-            && output.PixelFormats.Any(s_cpuFormats.Contains);
+            && output.PixelFormats.Any(_cpuFormats.Contains);
         VideoStorageKind storage;
         if (
             gpu is { } chosen
@@ -301,7 +301,7 @@ public sealed partial class FFmpegVideoDecoderFactory : IVideoDecoderFactory
 
         string key = adapter?.ToString() ?? "default";
         if (
-            !s_probes.GetOrAdd((_spec.Backend, format.Codec, key), _ =>
+            !_probes.GetOrAdd((_spec.Backend, format.Codec, key), _ =>
                 CountedProbe(codec, format.Codec, adapter)
             )
         )

@@ -17,7 +17,7 @@ internal static partial class DrmSync
     private const int ReadWrite = 2;
     private const int CloseOnExec = 0x80000;
 
-    private static readonly ConcurrentDictionary<ulong, int> Devices = new();
+    private static readonly ConcurrentDictionary<ulong, int> _devices = new();
 
     /// <summary>Waits until the producer has signalled the picture's acquire point.</summary>
     /// <exception cref="TimeoutException">It was not signalled in time.</exception>
@@ -55,7 +55,7 @@ internal static partial class DrmSync
     }
 
     // The GPU's render node, opened once for the life of the process.
-    private static int Device(GpuIdentity device) => Devices.GetOrAdd(device.Value, static dev =>
+    private static int Device(GpuIdentity device) => _devices.GetOrAdd(device.Value, static dev =>
         {
             uint major = (uint)(((dev >> 32) & 0xfffff000) | ((dev >> 8) & 0xfff));
             uint minor = (uint)(((dev >> 12) & 0xffffff00) | (dev & 0xff));

@@ -32,8 +32,8 @@ internal sealed class TestTurnServer : IAsyncDisposable
     /// <summary>Authenticated requests that carried USERHASH.</summary>
     public int UserhashRequests;
 
-    private readonly byte[] Nonce;
-    private readonly byte[] FreshNonce;
+    private readonly byte[] _nonce;
+    private readonly byte[] _freshNonce;
     private readonly TurnSecurity _security;
     private readonly byte[] _algorithms;
 
@@ -91,8 +91,8 @@ internal sealed class TestTurnServer : IAsyncDisposable
             TurnSecurity.Sha256Anonymous => "obMatJos2wAAA",
             _ => "obMatJos2gAAA",
         };
-        Nonce = Encoding.UTF8.GetBytes(cookie + "nonce-1");
-        FreshNonce = Encoding.UTF8.GetBytes(cookie + "nonce-2");
+        _nonce = Encoding.UTF8.GetBytes(cookie + "nonce-1");
+        _freshNonce = Encoding.UTF8.GetBytes(cookie + "nonce-2");
         _algorithms = security switch
         {
             TurnSecurity.Sha256 or TurnSecurity.Sha256Anonymous => [0, 2, 0, 0, 0, 1, 0, 0],
@@ -215,8 +215,8 @@ internal sealed class TestTurnServer : IAsyncDisposable
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var request = new CertificateRequest("CN=turn.test", key, HashAlgorithmName.SHA256);
         using X509Certificate2 created = request.CreateSelfSigned(
-            DateTimeOffset.UtcNow.AddDays(-1),
-            DateTimeOffset.UtcNow.AddDays(1)
+            TimeProvider.System.GetUtcNow().AddDays(-1),
+            TimeProvider.System.GetUtcNow().AddDays(1)
         );
         // SslStream on Windows needs the key in a persisted form.
         return X509CertificateLoader.LoadPkcs12(
@@ -432,7 +432,7 @@ internal sealed class TestTurnServer : IAsyncDisposable
             Interlocked.Increment(ref AllocateRequests);
             if (_alternate is { } alternate)
             {
-                return Error(request, 300, Nonce, (ref w) =>
+                return Error(request, 300, _nonce, (ref w) =>
                     w.AddAddress(StunAttributeType.AlternateServer, alternate)
                 );
             }
@@ -440,12 +440,12 @@ internal sealed class TestTurnServer : IAsyncDisposable
 
         if (!Authenticated(request))
         {
-            return Error(request, 401, Nonce);
+            return Error(request, 401, _nonce);
         }
 
         if (request.Method != StunMethod.Allocate && Interlocked.Decrement(ref _staleNonces) >= 0)
         {
-            return Error(request, 438, FreshNonce);
+            return Error(request, 438, _freshNonce);
         }
 
         switch (request.Method)
@@ -454,7 +454,7 @@ internal sealed class TestTurnServer : IAsyncDisposable
             {
                 if (Interlocked.Decrement(ref _mismatches) >= 0)
                 {
-                    return Error(request, 437, Nonce);
+                    return Error(request, 437, _nonce);
                 }
 
                 if (allocation is null)
@@ -484,7 +484,7 @@ internal sealed class TestTurnServer : IAsyncDisposable
 
             // RFC 8656 section 8.2: a Refresh for no allocation is a 437.
             case StunMethod.Refresh when allocation is null:
-                return Error(request, 437, Nonce);
+                return Error(request, 437, _nonce);
 
             case StunMethod.Refresh:
             {
@@ -525,7 +525,7 @@ internal sealed class TestTurnServer : IAsyncDisposable
                     )
                 )
                 {
-                    return Error(request, 400, Nonce);
+                    return Error(request, 400, _nonce);
                 }
 
                 if (Interlocked.Increment(ref ChannelBinds) >= 2)
@@ -542,7 +542,7 @@ internal sealed class TestTurnServer : IAsyncDisposable
             }
 
             default:
-                return Error(request, 437, Nonce);
+                return Error(request, 437, _nonce);
         }
     }
 

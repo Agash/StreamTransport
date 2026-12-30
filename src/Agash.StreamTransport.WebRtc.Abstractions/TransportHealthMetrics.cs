@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace Agash.StreamTransport.WebRtc;
 
 /// <summary>
@@ -10,6 +12,7 @@ namespace Agash.StreamTransport.WebRtc;
 /// <param name="BaseRttMicros">Minimum observed RTT in microseconds (propagation floor).</param>
 /// <param name="TargetBitrateBps">The current congestion-controlled target bitrate.</param>
 /// <param name="PacingRateBps">The current pacing rate.</param>
+[StructLayout(LayoutKind.Auto)]
 public readonly record struct TransportHealthMetrics(
     double LossRate,
     long SmoothedRttMicros,

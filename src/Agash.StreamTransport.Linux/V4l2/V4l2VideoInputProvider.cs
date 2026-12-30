@@ -18,7 +18,7 @@ namespace Agash.StreamTransport.Linux.V4l2;
 public sealed partial class V4l2VideoInputProvider : IVideoInputProvider
 {
     // The sizes worth offering from a device that describes a continuous or stepwise range.
-    private static readonly VideoSize[] CommonSizes =
+    private static readonly VideoSize[] _commonSizes =
     [
         new(3840, 2160),
         new(2560, 1440),
@@ -161,7 +161,7 @@ public sealed partial class V4l2VideoInputProvider : IVideoInputProvider
             uint minWidth = size.Width;
             sizes.Add(new VideoSize((int)size.MaxWidth, (int)size.MaxHeight));
             sizes.AddRange(
-                CommonSizes.Where(s =>
+                _commonSizes.Where(s =>
                     s.Width >= minWidth
                     && s.Width <= size.MaxWidth
                     && s.Height <= size.MaxHeight

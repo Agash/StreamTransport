@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Agash.StreamTransport.Media;
 using Agash.StreamTransport.Windows.Native;
 using static Agash.StreamTransport.Windows.Native.D3D12_RESOURCE_STATES;
@@ -35,10 +36,10 @@ internal sealed class D3D12Uploads(D3D12Engine engine) : IDisposable
             buffer = Map(size);
         }
 
-        Write(in frame, buffer, in footprint[0]);
+        Write(in frame, buffer, footprint[0]);
         D3D12Recording commands = engine.Begin();
         commands.Transition(texture, D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COPY_DEST);
-        commands.CopyFromBuffer(texture, 0, buffer.Buffer, in footprint[0]);
+        commands.CopyFromBuffer(texture, 0, buffer.Buffer, footprint[0]);
         commands.Transition(texture, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_COMMON);
         buffer.Done = engine.Submit();
         return buffer.Done;
@@ -56,7 +57,7 @@ internal sealed class D3D12Uploads(D3D12Engine engine) : IDisposable
     private static void Write(
         in VideoFrame frame,
         UploadBuffer buffer,
-        in D3D12_PLACED_SUBRESOURCE_FOOTPRINT footprint
+        D3D12_PLACED_SUBRESOURCE_FOOTPRINT footprint
     )
     {
         _ = frame.Storage.TryGetValue(out CpuImage image);
@@ -106,6 +107,7 @@ internal sealed class D3D12Uploads(D3D12Engine engine) : IDisposable
     }
 
     // A buffer, and the fence value the last copy out of it is done at.
+    [StructLayout(LayoutKind.Auto)]
     private struct UploadBuffer
     {
         public ComPtr<ID3D12Resource> Buffer;

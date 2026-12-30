@@ -17,7 +17,7 @@ public sealed class PipeWireLoopbackTests
 
     [TestMethod]
     [TestCategory("Integration")]
-    [Timeout(30_000)]
+    [Timeout(30_000, CooperativeCancellation = true)]
     [DataRow(PixelFormat.Bgra)]
     [DataRow(PixelFormat.Nv12)]
     public async Task VideoSinkToSource_CarriesThePicture(PixelFormat format)
@@ -36,7 +36,7 @@ public sealed class PipeWireLoopbackTests
         );
         Publish(sink, format, pixels);
         uint node = await sink.WaitForNodeIdAsync(TestContext.CancellationToken)
-            .WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken);
+            .WaitAsync(TimeSpan.FromSeconds(5), TimeProvider.System, TestContext.CancellationToken);
 
         using PipeWireVideoSource source = new(
             context,
@@ -48,8 +48,8 @@ public sealed class PipeWireLoopbackTests
         );
         Keeper keeper = new();
         using IDisposable connection = source.Connect(keeper, VideoConstraints.Cpu(format));
-        using (PeriodicTimer frames = new(TimeSpan.FromMilliseconds(20)))
-        using (CancellationTokenSource expiry = new(TimeSpan.FromSeconds(15)))
+        using (PeriodicTimer frames = new(TimeSpan.FromMilliseconds(20), TimeProvider.System))
+        using (CancellationTokenSource expiry = new(TimeSpan.FromSeconds(15), TimeProvider.System))
         {
             while (!keeper.Kept.IsCompleted && await frames.WaitForNextTickAsync(expiry.Token))
             {
@@ -66,7 +66,7 @@ public sealed class PipeWireLoopbackTests
 
     [TestMethod]
     [TestCategory("Integration")]
-    [Timeout(30_000)]
+    [Timeout(30_000, CooperativeCancellation = true)]
     [DataRow(PixelFormat.Bgra)]
     [DataRow(PixelFormat.Nv12)]
     public async Task GpuVideoSinkToSource_StaysOnTheGpu(PixelFormat format)
@@ -94,7 +94,11 @@ public sealed class PipeWireLoopbackTests
             );
             sink.OnFrame(TestDmaBufs.Frame(picture, format, Width, Height, color));
             uint node = await sink.WaitForNodeIdAsync(TestContext.CancellationToken)
-                .WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken);
+                .WaitAsync(
+                    TimeSpan.FromSeconds(5),
+                    TimeProvider.System,
+                    TestContext.CancellationToken
+                );
 
             using PipeWireVideoSource source = new(
                 context,
@@ -109,8 +113,10 @@ public sealed class PipeWireLoopbackTests
                 keeper,
                 new VideoConstraints([VideoStorageKind.DmaBuf], [format])
             );
-            using (PeriodicTimer frames = new(TimeSpan.FromMilliseconds(20)))
-            using (CancellationTokenSource expiry = new(TimeSpan.FromSeconds(15)))
+            using (PeriodicTimer frames = new(TimeSpan.FromMilliseconds(20), TimeProvider.System))
+            using (
+                CancellationTokenSource expiry = new(TimeSpan.FromSeconds(15), TimeProvider.System)
+            )
             {
                 while (!keeper.Kept.IsCompleted && await frames.WaitForNextTickAsync(expiry.Token))
                 {
@@ -140,7 +146,7 @@ public sealed class PipeWireLoopbackTests
     // straight into it: what the consumer gets was never copied into the sink.
     [TestMethod]
     [TestCategory("Integration")]
-    [Timeout(30_000)]
+    [Timeout(30_000, CooperativeCancellation = true)]
     public async Task ProcessorToGpuVideoSink_DrawsIntoTheSharedBuffer()
     {
         await using PipeWireContext context = await StartAsync();
@@ -172,7 +178,11 @@ public sealed class PipeWireLoopbackTests
                 sink
             );
             uint node = await sink.WaitForNodeIdAsync(TestContext.CancellationToken)
-                .WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken);
+                .WaitAsync(
+                    TimeSpan.FromSeconds(5),
+                    TimeProvider.System,
+                    TestContext.CancellationToken
+                );
             using PipeWireVideoSource source = new(
                 context,
                 new PipeWireVideoSourceOptions
@@ -186,8 +196,10 @@ public sealed class PipeWireLoopbackTests
                 keeper,
                 new VideoConstraints([VideoStorageKind.DmaBuf], [PixelFormat.Bgra])
             );
-            using (PeriodicTimer frames = new(TimeSpan.FromMilliseconds(20)))
-            using (CancellationTokenSource expiry = new(TimeSpan.FromSeconds(15)))
+            using (PeriodicTimer frames = new(TimeSpan.FromMilliseconds(20), TimeProvider.System))
+            using (
+                CancellationTokenSource expiry = new(TimeSpan.FromSeconds(15), TimeProvider.System)
+            )
             {
                 while (!keeper.Kept.IsCompleted && await frames.WaitForNextTickAsync(expiry.Token))
                 {
@@ -226,7 +238,7 @@ public sealed class PipeWireLoopbackTests
 
     [TestMethod]
     [TestCategory("Integration")]
-    [Timeout(30_000)]
+    [Timeout(30_000, CooperativeCancellation = true)]
     public async Task GpuVideoSinkToMemorySource_IsReadBack()
     {
         await using PipeWireContext context = await StartAsync();
@@ -247,7 +259,11 @@ public sealed class PipeWireLoopbackTests
                 TestDmaBufs.Frame(picture, PixelFormat.Bgra, Width, Height, VideoColor.Srgb)
             );
             uint node = await sink.WaitForNodeIdAsync(TestContext.CancellationToken)
-                .WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken);
+                .WaitAsync(
+                    TimeSpan.FromSeconds(5),
+                    TimeProvider.System,
+                    TestContext.CancellationToken
+                );
 
             using PipeWireVideoSource source = new(
                 context,
@@ -262,8 +278,10 @@ public sealed class PipeWireLoopbackTests
                 keeper,
                 VideoConstraints.Cpu(PixelFormat.Bgra)
             );
-            using (PeriodicTimer frames = new(TimeSpan.FromMilliseconds(20)))
-            using (CancellationTokenSource expiry = new(TimeSpan.FromSeconds(15)))
+            using (PeriodicTimer frames = new(TimeSpan.FromMilliseconds(20), TimeProvider.System))
+            using (
+                CancellationTokenSource expiry = new(TimeSpan.FromSeconds(15), TimeProvider.System)
+            )
             {
                 while (!keeper.Kept.IsCompleted && await frames.WaitForNextTickAsync(expiry.Token))
                 {
@@ -289,7 +307,7 @@ public sealed class PipeWireLoopbackTests
 
     [TestMethod]
     [TestCategory("Integration")]
-    [Timeout(30_000)]
+    [Timeout(30_000, CooperativeCancellation = true)]
     public async Task AudioSinkToSource_CarriesTheToneWithCaptureTimes()
     {
         await using PipeWireContext context = await StartAsync();
@@ -302,7 +320,7 @@ public sealed class PipeWireLoopbackTests
             }
         );
         uint node = await sink.WaitForNodeIdAsync(TestContext.CancellationToken)
-            .WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken);
+            .WaitAsync(TimeSpan.FromSeconds(5), TimeProvider.System, TestContext.CancellationToken);
         using PipeWireAudioSource source = new(
             context,
             new PipeWireAudioOptions { TargetNodeId = node }
@@ -310,8 +328,8 @@ public sealed class PipeWireLoopbackTests
         Heard heard = new(samples: 48_000 / 4);
         using IDisposable connection = source.Connect(heard);
 
-        using (PeriodicTimer period = new(TimeSpan.FromMilliseconds(10)))
-        using (CancellationTokenSource expiry = new(TimeSpan.FromSeconds(15)))
+        using (PeriodicTimer period = new(TimeSpan.FromMilliseconds(10), TimeProvider.System))
+        using (CancellationTokenSource expiry = new(TimeSpan.FromSeconds(15), TimeProvider.System))
         {
             for (
                 int chunk = 0;

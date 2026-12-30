@@ -300,6 +300,7 @@ internal sealed class SrtpCmTransform : ISrtpTransform, IDisposable
             _rtcpCipher.Dispose();
             _rtpMac.Dispose();
             _rtcpMac.Dispose();
+            _header?.Dispose();
         }
     }
 

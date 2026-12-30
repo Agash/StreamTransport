@@ -12,10 +12,10 @@ namespace Agash.StreamTransport.WebRtc.Tests;
 [TestClass]
 public sealed class IceAgentTests
 {
-    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan _patience = TimeSpan.FromSeconds(10);
 
     [TestMethod]
-    [Timeout(30_000)]
+    [Timeout(30_000, CooperativeCancellation = true)]
     public async Task TwoAgents_Connect_AndCarryDataBothWays()
     {
         await using var agents = Agents.Start();
@@ -28,7 +28,7 @@ public sealed class IceAgentTests
             await agents
                 .ReceivedByB.ReadAsync(TestContext.CancellationToken)
                 .AsTask()
-                .WaitAsync(Patience, TestContext.CancellationToken)
+                .WaitAsync(_patience, TimeProvider.System, TestContext.CancellationToken)
         );
 
         await agents.B.SendAsync(payload, cancellationToken: TestContext.CancellationToken);
@@ -37,13 +37,13 @@ public sealed class IceAgentTests
             await agents
                 .ReceivedByA.ReadAsync(TestContext.CancellationToken)
                 .AsTask()
-                .WaitAsync(Patience, TestContext.CancellationToken)
+                .WaitAsync(_patience, TimeProvider.System, TestContext.CancellationToken)
         );
         Assert.IsNotNull(agents.A.SelectedPath);
     }
 
     [TestMethod]
-    [Timeout(30_000)]
+    [Timeout(30_000, CooperativeCancellation = true)]
     public async Task Connected_StaysConnectedPastManyConsentTimeouts()
     {
         IceTimings quick = IceTimings.Default with
@@ -69,7 +69,7 @@ public sealed class IceAgentTests
     }
 
     [TestMethod]
-    [Timeout(30_000)]
+    [Timeout(30_000, CooperativeCancellation = true)]
     public async Task DataHandlerThatThrows_LosesThePacketNotTheSocket()
     {
         await using var agents = Agents.Start();
@@ -90,7 +90,7 @@ public sealed class IceAgentTests
         await agents
             .ReceivedByB.ReadAsync(TestContext.CancellationToken)
             .AsTask()
-            .WaitAsync(Patience, TestContext.CancellationToken);
+            .WaitAsync(_patience, TimeProvider.System, TestContext.CancellationToken);
         byte[] second = [0x20];
         await agents.A.SendAsync(second, cancellationToken: TestContext.CancellationToken);
 
@@ -99,12 +99,12 @@ public sealed class IceAgentTests
             await agents
                 .ReceivedByB.ReadAsync(TestContext.CancellationToken)
                 .AsTask()
-                .WaitAsync(Patience, TestContext.CancellationToken)
+                .WaitAsync(_patience, TimeProvider.System, TestContext.CancellationToken)
         );
     }
 
     [TestMethod]
-    [Timeout(30_000)]
+    [Timeout(30_000, CooperativeCancellation = true)]
     public async Task DataReceived_FromSeveralSockets_IsRaisedOnePacketAtATime()
     {
         InMemoryIceNetwork network = new();
@@ -114,7 +114,7 @@ public sealed class IceAgentTests
             IceRole.Controlled,
             socketFactory: network.Factory(addresses)
         );
-        const int perSocket = 100;
+        const int PerSocket = 100;
         int inside = 0;
         int overlapped = 0;
         int seen = 0;
@@ -128,7 +128,7 @@ public sealed class IceAgentTests
 
             Thread.SpinWait(20_000);
             Interlocked.Decrement(ref inside);
-            if (Interlocked.Increment(ref seen) == perSocket * addresses.Length)
+            if (Interlocked.Increment(ref seen) == PerSocket * addresses.Length)
             {
                 all.TrySetResult();
             }
@@ -141,18 +141,18 @@ public sealed class IceAgentTests
         Assert.HasCount(addresses.Length, sockets);
         foreach (IPEndPoint socket in sockets)
         {
-            for (int i = 0; i < perSocket; i++)
+            for (int i = 0; i < PerSocket; i++)
             {
                 network.Inject(peer, socket, [0x10]);
             }
         }
 
-        await all.Task.WaitAsync(Patience, TestContext.CancellationToken);
+        await all.Task.WaitAsync(_patience, TimeProvider.System, TestContext.CancellationToken);
         Assert.AreEqual(0, overlapped);
     }
 
     [TestMethod]
-    [Timeout(30_000)]
+    [Timeout(30_000, CooperativeCancellation = true)]
     public async Task Restart_RebindsAndReconnectsUnderNewCredentials()
     {
         await using var agents = Agents.Start();
@@ -165,7 +165,7 @@ public sealed class IceAgentTests
         await agents
             .AConnected.ReadAsync(TestContext.CancellationToken)
             .AsTask()
-            .WaitAsync(Patience, TestContext.CancellationToken);
+            .WaitAsync(_patience, TimeProvider.System, TestContext.CancellationToken);
 
         Assert.AreEqual(fresh, agents.A.LocalCredentials);
         Assert.AreNotEqual(before, agents.A.SelectedPath?.Local, "the restart bound new sockets.");
@@ -176,12 +176,12 @@ public sealed class IceAgentTests
             await agents
                 .ReceivedByB.ReadAsync(TestContext.CancellationToken)
                 .AsTask()
-                .WaitAsync(Patience, TestContext.CancellationToken)
+                .WaitAsync(_patience, TimeProvider.System, TestContext.CancellationToken)
         );
     }
 
     [TestMethod]
-    [Timeout(30_000)]
+    [Timeout(30_000, CooperativeCancellation = true)]
     public async Task Restart_KeepsMediaOnTheOldPath_UntilTheNewOneCarriesIt()
     {
         InMemoryIceNetwork network = new();
@@ -205,7 +205,7 @@ public sealed class IceAgentTests
             await agents
                 .ReceivedByB.ReadAsync(TestContext.CancellationToken)
                 .AsTask()
-                .WaitAsync(Patience, TestContext.CancellationToken)
+                .WaitAsync(_patience, TimeProvider.System, TestContext.CancellationToken)
         );
         await agents.B.SendAsync(payload, cancellationToken: TestContext.CancellationToken);
         Assert.AreSequenceEqual(
@@ -213,14 +213,14 @@ public sealed class IceAgentTests
             await agents
                 .ReceivedByA.ReadAsync(TestContext.CancellationToken)
                 .AsTask()
-                .WaitAsync(Patience, TestContext.CancellationToken)
+                .WaitAsync(_patience, TimeProvider.System, TestContext.CancellationToken)
         );
 
         agents.B.SetRemoteCredentials(fresh);
         await agents
             .AConnected.ReadAsync(TestContext.CancellationToken)
             .AsTask()
-            .WaitAsync(Patience, TestContext.CancellationToken);
+            .WaitAsync(_patience, TimeProvider.System, TestContext.CancellationToken);
         Assert.AreNotEqual(
             before,
             agents.A.SelectedPath?.Local,
@@ -232,14 +232,14 @@ public sealed class IceAgentTests
         _ = await agents
             .ReceivedByA.ReadAsync(TestContext.CancellationToken)
             .AsTask()
-            .WaitAsync(Patience, TestContext.CancellationToken);
+            .WaitAsync(_patience, TimeProvider.System, TestContext.CancellationToken);
         await network
             .WhenClosed(before)
-            .WaitAsync(IceAgent.RestartOverlap + Patience, TestContext.CancellationToken);
+            .WaitAsync(IceAgent.RestartOverlap + _patience, TestContext.CancellationToken);
     }
 
     [TestMethod]
-    [Timeout(30_000)]
+    [Timeout(30_000, CooperativeCancellation = true)]
     public async Task NetworkChange_BindsANewInterface_AndMovesOffOneThatWentAway()
     {
         var wifi = IPAddress.Parse("10.0.0.1");
@@ -306,7 +306,11 @@ public sealed class IceAgentTests
         }
 
         agents.A.TriggerRecovery();
-        await aOnCellular.Task.WaitAsync(Patience, TestContext.CancellationToken);
+        await aOnCellular.Task.WaitAsync(
+            _patience,
+            TimeProvider.System,
+            TestContext.CancellationToken
+        );
 
         lock (trickled)
         {
@@ -320,7 +324,11 @@ public sealed class IceAgentTests
             network.BoundOn(wifi),
             "the socket on the address that went away is closed."
         );
-        await bOnCellular.Task.WaitAsync(Patience, TestContext.CancellationToken);
+        await bOnCellular.Task.WaitAsync(
+            _patience,
+            TimeProvider.System,
+            TestContext.CancellationToken
+        );
 
         await agents.A.SendAsync(
             new byte[] { 0x80, 2 },
@@ -354,7 +362,9 @@ public sealed class IceAgentTests
     // Reads until the datagram carrying the tag arrives.
     private static async Task ReadTaggedAsync(ChannelReader<byte[]> reader, byte tag)
     {
-        while ((await reader.ReadAsync().AsTask().WaitAsync(Patience))[1] != tag) { }
+        while (
+            (await reader.ReadAsync().AsTask().WaitAsync(_patience, TimeProvider.System))[1] != tag
+        ) { }
     }
 
     // A controlling agent A and a controlled agent B trickling to each other, recording what they report.
@@ -425,8 +435,8 @@ public sealed class IceAgentTests
 
         public async Task BothConnectedAsync()
         {
-            await _aConnected.Reader.ReadAsync().AsTask().WaitAsync(Patience);
-            await _bConnected.Reader.ReadAsync().AsTask().WaitAsync(Patience);
+            await _aConnected.Reader.ReadAsync().AsTask().WaitAsync(_patience, TimeProvider.System);
+            await _bConnected.Reader.ReadAsync().AsTask().WaitAsync(_patience, TimeProvider.System);
         }
 
         public async ValueTask DisposeAsync()

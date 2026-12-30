@@ -23,11 +23,11 @@ internal sealed partial class UnixDatagrams : NativeDatagrams
     private const short Readable = 1;
 
     // MSG_TRUNC: the datagram was larger than the buffer.
-    private static readonly int Truncated = OperatingSystem.IsMacOS() ? 0x10 : 0x20;
+    private static readonly int _truncated = OperatingSystem.IsMacOS() ? 0x10 : 0x20;
 
     // MSG_DONTWAIT and EAGAIN.
-    private static readonly int DoNotWait = OperatingSystem.IsMacOS() ? 0x80 : 0x40;
-    private static readonly int NothingYet = OperatingSystem.IsMacOS() ? 35 : 11;
+    private static readonly int _doNotWait = OperatingSystem.IsMacOS() ? 0x80 : 0x40;
+    private static readonly int _nothingYet = OperatingSystem.IsMacOS() ? 35 : 11;
 
     private readonly UnixTrafficClass _system;
     private readonly UnixTrafficClassNumbers _numbers;
@@ -51,7 +51,7 @@ internal sealed partial class UnixDatagrams : NativeDatagrams
         while (!TryTake(buffer, out datagram))
         {
             int error = Marshal.GetLastPInvokeError();
-            if (error != Interrupted && (error != NothingYet || !WaitUntilReadable()))
+            if (error != Interrupted && (error != _nothingYet || !WaitUntilReadable()))
             {
                 return false;
             }
@@ -160,7 +160,7 @@ internal sealed partial class UnixDatagrams : NativeDatagrams
                     Control = pControl,
                     ControlLength = (uint)control.Length,
                 };
-                nint received = ReceiveMessage(Socket.SafeHandle, &message, DoNotWait);
+                nint received = ReceiveMessage(Socket.SafeHandle, &message, _doNotWait);
                 if (received < 0)
                 {
                     datagram = default;
@@ -170,7 +170,7 @@ internal sealed partial class UnixDatagrams : NativeDatagrams
                 int flags = OperatingSystem.IsMacOS() ? message.FlagsOnMacOS : message.FlagsOnLinux;
                 int controlLength = Math.Min((int)message.ControlLength, control.Length);
                 datagram = new ReceivedDatagram(
-                    (flags & Truncated) == 0 ? (int)received : 0,
+                    (flags & _truncated) == 0 ? (int)received : 0,
                     TrafficClassOf(control[..controlLength]),
                     Senders.Resolve(name)
                 );

@@ -14,7 +14,7 @@ internal sealed class VulkanGpu
     // Imports a caller's own memory as a buffer, so a read-back lands there without a CPU copy; used where the
     // GPU has it.
     private const string HostMemoryExtension = "VK_EXT_external_memory_host";
-    private static readonly string[] RequiredExtensions =
+    private static readonly string[] _requiredExtensions =
     [
         "VK_KHR_external_memory_fd",
         "VK_EXT_external_memory_dma_buf",
@@ -24,11 +24,11 @@ internal sealed class VulkanGpu
         "VK_KHR_external_semaphore_fd",
     ];
 
-    private static readonly Lazy<(VkInstance Instance, VkInstanceApi Api)> Instance = new(
+    private static readonly Lazy<(VkInstance Instance, VkInstanceApi Api)> _instance = new(
         CreateInstance
     );
 
-    private readonly VkInstanceApi _api = Instance.Value.Api;
+    private readonly VkInstanceApi _api = _instance.Value.Api;
     private readonly VkPhysicalDevice _physical;
     private readonly VkPhysicalDeviceMemoryProperties _memory;
 
@@ -82,7 +82,7 @@ internal sealed class VulkanGpu
             throw new ArgumentException($"{other} is not a DRM device.", nameof(wanted));
         }
 
-        VkInstanceApi api = Instance.Value.Api;
+        VkInstanceApi api = _instance.Value.Api;
         api.vkEnumeratePhysicalDevices(out uint count).CheckResult();
         var devices = new VkPhysicalDevice[count];
         api.vkEnumeratePhysicalDevices(devices).CheckResult();
@@ -90,7 +90,7 @@ internal sealed class VulkanGpu
         {
             HashSet<string> extensions = Extensions(api, device);
             if (
-                RequiredExtensions.All(extensions.Contains)
+                _requiredExtensions.All(extensions.Contains)
                 && ComputeFamily(api, device) is { } family
                 && Identify(api, device, wanted) is { } identity
             )
@@ -106,7 +106,7 @@ internal sealed class VulkanGpu
 
         throw wanted is null
             ? new InvalidOperationException(
-                $"No Vulkan GPU here has a compute queue and {string.Join(", ", RequiredExtensions)}."
+                $"No Vulkan GPU here has a compute queue and {string.Join(", ", _requiredExtensions)}."
             )
             : new ArgumentException(
                 $"No Vulkan GPU here is DRM device {wanted.Value.Value}.",
@@ -120,8 +120,8 @@ internal sealed class VulkanGpu
     {
         using VkStringArray extensions = new(
             HostImportAlignment is null
-                ? RequiredExtensions
-                : [.. RequiredExtensions, HostMemoryExtension]
+                ? _requiredExtensions
+                : [.. _requiredExtensions, HostMemoryExtension]
         );
 
         // SAFETY: every pointer is to a local that outlives the call, and the names live until the array is
@@ -145,7 +145,7 @@ internal sealed class VulkanGpu
                 ppEnabledExtensionNames = extensions,
             };
             _api.vkCreateDevice(_physical, in info, out VkDevice device).CheckResult();
-            return GetApi(Instance.Value.Instance, device);
+            return GetApi(_instance.Value.Instance, device);
         }
     }
 
@@ -158,10 +158,10 @@ internal sealed class VulkanGpu
     /// <exception cref="InvalidOperationException">No allowed memory type is visible to the CPU.</exception>
     public uint HostMemoryType(uint allowed)
     {
-        const VkMemoryPropertyFlags coherent =
+        const VkMemoryPropertyFlags Coherent =
             VkMemoryPropertyFlags.HostVisible | VkMemoryPropertyFlags.HostCoherent;
-        return FindMemoryType(allowed, coherent | VkMemoryPropertyFlags.HostCached)
-            ?? FindMemoryType(allowed, coherent)
+        return FindMemoryType(allowed, Coherent | VkMemoryPropertyFlags.HostCached)
+            ?? FindMemoryType(allowed, Coherent)
             ?? throw new InvalidOperationException("No memory type here is visible to the CPU.");
     }
 
@@ -206,7 +206,7 @@ internal sealed class VulkanGpu
             .. modifiers
                 .Where(modifier =>
                     modifier.drmFormatModifierPlaneCount == 1
-                    && (modifier.drmFormatModifierTilingFeatures & features) == features
+                    && modifier.drmFormatModifierTilingFeatures.HasFlag(features)
                 )
                 .Select(modifier => modifier.drmFormatModifier),
         ];
@@ -283,7 +283,7 @@ internal sealed class VulkanGpu
         var families = new VkQueueFamilyProperties[count];
         api.vkGetPhysicalDeviceQueueFamilyProperties(device, families);
         int family = Array.FindIndex(families, candidate =>
-            (candidate.queueFlags & VkQueueFlags.Compute) != 0
+            candidate.queueFlags.HasFlag(VkQueueFlags.Compute)
         );
         return family < 0 ? null : (uint)family;
     }
@@ -301,7 +301,7 @@ internal sealed class VulkanGpu
         {
             if (
                 (allowed & (1u << i)) != 0
-                && (_memory.memoryTypes[i].propertyFlags & properties) == properties
+                && _memory.memoryTypes[i].propertyFlags.HasFlag(properties)
             )
             {
                 return (uint)i;

@@ -27,18 +27,17 @@ internal sealed partial class IceStateMachine
 
     // A pair's round trip is stable after this many samples with at most one ping outstanding, as
     // libwebrtc's Connection::stable (RTT_RATIO + 1).
-
-    private static readonly TimeSpan WriteTimeout = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan _writeTimeout = TimeSpan.FromSeconds(5);
 
     // Equally ranked pairs switch only for this much less round trip, as libwebrtc's kMinImprovement.
-    private static readonly TimeSpan MinimumRoundTripImprovement = TimeSpan.FromMilliseconds(10);
+    private static readonly TimeSpan _minimumRoundTripImprovement = TimeSpan.FromMilliseconds(10);
 
     // RFC 8489 section 6.2.1: a request over UDP is sent again after RTO, doubling, up to Rc times, and given
     // up Rm times RTO after the last.
-    private static readonly TimeSpan GatherRto = TimeSpan.FromMilliseconds(500);
+    private static readonly TimeSpan _gatherRto = TimeSpan.FromMilliseconds(500);
 
     // The attributes a connectivity check may carry (RFC 8445 section 7.1, RFC 8489, renomination).
-    private static readonly StunAttributeType[] UnderstoodInChecks =
+    private static readonly StunAttributeType[] _understoodInChecks =
     [
         StunAttributeType.Username,
         StunAttributeType.MessageIntegrity,
@@ -562,7 +561,7 @@ internal sealed partial class IceStateMachine
 
     private static bool IsWritable(CandidatePair pair, TimeSpan now) =>
         pair.State == PairState.Succeeded
-        && !(pair.Unanswered >= UnwritableChecks && Since(pair.LastResponse, now) > WriteTimeout);
+        && !(pair.Unanswered >= UnwritableChecks && Since(pair.LastResponse, now) > _writeTimeout);
 
     private void EncodeCheckCredentials()
     {
@@ -664,7 +663,7 @@ internal sealed partial class IceStateMachine
 
         // RFC 8489 section 6.3.1: a comprehension-required attribute this agent does not know is a 420.
         Span<ushort> unknown = stackalloc ushort[8];
-        int unknownCount = stun.CollectUnknownRequired(UnderstoodInChecks, unknown);
+        int unknownCount = stun.CollectUnknownRequired(_understoodInChecks, unknown);
         if (unknownCount > 0)
         {
             SendError(
@@ -1232,7 +1231,7 @@ internal sealed partial class IceStateMachine
                 comparison == 0
                 && best.RoundTrip is { } candidate
                 && selected.RoundTrip is { } current
-                && candidate <= current - MinimumRoundTripImprovement
+                && candidate <= current - _minimumRoundTripImprovement
             )
         )
         {
@@ -1479,8 +1478,8 @@ internal sealed partial class IceStateMachine
             request.SentAt ??= now;
             TimeSpan wait =
                 request.Transmits >= GatherTransmits
-                    ? GatherRto * GatherFinalWait
-                    : GatherRto * (1 << (request.Transmits - 1));
+                    ? _gatherRto * GatherFinalWait
+                    : _gatherRto * (1 << (request.Transmits - 1));
             if (now - request.SentAt.Value < wait)
             {
                 continue;

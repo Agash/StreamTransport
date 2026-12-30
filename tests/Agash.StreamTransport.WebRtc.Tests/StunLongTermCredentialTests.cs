@@ -11,9 +11,9 @@ public sealed class StunLongTermCredentialTests
 {
     private const string Username = "マトリックス";
 
-    private static readonly byte[] Realm = Encoding.UTF8.GetBytes("example.org");
+    private static readonly byte[] _realm = Encoding.UTF8.GetBytes("example.org");
 
-    private static readonly byte[] SampleRequest = Convert.FromHexString(
+    private static readonly byte[] _sampleRequest = Convert.FromHexString(
         "000100902112a44278ad3433c6ad72c029da412e"
             + "001e00204a3cf38fef6992bda952c6780417da0f24819415569e60b205c46e41407f1704"
             + "001500296f624d61744a6f73324141414366"
@@ -27,9 +27,9 @@ public sealed class StunLongTermCredentialTests
     public void Userhash_MatchesAppendixB1()
     {
         Span<byte> userhash = stackalloc byte[32];
-        StunLongTermCredential.Userhash(Username, Realm, userhash);
+        StunLongTermCredential.Userhash(Username, _realm, userhash);
 
-        Assert.AreSequenceEqual(SampleRequest.AsSpan(24, 32).ToArray(), userhash.ToArray());
+        Assert.AreSequenceEqual(_sampleRequest.AsSpan(24, 32).ToArray(), userhash.ToArray());
     }
 
     // The password after OpaqueString processing is "TheMatrIX"; the algorithm is SHA-256.
@@ -39,15 +39,15 @@ public sealed class StunLongTermCredentialTests
         byte[] key = StunLongTermCredential.Key(
             StunPasswordAlgorithm.Sha256,
             Username,
-            Realm,
+            _realm,
             "TheMatrIX"
         );
-        Assert.IsTrue(StunMessageReader.TryParse(SampleRequest, out StunMessageReader request));
+        Assert.IsTrue(StunMessageReader.TryParse(_sampleRequest, out StunMessageReader request));
 
         Assert.IsTrue(request.VerifyMessageIntegritySha256(key));
         Assert.IsFalse(
             request.VerifyMessageIntegritySha256(
-                StunLongTermCredential.Key(StunPasswordAlgorithm.Sha256, Username, Realm, "wrong")
+                StunLongTermCredential.Key(StunPasswordAlgorithm.Sha256, Username, _realm, "wrong")
             )
         );
     }
@@ -59,7 +59,7 @@ public sealed class StunLongTermCredentialTests
         byte[] key = StunLongTermCredential.Key(
             StunPasswordAlgorithm.Sha256,
             Username,
-            Realm,
+            _realm,
             "TheMatrIX"
         );
         byte[] buffer = new byte[256];
@@ -67,19 +67,19 @@ public sealed class StunLongTermCredentialTests
             buffer,
             StunMessageClass.Request,
             StunMethod.Binding,
-            SampleRequest.AsSpan(8, 12)
+            _sampleRequest.AsSpan(8, 12)
         );
         Span<byte> userhash = stackalloc byte[32];
-        StunLongTermCredential.Userhash(Username, Realm, userhash);
+        StunLongTermCredential.Userhash(Username, _realm, userhash);
         writer.AddAttribute(StunAttributeType.Userhash, userhash);
         writer.AddAttribute(StunAttributeType.Nonce, "obMatJos2AAACf//499k954d6OL34oL9FSTvy64sA"u8);
-        writer.AddAttribute(StunAttributeType.Realm, Realm);
+        writer.AddAttribute(StunAttributeType.Realm, _realm);
         Span<byte> algorithm = stackalloc byte[4];
         StunLongTermCredential.WriteAlgorithm(StunPasswordAlgorithm.Sha256, algorithm);
         writer.AddAttribute(StunAttributeType.PasswordAlgorithm, algorithm);
         writer.AddMessageIntegritySha256(key);
 
-        Assert.AreSequenceEqual(SampleRequest, buffer[..writer.Length]);
+        Assert.AreSequenceEqual(_sampleRequest, buffer[..writer.Length]);
     }
 
     // Section 9.2: "obMatJos2" and the base64 of the 24 feature bits, bit 0 the most significant.

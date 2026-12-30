@@ -13,7 +13,7 @@ namespace Agash.StreamTransport.Tests;
 public sealed class EncodedTransformTests
 {
     [TestMethod]
-    [Timeout(60_000)]
+    [Timeout(60_000, CooperativeCancellation = true)]
     public async Task Transforms_SeeEveryFrame_OnBothSides()
     {
         Counting send = new();
@@ -32,7 +32,7 @@ public sealed class EncodedTransformTests
     }
 
     [TestMethod]
-    [Timeout(60_000)]
+    [Timeout(60_000, CooperativeCancellation = true)]
     public async Task ReceiveTransform_ThatPassesNothingOn_LeavesTheDecoderIdle()
     {
         Counting receive = new(passOn: false);
@@ -46,7 +46,7 @@ public sealed class EncodedTransformTests
     [TestMethod]
     public async Task Recorder_PassesFramesOn_AndWritesTheirBytesInOrder()
     {
-        using MemoryStream output = new();
+        await using MemoryStream output = new();
         EncodedVideoRecorder recorder = new(output);
         Counting next = new();
         byte[][] units =
@@ -73,7 +73,7 @@ public sealed class EncodedTransformTests
         Assert.AreEqual(3, next.Frames);
         Assert.AreEqual(3, recorder.FramesRecorded);
         Assert.AreEqual(0, recorder.FramesDropped);
-        Assert.AreSequenceEqual(units.SelectMany(static u => u).ToArray(), output.ToArray());
+        Assert.AreSequenceEqual([.. units.SelectMany(static u => u)], output.ToArray());
     }
 
     private static async Task RunAsync(
@@ -113,7 +113,7 @@ public sealed class EncodedTransformTests
 
             await receiver.StartAsync();
             await sender.StartAsync();
-            await done.WaitAsync(TimeSpan.FromSeconds(30));
+            await done.WaitAsync(TimeSpan.FromSeconds(30), TimeProvider.System);
         }
     }
 

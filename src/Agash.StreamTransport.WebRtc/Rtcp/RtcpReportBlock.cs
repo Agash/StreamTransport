@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Runtime.InteropServices;
 
 namespace Agash.StreamTransport.WebRtc.Rtcp;
 
@@ -6,6 +7,7 @@ namespace Agash.StreamTransport.WebRtc.Rtcp;
 /// One RTCP reception report block (RFC 3550 §6.4.1): the receiver's view of a source - loss, the extended
 /// highest sequence number received, jitter, and the timestamps used to compute round-trip time.
 /// </summary>
+[StructLayout(LayoutKind.Auto)]
 public readonly record struct RtcpReportBlock(
     uint Ssrc,
     byte FractionLost,

@@ -24,14 +24,16 @@ public sealed partial class TestSignalAnalyzer
     /// </summary>
     public static readonly TimeSpan MaxLatency = TimeSpan.FromSeconds(10);
 
-    private static readonly VideoConstraints AnalyzedVideo = VideoConstraints.Cpu(
+    private static readonly VideoConstraints _analyzedVideo = VideoConstraints.Cpu(
         PixelFormat.Nv12,
         PixelFormat.I420
     );
 
-    private static readonly VideoConstraints AnalyzedAlpha = VideoConstraints.Cpu(PixelFormat.Bgra);
+    private static readonly VideoConstraints _analyzedAlpha = VideoConstraints.Cpu(
+        PixelFormat.Bgra
+    );
 
-    private static readonly AudioConstraints AnalyzedAudio = new([48_000], [SampleFormat.F32], 2);
+    private static readonly AudioConstraints _analyzedAudio = new([48_000], [SampleFormat.F32], 2);
 
     private readonly TimeProvider _time;
     private readonly MediaClock _clock;
@@ -85,7 +87,7 @@ public sealed partial class TestSignalAnalyzer
     /// </summary>
     public bool MeasuresAlpha { get; init; }
 
-    private VideoConstraints Analyzed => MeasuresAlpha ? AnalyzedAlpha : AnalyzedVideo;
+    private VideoConstraints Analyzed => MeasuresAlpha ? _analyzedAlpha : _analyzedVideo;
 
     /// <summary>A video output that measures, then hands frames to <paramref name="inner"/>.</summary>
     /// <remarks>
@@ -427,14 +429,14 @@ public sealed partial class TestSignalAnalyzer
         // already.
         private static VideoSize? Reduced(VideoSize size)
         {
-            const int width = TestSignalGenerator.BarcodeBits * 8;
-            if (size.Width <= width)
+            const int BarcodeWidth = TestSignalGenerator.BarcodeBits * 8;
+            if (size.Width <= BarcodeWidth)
             {
                 return null;
             }
 
-            int height = (int)Math.Round(size.Height * (double)width / size.Width / 2) * 2;
-            return new VideoSize(width, Math.Max(height, 2));
+            int height = (int)Math.Round(size.Height * (double)BarcodeWidth / size.Width / 2) * 2;
+            return new VideoSize(BarcodeWidth, Math.Max(height, 2));
         }
 
         private void ReadBack(in VideoFrame frame)
@@ -489,7 +491,7 @@ public sealed partial class TestSignalAnalyzer
 
     private sealed class AudioTap(TestSignalAnalyzer analyzer, IAudioSink? inner) : IAudioSink
     {
-        public AudioConstraints Constraints => inner?.Constraints ?? AnalyzedAudio;
+        public AudioConstraints Constraints => inner?.Constraints ?? _analyzedAudio;
 
         public TimeSpan? OutputLatency => inner?.OutputLatency;
 

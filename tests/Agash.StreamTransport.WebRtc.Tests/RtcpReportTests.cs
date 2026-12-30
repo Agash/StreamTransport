@@ -12,11 +12,11 @@ namespace Agash.StreamTransport.WebRtc.Tests;
 public sealed class RtcpReportTests
 {
     // Negotiation only: ICE starts with the offer and gathers here, never on the machine's interfaces.
-    private static readonly InMemoryIceNetwork OfflineNetwork = new();
+    private static readonly InMemoryIceNetwork _offlineNetwork = new();
 
-    private static readonly RtcCertificate Certificate = RtcCertificate.Generate();
+    private static readonly RtcCertificate _certificate = RtcCertificate.Generate();
 
-    private static readonly SdpCodec H264 = new(
+    private static readonly SdpCodec _h264 = new(
         96,
         "H264",
         90000,
@@ -77,8 +77,8 @@ public sealed class RtcpReportTests
     {
         RtpReceiveStatistics statistics = new(48_000);
         statistics.OnPacket(1, 0, 0);
-        const ulong ntp = 0x0123_4567_89AB_CDEF;
-        statistics.OnSenderReport(ntp, 1_000_000);
+        const ulong Ntp = 0x0123_4567_89AB_CDEF;
+        statistics.OnSenderReport(Ntp, 1_000_000);
 
         RtcpReportBlock block = statistics.Report(1, 1_500_000)!.Value;
 
@@ -103,7 +103,7 @@ public sealed class RtcpReportTests
         }
 
         Assert.AreSequenceEqual(
-            new[] { (RtcpPacketType.SourceDescription, 2), (RtcpPacketType.Goodbye, 2) },
+            [(RtcpPacketType.SourceDescription, 2), (RtcpPacketType.Goodbye, 2)],
             packets
         );
         Assert.Contains("abcdefghijklmnop", Encoding.ASCII.GetString(buffer, 0, sdes));
@@ -157,18 +157,18 @@ public sealed class RtcpReportTests
         await using PeerConnection offerer = new(
             new PeerConnectionOptions
             {
-                SocketFactory = OfflineNetwork.Factory(IPAddress.Parse("10.0.0.1")),
-                Media = [new MediaLine("0", SdpMediaKind.Video, 0xAAAA_0001, [H264])],
+                SocketFactory = _offlineNetwork.Factory(IPAddress.Parse("10.0.0.1")),
+                Media = [new MediaLine("0", SdpMediaKind.Video, 0xAAAA_0001, [_h264])],
             },
-            Certificate
+            _certificate
         );
         await using PeerConnection answerer = new(
             new PeerConnectionOptions
             {
-                SocketFactory = OfflineNetwork.Factory(IPAddress.Parse("10.0.0.1")),
-                Media = [new MediaLine("0", SdpMediaKind.Video, 0xBBBB_0001, [H264])],
+                SocketFactory = _offlineNetwork.Factory(IPAddress.Parse("10.0.0.1")),
+                Media = [new MediaLine("0", SdpMediaKind.Video, 0xBBBB_0001, [_h264])],
             },
-            Certificate
+            _certificate
         );
         string text = SdpWriter.Write(offerer.CreateOffer());
         if (!offered)
@@ -186,12 +186,12 @@ public sealed class RtcpReportTests
 
     // The receiver's reception report echoes the sender's report, which gives the sender the round trip.
     [TestMethod]
-    [Timeout(60_000)]
+    [Timeout(60_000, CooperativeCancellation = true)]
     public async Task SenderAndReceiverReports_MeasureTheRoundTrip()
     {
         await using Pair pair = await Pair.ConnectAsync(reducedSize: true);
-        using PeriodicTimer frames = new(TimeSpan.FromMilliseconds(20));
-        using CancellationTokenSource expiry = new(TimeSpan.FromSeconds(15));
+        using PeriodicTimer frames = new(TimeSpan.FromMilliseconds(20), TimeProvider.System);
+        using CancellationTokenSource expiry = new(TimeSpan.FromSeconds(15), TimeProvider.System);
         uint timestamp = 0;
         while (
             pair.Sender.ReportedRoundTripTime == TimeSpan.Zero
@@ -211,7 +211,7 @@ public sealed class RtcpReportTests
     // The receiver gets the sender's NTP/RTP mapping (RFC 3550 section 6.4.1), which aligns a stream's RTP
     // clock to the sender's wall clock when packets carry no abs-capture-time.
     [TestMethod]
-    [Timeout(60_000)]
+    [Timeout(60_000, CooperativeCancellation = true)]
     public async Task SenderReport_ReachesTheReceiverWithItsClockMapping()
     {
         await using Pair pair = await Pair.ConnectAsync(reducedSize: true);
@@ -220,7 +220,7 @@ public sealed class RtcpReportTests
         );
         pair.Receiver.SenderReportReceived += (_, sent) =>
             report.TrySetResult((sent.Ssrc, sent.NtpTimestamp));
-        using PeriodicTimer frames = new(TimeSpan.FromMilliseconds(20));
+        using PeriodicTimer frames = new(TimeSpan.FromMilliseconds(20), TimeProvider.System);
         uint timestamp = 0;
         while (
             !report.Task.IsCompleted
@@ -237,18 +237,21 @@ public sealed class RtcpReportTests
         DateTimeOffset reported = new DateTimeOffset(1900, 1, 1, 0, 0, 0, TimeSpan.Zero).AddSeconds(
             (ntp >> 32) + ((ntp & 0xFFFF_FFFF) / 4294967296.0)
         );
-        Assert.IsLessThan(TimeSpan.FromSeconds(5), (DateTimeOffset.UtcNow - reported).Duration());
+        Assert.IsLessThan(
+            TimeSpan.FromSeconds(5),
+            (TimeProvider.System.GetUtcNow() - reported).Duration()
+        );
     }
 
     // Without rtcp-rsize on both sides, every RTCP packet starts with a report: feedback goes out compound.
     [TestMethod]
-    [Timeout(60_000)]
+    [Timeout(60_000, CooperativeCancellation = true)]
     [DataRow(true)]
     [DataRow(false)]
     public async Task Feedback_IsCompoundUnlessReducedSizeWasAgreed(bool reducedSize)
     {
         await using Pair pair = await Pair.ConnectAsync(reducedSize);
-        using PeriodicTimer frames = new(TimeSpan.FromMilliseconds(20));
+        using PeriodicTimer frames = new(TimeSpan.FromMilliseconds(20), TimeProvider.System);
         for (int i = 0; i < 25; i++)
         {
             _ = await frames.WaitForNextTickAsync(TestContext.CancellationToken);
@@ -277,7 +280,7 @@ public sealed class RtcpReportTests
     // sets how often reports go; T_rr_interval caps it. Same session, same bandwidth: without the cap the
     // sender reports many times a second, with the default 1 s cap about once.
     [TestMethod]
-    [Timeout(60_000)]
+    [Timeout(60_000, CooperativeCancellation = true)]
     public async Task RegularInterval_BoundsTheReportRateTheBandwidthAllows()
     {
         SdpBandwidth generous = new(RtcpSenders: 80_000, RtcpReceivers: 240_000);
@@ -297,10 +300,10 @@ public sealed class RtcpReportTests
                 {
                     Kind = SdpMediaKind.Video,
                     Mid = "0",
-                    Codecs = [H264],
+                    Codecs = [_h264],
                     IceUfrag = "ufrag",
                     IcePwd = "passwordpasswordpassword",
-                    Fingerprints = [Certificate.Fingerprint],
+                    Fingerprints = [_certificate.Fingerprint],
                     Ssrc = 0xAAAA_0001,
                     Cname = "test",
                 },
@@ -312,7 +315,7 @@ public sealed class RtcpReportTests
         await using Pair pair = await Pair.ConnectAsync(reducedSize: true, regular, bandwidth);
         int before = pair.FirstTypesFrom("10.0.0.1")
             .Count(static t => t == RtcpPacketType.SenderReport);
-        using PeriodicTimer frames = new(TimeSpan.FromMilliseconds(20));
+        using PeriodicTimer frames = new(TimeSpan.FromMilliseconds(20), TimeProvider.System);
         for (int i = 0; i < 100; i++)
         {
             _ = await frames.WaitForNextTickAsync(TestContext.CancellationToken);
@@ -349,20 +352,20 @@ public sealed class RtcpReportTests
             PeerConnection sender = new(
                 new PeerConnectionOptions
                 {
-                    Media = [new MediaLine("0", SdpMediaKind.Video, 0xAAAA_0001, [H264])],
+                    Media = [new MediaLine("0", SdpMediaKind.Video, 0xAAAA_0001, [_h264])],
                     SocketFactory = network.Factory(IPAddress.Parse("10.0.0.1")),
                     RegularRtcpInterval = regularInterval ?? TimeSpan.FromSeconds(1),
                 },
-                Certificate,
+                _certificate,
                 controller: new ScreamCongestionController()
             );
             PeerConnection receiver = new(
                 new PeerConnectionOptions
                 {
-                    Media = [new MediaLine("0", SdpMediaKind.Video, 0xBBBB_0001, [H264])],
+                    Media = [new MediaLine("0", SdpMediaKind.Video, 0xBBBB_0001, [_h264])],
                     SocketFactory = network.Factory(IPAddress.Parse("10.0.0.2")),
                 },
-                Certificate
+                _certificate
             );
             Pair pair = new(sender, receiver);
             network.Drop = (from, _, data) =>
@@ -412,7 +415,7 @@ public sealed class RtcpReportTests
                 },
                 SdpType.Answer
             );
-            await connected.Task.WaitAsync(TimeSpan.FromSeconds(30));
+            await connected.Task.WaitAsync(TimeSpan.FromSeconds(30), TimeProvider.System);
             return pair;
         }
 

@@ -9,7 +9,7 @@ namespace Agash.StreamTransport.Tests;
 public sealed class TelemetryTests
 {
     [TestMethod]
-    [Timeout(60_000)]
+    [Timeout(60_000, CooperativeCancellation = true)]
     public async Task Session_ReportsItsMediaAndConnectToTheHostsMeterAndTracing()
     {
         using MeterRecorder meters = new();
@@ -56,9 +56,17 @@ public sealed class TelemetryTests
                 await receiver.StartAsync(TestContext.CancellationToken);
                 await sender.StartAsync(TestContext.CancellationToken);
                 await Task.WhenAll(sender.Connected, receiver.Connected)
-                    .WaitAsync(TimeSpan.FromSeconds(20), TestContext.CancellationToken);
+                    .WaitAsync(
+                        TimeSpan.FromSeconds(20),
+                        TimeProvider.System,
+                        TestContext.CancellationToken
+                    );
                 await Task.WhenAll(video.Reached, audio.Reached)
-                    .WaitAsync(TimeSpan.FromSeconds(20), TestContext.CancellationToken);
+                    .WaitAsync(
+                        TimeSpan.FromSeconds(20),
+                        TimeProvider.System,
+                        TestContext.CancellationToken
+                    );
             }
         }
 

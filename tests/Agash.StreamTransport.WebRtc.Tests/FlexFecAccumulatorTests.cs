@@ -8,7 +8,7 @@ namespace Agash.StreamTransport.WebRtc.Tests;
 [TestClass]
 public sealed class FlexFecAccumulatorTests
 {
-    private static readonly TimeSpan s_window = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan _window = TimeSpan.FromSeconds(1);
 
     // RFC 8627 section 1.1.8: no repair reaches back further than the repair window.
     [TestMethod]
@@ -16,13 +16,13 @@ public sealed class FlexFecAccumulatorTests
     {
         FlexFecAccumulator accumulator = new();
         Random random = new(3);
-        accumulator.Add(Packet(random, 1, marker: true), TimeSpan.Zero, s_window);
-        TimeSpan after = s_window + TimeSpan.FromMilliseconds(1);
+        accumulator.Add(Packet(random, 1, marker: true), TimeSpan.Zero, _window);
+        TimeSpan after = _window + TimeSpan.FromMilliseconds(1);
         byte[][] later = [Packet(random, 2, marker: false), Packet(random, 3, marker: true)];
 
-        accumulator.Add(later[0], after, s_window);
+        accumulator.Add(later[0], after, _window);
         Assert.IsFalse(accumulator.TryComplete(2, out _));
-        accumulator.Add(later[1], after, s_window);
+        accumulator.Add(later[1], after, _window);
 
         Assert.IsTrue(accumulator.TryComplete(2, out ReadOnlySpan<byte> repair));
         Assert.AreSequenceEqual(
@@ -60,7 +60,7 @@ public sealed class FlexFecAccumulatorTests
             {
                 byte[] rtp = Packet(random, sequence++, marker: i == groupSize - 1);
                 sources.Add(Source(rtp));
-                accumulator.Add(rtp, TimeSpan.Zero, s_window);
+                accumulator.Add(rtp, TimeSpan.Zero, _window);
                 bool complete = accumulator.TryComplete(groupSize, out repair);
                 Assert.AreEqual(i == groupSize - 1, complete);
             }
@@ -83,7 +83,7 @@ public sealed class FlexFecAccumulatorTests
         for (ushort sequence = 100; sequence < 110; sequence++)
         {
             byte[] rtp = Packet(random, sequence, marker: false);
-            accumulator.Add(rtp, TimeSpan.Zero, s_window);
+            accumulator.Add(rtp, TimeSpan.Zero, _window);
             if (sequence == 104)
             {
                 lost = rtp;

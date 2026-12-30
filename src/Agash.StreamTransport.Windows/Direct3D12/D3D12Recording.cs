@@ -63,8 +63,8 @@ internal readonly ref struct D3D12Recording(ComPtr<ID3D12GraphicsCommandList> li
         ComPtr<ID3D12Resource> texture,
         uint subresource,
         ComPtr<ID3D12Resource> buffer,
-        in D3D12_PLACED_SUBRESOURCE_FOOTPRINT footprint
-    ) => Copy(Part(buffer, in footprint), Part(texture, subresource));
+        D3D12_PLACED_SUBRESOURCE_FOOTPRINT footprint
+    ) => Copy(Part(buffer, footprint), Part(texture, subresource));
 
     /// <summary>Copies a buffer into a texture's subresource.</summary>
     /// <param name="texture">The texture, in the copy-destination state.</param>
@@ -75,8 +75,8 @@ internal readonly ref struct D3D12Recording(ComPtr<ID3D12GraphicsCommandList> li
         ComPtr<ID3D12Resource> texture,
         uint subresource,
         ComPtr<ID3D12Resource> buffer,
-        in D3D12_PLACED_SUBRESOURCE_FOOTPRINT footprint
-    ) => Copy(Part(texture, subresource), Part(buffer, in footprint));
+        D3D12_PLACED_SUBRESOURCE_FOOTPRINT footprint
+    ) => Copy(Part(texture, subresource), Part(buffer, footprint));
 
     private static D3D12_TEXTURE_COPY_LOCATION Part(
         ComPtr<ID3D12Resource> texture,
@@ -94,7 +94,7 @@ internal readonly ref struct D3D12Recording(ComPtr<ID3D12GraphicsCommandList> li
 
     private static D3D12_TEXTURE_COPY_LOCATION Part(
         ComPtr<ID3D12Resource> buffer,
-        in D3D12_PLACED_SUBRESOURCE_FOOTPRINT footprint
+        D3D12_PLACED_SUBRESOURCE_FOOTPRINT footprint
     )
     {
         D3D12_TEXTURE_COPY_LOCATION location = new()

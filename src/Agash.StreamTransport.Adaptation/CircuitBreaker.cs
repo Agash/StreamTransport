@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace Agash.StreamTransport.Adaptation;
 
 /// <summary>
@@ -287,6 +289,7 @@ public sealed class CircuitBreaker(CircuitBreakerOptions? options = null)
         return packetSize / denominator;
     }
 
+    [StructLayout(LayoutKind.Auto)]
     private readonly record struct Report(
         double FractionLost,
         double RoundTrip,

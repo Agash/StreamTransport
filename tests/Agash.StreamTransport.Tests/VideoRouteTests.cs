@@ -10,7 +10,7 @@ namespace Agash.StreamTransport.Tests;
 [TestClass]
 public sealed class VideoRouteTests
 {
-    private static readonly VideoSize Size = new(16, 8);
+    private static readonly VideoSize _size = new(16, 8);
 
     [TestMethod]
     public void Route_SinkConstraintsChange_ConvertsIntoTheNewFormat()
@@ -30,16 +30,16 @@ public sealed class VideoRouteTests
         source.Send(PixelFormat.I420);
 
         Assert.AreSequenceEqual(
-            new[] { PixelFormat.I420, PixelFormat.Bgra, PixelFormat.Rgba, PixelFormat.I420 },
-            sink.Received.ToArray()
+            [PixelFormat.I420, PixelFormat.Bgra, PixelFormat.Rgba, PixelFormat.I420],
+            [.. sink.Received]
         );
         Assert.AreEqual(2, factory.Created, "a processor for each format the sink came to take");
     }
 
     private static VideoFrame Frame(PixelFormat format, byte[] pixels) =>
         new(
-            new CpuImage(PlaneLayout.Packed(format, Size)),
-            new VideoFormat(format, Size.Width, Size.Height),
+            new CpuImage(PlaneLayout.Packed(format, _size)),
+            new VideoFormat(format, _size.Width, _size.Height),
             MediaTimestamp.Captured(MediaTime.Zero),
             pixels,
             VideoColor.Bt709
@@ -57,7 +57,7 @@ public sealed class VideoRouteTests
 
         public void Send(PixelFormat format)
         {
-            byte[] pixels = new byte[PlaneLayout.PackedSize(format, Size)];
+            byte[] pixels = new byte[PlaneLayout.PackedSize(format, _size)];
             _consumer!.OnFrame(Frame(format, pixels));
         }
 
@@ -116,7 +116,7 @@ public sealed class VideoRouteTests
             public void Process(in VideoFrame frame, IVideoFrameConsumer consumer)
             {
                 PixelFormat format = info.Output.PixelFormat;
-                consumer.OnFrame(Frame(format, new byte[PlaneLayout.PackedSize(format, Size)]));
+                consumer.OnFrame(Frame(format, new byte[PlaneLayout.PackedSize(format, _size)]));
             }
 
             public void Dispose() { }

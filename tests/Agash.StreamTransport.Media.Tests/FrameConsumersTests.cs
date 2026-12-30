@@ -5,27 +5,27 @@ namespace Agash.StreamTransport.Media.Tests;
 [TestClass]
 public sealed class FrameConsumersTests(TestContext context)
 {
-    private static readonly VideoConstraints Nv12 = VideoConstraints.Cpu(PixelFormat.Nv12);
+    private static readonly VideoConstraints _nv12 = VideoConstraints.Cpu(PixelFormat.Nv12);
 
     [TestMethod]
     public void Run_IsToldWhatIsConnected()
     {
         List<int> runs = [];
         using VideoConsumers consumers = new(wanted => runs.Add(wanted.Length), Rethrow);
-        IDisposable first = consumers.Connect(new Consumer(), Nv12);
-        IDisposable second = consumers.Connect(new Consumer(), Nv12);
+        IDisposable first = consumers.Connect(new Consumer(), _nv12);
+        IDisposable second = consumers.Connect(new Consumer(), _nv12);
 
         first.Dispose();
         first.Dispose();
         second.Dispose();
 
-        Assert.AreSequenceEqual(new[] { 1, 2, 1, 0 }, runs);
+        Assert.AreSequenceEqual([1, 2, 1, 0], runs);
     }
 
     [TestMethod]
     public void Connect_SourceDoesNotStart_LeavesNoConsumer()
     {
-        ImmutableArray<VideoConstraints> last = [Nv12];
+        ImmutableArray<VideoConstraints> last = [_nv12];
         using VideoConsumers consumers = new(
             wanted =>
             {
@@ -39,7 +39,7 @@ public sealed class FrameConsumersTests(TestContext context)
         );
         Consumer consumer = new();
 
-        Assert.ThrowsExactly<IOException>(() => consumers.Connect(consumer, Nv12));
+        Assert.ThrowsExactly<IOException>(() => consumers.Connect(consumer, _nv12));
 
         Deliver(consumers);
         Assert.IsEmpty(last);
@@ -52,8 +52,8 @@ public sealed class FrameConsumersTests(TestContext context)
         List<Exception> failures = [];
         using VideoConsumers consumers = new(static _ => { }, failures.Add);
         Consumer other = new();
-        _ = consumers.Connect(new Consumer(() => throw new IOException("Broken.")), Nv12);
-        _ = consumers.Connect(other, Nv12);
+        _ = consumers.Connect(new Consumer(() => throw new IOException("Broken.")), _nv12);
+        _ = consumers.Connect(other, _nv12);
 
         Deliver(consumers);
 
@@ -66,8 +66,8 @@ public sealed class FrameConsumersTests(TestContext context)
     {
         using VideoConsumers consumers = new(static _ => { }, Rethrow);
         Consumer consumer = new();
-        IDisposable first = consumers.Connect(consumer, Nv12);
-        _ = consumers.Connect(consumer, Nv12);
+        IDisposable first = consumers.Connect(consumer, _nv12);
+        _ = consumers.Connect(consumer, _nv12);
 
         first.Dispose();
         Deliver(consumers);
@@ -98,7 +98,7 @@ public sealed class FrameConsumersTests(TestContext context)
             Rethrow
         );
         Consumer consumer = new(() => connection!.Dispose());
-        connection = consumers.Connect(consumer, Nv12);
+        connection = consumers.Connect(consumer, _nv12);
         source = new Thread(() =>
         {
             ready.Wait(context.CancellationToken);
@@ -127,7 +127,7 @@ public sealed class FrameConsumersTests(TestContext context)
                 entered.Set();
                 leave.Wait(context.CancellationToken);
             }),
-            Nv12
+            _nv12
         );
         var delivering = Task.Run(() => Deliver(consumers), context.CancellationToken);
         entered.Wait(context.CancellationToken);
@@ -156,15 +156,15 @@ public sealed class FrameConsumersTests(TestContext context)
             Rethrow,
             () => calls.Add("close")
         );
-        IDisposable connection = consumers.Connect(new Consumer(), Nv12);
+        IDisposable connection = consumers.Connect(new Consumer(), _nv12);
 
         consumers.Dispose();
         consumers.Dispose();
         connection.Dispose();
 
-        Assert.AreSequenceEqual(new[] { "run", "stop", "close" }, calls);
+        Assert.AreSequenceEqual(["run", "stop", "close"], calls);
         Assert.ThrowsExactly<ObjectDisposedException>(() =>
-            consumers.Connect(new Consumer(), Nv12)
+            consumers.Connect(new Consumer(), _nv12)
         );
     }
 

@@ -1,3 +1,6 @@
+using System.Globalization;
+using System.Runtime.InteropServices;
+
 namespace Agash.StreamTransport.TestSignal;
 
 /// <summary>What a <see cref="TestSignalAnalyzer"/> has measured.</summary>
@@ -17,6 +20,7 @@ namespace Agash.StreamTransport.TestSignal;
 /// Video frames whose alpha arrived as the signal was drawn; 0 unless
 /// <see cref="TestSignalAnalyzer.MeasuresAlpha"/> is set.
 /// </param>
+[StructLayout(LayoutKind.Auto)]
 public readonly record struct TestSignalMeasurement(
     int Pairs,
     TimeSpan MeanOffset,
@@ -32,7 +36,8 @@ public readonly record struct TestSignalMeasurement(
 {
     /// <inheritdoc/>
     public override string ToString() =>
-        FormattableString.Invariant(
+        string.Create(
+            CultureInfo.InvariantCulture,
             $"A/V offset {MeanOffset.TotalMilliseconds:0.0} ms ({MinOffset.TotalMilliseconds:0.0} to {MaxOffset.TotalMilliseconds:0.0}) over {Pairs} clicks; latency {MeanLatency.TotalMilliseconds:0.0} ms ({MinLatency.TotalMilliseconds:0.0} to {MaxLatency.TotalMilliseconds:0.0}) over {Frames} frames{(Unreadable > 0 ? $", {Unreadable} frames without a readable barcode" : "")}{(WithAlpha > 0 ? $", {WithAlpha} with their alpha" : "")}"
         );
 }

@@ -11,9 +11,9 @@ namespace Agash.StreamTransport.WebRtc.Tests;
 [TestClass]
 public sealed class CounterOfferTests
 {
-    private static readonly RtcCertificate Certificate = RtcCertificate.Generate();
+    private static readonly RtcCertificate _certificate = RtcCertificate.Generate();
 
-    private static readonly SdpCodec H264 = new(
+    private static readonly SdpCodec _h264 = new(
         96,
         "H264",
         90000,
@@ -25,19 +25,19 @@ public sealed class CounterOfferTests
     public TestContext TestContext { get; set; } = null!;
 
     [TestMethod]
-    [Timeout(60_000)]
+    [Timeout(60_000, CooperativeCancellation = true)]
     public async Task RefusedOfferer_AnswersTheCounterOffer_AsTheControlledAgent()
     {
         InMemoryIceNetwork network = new();
         using RecordingLogs playerLogs = new();
         await using PeerConnection player = new(
             Options(network, "10.0.0.1", 0xAAAA_0001),
-            Certificate,
+            _certificate,
             playerLogs
         );
         await using PeerConnection server = new(
             Options(network, "10.0.0.2", 0xBBBB_0001),
-            Certificate
+            _certificate
         );
         player.LocalIceCandidate += (_, item) => server.AddRemoteIceCandidate(item);
         server.LocalIceCandidate += (_, item) => player.AddRemoteIceCandidate(item);
@@ -59,7 +59,11 @@ public sealed class CounterOfferTests
         player.SetRemoteDescription(server.CreateOffer(), SdpType.Offer);
         server.SetRemoteDescription(player.CreateAnswer(), SdpType.Answer);
 
-        await connected.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.CancellationToken);
+        await connected.Task.WaitAsync(
+            TimeSpan.FromSeconds(30),
+            TimeProvider.System,
+            TestContext.CancellationToken
+        );
         Assert.Contains("ICE role is Controlled", playerLogs.Messages);
         Assert.DoesNotContain(
             static (string m) => m.Contains("conflict", StringComparison.OrdinalIgnoreCase),
@@ -74,7 +78,7 @@ public sealed class CounterOfferTests
     ) =>
         new()
         {
-            Media = [new MediaLine("0", SdpMediaKind.Video, ssrc, [H264])],
+            Media = [new MediaLine("0", SdpMediaKind.Video, ssrc, [_h264])],
             SocketFactory = network.Factory(IPAddress.Parse(address)),
         };
 

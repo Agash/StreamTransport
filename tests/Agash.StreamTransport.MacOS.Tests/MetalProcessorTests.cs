@@ -346,7 +346,7 @@ public sealed class MetalProcessorTests
         // The source runs into the wait: it would be through all of its frames in this time.
         _ = await Task.WhenAny(
             source,
-            Task.Delay(TimeSpan.FromMilliseconds(300), TimeProvider.System)
+            Task.Delay(TimeSpan.FromMilliseconds(300), TimeProvider.System, TimeProvider.System)
         );
         int whileStalled = Volatile.Read(ref taken);
         consumer.Resume();
@@ -597,7 +597,8 @@ public sealed class MetalProcessorTests
 
         public void OnFrame(in VideoFrame frame) => _kept.SetResult(frame.Retain());
 
-        public Task<VideoFrameLease> TakeAsync() => _kept.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        public Task<VideoFrameLease> TakeAsync() =>
+            _kept.Task.WaitAsync(TimeSpan.FromSeconds(10), TimeProvider.System);
     }
 
     // Counts the frames it is handed.
@@ -612,7 +613,7 @@ public sealed class MetalProcessorTests
             for (int i = 0; i < frames; i++)
             {
                 Assert.IsTrue(
-                    await _handed.WaitAsync(TimeSpan.FromSeconds(10)),
+                    await _handed.WaitAsync(TimeSpan.FromSeconds(10), TimeProvider.System),
                     "a frame was never handed on"
                 );
             }

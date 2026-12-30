@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Threading.Channels;
 
 namespace Agash.StreamTransport.Tests;
@@ -16,6 +17,9 @@ internal sealed class LoopbackSignaling : ISignalingChannel
     public LoopbackSignaling() => _pump = Task.Run(PumpAsync);
 
     public LoopbackSignaling? Peer { get; set; }
+
+    /// <summary>Gets what was sent on this channel, in order.</summary>
+    public ConcurrentQueue<object> Sent { get; } = new();
 
     // Two channels linked to each other.
     public static (LoopbackSignaling A, LoopbackSignaling B) Pair()
@@ -36,6 +40,7 @@ internal sealed class LoopbackSignaling : ISignalingChannel
         CancellationToken cancellationToken = default
     )
     {
+        Sent.Enqueue(description);
         Peer!._sent.Writer.TryWrite(description);
         return Task.CompletedTask;
     }
@@ -45,6 +50,7 @@ internal sealed class LoopbackSignaling : ISignalingChannel
         CancellationToken cancellationToken = default
     )
     {
+        Sent.Enqueue(candidate);
         Peer!._sent.Writer.TryWrite(candidate);
         return Task.CompletedTask;
     }

@@ -15,7 +15,7 @@ public sealed class CameraTests
     // A kept camera frame holds its pixel buffer, as VideoToolbox holds what it encodes: while held, its
     // surface is never handed out again, and the camera keeps delivering from its other buffers.
     [TestMethod]
-    [Timeout(60_000)]
+    [Timeout(60_000, CooperativeCancellation = true)]
     public async Task KeptFrames_HoldTheirSurfacesWhileTheCameraRuns()
     {
         AVFoundationVideoInputProvider provider = new();
@@ -62,7 +62,11 @@ public sealed class CameraTests
             )
         )
         {
-            await holder.Done.WaitAsync(TimeSpan.FromSeconds(30), TestContext.CancellationToken);
+            await holder.Done.WaitAsync(
+                TimeSpan.FromSeconds(30),
+                TimeProvider.System,
+                TestContext.CancellationToken
+            );
         }
 
         holder.Release();

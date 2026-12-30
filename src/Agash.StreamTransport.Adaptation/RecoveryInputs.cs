@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace Agash.StreamTransport.Adaptation;
 
 /// <summary>What a sender's loss repair is planned from.</summary>
@@ -10,6 +12,7 @@ namespace Agash.StreamTransport.Adaptation;
 /// How long the receiver holds a frame before it plays, when known (the playout delay the sender asked
 /// for): a retransmission that cannot arrive within it is wasted.
 /// </param>
+[StructLayout(LayoutKind.Auto)]
 public readonly record struct RecoveryInputs(
     double LossFraction,
     TimeSpan RoundTrip,

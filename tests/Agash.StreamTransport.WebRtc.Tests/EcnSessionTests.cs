@@ -11,8 +11,8 @@ namespace Agash.StreamTransport.WebRtc.Tests;
 [TestClass]
 public sealed class EcnSessionTests
 {
-    private static readonly RtcCertificate Certificate = RtcCertificate.Generate();
-    private static readonly SdpCodec H264 = new(
+    private static readonly RtcCertificate _certificate = RtcCertificate.Generate();
+    private static readonly SdpCodec _h264 = new(
         96,
         "H264",
         90000,
@@ -34,7 +34,7 @@ public sealed class EcnSessionTests
     [TestMethod]
     public void EcnCapableRtp_IsWrittenAndRead()
     {
-        ImmutableArray<SdpCodec> codecs = [H264];
+        ImmutableArray<SdpCodec> codecs = [_h264];
         SdpDescription description = new()
         {
             Media =
@@ -46,7 +46,7 @@ public sealed class EcnSessionTests
                     Codecs = codecs,
                     IceUfrag = "ufrag",
                     IcePwd = "passwordpasswordpassword",
-                    Fingerprints = [Certificate.Fingerprint],
+                    Fingerprints = [_certificate.Fingerprint],
                     Ecn = new SdpEcnCapability(["rtp", "ice"], "setonly", "1"),
                 },
             ],
@@ -56,7 +56,7 @@ public sealed class EcnSessionTests
         Assert.Contains("a=ecn-capable-rtp: rtp,ice mode=setonly; ect=1", text);
         Assert.IsTrue(SdpReader.TryParse(text, out SdpDescription read));
         SdpEcnCapability ecn = read.Media[0].Ecn!;
-        Assert.AreSequenceEqual(new[] { "rtp", "ice" }, ecn.Methods.ToArray());
+        Assert.AreSequenceEqual(["rtp", "ice"], [.. ecn.Methods]);
         Assert.IsTrue(ecn.CanSet);
         Assert.IsFalse(ecn.CanRead);
         Assert.AreEqual("1", ecn.Ect);
@@ -64,7 +64,7 @@ public sealed class EcnSessionTests
 
     // The path carries ECN: validation succeeds, media is marked ECT(1), and nothing else ever is.
     [TestMethod]
-    [Timeout(60_000)]
+    [Timeout(60_000, CooperativeCancellation = true)]
     public async Task CleanPath_ValidatesAndMarksOnlyMedia()
     {
         Datagrams seen = new();
@@ -93,7 +93,7 @@ public sealed class EcnSessionTests
 
     // A middlebox that clears the ECN field: the validator sees marks arrive unmarked and stops marking.
     [TestMethod]
-    [Timeout(60_000)]
+    [Timeout(60_000, CooperativeCancellation = true)]
     public async Task BleachingPath_FailsValidationAndStopsMarking()
     {
         await using Session session = await Session.ConnectAsync(
@@ -110,7 +110,7 @@ public sealed class EcnSessionTests
 
     // A peer that did not ask for ECT(1) gets ECT(0), and the controller answers CE classically.
     [TestMethod]
-    [Timeout(60_000)]
+    [Timeout(60_000, CooperativeCancellation = true)]
     public async Task PeerWithoutEct1Preference_GetsEct0()
     {
         Datagrams seen = new();
@@ -174,19 +174,19 @@ public sealed class EcnSessionTests
             PeerConnection sender = new(
                 new PeerConnectionOptions
                 {
-                    Media = [new MediaLine("0", SdpMediaKind.Video, 0xAAAA_0001, [H264])],
+                    Media = [new MediaLine("0", SdpMediaKind.Video, 0xAAAA_0001, [_h264])],
                     SocketFactory = network.Factory(IPAddress.Parse("10.0.0.1")),
                 },
-                Certificate,
+                _certificate,
                 controller: new ScreamCongestionController()
             );
             PeerConnection receiver = new(
                 new PeerConnectionOptions
                 {
-                    Media = [new MediaLine("0", SdpMediaKind.Video, 0xBBBB_0001, [H264])],
+                    Media = [new MediaLine("0", SdpMediaKind.Video, 0xBBBB_0001, [_h264])],
                     SocketFactory = network.Factory(IPAddress.Parse("10.0.0.2")),
                 },
-                Certificate,
+                _certificate,
                 controller: new ScreamCongestionController()
             );
             sender.LocalIceCandidate += (_, item) => receiver.AddRemoteIceCandidate(item);
@@ -215,14 +215,14 @@ public sealed class EcnSessionTests
             }
 
             sender.SetRemoteDescription(answer, SdpType.Answer);
-            await connected.Task.WaitAsync(TimeSpan.FromSeconds(30));
+            await connected.Task.WaitAsync(TimeSpan.FromSeconds(30), TimeProvider.System);
             return new Session(sender, receiver);
         }
 
         // Sends video at a frame rate until the condition holds or the guard runs out.
         public async Task SendUntilAsync(Func<bool> condition, CancellationToken cancellationToken)
         {
-            using PeriodicTimer frames = new(TimeSpan.FromMilliseconds(10));
+            using PeriodicTimer frames = new(TimeSpan.FromMilliseconds(10), TimeProvider.System);
             using var guard = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             guard.CancelAfter(TimeSpan.FromSeconds(20));
             uint timestamp = 0;

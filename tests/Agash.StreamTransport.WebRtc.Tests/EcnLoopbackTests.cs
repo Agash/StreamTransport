@@ -19,7 +19,7 @@ public sealed class EcnLoopbackTests
     [DataRow(false, (byte)0x02, DisplayName = "IPv4 ECT(0)")]
     [DataRow(true, (byte)0x01, DisplayName = "IPv6 ECT(1)")]
     [DataRow(true, (byte)0x02, DisplayName = "IPv6 ECT(0)")]
-    [Timeout(10_000)]
+    [Timeout(10_000, CooperativeCancellation = true)]
     public Task NativeSocket_ReadsBackEctCodepoint(bool ipv6, byte codepoint) =>
         SendAndReadBackAsync(ipv6, codepoint);
 
@@ -28,7 +28,7 @@ public sealed class EcnLoopbackTests
     [OSCondition(OperatingSystems.Linux | OperatingSystems.OSX)]
     [DataRow(false, DisplayName = "IPv4 CE")]
     [DataRow(true, DisplayName = "IPv6 CE")]
-    [Timeout(10_000)]
+    [Timeout(10_000, CooperativeCancellation = true)]
     public Task NativeSocket_ReadsBackCe(bool ipv6) => SendAndReadBackAsync(ipv6, 0x03);
 
     // Each datagram carries its own mark (RFC 6679 section 7.3.1: media may be ECT while RTCP, STUN and DTLS
@@ -37,7 +37,7 @@ public sealed class EcnLoopbackTests
     [OSCondition(OperatingSystems.Linux | OperatingSystems.OSX | OperatingSystems.Windows)]
     [DataRow(false, DisplayName = "IPv4")]
     [DataRow(true, DisplayName = "IPv6")]
-    [Timeout(10_000)]
+    [Timeout(10_000, CooperativeCancellation = true)]
     public async Task NativeSocket_MarksEachDatagramOnItsOwn(bool ipv6)
     {
         IPAddress loopback = ipv6 ? IPAddress.IPv6Loopback : IPAddress.Loopback;
@@ -65,7 +65,11 @@ public sealed class EcnLoopbackTests
         {
             IceReceiveResult result = await rx.ReceiveAsync(buffer, CancellationToken.None)
                 .AsTask()
-                .WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken);
+                .WaitAsync(
+                    TimeSpan.FromSeconds(5),
+                    TimeProvider.System,
+                    TestContext.CancellationToken
+                );
             Assert.AreEqual(marks[buffer[0]], result.Ecn, $"datagram {buffer[0]}");
         }
     }
@@ -78,7 +82,7 @@ public sealed class EcnLoopbackTests
     [DataRow(false, (byte)(38 << 2), DisplayName = "IPv4 AF43 alone")]
     [DataRow(true, (byte)((46 << 2) | 0x01), DisplayName = "IPv6 EF with ECT(1)")]
     [DataRow(true, (byte)(36 << 2), DisplayName = "IPv6 AF42 alone")]
-    [Timeout(10_000)]
+    [Timeout(10_000, CooperativeCancellation = true)]
     public async Task NativeSocket_ReadsBackTheWholeTrafficClass(bool ipv6, byte trafficClass)
     {
         IPAddress loopback = ipv6 ? IPAddress.IPv6Loopback : IPAddress.Loopback;
@@ -103,7 +107,7 @@ public sealed class EcnLoopbackTests
 
         IceReceiveResult result = await rx.ReceiveAsync(new byte[2048], CancellationToken.None)
             .AsTask()
-            .WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken);
+            .WaitAsync(TimeSpan.FromSeconds(5), TimeProvider.System, TestContext.CancellationToken);
         Assert.AreEqual(trafficClass, result.TrafficClass);
     }
 
@@ -111,7 +115,7 @@ public sealed class EcnLoopbackTests
     [TestMethod]
     [DataRow(false, DisplayName = "IPv4")]
     [DataRow(true, DisplayName = "IPv6")]
-    [Timeout(10_000)]
+    [Timeout(10_000, CooperativeCancellation = true)]
     public async Task Dispose_WhileReceiving_EndsTheReceive(bool ipv6)
     {
         IPAddress loopback = ipv6 ? IPAddress.IPv6Loopback : IPAddress.Loopback;
@@ -131,7 +135,7 @@ public sealed class EcnLoopbackTests
     }
 
     [TestMethod]
-    [Timeout(10_000)]
+    [Timeout(10_000, CooperativeCancellation = true)]
     public async Task Receive_LargerThanTheBuffer_IsDropped()
     {
         using var raw = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
@@ -172,7 +176,7 @@ public sealed class EcnLoopbackTests
         byte[] buffer = new byte[2048];
         IceReceiveResult result = await rx.ReceiveAsync(buffer, CancellationToken.None)
             .AsTask()
-            .WaitAsync(TimeSpan.FromSeconds(5));
+            .WaitAsync(TimeSpan.FromSeconds(5), TimeProvider.System);
 
         Assert.AreEqual(payload.Length, result.Length);
         Assert.AreSequenceEqual(payload, buffer.AsSpan(0, result.Length).ToArray());

@@ -12,7 +12,7 @@ namespace Agash.StreamTransport.WebRtc.Tests;
 public sealed class StunCodecTests
 {
     // RFC 5769 short-term credential password shared by §2.1/§2.2/§2.3.
-    private static readonly byte[] ShortTermKey = Encoding.UTF8.GetBytes("VOkJxbRl1RmTxUk/WvJxBt");
+    private static readonly byte[] _shortTermKey = Encoding.UTF8.GetBytes("VOkJxbRl1RmTxUk/WvJxBt");
 
     [TestMethod]
     public void EncodeType_BindingRequestAndSuccess_RoundTrip()
@@ -57,7 +57,7 @@ public sealed class StunCodecTests
         Assert.AreEqual(32853, endpoint.Port);
 
         Assert.IsTrue(reader.VerifyFingerprint(), "FINGERPRINT mismatch.");
-        Assert.IsTrue(reader.VerifyMessageIntegrity(ShortTermKey), "MESSAGE-INTEGRITY mismatch.");
+        Assert.IsTrue(reader.VerifyMessageIntegrity(_shortTermKey), "MESSAGE-INTEGRITY mismatch.");
     }
 
     [TestMethod]
@@ -112,7 +112,7 @@ public sealed class StunCodecTests
         );
         Assert.AreEqual("evtj:h6vY", Encoding.UTF8.GetString(username));
 
-        Assert.IsTrue(reader.VerifyMessageIntegrity(ShortTermKey));
+        Assert.IsTrue(reader.VerifyMessageIntegrity(_shortTermKey));
         Assert.IsTrue(reader.VerifyFingerprint());
     }
 
@@ -147,7 +147,7 @@ public sealed class StunCodecTests
             StunAttributeType.Software,
             Encoding.UTF8.GetBytes("Agash.StreamTransport")
         );
-        writer.AddMessageIntegrity(ShortTermKey);
+        writer.AddMessageIntegrity(_shortTermKey);
         writer.AddFingerprint();
 
         ReadOnlySpan<byte> message = buffer.AsSpan(0, writer.Length);
@@ -155,7 +155,7 @@ public sealed class StunCodecTests
         Assert.AreEqual(StunMessageClass.Request, reader.Class);
         Assert.AreEqual(StunMethod.Binding, reader.Method);
         Assert.AreSequenceEqual(txId, reader.TransactionId.ToArray());
-        Assert.IsTrue(reader.VerifyMessageIntegrity(ShortTermKey));
+        Assert.IsTrue(reader.VerifyMessageIntegrity(_shortTermKey));
         Assert.IsTrue(reader.VerifyFingerprint());
     }
 

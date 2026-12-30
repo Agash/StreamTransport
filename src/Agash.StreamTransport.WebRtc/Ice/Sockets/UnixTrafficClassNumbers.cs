@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace Agash.StreamTransport.WebRtc.Ice.Sockets;
 
 /// <summary>
@@ -7,6 +9,7 @@ namespace Agash.StreamTransport.WebRtc.Ice.Sockets;
 /// <param name="Level">The protocol level.</param>
 /// <param name="Value">The message that carries it: IP_TOS or IPV6_TCLASS.</param>
 /// <param name="Report">The option that asks for it: IP_RECVTOS or IPV6_RECVTCLASS.</param>
+[StructLayout(LayoutKind.Auto)]
 internal readonly record struct UnixTrafficClassNumbers(int Level, int Value, int Report)
 {
     /// <summary>

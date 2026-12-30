@@ -47,7 +47,7 @@ public sealed class VisiblePictureTests(TestContext context)
         PooledSurface surface = Upload(around);
         try
         {
-            using PeriodicTimer frames = new(TimeSpan.FromMilliseconds(10));
+            using PeriodicTimer frames = new(TimeSpan.FromMilliseconds(10), TimeProvider.System);
             do
             {
                 sink.OnFrame(

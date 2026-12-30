@@ -4,8 +4,8 @@ namespace Agash.StreamTransport.Adaptation.Tests;
 [TestClass]
 public sealed class CircuitBreakerTests
 {
-    private static readonly TimeSpan Second = TimeSpan.FromSeconds(1);
-    private static readonly TimeSpan Rtt = TimeSpan.FromMilliseconds(50);
+    private static readonly TimeSpan _second = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan _rtt = TimeSpan.FromMilliseconds(50);
 
     // Section 4.1: three deterministic intervals of 5 s without feedback while sending.
     [TestMethod]
@@ -16,16 +16,16 @@ public sealed class CircuitBreakerTests
         breaker.OnFeedback(TimeSpan.Zero);
         for (int s = 1; s < 15; s++)
         {
-            breaker.OnSent(s * Second);
+            breaker.OnSent(s * _second);
             Assert.AreEqual(
                 CircuitBreakerState.Closed,
-                breaker.OnTick(s * Second),
+                breaker.OnTick(s * _second),
                 "a missed report is not a failure"
             );
         }
 
-        breaker.OnSent(15 * Second);
-        Assert.AreEqual(CircuitBreakerState.Open, breaker.OnTick(15 * Second));
+        breaker.OnSent(15 * _second);
+        Assert.AreEqual(CircuitBreakerState.Open, breaker.OnTick(15 * _second));
         Assert.AreEqual(CircuitBreakerReason.FeedbackTimeout, breaker.Reason);
     }
 
@@ -36,7 +36,7 @@ public sealed class CircuitBreakerTests
         breaker.OnSent(TimeSpan.Zero);
         breaker.OnFeedback(TimeSpan.Zero);
 
-        Assert.AreEqual(CircuitBreakerState.Closed, breaker.OnTick(60 * Second));
+        Assert.AreEqual(CircuitBreakerState.Closed, breaker.OnTick(60 * _second));
     }
 
     // Section 4.2: k = 5 reports showing no progress while sending.
@@ -44,14 +44,14 @@ public sealed class CircuitBreakerTests
     public void OnReceptionReport_FiveReportsWithoutProgress_Opens()
     {
         CircuitBreaker breaker = new();
-        breaker.OnReceptionReport(Second, 100, 0, Rtt, 1_000_000, 1000);
+        breaker.OnReceptionReport(_second, 100, 0, _rtt, 1_000_000, 1000);
         for (int i = 2; i <= 5; i++)
         {
-            breaker.OnReceptionReport(i * Second, 100, 0, Rtt, 1_000_000, 1000);
+            breaker.OnReceptionReport(i * _second, 100, 0, _rtt, 1_000_000, 1000);
             Assert.AreEqual(CircuitBreakerState.Closed, breaker.State);
         }
 
-        breaker.OnReceptionReport(6 * Second, 100, 0, Rtt, 1_000_000, 1000);
+        breaker.OnReceptionReport(6 * _second, 100, 0, _rtt, 1_000_000, 1000);
         Assert.AreEqual(CircuitBreakerState.Open, breaker.State);
         Assert.AreEqual(CircuitBreakerReason.MediaTimeout, breaker.Reason);
     }
@@ -62,7 +62,7 @@ public sealed class CircuitBreakerTests
         CircuitBreaker breaker = new();
         for (int i = 1; i <= 10; i++)
         {
-            breaker.OnReceptionReport(i * Second, 100, 0, Rtt, 0, 0);
+            breaker.OnReceptionReport(i * _second, 100, 0, _rtt, 0, 0);
         }
 
         Assert.AreEqual(CircuitBreakerState.Closed, breaker.State);
@@ -82,8 +82,8 @@ public sealed class CircuitBreakerTests
         int reports = 0;
         while (breaker.State == CircuitBreakerState.Closed && reports++ < 100)
         {
-            now += Second;
-            breaker.OnReceptionReport(now, highest += 1000, 0.2, Rtt, 10_000_000, 1000);
+            now += _second;
+            breaker.OnReceptionReport(now, highest += 1000, 0.2, _rtt, 10_000_000, 1000);
         }
 
         Assert.AreEqual(CircuitBreakerState.Reduced, breaker.State);
@@ -97,8 +97,8 @@ public sealed class CircuitBreakerTests
         reports = 0;
         while (breaker.State == CircuitBreakerState.Reduced && reports++ < 100)
         {
-            now += Second;
-            breaker.OnReceptionReport(now, highest += 1000, 0.2, Rtt, 10_000_000, 1000);
+            now += _second;
+            breaker.OnReceptionReport(now, highest += 1000, 0.2, _rtt, 10_000_000, 1000);
         }
 
         Assert.AreEqual(CircuitBreakerState.Open, breaker.State);
@@ -118,7 +118,7 @@ public sealed class CircuitBreakerTests
         {
             bool stalled = i == 30;
             breaker.OnReceptionReport(
-                i * Second,
+                i * _second,
                 highest += 1000,
                 stalled ? 0.02 : 0,
                 TimeSpan.FromMilliseconds(stalled ? 800 : 15),
@@ -137,15 +137,15 @@ public sealed class CircuitBreakerTests
         TimeSpan now = TimeSpan.Zero;
         while (breaker.State == CircuitBreakerState.Closed)
         {
-            now += Second;
-            breaker.OnReceptionReport(now, highest += 1000, 0.2, Rtt, 10_000_000, 1000);
+            now += _second;
+            breaker.OnReceptionReport(now, highest += 1000, 0.2, _rtt, 10_000_000, 1000);
         }
 
         // At a tenth of the rate the loss clears.
         for (int i = 0; i < 20 && breaker.State == CircuitBreakerState.Reduced; i++)
         {
-            now += Second;
-            breaker.OnReceptionReport(now, highest += 100, 0, Rtt, 1_000_000, 1000);
+            now += _second;
+            breaker.OnReceptionReport(now, highest += 100, 0, _rtt, 1_000_000, 1000);
         }
 
         Assert.AreEqual(CircuitBreakerState.Closed, breaker.State);
@@ -158,11 +158,11 @@ public sealed class CircuitBreakerTests
         CircuitBreaker breaker = new();
         breaker.OnSent(TimeSpan.Zero);
         breaker.OnFeedback(TimeSpan.Zero);
-        breaker.OnSent(15 * Second);
-        _ = breaker.OnTick(15 * Second);
+        breaker.OnSent(15 * _second);
+        _ = breaker.OnTick(15 * _second);
 
-        Assert.IsFalse(breaker.TryReset(20 * Second));
-        Assert.IsTrue(breaker.TryReset(30 * Second));
+        Assert.IsFalse(breaker.TryReset(20 * _second));
+        Assert.IsTrue(breaker.TryReset(30 * _second));
         Assert.AreEqual(CircuitBreakerState.Closed, breaker.State);
     }
 }
