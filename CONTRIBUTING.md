@@ -24,8 +24,10 @@ dotnet test StreamTransport.slnx --filter "TestCategory!=Integration"
 
 ## House rules
 
-- **Warnings are errors.** `TreatWarningsAsErrors` is on. Fix the diagnostic rather than suppressing
-  it; a `NoWarn` or `#pragma` needs a comment saying why the rule genuinely does not apply.
+- **Warnings are errors.** Fix the diagnostic. Where a rule does not apply, suppress it on that line, member or
+  file with the reason beside it, never for a project.
+- **The C# 15 memory safety rules are on.** Mark each unsafe operation where it happens, with a `SAFETY:` note saying
+  what keeps it sound; a method that relies on its caller for that is `unsafe` and says so in `<safety>`.
 - **Nullable reference types are enabled** everywhere. No `!` without a reason.
 - **All I/O is async**, with a `CancellationToken` accepted and propagated. No `.Result`,
   `.GetAwaiter().GetResult()`, or `Thread.Sleep`.
@@ -35,6 +37,18 @@ dotnet test StreamTransport.slnx --filter "TestCategory!=Integration"
   run on every build. Serialization goes through the source-generated `JsonSerializerContext`, never
   the reflection-based `JsonSerializer` overloads.
 
+## Generated code
+
+The Windows bindings in `Native/Generated` come from the Windows SDK's headers. Change `generate/Bindings.cs`, then on
+Windows with the SDK and LLVM versions `generate/Generate.cs` names:
+
+```bash
+dotnet tool restore
+dotnet run generate/Generate.cs
+```
+
+Commit the result; CI generates it again and compares.
+
 ## Logging
 
 Log through `[LoggerMessage]` methods with an explicit event id. Each package owns a block, and ids
@@ -43,7 +57,7 @@ are unique across the library; `LoggingTests` checks both.
 | Block | Package |
 | --- | --- |
 | 1000-1099 | `Codecs.FFmpeg` |
-| 1100-1199 | `WebRtc` |
+| 1100-1299 | `WebRtc` |
 | 2000-2299 | `StreamTransport` (registry, streams, sessions, rooms) |
 | 2300-2399 | `Windows` |
 | 2400-2499 | `MacOS` |
@@ -59,7 +73,7 @@ are unique across the library; `LoggingTests` checks both.
 
 - Name tests `{Method}_{Scenario}_{ExpectedResult}`.
 - Prefer the purpose-built MSTest assertions (`Assert.HasCount`, `Assert.Contains`,
-  `Assert.AreSequenceEqual`) over hand-rolled equality checks — the analyzers will point you at them.
+  `Assert.AreSequenceEqual`) over hand-rolled equality checks: the analyzers will point you at them.
 - No `Thread.Sleep`. Use `TaskCompletionSource`, channels, or a fake clock.
 - New behaviour needs a test. Bug fixes need a test that fails before the fix.
 
@@ -68,11 +82,11 @@ are unique across the library; `LoggingTests` checks both.
 Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/):
 
 ```
-fix(webhooks): reject a signature computed over the decoded body
+fix(webrtc): name the tagged section in candidates
 ```
 
 Keep the subject under 50 characters and in the imperative mood. Add a body only when the reason
-for the change would not be obvious to the next reader — explain *why*, not *what*.
+for the change would not be obvious to the next reader, and explain *why*.
 
 One logical change per commit. Rebase rather than merge when updating a branch.
 

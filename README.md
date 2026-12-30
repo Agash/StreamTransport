@@ -169,7 +169,8 @@ streamtransport subscribe ... --measure                      # A/V offset and la
 streamtransport feed test v4l2:/dev/video42                  # a webcam showing the test signal
 ```
 
-`--turn turns:host --turn-user u --turn-password p --ice-policy relay` sends only through TURN.
+`--turn turns:host --turn-user u --turn-password p --ice-policy relay` sends only through TURN. `streamtransport bench` measures
+the encoders and decoders of this machine.
 
 ## Relay
 

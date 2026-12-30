@@ -48,6 +48,18 @@ if (args.Length == 0 || !File.Exists(args[0]))
     return 2;
 }
 
+string[] known = ["--only", "--from", "--seconds"];
+for (int i = 1; i < args.Length; i += 2)
+{
+    if (!known.Contains(args[i], StringComparer.Ordinal) || i + 1 == args.Length)
+    {
+        Console.Error.WriteLine(
+            $"'{args[i]}' is not an option with a value: {string.Join(", ", known)}."
+        );
+        return 2;
+    }
+}
+
 Fleet fleet = Fleet.Read(args[0]);
 string results = Path.Combine("artifacts", "cross-machine");
 int failed = 0;

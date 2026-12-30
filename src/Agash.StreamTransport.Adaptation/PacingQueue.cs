@@ -14,6 +14,13 @@ internal sealed class PacingQueue
     /// <summary>The longest a queued packet waits before the queue drains faster than the rate.</summary>
     public static readonly TimeSpan MaxQueueDelay = TimeSpan.FromMilliseconds(250);
 
+    // The least a paced packet sleeps, so what became due meanwhile goes out together: waking for every packet costs
+    // more than sending it. draft-ietf-ccwg-rfc8298bis-screamv2 section 4.3 allows small bursts for this. An L4S queue
+    // limits how long they may be: on a 10 Mbit/s one that marks at a millisecond, bursts of 2 ms kept the rate of
+    // single packets, and bursts of 5 ms lost 40 % of it.
+    private static readonly TimeSpan _burstInterval = TimeSpan.FromMilliseconds(2);
+
+    // More than the interval, so a wake-up that comes late loses no budget.
     private static readonly TimeSpan _maxBurst = TimeSpan.FromMilliseconds(5);
 
     // While the send window is closed the queue looks again this often, besides being woken by feedback.
@@ -193,6 +200,8 @@ internal sealed class PacingQueue
             Math.Max(bytesPerSecond * _maxBurst.TotalSeconds, bytes)
         );
         double deficit = bytes - _budgetBytes;
-        return deficit <= 0 ? TimeSpan.Zero : TimeSpan.FromSeconds(deficit / bytesPerSecond);
+        return deficit <= 0
+            ? TimeSpan.Zero
+            : TimeSpan.FromSeconds(Math.Max(deficit / bytesPerSecond, _burstInterval.TotalSeconds));
     }
 }

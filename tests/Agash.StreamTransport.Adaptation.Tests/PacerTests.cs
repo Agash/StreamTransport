@@ -32,6 +32,25 @@ public sealed class PacerTests
     }
 
     [TestMethod]
+    public void Queue_ManyPacketsAMillisecond_LeaveInSmallBurstsAtTheRate()
+    {
+        // 100 packets of 1000 bytes at 2 MB/s take 50 ms, one every half millisecond.
+        PacingQueue queue = new() { BitsPerSecond = 16_000_000 };
+        for (int i = 0; i < 100; i++)
+        {
+            queue.Enqueue(Packet(TrafficClass.Video, 1000), TimeSpan.Zero);
+        }
+
+        List<(TrafficClass Class, TimeSpan At)> sent = Run(queue, TimeSpan.Zero);
+
+        // draft-ietf-ccwg-rfc8298bis-screamv2 section 4.3: small bursts save processing power.
+        TimeSpan[] wakes = [.. sent.Select(static packet => packet.At).Distinct()];
+        Assert.HasCount(100, sent);
+        Assert.HasCount(25, wakes);
+        Assert.AreEqual(50, sent[^1].At.TotalMilliseconds, 0.01);
+    }
+
+    [TestMethod]
     public void Queue_AudioGoesAheadOfWaitingVideo()
     {
         PacingQueue queue = new() { BitsPerSecond = 800_000 };

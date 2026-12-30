@@ -24,7 +24,7 @@ var router = new SignalingRouter(iceServerProvider); // singleton
 await using ISignalingSession session = router.Connect(myTransport);
 // for each inbound message decoded from the socket:
 await session.ReceiveAsync(message);
-// session disposes on disconnect -> peer-left is announced, empty rooms GC'd
+// disposing the session on disconnect tells the others and closes an empty room
 ```
 
 `SignalingJson` (in the abstractions package) gives the canonical wire format so
@@ -34,4 +34,4 @@ the WebSocket relay, a SignalR hub, and the room-aware client all agree.
 
 A `Publisher` creates its room if the code is unknown (so it owns the room and
 survives reconnects); a `Subscriber` joining an unknown code is rejected with
-`RoomNotFound`.
+`RoomNotFound`. A room nobody joins closes after an hour.

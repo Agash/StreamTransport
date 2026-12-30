@@ -35,12 +35,12 @@ await using var answerer = new PeerConnection(
     certificate);
 
 // Trickle ICE: each side hands its candidates to the other as they are gathered.
-offerer.LocalIceCandidate += c => answerer.AddRemoteIceCandidate(c);
-answerer.LocalIceCandidate += c => offerer.AddRemoteIceCandidate(c);
+offerer.LocalIceCandidate += (_, candidate) => answerer.AddRemoteIceCandidate(candidate);
+answerer.LocalIceCandidate += (_, candidate) => offerer.AddRemoteIceCandidate(candidate);
 
 var connected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-offerer.StateChanged += s => { if (s == PeerConnectionState.Connected) connected.TrySetResult(); };
-answerer.RtpReceived += (header, payload) => Console.WriteLine($"{payload.Length} bytes, PT {header.PayloadType}");
+offerer.StateChanged += (_, state) => { if (state == PeerConnectionState.Connected) connected.TrySetResult(); };
+answerer.RtpReceived += (_, packet) => Console.WriteLine($"{packet.Payload.Length} bytes, PT {packet.Header.PayloadType}");
 
 // Offer and answer.
 SdpDescription offer = offerer.CreateOffer();
@@ -57,6 +57,9 @@ offerer.TrySendRtp(payloadType: 111, ssrc: 0x1111_1111, rtpTimestamp: 160, marke
 carried in the abs-capture-time header extension. `TrySendRtp` returns false, dropping the packet, when DTLS-SRTP is not established yet.
 The types are in `Agash.StreamTransport.WebRtc`, `.Sdp` and `.Rtp`. A `PeerConnectionOptions.SocketFactory`
 replaces the UDP sockets, which is how the tests run connections in memory.
+
+A connection closes for good: when either side closes it, the other's state becomes `Closed` too, and a closed
+connection refuses descriptions and ignores candidates.
 
 ## Diagnostics
 

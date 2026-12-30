@@ -1,8 +1,8 @@
 # StreamTransport relay (Docker)
 
 A single container running the **StreamTransport signaling relay** and **coturn** (STUN + TURN)
-together - drop-in self-hosted infrastructure for rooms that need a stable signaling server and/or TURN
-relay for symmetric-NAT peers. One image, no compose file.
+together, for rooms that need a signaling server of their own and TURN for peers that cannot reach each
+other. When either program ends, the container ends, so a restart policy brings both back. It runs without root.
 
 coturn owns UDP/TCP `3478` and provides STUN **and** TURN; the relay serves WebSocket signaling on
 `8080` and advertises coturn to every joining peer with short-lived [TURN REST API][rest] ephemeral

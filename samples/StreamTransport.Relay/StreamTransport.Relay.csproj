@@ -3,6 +3,8 @@
     <!-- WebSocket signaling and STUN. No media flows through it, so it needs neither the WebRTC nor the codec
          packages. TURN comes from an external server, such as coturn, that it advertises. -->
     <IsPackable>false</IsPackable>
+    <!-- The web SDK reports packing the solution as an error otherwise. -->
+    <WarnOnPackingNonPackableProject>false</WarnOnPackingNonPackableProject>
     <InvariantGlobalization>true</InvariantGlobalization>
     <EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>
   </PropertyGroup>
