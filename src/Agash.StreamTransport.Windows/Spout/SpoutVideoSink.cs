@@ -1,5 +1,6 @@
 using Agash.StreamTransport.Media;
 using Agash.StreamTransport.Windows.Direct3D12;
+using Agash.StreamTransport.Windows.Native;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Spout2.NET;
@@ -34,17 +35,13 @@ public sealed partial class SpoutVideoSink : IVideoSink, IDisposable
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ILoggerFactory loggers = loggerFactory ?? NullLoggerFactory.Instance;
         _logger = loggers.CreateLogger<SpoutVideoSink>();
-        nint device = D3D12Devices.Create(adapter);
-        try
-        {
-            _engine = new D3D12Engine(device, direct: true);
-        }
-        finally
-        {
-            D3D12Engine.Release(device);
-        }
-
-        _device = SpoutDevice.FromD3D12Device(_engine.Device, _engine.Queue, loggers);
+        using ComPtr<ID3D12Device> device = D3D12Devices.Create(adapter);
+        _engine = new D3D12Engine(device, direct: true);
+        _device = SpoutDevice.FromD3D12Device(
+            _engine.Device.Address,
+            _engine.Queue.Address,
+            loggers
+        );
         _sender = new SpoutSender(name, _device, new SpoutSenderOptions { ShaderWritable = true });
         Constraints = new VideoConstraints(
             [VideoStorageKind.D3D12],
@@ -125,11 +122,14 @@ public sealed partial class SpoutVideoSink : IVideoSink, IDisposable
                 // makes it wait.
                 VideoTarget target = new(
                     new VideoStorage(
-                        new D3D12Image(
-                            frame.D3D12Texture.Resource,
-                            0,
-                            _engine.Adapter,
-                            new D3D12Sync(ReleaseQueue: _engine.Queue)
+                        // SAFETY: the texture is Spout's until the frame is disposed, and the queue the engine's.
+                        unsafe(
+                            new D3D12Image(
+                                frame.D3D12Texture.Resource,
+                                0,
+                                _engine.Adapter,
+                                new D3D12Sync(releaseQueue: _engine.Queue.Address)
+                            )
                         )
                     ),
                     format

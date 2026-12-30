@@ -303,6 +303,30 @@ internal sealed class SrtpCmTransform : ISrtpTransform, IDisposable
         }
     }
 
+    // HMAC-SHA1 over the authenticated portion and the rollover counter, truncated to the tag.
+    private static void Tag(
+        IncrementalHash mac,
+        ReadOnlySpan<byte> authenticated,
+        uint rolloverCounter,
+        Span<byte> tag
+    )
+    {
+        Span<byte> roc = stackalloc byte[4];
+        BinaryPrimitives.WriteUInt32BigEndian(roc, rolloverCounter);
+        mac.AppendData(authenticated);
+        mac.AppendData(roc);
+        Span<byte> full = stackalloc byte[20];
+        _ = mac.GetHashAndReset(full);
+        full[..tag.Length].CopyTo(tag);
+    }
+
+    private static Aes Cipher(byte[] key)
+    {
+        var aes = Aes.Create();
+        aes.Key = key;
+        return aes;
+    }
+
     // XORs the AES-CM keystream for a packet into data: counter blocks start from
     // IV = (salt * 2^16) XOR (SSRC * 2^64) XOR (index * 2^16), RFC 3711 section 4.1.1. Caller holds _gate.
     private void Crypt(Aes cipher, byte[] salt, uint ssrc, ulong index, Span<byte> data)
@@ -332,30 +356,6 @@ internal sealed class SrtpCmTransform : ISrtpTransform, IDisposable
 
         _ = cipher.EncryptEcb(counters, counters, PaddingMode.None);
         TensorPrimitives.Xor(data, counters[..data.Length], data);
-    }
-
-    // HMAC-SHA1 over the authenticated portion and the rollover counter, truncated to the tag.
-    private static void Tag(
-        IncrementalHash mac,
-        ReadOnlySpan<byte> authenticated,
-        uint rolloverCounter,
-        Span<byte> tag
-    )
-    {
-        Span<byte> roc = stackalloc byte[4];
-        BinaryPrimitives.WriteUInt32BigEndian(roc, rolloverCounter);
-        mac.AppendData(authenticated);
-        mac.AppendData(roc);
-        Span<byte> full = stackalloc byte[20];
-        _ = mac.GetHashAndReset(full);
-        full[..tag.Length].CopyTo(tag);
-    }
-
-    private static Aes Cipher(byte[] key)
-    {
-        var aes = Aes.Create();
-        aes.Key = key;
-        return aes;
     }
 
     /// <summary>The AES-CM counter layout, shared with the tests that check it against RFC 3711.</summary>

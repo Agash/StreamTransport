@@ -15,18 +15,6 @@ using WebRtcIceCandidate = Agash.StreamTransport.WebRtc.Ice.IceCandidate;
 
 namespace Agash.StreamTransport.WebRtc.Transport;
 
-/// <summary>What every WebRTC transport of a host shares.</summary>
-/// <param name="Connections">Makes peer connections.</param>
-/// <param name="PayloadFormats">The registered RTP payload formats.</param>
-/// <param name="Loggers">The logging.</param>
-/// <param name="Mobility">Re-probes connections when the host's networks change; null for none.</param>
-internal sealed record WebRtcTransportServices(
-    PeerConnectionFactory Connections,
-    RtpPayloadFormatRegistry PayloadFormats,
-    ILoggerFactory Loggers,
-    MobilityEngine? Mobility
-);
-
 /// <summary>
 /// A session's media over one WebRTC peer connection: negotiates the offer as SDP over the signaling
 /// channel, packetizes sent frames as RTP, and assembles received RTP back into frames with the sender's
@@ -56,6 +44,7 @@ internal sealed partial class WebRtcMediaTransport : IMediaTransport
     private readonly TaskCompletionSource<NegotiatedMedia> _connected = new(
         TaskCreationOptions.RunContinuationsAsynchronously
     );
+    private readonly LateVideo _lateVideo = new();
     private PeerConnection? _connection;
     private IReceivedMediaConsumer? _receiver;
     private MediaOffer? _offer;
@@ -70,6 +59,9 @@ internal sealed partial class WebRtcMediaTransport : IMediaTransport
     private long _lastKeyframeRequest;
     private int _started;
     private int _disposed;
+
+    // Whether the description carrying every candidate gathered so far has gone out.
+    private bool _describedCandidates;
 
     public WebRtcMediaTransport(
         ISignalingChannel signaling,
@@ -200,6 +192,29 @@ internal sealed partial class WebRtcMediaTransport : IMediaTransport
             return false;
         }
 
+        switch (
+            _lateVideo.Next(
+                frame.Keyframe,
+                frame.Data.Length,
+                connection.VideoQueueDelay,
+                connection.SentBytes(TrafficClass.Video),
+                _time.GetElapsedTime(0)
+            )
+        )
+        {
+            case LateVideoStep.Skip:
+                return false;
+            case LateVideoStep.SkipAndRequestKeyframe:
+                LogVideoLate(connection.VideoQueueDelay);
+                KeyframeRequested?.Invoke();
+                return false;
+            case LateVideoStep.Replace:
+                LogVideoReplaced(connection.DiscardQueuedVideo());
+                break;
+            default:
+                break;
+        }
+
         connection.NoteMediaFrame(frame.Data.Length);
         return writer.Write(
             connection,
@@ -282,6 +297,93 @@ internal sealed partial class WebRtcMediaTransport : IMediaTransport
         _videoReceive?.Dispose();
         _ = _connected.TrySetCanceled();
     }
+
+    // ICE's timings: as given, or libwebrtc's with the receiving timeout set to the path failover time and a
+    // standby path checked at twice that, so the path media moves to was heard from recently.
+    internal static IceTimings? IceTimingsFor(WebRtcTransportOptions options) =>
+        options.IceTimings
+        ?? (
+            options.PathFailover is { } failover
+                ? IceTimings.Default with
+                {
+                    ReceivingTimeout = failover,
+                    StandbyPingInterval =
+                        failover * 2 > TimeSpan.FromSeconds(1)
+                            ? failover * 2
+                            : TimeSpan.FromSeconds(1),
+                }
+                : null
+        );
+
+    // RFC 3550 section 6.5.1: sources are synchronized only under one CNAME. RFC 8830 section 1: tracks
+    // the peer puts in one MediaStream play out in sync, and tracks it puts in different ones, or in
+    // none, need not.
+    internal static bool Synchronized(NegotiatedMediaInfo? video, NegotiatedMediaInfo? audio)
+    {
+        if (video is null || audio is null)
+        {
+            return true;
+        }
+
+        if (
+            video.RemoteCname is { } videoName
+            && audio.RemoteCname is { } audioName
+            && videoName != audioName
+        )
+        {
+            return false;
+        }
+
+        return video.RemoteTrack is not { } videoTrack
+            || audio.RemoteTrack is not { } audioTrack
+            || (videoTrack.StreamId is { } stream && stream == audioTrack.StreamId);
+    }
+
+    private static RtpStreamWriter Writer(
+        RtpPayloadFormat format,
+        SdpCodec codec,
+        uint ssrc,
+        PlayoutDelay? playoutDelay = null
+    ) =>
+        new(
+            format.CreatePacketizer(),
+            (byte)codec.PayloadType,
+            ssrc,
+            new ClockRate(format.ClockRate),
+            playoutDelay
+        );
+
+    // What the receiver declared, for the encoder: an H.264 peer that names no profile takes Baseline
+    // (RFC 6184), which the encoder must then keep to.
+    private static ImmutableSortedDictionary<string, string> SendParameters(
+        VideoCodecId codec,
+        string? fmtp
+    )
+    {
+        ImmutableSortedDictionary<string, string> parameters = CodecParameters(fmtp);
+        return
+            codec == VideoCodecId.H264 && !parameters.ContainsKey(H264ProfileLevelId.ParameterName)
+            ? parameters.Add(
+                H264ProfileLevelId.ParameterName,
+                H264ProfileLevelId.Default.ToString()
+            )
+            : parameters;
+    }
+
+    // The codec's own parameters, without the ones this library adds about the stream.
+    private static ImmutableSortedDictionary<string, string> CodecParameters(string? fmtp) =>
+        FormatParameters.Parse(fmtp).Remove(FormatParameters.AlphaName);
+
+    private static SdpDirection Direction(bool sends, bool receives) =>
+        (sends, receives) switch
+        {
+            (true, false) => SdpDirection.SendOnly,
+            (false, true) => SdpDirection.RecvOnly,
+            _ => SdpDirection.SendRecv,
+        };
+
+    // RFC 3550 section 8.1: a random 32-bit identifier.
+    private static uint NewSsrc() => SecureRandom.Ssrc();
 
     private async Task SendKeyframeRequestAsync(PeerConnection connection, uint ssrc)
     {
@@ -396,25 +498,14 @@ internal sealed partial class WebRtcMediaTransport : IMediaTransport
             RepairOverStandby = _options.RepairOverSecondPath,
             IceTimings = IceTimingsFor(_options),
             PlayoutBudget = _options.RequestedPlayoutDelay?.Maximum,
+            Cryptex = _options.Cryptex,
+            EncryptHeaderExtensions = _options.EncryptHeaderExtensions,
+            NetworkPriority = _options.NetworkPriority,
+            PathMtu = _options.PathMtu,
+            CircuitBreaker = _options.CircuitBreaker,
+            Recovery = _options.Recovery,
         };
     }
-
-    // ICE's timings: as given, or libwebrtc's with the receiving timeout set to the path failover time and a
-    // standby path checked at twice that, so the path media moves to was heard from recently.
-    internal static IceTimings? IceTimingsFor(WebRtcTransportOptions options) =>
-        options.IceTimings
-        ?? (
-            options.PathFailover is { } failover
-                ? IceTimings.Default with
-                {
-                    ReceivingTimeout = failover,
-                    StandbyPingInterval =
-                        failover * 2 > TimeSpan.FromSeconds(1)
-                            ? failover * 2
-                            : TimeSpan.FromSeconds(1),
-                }
-                : null
-        );
 
     // The path was lost with its credentials spent: the offering side restarts ICE, which the signaling
     // carries to the peer (a WHIP client by PATCH); the answering side waits for that restart.
@@ -560,68 +651,6 @@ internal sealed partial class WebRtcMediaTransport : IMediaTransport
         return new NegotiatedMedia(video, audio, Synchronized(videoSection, audioSection));
     }
 
-    // RFC 3550 section 6.5.1: sources are synchronized only under one CNAME. RFC 8830 section 1: tracks
-    // the peer puts in one MediaStream play out in sync, and tracks it puts in different ones, or in
-    // none, need not.
-    internal static bool Synchronized(NegotiatedMediaInfo? video, NegotiatedMediaInfo? audio)
-    {
-        if (video is null || audio is null)
-        {
-            return true;
-        }
-
-        if (
-            video.RemoteCname is { } videoName
-            && audio.RemoteCname is { } audioName
-            && videoName != audioName
-        )
-        {
-            return false;
-        }
-
-        return video.RemoteTrack is not { } videoTrack
-            || audio.RemoteTrack is not { } audioTrack
-            || (videoTrack.StreamId is { } stream && stream == audioTrack.StreamId);
-    }
-
-    private static RtpStreamWriter Writer(
-        RtpPayloadFormat format,
-        SdpCodec codec,
-        uint ssrc,
-        PlayoutDelay? playoutDelay = null
-    ) =>
-        new(
-            format.CreatePacketizer(),
-            (byte)codec.PayloadType,
-            ssrc,
-            new ClockRate(format.ClockRate),
-            playoutDelay
-        );
-
-    // What the receiver declared, for the encoder: an H.264 peer that names no profile takes Baseline
-    // (RFC 6184), which the encoder must then keep to.
-    private static ImmutableSortedDictionary<string, string> SendParameters(
-        VideoCodecId codec,
-        string? fmtp
-    )
-    {
-        ImmutableSortedDictionary<string, string> parameters = CodecParameters(fmtp);
-        return
-            codec == VideoCodecId.H264 && !parameters.ContainsKey(H264ProfileLevelId.ParameterName)
-            ? parameters.Add(
-                H264ProfileLevelId.ParameterName,
-                H264ProfileLevelId.Default.ToString()
-            )
-            : parameters;
-    }
-
-    // The codec's own parameters, without the ones this library adds about the stream.
-    private static ImmutableSortedDictionary<string, string> CodecParameters(string? fmtp) =>
-        FormatParameters.Parse(fmtp).Remove(FormatParameters.AlphaName);
-
-    // Whether the description carrying every candidate gathered so far has gone out.
-    private bool _describedCandidates;
-
     private void OnRtp(RtpHeader header, ReadOnlyMemory<byte> payload)
     {
         if (header.PayloadType == _videoPayloadType && _videoReceive is { } video)
@@ -762,16 +791,71 @@ internal sealed partial class WebRtcMediaTransport : IMediaTransport
         LogDescriptionSent(kind);
     }
 
-    private static SdpDirection Direction(bool sends, bool receives) =>
-        (sends, receives) switch
-        {
-            (true, false) => SdpDirection.SendOnly,
-            (false, true) => SdpDirection.RecvOnly,
-            _ => SdpDirection.SendRecv,
-        };
+    [LoggerMessage(1160, LogLevel.Debug, "Peer connection {State}.")]
+    private partial void LogState(PeerConnectionState state);
 
-    // RFC 3550 section 8.1: a random 32-bit identifier.
-    private static uint NewSsrc() => SecureRandom.Ssrc();
+    [LoggerMessage(
+        1161,
+        LogLevel.Information,
+        "Negotiated {Kind} codec {Codec} (payload type {PayloadType})."
+    )]
+    private partial void LogNegotiated(SdpMediaKind kind, string codec, int payloadType);
+
+    [LoggerMessage(
+        1162,
+        LogLevel.Warning,
+        "The negotiated codec {Codec} has no registered payload format; its media is not used."
+    )]
+    private partial void LogUnknownCodec(string codec);
+
+    [LoggerMessage(1163, LogLevel.Warning, "Discarded an unparsable remote {Kind}.")]
+    private partial void LogUnparsableDescription(SdpKind kind);
+
+    [LoggerMessage(1164, LogLevel.Error, "Applying the remote {Kind} failed.")]
+    private partial void LogNegotiationFailed(Exception exception, SdpKind kind);
+
+    [LoggerMessage(
+        1165,
+        LogLevel.Debug,
+        "Discarded an unparsable remote ICE candidate: {Candidate}."
+    )]
+    private partial void LogUnparsableCandidate(string candidate);
+
+    [LoggerMessage(1166, LogLevel.Warning, "Sending a local ICE candidate failed.")]
+    private partial void LogCandidateSendFailed(Exception exception);
+
+    [LoggerMessage(1167, LogLevel.Debug, "Sent the local {Kind}.")]
+    private partial void LogDescriptionSent(SdpKind kind);
+
+    [LoggerMessage(1173, LogLevel.Information, "Restarting ICE: fresh credentials and candidates.")]
+    private partial void LogIceRestart();
+
+    [LoggerMessage(
+        1174,
+        LogLevel.Warning,
+        "The ICE restart after a lost path could not be offered."
+    )]
+    private partial void LogRestartFailed(Exception exception);
+
+    [LoggerMessage(1168, LogLevel.Warning, "The STUN server {Url} did not resolve; it is skipped.")]
+    private partial void LogStunUnresolved(string url);
+
+    [LoggerMessage(1169, LogLevel.Debug, "A keyframe request could not be sent.")]
+    private partial void LogKeyframeRequestFailed(Exception exception);
+
+    [LoggerMessage(
+        1210,
+        LogLevel.Debug,
+        "Video waited {Waited} to be sent; it is dropped until the keyframe asked for replaces it."
+    )]
+    private partial void LogVideoLate(TimeSpan waited);
+
+    [LoggerMessage(
+        1211,
+        LogLevel.Debug,
+        "A keyframe replaces {Packets} packets that waited too long."
+    )]
+    private partial void LogVideoReplaced(int packets);
 
     // Received video: RTP into a frame buffer that reorders it and hands over complete frames, asking for a
     // keyframe when a frame cannot be completed or a gap outlasts the time NACK and RTX get to fill it.
@@ -836,6 +920,11 @@ internal sealed partial class WebRtcMediaTransport : IMediaTransport
                 payload,
                 _completed
             );
+            if (_completed.Count > 0 && _buffer.LastCompleted is { } last)
+            {
+                owner._connection?.ForgetMissing(header.Ssrc, last);
+            }
+
             foreach (RtpFrameBuffer.AssembledFrame frame in _completed)
             {
                 NtpTime? capture = _aligner.TryGetCapture(frame.Timestamp, out NtpTime at)
@@ -952,56 +1041,4 @@ internal sealed partial class WebRtcMediaTransport : IMediaTransport
             }
         }
     }
-
-    [LoggerMessage(1160, LogLevel.Debug, "Peer connection {State}.")]
-    private partial void LogState(PeerConnectionState state);
-
-    [LoggerMessage(
-        1161,
-        LogLevel.Information,
-        "Negotiated {Kind} codec {Codec} (payload type {PayloadType})."
-    )]
-    private partial void LogNegotiated(SdpMediaKind kind, string codec, int payloadType);
-
-    [LoggerMessage(
-        1162,
-        LogLevel.Warning,
-        "The negotiated codec {Codec} has no registered payload format; its media is not used."
-    )]
-    private partial void LogUnknownCodec(string codec);
-
-    [LoggerMessage(1163, LogLevel.Warning, "Discarded an unparsable remote {Kind}.")]
-    private partial void LogUnparsableDescription(SdpKind kind);
-
-    [LoggerMessage(1164, LogLevel.Error, "Applying the remote {Kind} failed.")]
-    private partial void LogNegotiationFailed(Exception exception, SdpKind kind);
-
-    [LoggerMessage(
-        1165,
-        LogLevel.Debug,
-        "Discarded an unparsable remote ICE candidate: {Candidate}."
-    )]
-    private partial void LogUnparsableCandidate(string candidate);
-
-    [LoggerMessage(1166, LogLevel.Warning, "Sending a local ICE candidate failed.")]
-    private partial void LogCandidateSendFailed(Exception exception);
-
-    [LoggerMessage(1167, LogLevel.Debug, "Sent the local {Kind}.")]
-    private partial void LogDescriptionSent(SdpKind kind);
-
-    [LoggerMessage(1173, LogLevel.Information, "Restarting ICE: fresh credentials and candidates.")]
-    private partial void LogIceRestart();
-
-    [LoggerMessage(
-        1174,
-        LogLevel.Warning,
-        "The ICE restart after a lost path could not be offered."
-    )]
-    private partial void LogRestartFailed(Exception exception);
-
-    [LoggerMessage(1168, LogLevel.Warning, "The STUN server {Url} did not resolve; it is skipped.")]
-    private partial void LogStunUnresolved(string url);
-
-    [LoggerMessage(1169, LogLevel.Debug, "A keyframe request could not be sent.")]
-    private partial void LogKeyframeRequestFailed(Exception exception);
 }

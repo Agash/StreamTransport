@@ -136,6 +136,76 @@ public sealed class V4l2InputTests
     }
 
     [TestMethod]
+    [Timeout(20_000)]
+    public async Task Capture_Reconnected_LeavesKeptFramesAlone()
+    {
+        ImmutableArray<VideoInputInfo> vivid = await Vivid();
+        using IVideoInput input = await OpenYuy2(vivid[0]);
+        var first = new Recorder(frames: 5, keep: 3);
+        using (input.Connect(first, VideoConstraints.Cpu(PixelFormat.Yuy2)))
+        {
+            await first.Done.Task;
+        }
+
+        byte[][] before = [.. first.Kept.Select(static k => k.Frame.GetPlane(0).ToArray())];
+        var second = new Recorder(frames: 12, keep: 0);
+        using (input.Connect(second, VideoConstraints.Cpu(PixelFormat.Yuy2)))
+        {
+            await second.Done.Task;
+        }
+
+        for (int i = 0; i < before.Length; i++)
+        {
+            CollectionAssert.AreEqual(before[i], first.Kept[i].Frame.GetPlane(0).ToArray());
+            first.Kept[i].Dispose();
+        }
+
+        var third = new Recorder(frames: 12, keep: 0);
+        using (input.Connect(third, VideoConstraints.Cpu(PixelFormat.Yuy2)))
+        {
+            await third.Done.Task;
+        }
+    }
+
+    [TestMethod]
+    [Timeout(20_000)]
+    public async Task Dispose_KeptFramesStayReadable()
+    {
+        ImmutableArray<VideoInputInfo> vivid = await Vivid();
+        var consumer = new Recorder(frames: 5, keep: 2);
+        using (IVideoInput input = await OpenYuy2(vivid[0]))
+        {
+            using IDisposable connection = input.Connect(
+                consumer,
+                VideoConstraints.Cpu(PixelFormat.Yuy2)
+            );
+            await consumer.Done.Task;
+        }
+
+        foreach (VideoFrameLease kept in consumer.Kept)
+        {
+            Assert.IsTrue(kept.Frame.GetPlane(0).ContainsAnyExcept((byte)0));
+            kept.Dispose();
+        }
+    }
+
+    [TestMethod]
+    [Timeout(20_000)]
+    public async Task Disconnect_InsideOnFrame_EndsTheCapture()
+    {
+        ImmutableArray<VideoInputInfo> vivid = await Vivid();
+        using IVideoInput input = await OpenYuy2(vivid[0]);
+        var consumer = new Leaver();
+        consumer.Connection.SetResult(
+            input.Connect(consumer, VideoConstraints.Cpu(PixelFormat.Yuy2))
+        );
+
+        await consumer.Left.Task;
+
+        Assert.AreEqual(1, consumer.Frames);
+    }
+
+    [TestMethod]
     [Timeout(30_000)]
     public async Task Capture_SharedBuffers_ImportOnTheGpuAsTheMappedPictureReads()
     {
@@ -194,6 +264,17 @@ public sealed class V4l2InputTests
         );
         gpu.Result.Dispose();
     }
+
+    private static ValueTask<IVideoInput> OpenYuy2(VideoInputInfo device) =>
+        new V4l2VideoInputProvider().OpenAsync(
+            device,
+            new VideoInputRequest
+            {
+                Size = new VideoSize(640, 480),
+                PixelFormat = PixelFormat.Yuy2,
+            },
+            CancellationToken.None
+        );
 
     private static async Task<ImmutableArray<VideoInputInfo>> Vivid()
     {
@@ -258,6 +339,24 @@ public sealed class V4l2InputTests
             {
                 Done.TrySetResult();
             }
+        }
+    }
+
+    // Disconnects in its first frame.
+    private sealed class Leaver : IVideoFrameConsumer
+    {
+        public TaskCompletionSource<IDisposable> Connection { get; } = new();
+
+        public TaskCompletionSource Left { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public int Frames { get; private set; }
+
+        public void OnFrame(in VideoFrame frame)
+        {
+            Frames++;
+            Connection.Task.GetAwaiter().GetResult().Dispose();
+            Left.TrySetResult();
         }
     }
 

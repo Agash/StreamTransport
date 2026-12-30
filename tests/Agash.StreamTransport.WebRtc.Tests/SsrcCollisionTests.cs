@@ -136,6 +136,16 @@ public sealed class SsrcCollisionTests
         Assert.DoesNotContain(0xBBBB_0001u, [.. fromB]);
     }
 
+    private static PeerConnection Peer(InMemoryIceNetwork network, string address, uint ssrc) =>
+        new(
+            new PeerConnectionOptions
+            {
+                Media = [new MediaLine("0", SdpMediaKind.Video, ssrc, [H264])],
+                SocketFactory = network.Factory(IPAddress.Parse(address)),
+            },
+            Certificate
+        );
+
     private async Task ConnectAsync(PeerConnection a, PeerConnection b)
     {
         a.LocalIceCandidate += b.AddRemoteIceCandidate;
@@ -156,14 +166,4 @@ public sealed class SsrcCollisionTests
         a.SetRemoteDescription(b.CreateAnswer(), SdpType.Answer);
         await connected.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.CancellationToken);
     }
-
-    private static PeerConnection Peer(InMemoryIceNetwork network, string address, uint ssrc) =>
-        new(
-            new PeerConnectionOptions
-            {
-                Media = [new MediaLine("0", SdpMediaKind.Video, ssrc, [H264])],
-                SocketFactory = network.Factory(IPAddress.Parse(address)),
-            },
-            Certificate
-        );
 }

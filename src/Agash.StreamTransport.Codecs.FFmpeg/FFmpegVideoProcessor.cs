@@ -3,111 +3,6 @@ using FF = FFmpeg.Interop;
 
 namespace Agash.StreamTransport.Codecs.FFmpeg;
 
-/// <summary>
-/// Makes CPU video processors on FFmpeg's swscale: pixel format, size and colour conversion between
-/// frames in system memory, and side-by-side alpha packed and unpacked as the GPU processors do it
-/// (alpha as video-range luma beside the colour, with neutral chroma). It ranks below every GPU
-/// processor.
-/// </summary>
-public sealed class FFmpegVideoProcessorFactory : IVideoProcessorFactory
-{
-    private const string Name = "FFmpeg swscale";
-
-    /// <inheritdoc/>
-    public int Rank => 10;
-
-    /// <inheritdoc/>
-    public VideoProcessorInfo? QueryCapabilities(
-        VideoStreamDescription input,
-        VideoProcessing processing
-    )
-    {
-        ArgumentNullException.ThrowIfNull(processing);
-        if (
-            input.Storage != VideoStorageKind.Cpu
-            || processing.Alpha
-                is not (
-                    AlphaLayout.None
-                    or AlphaLayout.PackSideBySide
-                    or AlphaLayout.UnpackSideBySide
-                    or AlphaLayout.PackStacked
-                    or AlphaLayout.UnpackStacked
-                )
-            || !processing.Output.Storages.Contains(VideoStorageKind.Cpu)
-            || !FF.Scaler.IsSupportedInput(Formats.ToFFmpeg(input.PixelFormat))
-        )
-        {
-            return null;
-        }
-
-        if (processing.Alpha.IsPacked())
-        {
-            // Colour in, with or without alpha (an opaque source packs a fully opaque half, so the
-            // negotiated layout holds whatever the source), an opaque 4:2:0 frame twice as wide or tall
-            // out.
-            VideoSize colour = processing.Size ?? input.Size;
-            PixelFormat? packed = processing.Output.PixelFormats.FirstOrDefault(static f =>
-                f is PixelFormat.Nv12 or PixelFormat.I420
-            );
-            return
-                packed is PixelFormat.Nv12 or PixelFormat.I420
-                && colour.Width % 2 == 0
-                && colour.Height % 2 == 0
-                ? Info(packed.Value, processing.Alpha.PackedSize(colour))
-                : null;
-        }
-
-        if (processing.Alpha is AlphaLayout.UnpackSideBySide or AlphaLayout.UnpackStacked)
-        {
-            // An opaque packed frame in, the colour with its alpha out, half as wide or tall; each half
-            // an even size, so no 4:2:0 block spans them.
-            PixelFormat? unpacked = processing.Output.PixelFormats.FirstOrDefault(HasAlpha);
-            VideoSize colour = processing.Alpha.ColourSize(input.Size);
-            return
-                input.PixelFormat is PixelFormat.Nv12 or PixelFormat.I420
-                && unpacked is { } format
-                && HasAlpha(format)
-                && colour.Width % 2 == 0
-                && colour.Height % 2 == 0
-                && (processing.Size is null || processing.Size == colour)
-                ? Info(format, colour)
-                : null;
-        }
-
-        foreach (PixelFormat format in processing.Output.PixelFormats)
-        {
-            if (FF.Scaler.IsSupportedOutput(Formats.ToFFmpeg(format)))
-            {
-                return Info(format, processing.Size ?? input.Size);
-            }
-        }
-
-        return null;
-    }
-
-    /// <inheritdoc/>
-    public IVideoProcessor Create(VideoStreamDescription input, VideoProcessing processing) =>
-        new FFmpegVideoProcessor(
-            QueryCapabilities(input, processing)
-                ?? throw new ArgumentException(
-                    $"{Name} cannot turn {input} into what was asked.",
-                    nameof(processing)
-                ),
-            processing.Color,
-            processing.Alpha
-        );
-
-    private static bool HasAlpha(PixelFormat format) =>
-        format is PixelFormat.Bgra or PixelFormat.Rgba or PixelFormat.Yuva420;
-
-    private static VideoProcessorInfo Info(PixelFormat format, VideoSize size) =>
-        new(
-            Name,
-            IsHardwareAccelerated: false,
-            new VideoStreamDescription(VideoStorageKind.Cpu, format, size)
-        );
-}
-
 // Converts one CPU frame at a time; each result is a fresh FFmpeg frame, so a retained result stays
 // valid while the next is made.
 internal sealed class FFmpegVideoProcessor(
@@ -116,6 +11,7 @@ internal sealed class FFmpegVideoProcessor(
     AlphaLayout alpha
 ) : IVideoProcessor, IVideoFrameRetainer
 {
+    private const byte Neutral = 128;
     private readonly FF.Scaler _scaler = new();
     private readonly FF.Frame _source = new();
     private readonly FF.FramePool _pictures = new();
@@ -206,6 +102,35 @@ internal sealed class FFmpegVideoProcessor(
             _work.Dispose();
             _colourHalf.Dispose();
         }
+    }
+
+    // The packed luma that carries a colour row's alpha: beside it, or as far below it as the colour is tall.
+    private static ReadOnlySpan<byte> AlphaRow(
+        FF.ReadOnlyImagePlane packed,
+        int row,
+        int width,
+        int height,
+        bool stacked
+    ) => stacked ? packed.GetRow(height + row)[..width] : packed.GetRow(row)[width..(2 * width)];
+
+    // Alpha travels as the packed frame's luma, in the frame's range, as grey (a, a, a) does through the
+    // GPU processors' matrix: 16-235 in a limited-range frame, 0-255 in a full-range one. A frame packed
+    // by one processor then unpacks the same in any other.
+    private static byte ToLuma(byte alpha, bool full) =>
+        full ? alpha : (byte)(16 + (((219 * alpha) + 127) / 255));
+
+    private static byte FromLuma(byte luma, bool full) =>
+        full ? luma : (byte)Math.Clamp((((luma - 16) * 255) + 109) / 219, 0, 255);
+
+    // Chroma is left-sited everywhere in StreamTransport, as the codecs assume and the GPU processors
+    // write and read it; swscale sites the conversion by it.
+    private static void SetColor(FF.Frame frame, VideoColor color)
+    {
+        frame.ChromaLocation = FF.ChromaLocation.Left;
+        frame.ColorSpace = Formats.ToFFmpeg(color.Matrix);
+        frame.ColorRange = Formats.ToFFmpeg(color.Range);
+        frame.ColorPrimaries = Formats.ToFFmpeg(color.Primaries);
+        frame.ColorTransfer = Formats.ToFFmpeg(color.Transfer);
     }
 
     // Colour on the left (or on top), alpha as video-range luma on the right (or below) with neutral
@@ -371,36 +296,5 @@ internal sealed class FFmpegVideoProcessor(
                 line[(4 * x) + 3] = FromLuma(packed[x], full);
             }
         }
-    }
-
-    // The packed luma that carries a colour row's alpha: beside it, or as far below it as the colour is tall.
-    private static ReadOnlySpan<byte> AlphaRow(
-        FF.ReadOnlyImagePlane packed,
-        int row,
-        int width,
-        int height,
-        bool stacked
-    ) => stacked ? packed.GetRow(height + row)[..width] : packed.GetRow(row)[width..(2 * width)];
-
-    private const byte Neutral = 128;
-
-    // Alpha travels as the packed frame's luma, in the frame's range, as grey (a, a, a) does through the
-    // GPU processors' matrix: 16-235 in a limited-range frame, 0-255 in a full-range one. A frame packed
-    // by one processor then unpacks the same in any other.
-    private static byte ToLuma(byte alpha, bool full) =>
-        full ? alpha : (byte)(16 + (((219 * alpha) + 127) / 255));
-
-    private static byte FromLuma(byte luma, bool full) =>
-        full ? luma : (byte)Math.Clamp((((luma - 16) * 255) + 109) / 219, 0, 255);
-
-    // Chroma is left-sited everywhere in StreamTransport, as the codecs assume and the GPU processors
-    // write and read it; swscale sites the conversion by it.
-    private static void SetColor(FF.Frame frame, VideoColor color)
-    {
-        frame.ChromaLocation = FF.ChromaLocation.Left;
-        frame.ColorSpace = Formats.ToFFmpeg(color.Matrix);
-        frame.ColorRange = Formats.ToFFmpeg(color.Range);
-        frame.ColorPrimaries = Formats.ToFFmpeg(color.Primaries);
-        frame.ColorTransfer = Formats.ToFFmpeg(color.Transfer);
     }
 }

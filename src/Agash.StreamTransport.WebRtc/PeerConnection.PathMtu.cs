@@ -57,6 +57,9 @@ public sealed partial class PeerConnection
     private PathMtuDiscovery? _pathMtu;
     private int _datagramLimit;
 
+    /// <summary>Raised with the new size when <see cref="MaximumDatagramSize"/> changes.</summary>
+    public event Action<int>? MaximumDatagramSizeChanged;
+
     /// <summary>
     /// The largest datagram the connection sends: what path MTU discovery has confirmed on the current
     /// path, or the base size while it has confirmed nothing larger or is not running.
@@ -66,8 +69,9 @@ public sealed partial class PeerConnection
     /// <summary>
     /// The largest RTP payload that fits <see cref="MaximumDatagramSize"/> with everything a packet and its
     /// repairs add: the header and the largest extension block the negotiated extensions make, the SRTP
-    /// tag, an RTX sequence number, and a FlexFEC repair's CSRC and header for the longest mask the
-    /// recovery policy can ask for.
+    /// tag, an RTX sequence number, a FlexFEC repair's CSRC and header for the longest mask the recovery
+    /// policy can ask for, and the transport-wide sequence number, which a repair carries twice: its own
+    /// and that of the packet it protects.
     /// Packetizers read it per frame, so media follows the path MTU as it changes.
     /// </summary>
     public int MaximumRtpPayloadSize =>
@@ -77,10 +81,7 @@ public sealed partial class PeerConnection
         - SrtpSession.MaxProtectionOverhead
         - RtxRoom
         - (FecEnabled ? FecRepairOverhead : 0)
-        - (TransportFeedbackActive ? TransportSequenceRoom : 0);
-
-    /// <summary>Raised with the new size when <see cref="MaximumDatagramSize"/> changes.</summary>
-    public event Action<int>? MaximumDatagramSizeChanged;
+        - (TransportFeedbackActive ? TransportSequenceRoom * (FecEnabled ? 2 : 1) : 0);
 
     // ICE settled on a pair: its own search takes over, new or as it was left.
     private void SelectPathMtu(IcePath path)
@@ -142,12 +143,11 @@ public sealed partial class PeerConnection
                 continue;
             }
 
-            // What the retransmission measures before padding: a plain header, the original sequence
-            // number and the payload, the original's extensions dropped, and the transport-wide sequence
-            // number when that is stamped on.
+            // What the retransmission measures before padding: the original's header and payload, its
+            // sequence number, and at most the transport-wide sequence number stamped on.
             int overhead = srtp.ProtectionOverhead;
             int unpadded =
-                RtpPacket.FixedHeaderLength
+                RtpPacket.HeaderLength(original)
                 + RtxRoom
                 + originalPayload.Length
                 + (TransportFeedbackActive ? TransportSequenceRoom : 0);
@@ -166,9 +166,8 @@ public sealed partial class PeerConnection
         }
     }
 
-    // A probe of exactly the size asked, before protection: the retransmission as wrapped, which drops the
-    // original's header extensions, padded up to it, less what the transport-wide sequence number adds as
-    // the packet leaves.
+    // A probe of exactly the size asked, before protection: the retransmission as wrapped, padded up to it,
+    // less what the transport-wide sequence number adds as the packet leaves.
     private void SendProbe(
         ReadOnlySpan<byte> original,
         RtxSender rtx,
@@ -191,7 +190,7 @@ public sealed partial class PeerConnection
                 buffer.AsSpan(IceAgent.SendHeadroom),
                 rtxPayloadType,
                 rtx.Ssrc,
-                rtx.NextSequence(),
+                rtxSequence: 0, // given as it leaves
                 out int length
             )
         )
@@ -204,7 +203,7 @@ public sealed partial class PeerConnection
         // Media keeps within the confirmed size, so the padding is at least one octet; were it not, the
         // probe would only test a larger size than asked, which confirms that one too.
         int padding = Math.Clamp(
-            size - length - (TransportFeedbackActive ? TransportSequenceRoom : 0),
+            size - length - TransportSequenceGrowth(buffer.AsSpan(IceAgent.SendHeadroom, length)),
             1,
             MaxRtpPadding
         );
@@ -220,6 +219,22 @@ public sealed partial class PeerConnection
                 Offset = IceAgent.SendHeadroom,
             }
         );
+    }
+
+    // What stamping the transport-wide sequence number will add to a packet: it depends on the room left in
+    // the packet's extension block, so it is tried on a copy of the header.
+    private int TransportSequenceGrowth(ReadOnlySpan<byte> packet)
+    {
+        if (!TransportFeedbackActive)
+        {
+            return 0;
+        }
+
+        int header = RtpPacket.HeaderLength(packet);
+        Span<byte> scratch = stackalloc byte[RtpSendHistory.MaximumPacketLength];
+        packet[..header].CopyTo(scratch);
+        int stamped = Volatile.Read(ref _extensions).InsertTransportSequence(scratch, header, 0);
+        return Math.Max(0, stamped - header);
     }
 
     // A probe the pacer was handed but the connection did not send.

@@ -5,13 +5,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Agash.StreamTransport.Sync;
 
-/// <summary>Something held for playout: an owned frame and where it goes.</summary>
-internal interface IPlayoutEntry : IDisposable
-{
-    /// <summary>Hands the frame to its sink.</summary>
-    void Play();
-}
-
 /// <summary>
 /// Holds decoded audio and video until the frame captured at each sender instant is due, so the stream
 /// that arrives first waits for the other and they lip-sync. Release times come from one shared
@@ -23,6 +16,8 @@ internal interface IPlayoutEntry : IDisposable
 /// </summary>
 internal sealed partial class PlayoutScheduler : IAsyncDisposable
 {
+    // How late past its slot a picture may arrive and still queue behind others.
+    private static readonly TimeSpan StaleAfter = TimeSpan.FromMilliseconds(500);
     private readonly PlayoutTimeline _timeline;
     private readonly MediaClock _clock;
     private readonly ILogger _logger;
@@ -106,6 +101,26 @@ internal sealed partial class PlayoutScheduler : IAsyncDisposable
         await _video.DisposeAsync().ConfigureAwait(false);
         _stop.Dispose();
     }
+
+    private void NoteVideoBehind(int dropped)
+    {
+        _ = Interlocked.Add(ref _videoDropped, dropped);
+        LogVideoBehind(dropped);
+    }
+
+    [LoggerMessage(
+        2030,
+        LogLevel.Warning,
+        "A sink failed to take a scheduled frame; it is dropped."
+    )]
+    private partial void LogPlayFailed(Exception exception);
+
+    [LoggerMessage(
+        2031,
+        LogLevel.Debug,
+        "Video playout fell behind: {Dropped} late pictures went unplayed for a later one."
+    )]
+    private partial void LogVideoBehind(int dropped);
 
     // One stream's queue and the loop that plays it.
     private sealed class Lane : IAsyncDisposable
@@ -276,15 +291,6 @@ internal sealed partial class PlayoutScheduler : IAsyncDisposable
         }
     }
 
-    private void NoteVideoBehind(int dropped)
-    {
-        _ = Interlocked.Add(ref _videoDropped, dropped);
-        LogVideoBehind(dropped);
-    }
-
-    // How late past its slot a picture may arrive and still queue behind others.
-    private static readonly TimeSpan StaleAfter = TimeSpan.FromMilliseconds(500);
-
     // When an entry is released, and, among entries released together, the capture order.
     private readonly record struct Slot(MediaTime Release, NtpTime Capture) : IComparable<Slot>
     {
@@ -294,18 +300,4 @@ internal sealed partial class PlayoutScheduler : IAsyncDisposable
             return byRelease != 0 ? byRelease : Capture.Value.CompareTo(other.Capture.Value);
         }
     }
-
-    [LoggerMessage(
-        2030,
-        LogLevel.Warning,
-        "A sink failed to take a scheduled frame; it is dropped."
-    )]
-    private partial void LogPlayFailed(Exception exception);
-
-    [LoggerMessage(
-        2031,
-        LogLevel.Debug,
-        "Video playout fell behind: {Dropped} late pictures went unplayed for a later one."
-    )]
-    private partial void LogVideoBehind(int dropped);
 }

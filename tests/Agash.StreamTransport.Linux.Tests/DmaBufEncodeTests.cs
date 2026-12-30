@@ -89,14 +89,14 @@ public sealed class DmaBufEncodeTests
     public void Encoder_PlanesInTwoBuffers_FailCleanly(EncoderBackend backend)
     {
         IVideoEncoder encoder = Create(backend);
-        using VulkanImage luma = VulkanImage.ExportPicture(
+        using VulkanImage luma = VulkanPictures.Export(
             TestDmaBufs.Engine,
-            [(VkFormat.R8Unorm, Width, Height)],
+            [PicturePlane.Of(PixelFormat.Nv12, new VideoSize(Width, Height))[0]],
             VkImageUsageFlags.TransferDst
         )[0];
-        using VulkanImage chroma = VulkanImage.ExportPicture(
+        using VulkanImage chroma = VulkanPictures.Export(
             TestDmaBufs.Engine,
-            [(VkFormat.R8G8Unorm, Width / 2, Height / 2)],
+            [PicturePlane.Of(PixelFormat.Nv12, new VideoSize(Width, Height))[1]],
             VkImageUsageFlags.TransferDst
         )[0];
         VideoFrame frame = new(

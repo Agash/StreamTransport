@@ -33,6 +33,14 @@ public sealed record TrickleIceFragment(
     bool EndOfCandidates = false
 )
 {
+    /// <summary>The media type of the body.</summary>
+    public const string MediaType = "application/trickle-ice-sdpfrag";
+
+    /// <summary>
+    /// The pseudo <c>m=</c> line a sender uses when it does not know the real one (RFC 8840 section 4.4).
+    /// </summary>
+    public const string DefaultMediaLine = "audio 9 RTP/AVP 0";
+
     /// <summary>The section's <c>a=ice-options</c> value, as in the offer or answer; null for none.</summary>
     public string? IceOptions { get; init; }
 
@@ -41,14 +49,6 @@ public sealed record TrickleIceFragment(
 
     /// <summary>The session's <c>a=group:BUNDLE</c> value; null for none.</summary>
     public string? BundleGroup { get; init; }
-
-    /// <summary>The media type of the body.</summary>
-    public const string MediaType = "application/trickle-ice-sdpfrag";
-
-    /// <summary>
-    /// The pseudo <c>m=</c> line a sender uses when it does not know the real one (RFC 8840 section 4.4).
-    /// </summary>
-    public const string DefaultMediaLine = "audio 9 RTP/AVP 0";
 
     /// <summary>
     /// A fragment for the first media section of a session description: its ICE credentials, its
@@ -156,78 +156,6 @@ public sealed record TrickleIceFragment(
         return ForFirstSection(sdp, [.. candidates]);
     }
 
-    /// <summary>
-    /// A session description with this fragment's ICE in place of its own: every section's credentials
-    /// replaced, every candidate dropped and this fragment's candidates put in the first section. How
-    /// either end of an ICE restart over HTTP turns the fragment back into the description it stands for,
-    /// the rest of which still applies (RFC 9725 section 4.3.3).
-    /// </summary>
-    /// <param name="sdp">The description negotiated before.</param>
-    /// <returns>The description with this fragment's ICE.</returns>
-    public string ApplyTo(string sdp)
-    {
-        ArgumentNullException.ThrowIfNull(sdp);
-        StringBuilder result = new();
-        int sections = 0;
-        bool written = false;
-        foreach (string raw in sdp.Split('\n'))
-        {
-            string line = raw.TrimEnd('\r');
-            if (
-                line.Length == 0
-                || line.StartsWith("a=candidate:", StringComparison.Ordinal)
-                || line == "a=end-of-candidates"
-            )
-            {
-                continue;
-            }
-
-            if (line.StartsWith("m=", StringComparison.Ordinal) && ++sections == 2)
-            {
-                WriteCandidates(result);
-                written = true;
-            }
-
-            if (
-                line.StartsWith("a=ice-ufrag:", StringComparison.Ordinal)
-                && UsernameFragment is { } ufrag
-            )
-            {
-                line = "a=ice-ufrag:" + ufrag;
-            }
-            else if (
-                line.StartsWith("a=ice-pwd:", StringComparison.Ordinal) && Password is { } password
-            )
-            {
-                line = "a=ice-pwd:" + password;
-            }
-
-            result.Append(line).Append("\r\n");
-        }
-
-        if (!written)
-        {
-            WriteCandidates(result);
-        }
-
-        return result.ToString();
-    }
-
-    // The fragment's candidates into the description's first section, and its end-of-candidates after
-    // them (RFC 8840 section 4.4).
-    private void WriteCandidates(StringBuilder body)
-    {
-        foreach (string candidate in Candidates)
-        {
-            body.Append("a=").Append(candidate).Append("\r\n");
-        }
-
-        if (EndOfCandidates)
-        {
-            body.Append("a=end-of-candidates\r\n");
-        }
-    }
-
     /// <summary>Reads a fragment body.</summary>
     /// <param name="body">The body.</param>
     /// <param name="fragment">The fragment, when the body is one.</param>
@@ -322,6 +250,63 @@ public sealed record TrickleIceFragment(
         return true;
     }
 
+    /// <summary>
+    /// A session description with this fragment's ICE in place of its own: every section's credentials
+    /// replaced, every candidate dropped and this fragment's candidates put in the first section. How
+    /// either end of an ICE restart over HTTP turns the fragment back into the description it stands for,
+    /// the rest of which still applies (RFC 9725 section 4.3.3).
+    /// </summary>
+    /// <param name="sdp">The description negotiated before.</param>
+    /// <returns>The description with this fragment's ICE.</returns>
+    public string ApplyTo(string sdp)
+    {
+        ArgumentNullException.ThrowIfNull(sdp);
+        StringBuilder result = new();
+        int sections = 0;
+        bool written = false;
+        foreach (string raw in sdp.Split('\n'))
+        {
+            string line = raw.TrimEnd('\r');
+            if (
+                line.Length == 0
+                || line.StartsWith("a=candidate:", StringComparison.Ordinal)
+                || line == "a=end-of-candidates"
+            )
+            {
+                continue;
+            }
+
+            if (line.StartsWith("m=", StringComparison.Ordinal) && ++sections == 2)
+            {
+                WriteCandidates(result);
+                written = true;
+            }
+
+            if (
+                line.StartsWith("a=ice-ufrag:", StringComparison.Ordinal)
+                && UsernameFragment is { } ufrag
+            )
+            {
+                line = "a=ice-ufrag:" + ufrag;
+            }
+            else if (
+                line.StartsWith("a=ice-pwd:", StringComparison.Ordinal) && Password is { } password
+            )
+            {
+                line = "a=ice-pwd:" + password;
+            }
+
+            result.Append(line).Append("\r\n");
+        }
+
+        if (!written)
+        {
+            WriteCandidates(result);
+        }
+
+        return result.ToString();
+    }
+
     /// <summary>The body, CRLF line endings.</summary>
     /// <returns>The body.</returns>
     public string Format()
@@ -369,5 +354,20 @@ public sealed record TrickleIceFragment(
         }
 
         return body.ToString();
+    }
+
+    // The fragment's candidates into the description's first section, and its end-of-candidates after
+    // them (RFC 8840 section 4.4).
+    private void WriteCandidates(StringBuilder body)
+    {
+        foreach (string candidate in Candidates)
+        {
+            body.Append("a=").Append(candidate).Append("\r\n");
+        }
+
+        if (EndOfCandidates)
+        {
+            body.Append("a=end-of-candidates\r\n");
+        }
     }
 }

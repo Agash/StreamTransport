@@ -123,11 +123,14 @@ public sealed class SyphonVideoSink : IVideoSink, IDisposable
             ulong value = _renderedValue + 1;
             VideoTarget target = new(
                 new VideoStorage(
-                    new IOSurfaceImage(
-                        frame.Surface.Handle,
-                        _engine.Identity,
-                        _rendered.Handle,
-                        value
+                    // SAFETY: the server's surface and the sink's event outlive the call that renders into them.
+                    unsafe(
+                        new IOSurfaceImage(
+                            frame.Surface.Handle,
+                            _engine.Identity,
+                            _rendered.Handle,
+                            value
+                        )
                     )
                 ),
                 format
@@ -161,6 +164,19 @@ public sealed class SyphonVideoSink : IVideoSink, IDisposable
     private void Publish(in VideoFrame frame, IOSurfaceImage image, VideoRect visible)
     {
         VideoFrameLease kept = frame.Retain();
+        try
+        {
+            Copy(kept, image, visible);
+        }
+        catch
+        {
+            kept.Dispose();
+            throw;
+        }
+    }
+
+    private void Copy(VideoFrameLease kept, IOSurfaceImage image, VideoRect visible)
+    {
         using NSAutoreleasePool autoreleased = new();
         IOSurface.IOSurface surface = Runtime.GetINativeObject<IOSurface.IOSurface>(
             image.Surface,

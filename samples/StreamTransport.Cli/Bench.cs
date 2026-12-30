@@ -161,13 +161,6 @@ internal static class Bench
         return 0;
     }
 
-    // Decoded frames straight into the encoder, as a relay re-encodes them.
-    private sealed class Relay(IVideoEncoder encoder, IEncodedVideoConsumer units)
-        : IVideoFrameConsumer
-    {
-        public void OnFrame(in VideoFrame frame) => encoder.Encode(in frame, default, units);
-    }
-
     private static int Encode(string[] options, IServiceProvider services)
     {
         Dictionary<string, string> named = [];
@@ -308,15 +301,12 @@ internal static class Bench
             : id == FF.CodecId.Av1 ? VideoCodecId.AV1
             : throw new NotSupportedException($"{file} is {id}.");
         List<(byte[], bool)> units = [];
-        using FF.Packet packet = new();
-        while (reader.TryReadPacket(packet))
+        foreach (FF.Packet packet in reader.ReadPackets())
         {
             if (packet.StreamIndex == video.Index)
             {
                 units.Add((packet.Data.ToArray(), packet.IsKeyFrame));
             }
-
-            packet.Reset();
         }
 
         return (codec, units);
@@ -396,6 +386,13 @@ internal static class Bench
                 int.Parse(h, CultureInfo.InvariantCulture)
             )
             : throw new FormatException($"--size {text}: WIDTHxHEIGHT.");
+
+    // Decoded frames straight into the encoder, as a relay re-encodes them.
+    private sealed class Relay(IVideoEncoder encoder, IEncodedVideoConsumer units)
+        : IVideoFrameConsumer
+    {
+        public void OnFrame(in VideoFrame frame) => encoder.Encode(in frame, default, units);
+    }
 
     private sealed record Measurement(
         double[] Times,

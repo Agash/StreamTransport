@@ -80,18 +80,22 @@ public sealed class GpuInputTests
             staging.CopyImageFrom(Padded(Pictures.Make(PixelFormat.Nv12, i), padding));
             surface.Reset();
             surfaces.Upload(staging, surface);
+
+            // SAFETY: the frame's textures live as long as the surface that holds them.
             VideoStorage image =
                 storage == VideoStorageKind.D3D12
                     ? surface.TryGetD3D12Texture(out FF.D3D12Texture d3d12)
-                        ? new D3D12Image(
-                            d3d12.Resource,
-                            d3d12.Subresource,
-                            identity,
-                            new D3D12Sync(Fence: d3d12.Fence, Value: d3d12.FenceValue)
+                        ? unsafe(
+                            new D3D12Image(
+                                d3d12.Resource,
+                                d3d12.Subresource,
+                                identity,
+                                new D3D12Sync(fence: d3d12.Fence, value: d3d12.FenceValue)
+                            )
                         )
                         : throw new AssertFailedException("The upload made no D3D12 resource.")
                     : surface.TryGetD3D11Texture(out FF.D3D11Texture d3d11)
-                        ? new D3D11Image(d3d11.Texture, d3d11.ArraySlice, identity)
+                        ? unsafe(new D3D11Image(d3d11.Texture, d3d11.ArraySlice, identity))
                         : throw new AssertFailedException("The upload made no D3D11 texture.");
             VideoFrame frame = new(
                 image,

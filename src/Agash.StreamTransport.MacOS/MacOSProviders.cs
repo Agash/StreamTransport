@@ -13,12 +13,20 @@ namespace Agash.StreamTransport.MacOS;
 /// which an AppKit application serves and a console host serves with <see cref="SyphonMainLoop"/>.
 /// </summary>
 /// <param name="loggerFactory">Where inputs log.</param>
-public sealed class SyphonVideoInputProvider(ILoggerFactory? loggerFactory = null)
-    : IVideoInputProvider,
-        IDisposable
+/// <param name="timeProvider">The clock the first listing waits on; the system's when null.</param>
+public sealed class SyphonVideoInputProvider(
+    ILoggerFactory? loggerFactory = null,
+    TimeProvider? timeProvider = null
+) : IVideoInputProvider, IDisposable
 {
+    // How long servers get to answer a new directory. They answer the moment their main run loop turns.
+    private static readonly TimeSpan AnswerTime = TimeSpan.FromMilliseconds(500);
+
     private readonly Lazy<SyphonServerDirectory> _directory = new(() =>
-        new SyphonServerDirectory(loggerFactory)
+        new SyphonServerDirectory(loggerFactory, timeProvider)
+    );
+    private readonly Lazy<Task> _answered = new(() =>
+        Task.Delay(AnswerTime, timeProvider ?? TimeProvider.System)
     );
 
     /// <inheritdoc/>
@@ -28,18 +36,30 @@ public sealed class SyphonVideoInputProvider(ILoggerFactory? loggerFactory = nul
     public int Rank => 50;
 
     /// <inheritdoc/>
-    public ValueTask<ImmutableArray<VideoInputInfo>> GetInputsAsync(
+    /// <remarks>
+    /// A new directory knows no servers until they answer it, and nothing says when the last one has, so the
+    /// first listing gives them half a second. From then on the directory is current.
+    /// </remarks>
+    public async ValueTask<ImmutableArray<VideoInputInfo>> GetInputsAsync(
         CancellationToken cancellationToken
-    ) =>
-        ValueTask.FromResult<ImmutableArray<VideoInputInfo>>([
-            .. _directory.Value.Servers.Select(s => new VideoInputInfo(
+    )
+    {
+        SyphonServerDirectory directory = _directory.Value;
+        await _answered.Value.WaitAsync(cancellationToken).ConfigureAwait(false);
+        return
+        [
+            .. directory.Servers.Select(s => new VideoInputInfo(
                 Name,
                 s.Uuid,
                 Title(s),
                 MediaInputKind.Application,
                 []
-            )),
-        ]);
+            )
+            {
+                PublishedName = s.Name,
+            }),
+        ];
+    }
 
     /// <inheritdoc/>
     public async ValueTask<IVideoInput> OpenAsync(

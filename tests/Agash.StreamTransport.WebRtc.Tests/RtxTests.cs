@@ -64,6 +64,35 @@ public sealed class RtxTests
         CollectionAssert.AreEqual(payload, recoveredPayload.ToArray());
     }
 
+    // RFC 4588 section 4: the retransmission carries the original's CSRC list and header extension, right
+    // after the fixed header, and not its padding.
+    [TestMethod]
+    public void WrapThenUnwrap_KeepsCsrcsAndExtensionsAndDropsPadding()
+    {
+        byte[] csrc = [1, 2, 3, 4];
+        byte[] extension = [0xBE, 0xDE, 0, 1, 0x10, 0x7F, 0, 0];
+        byte[] payload = [9, 8, 7];
+        byte[] start = [0x80, 0xE0, 0x13, 0x88, 0, 0, 0, 5, 0, 0, 0, 1];
+        byte[] expected = [.. start, .. csrc, .. extension, .. payload];
+        expected[0] |= 0x11; // X, one CSRC
+        byte[] original = [.. expected, 0, 0, 3];
+        original[0] |= 0x20; // P
+
+        byte[] rtx = new byte[64];
+        Assert.IsTrue(RtxStream.TryWrap(original, rtx, 97, 2, 10, out int rtxLength));
+        CollectionAssert.AreEqual(
+            expected[12..24],
+            rtx[12..24],
+            "the CSRC list and the extension follow the fixed header"
+        );
+        CollectionAssert.AreEqual(new byte[] { 0x13, 0x88 }, rtx[24..26], "then the OSN");
+        Assert.AreEqual(expected.Length + 2, rtxLength);
+
+        byte[] back = new byte[64];
+        Assert.IsTrue(RtxStream.TryUnwrap(rtx.AsSpan(0, rtxLength), back, 96, 1, out int length));
+        CollectionAssert.AreEqual(expected, back[..length]);
+    }
+
     [TestMethod]
     public void SendHistory_StoresAndRetrieves_UntilEvicted()
     {
@@ -84,5 +113,42 @@ public sealed class RtxTests
         history.Store(5, packet);
         Assert.IsFalse(history.TryCopy(1, got, out _));
         Assert.IsTrue(history.TryCopy(5, got, out _));
+    }
+
+    [TestMethod]
+    public void SendHistory_RepeatsAPacketOnceUntilItHadTimeToArrive()
+    {
+        RtpSendHistory history = new();
+        TimeSpan spacing = TimeSpan.FromMilliseconds(50);
+        byte[] got = new byte[RtpSendHistory.MaximumPacketLength];
+        history.Store(7, new byte[20]);
+
+        Assert.IsTrue(history.TryTakeForRepeat(7, TimeSpan.Zero, spacing, got, out _));
+        TimeSpan left = TimeSpan.FromMilliseconds(200);
+        Assert.IsFalse(history.TryTakeForRepeat(7, left, spacing, got, out _), "still queued");
+
+        history.OnRepeated(7, left);
+        Assert.IsFalse(
+            history.TryTakeForRepeat(7, left + (spacing / 2), spacing, got, out _),
+            "on its way"
+        );
+        Assert.IsTrue(history.TryTakeForRepeat(7, left + spacing, spacing, got, out _), "lost too");
+    }
+
+    [TestMethod]
+    public void MissingPackets_BeforeACompletedFrame_AreNotAskedForAgain()
+    {
+        MissingPackets packets = new();
+        List<ushort> asked = [];
+        packets.OnReceived(65533, 0, asked, out _);
+        packets.OnReceived(3, 0, asked, out _);
+        CollectionAssert.AreEqual(new ushort[] { 65534, 65535, 0, 1, 2 }, asked);
+
+        packets.ClearUpTo(0);
+
+        asked.Clear();
+        packets.GetDueResends(20_000, 20_000, asked, out bool keyframe);
+        CollectionAssert.AreEquivalent(new ushort[] { 1, 2 }, asked);
+        Assert.IsFalse(keyframe);
     }
 }

@@ -287,22 +287,6 @@ public sealed class RtcpReportTests
         Assert.IsLessThanOrEqualTo(5, capped, $"{capped} reports in 2 s with a 1 s T_rr_interval");
     }
 
-    private async Task<int> CountSenderReportsAsync(TimeSpan regular, SdpBandwidth bandwidth)
-    {
-        await using Pair pair = await Pair.ConnectAsync(true, regular, bandwidth);
-        int before = pair.FirstTypesFrom("10.0.0.1")
-            .Count(static t => t == RtcpPacketType.SenderReport);
-        using PeriodicTimer frames = new(TimeSpan.FromMilliseconds(20));
-        for (int i = 0; i < 100; i++)
-        {
-            _ = await frames.WaitForNextTickAsync(TestContext.CancellationToken);
-            _ = pair.Sender.TrySendRtp(96, 0xAAAA_0001, (uint)(i * 1800), true, [0x65, 1]);
-        }
-
-        return pair.FirstTypesFrom("10.0.0.1").Count(static t => t == RtcpPacketType.SenderReport)
-            - before;
-    }
-
     private static SdpDescription Offer() =>
         new()
         {
@@ -321,6 +305,22 @@ public sealed class RtcpReportTests
                 },
             ],
         };
+
+    private async Task<int> CountSenderReportsAsync(TimeSpan regular, SdpBandwidth bandwidth)
+    {
+        await using Pair pair = await Pair.ConnectAsync(true, regular, bandwidth);
+        int before = pair.FirstTypesFrom("10.0.0.1")
+            .Count(static t => t == RtcpPacketType.SenderReport);
+        using PeriodicTimer frames = new(TimeSpan.FromMilliseconds(20));
+        for (int i = 0; i < 100; i++)
+        {
+            _ = await frames.WaitForNextTickAsync(TestContext.CancellationToken);
+            _ = pair.Sender.TrySendRtp(96, 0xAAAA_0001, (uint)(i * 1800), true, [0x65, 1]);
+        }
+
+        return pair.FirstTypesFrom("10.0.0.1").Count(static t => t == RtcpPacketType.SenderReport)
+            - before;
+    }
 
     // Two connections on the in-memory network, noting the type of each RTCP packet's first element per
     // source address.

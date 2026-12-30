@@ -1,23 +1,5 @@
 namespace Agash.StreamTransport.Adaptation;
 
-/// <summary>Where a path's ECN support stands.</summary>
-public enum EcnState
-{
-    /// <summary>ECN was not agreed with the peer: nothing is marked.</summary>
-    Disabled,
-
-    /// <summary>A fraction of packets is marked until feedback shows the marks arrive intact.</summary>
-    Testing,
-
-    /// <summary>The path carries the marks: every media packet is marked.</summary>
-    Capable,
-
-    /// <summary>
-    /// The path loses, clears or rewrites marked packets: nothing is marked until a later retry.
-    /// </summary>
-    Failed,
-}
-
 /// <summary>
 /// Validates ECN on a path before relying on it and keeps checking while using it (RFC 6679 sections 7.2
 /// and 7.4, RFC 9000 section 13.4.2), so a middlebox that drops, clears or rewrites ECN fields cannot
@@ -53,11 +35,11 @@ public sealed class EcnValidator(TimeSpan? retryInterval = null)
     private int _unmarkedDelivered;
     private TimeSpan _failedAt;
 
-    /// <summary>Where the path's ECN support stands.</summary>
-    public EcnState State { get; private set; } = EcnState.Disabled;
-
     /// <summary>Raised when <see cref="State"/> changes.</summary>
     public event Action<EcnState>? StateChanged;
+
+    /// <summary>Where the path's ECN support stands.</summary>
+    public EcnState State { get; private set; } = EcnState.Disabled;
 
     /// <summary>Starts testing the path: ECN was agreed, or the path changed.</summary>
     public void Start() => Enter(EcnState.Testing);

@@ -64,6 +64,9 @@ internal sealed class Endpoints : IAsyncDisposable
             {
                 TestSignalAnalyzer? analyzer = command.Measure
                     ? new TestSignalAnalyzer(logger: loggers.CreateLogger<TestSignalAnalyzer>())
+                    {
+                        MeasuresAlpha = command.Capture.PixelFormat == PixelFormat.Bgra,
+                    }
                     : null;
                 endpoints.Analyzer = analyzer;
                 IVideoSink? videoSink = null;
@@ -122,16 +125,16 @@ internal sealed class Endpoints : IAsyncDisposable
         }
     }
 
+    private static (string Provider, string? Name) Split(string spec)
+    {
+        int colon = spec.IndexOf(':', StringComparison.Ordinal);
+        return colon < 0 ? (spec, null) : (spec[..colon], spec[(colon + 1)..]);
+    }
+
     private T Own<T>(T endpoint)
         where T : IDisposable
     {
         _owned.Add(endpoint);
         return endpoint;
-    }
-
-    private static (string Provider, string? Name) Split(string spec)
-    {
-        int colon = spec.IndexOf(':', StringComparison.Ordinal);
-        return colon < 0 ? (spec, null) : (spec[..colon], spec[(colon + 1)..]);
     }
 }

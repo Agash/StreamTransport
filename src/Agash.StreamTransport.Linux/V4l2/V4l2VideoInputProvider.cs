@@ -15,7 +15,7 @@ namespace Agash.StreamTransport.Linux.V4l2;
 /// has. Frames are the driver's own buffers, lent to consumers without a copy, as DMA-BUFs to a consumer
 /// on a GPU that takes them and as mapped memory otherwise; timestamps are the driver's capture times.
 /// </summary>
-public sealed unsafe partial class V4l2VideoInputProvider : IVideoInputProvider
+public sealed partial class V4l2VideoInputProvider : IVideoInputProvider
 {
     // The sizes worth offering from a device that describes a continuous or stepwise range.
     private static readonly VideoSize[] CommonSizes =
@@ -102,53 +102,6 @@ public sealed unsafe partial class V4l2VideoInputProvider : IVideoInputProvider
         VideoInputMode mode = request.Choose(input.Modes)
             ?? throw new NotSupportedException($"{input.Name} has no mode this provider delivers.");
         return ValueTask.FromResult<IVideoInput>(new V4l2VideoInput(input, mode, _loggers));
-    }
-
-    // The node as an input, or null when it is not a streaming video capture node.
-    private VideoInputInfo? Describe(string path)
-    {
-        int fd = Open(path, ORdWr | ONonBlock | OCloExec);
-        if (fd < 0)
-        {
-            LogUnopenable(path, Marshal.GetLastPInvokeError());
-            return null;
-        }
-
-        try
-        {
-            Capability capability = default;
-            if (Control(fd, QueryCap, ref capability) < 0)
-            {
-                return null;
-            }
-
-            uint caps = capability.Effective;
-            uint type =
-                (caps & CapVideoCapture) != 0 ? BufTypeVideoCapture
-                : (caps & CapVideoCaptureMplane) != 0 ? BufTypeVideoCaptureMplane
-                : 0;
-            if (type == 0 || (caps & CapStreaming) == 0)
-            {
-                return null;
-            }
-
-            ImmutableArray<VideoInputMode> modes = Modes(fd, type);
-            string card = Text(new ReadOnlySpan<byte>(capability.Card, 32));
-            if (modes.IsEmpty)
-            {
-                LogNoModes(card, path);
-                return null;
-            }
-
-            return new VideoInputInfo(Name, path, card, MediaInputKind.Camera, modes)
-            {
-                DeviceKey = path,
-            };
-        }
-        finally
-        {
-            _ = Close(fd);
-        }
     }
 
     private static ImmutableArray<VideoInputMode> Modes(int fd, uint type)
@@ -255,6 +208,53 @@ public sealed unsafe partial class V4l2VideoInputProvider : IVideoInputProvider
         return rates;
     }
 
+    // The node as an input, or null when it is not a streaming video capture node.
+    private VideoInputInfo? Describe(string path)
+    {
+        int fd = Open(path, ORdWr | ONonBlock | OCloExec);
+        if (fd < 0)
+        {
+            LogUnopenable(path, Marshal.GetLastPInvokeError());
+            return null;
+        }
+
+        try
+        {
+            Capability capability = default;
+            if (Control(fd, QueryCap, ref capability) < 0)
+            {
+                return null;
+            }
+
+            uint caps = capability.Effective;
+            uint type =
+                (caps & CapVideoCapture) != 0 ? BufTypeVideoCapture
+                : (caps & CapVideoCaptureMplane) != 0 ? BufTypeVideoCaptureMplane
+                : 0;
+            if (type == 0 || (caps & CapStreaming) == 0)
+            {
+                return null;
+            }
+
+            ImmutableArray<VideoInputMode> modes = Modes(fd, type);
+            string card = capability.Card.ToString();
+            if (modes.IsEmpty)
+            {
+                LogNoModes(card, path);
+                return null;
+            }
+
+            return new VideoInputInfo(Name, path, card, MediaInputKind.Camera, modes)
+            {
+                DeviceKey = path,
+            };
+        }
+        finally
+        {
+            _ = Close(fd);
+        }
+    }
+
     [LoggerMessage(2560, LogLevel.Debug, "{Path} could not be opened ({Errno}); it is not listed.")]
     private partial void LogUnopenable(string path, int errno);
 
@@ -282,51 +282,4 @@ public sealed unsafe partial class V4l2VideoInputProvider : IVideoInputProvider
                 ? n
                 : int.MaxValue;
     }
-}
-
-// The V4L2 pixel formats the media model has, by fourcc.
-internal static class V4l2Formats
-{
-    public static readonly uint Yuyv = FourCc("YUYV");
-    public static readonly uint Uyvy = FourCc("UYVY");
-    public static readonly uint Nv12 = FourCc("NV12");
-    public static readonly uint Nv12M = FourCc("NM12");
-    public static readonly uint Yu12 = FourCc("YU12");
-    public static readonly uint Abgr32 = FourCc("AR24");
-    public static readonly uint Rgba32 = FourCc("AB24");
-
-    public static PixelFormat? ToMedia(uint fourcc) =>
-        fourcc == Yuyv ? PixelFormat.Yuy2
-        : fourcc == Uyvy ? PixelFormat.Uyvy
-        : fourcc == Nv12 || fourcc == Nv12M ? PixelFormat.Nv12
-        : fourcc == Yu12 ? PixelFormat.I420
-        : fourcc == Abgr32 ? PixelFormat.Bgra
-        : fourcc == Rgba32 ? PixelFormat.Rgba
-        : null;
-
-    // The fourccs a media format is captured in, single-buffer layouts first.
-    public static uint[] FromMedia(PixelFormat format) =>
-        format switch
-        {
-            PixelFormat.Yuy2 => [Yuyv],
-            PixelFormat.Uyvy => [Uyvy],
-            PixelFormat.Nv12 => [Nv12, Nv12M],
-            PixelFormat.I420 => [Yu12],
-            PixelFormat.Bgra => [Abgr32],
-            PixelFormat.Rgba => [Rgba32],
-            _ => [],
-        };
-
-    // The DRM fourcc of a buffer in this format: the same codes, except the RGB orders.
-    public static uint DrmFourCc(PixelFormat format) =>
-        format switch
-        {
-            PixelFormat.Bgra => FourCc("AR24"),
-            PixelFormat.Rgba => FourCc("AB24"),
-            PixelFormat.I420 => FourCc("YU12"),
-            PixelFormat.Nv12 => FourCc("NV12"),
-            PixelFormat.Yuy2 => FourCc("YUYV"),
-            PixelFormat.Uyvy => FourCc("UYVY"),
-            _ => 0,
-        };
 }

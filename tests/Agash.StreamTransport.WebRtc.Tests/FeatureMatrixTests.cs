@@ -246,6 +246,47 @@ public sealed class FeatureMatrixTests
             ],
         };
 
+    private static PeerConnection Peer(InMemoryIceNetwork network, string address, bool sending) =>
+        new(
+            new PeerConnectionOptions
+            {
+                Media =
+                [
+                    new MediaLine(
+                        "0",
+                        SdpMediaKind.Video,
+                        sending ? SenderVideo : 0xBBBB_0001,
+                        [H264, Rtx.For(97, 96), FlexFec.Codec(100)]
+                    )
+                    {
+                        RtxSsrc = sending ? SenderRtx : 0xBBBB_0002,
+                        FecSsrc = sending ? SenderFec : null,
+                        Direction = sending ? SdpDirection.SendOnly : SdpDirection.RecvOnly,
+                    },
+                    new MediaLine(
+                        "1",
+                        SdpMediaKind.Audio,
+                        sending ? SenderAudio : 0xBBBB_0004,
+                        [Opus]
+                    )
+                    {
+                        Direction = sending ? SdpDirection.SendOnly : SdpDirection.RecvOnly,
+                    },
+                ],
+                SocketFactory = network.Factory(IPAddress.Parse(address)),
+
+                // The in-memory network has next to no round trip, where the recovery policy repairs by
+                // retransmission alone; FEC is offered here to be measured.
+                Recovery = new RecoveryPolicyOptions
+                {
+                    RetransmitOnlyRoundTrip = TimeSpan.Zero,
+                    SmallFrameRoundTrip = TimeSpan.Zero,
+                },
+            },
+            Certificate,
+            controller: new ScreamCongestionController()
+        );
+
     private async Task SendAsync(PeerConnection sender, int frames)
     {
         using PeriodicTimer tick = new(TimeSpan.FromMilliseconds(20));
@@ -303,53 +344,12 @@ public sealed class FeatureMatrixTests
         await connected.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.CancellationToken);
     }
 
-    private static PeerConnection Peer(InMemoryIceNetwork network, string address, bool sending) =>
-        new(
-            new PeerConnectionOptions
-            {
-                Media =
-                [
-                    new MediaLine(
-                        "0",
-                        SdpMediaKind.Video,
-                        sending ? SenderVideo : 0xBBBB_0001,
-                        [H264, Rtx.For(97, 96), FlexFec.Codec(100)]
-                    )
-                    {
-                        RtxSsrc = sending ? SenderRtx : 0xBBBB_0002,
-                        FecSsrc = sending ? SenderFec : null,
-                        Direction = sending ? SdpDirection.SendOnly : SdpDirection.RecvOnly,
-                    },
-                    new MediaLine(
-                        "1",
-                        SdpMediaKind.Audio,
-                        sending ? SenderAudio : 0xBBBB_0004,
-                        [Opus]
-                    )
-                    {
-                        Direction = sending ? SdpDirection.SendOnly : SdpDirection.RecvOnly,
-                    },
-                ],
-                SocketFactory = network.Factory(IPAddress.Parse(address)),
-
-                // The in-memory network has next to no round trip, where the recovery policy repairs by
-                // retransmission alone; FEC is offered here to be measured.
-                Recovery = new RecoveryPolicyOptions
-                {
-                    RetransmitOnlyRoundTrip = TimeSpan.Zero,
-                    SmallFrameRoundTrip = TimeSpan.Zero,
-                },
-            },
-            Certificate,
-            controller: new ScreamCongestionController()
-        );
-
     private sealed class Observed
     {
+        public int KeyframeRequests;
+
         public ConcurrentQueue<RtpHeader> Headers { get; } = new();
 
         public ConcurrentQueue<EcnCodepoint> VideoMarks { get; } = new();
-
-        public int KeyframeRequests;
     }
 }

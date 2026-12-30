@@ -17,33 +17,6 @@ namespace Agash.StreamTransport.WebRtc;
 /// </summary>
 public sealed partial class PeerConnection
 {
-    private readonly ICongestionController? _controller;
-    private readonly Lock _ccGate = new();
-
-    // Every sent packet's number, by SSRC and RTP sequence number, for mapping feedback onto them: one
-    // slot a sequence number per SSRC, so sending allocates nothing and nothing needs pruning.
-    private readonly Dictionary<uint, long[]> _sentIds = [];
-    private readonly DeliveryTracker _delivery = new();
-    private readonly List<PacketReport> _packetReports = [];
-    private readonly List<PacketObservation> _observations = [];
-    private long _nextPacketId;
-    private long _reportTimestamp = -1;
-    private readonly Dictionary<uint, CcfbReceiveTracker> _ccfbTrackers = [];
-    private readonly List<CcfbStreamReport> _ccfbScratch = [];
-    private readonly List<CcfbStreamReport> _reportScratch = [];
-    private readonly CcfbMetricStore _ccfbMetrics = new();
-    private readonly CcfbMetricStore _reportMetrics = new();
-
-    // Feedback arrives on every ICE socket's receive loop (the selected path and warm standbys) while the
-    // process timer also drives the controller; this serialises both, and the parse scratch with them.
-    // Taken before _ccGate, never after.
-    private readonly Lock _feedbackGate = new();
-    private ITimer? _ccfbTimer;
-    private ITimer? _processTimer;
-    private double _lossRate;
-
-    private static readonly TimeSpan ProcessInterval = TimeSpan.FromMilliseconds(25); // how often the sender's controller self-adapts
-
     // Feedback timing (SCReAMv2 section 5, after libwebrtc's): a report goes once a frame's last packet (the
     // marker) has arrived, once 16 packets are unreported, or 25 ms after the first unreported arrival;
     // reports are at least 10 ms apart and at most 250 ms, and together stay under 500 kbit/s.
@@ -63,12 +36,49 @@ public sealed partial class PeerConnection
     // The most packets one report block covers, so a block alone fits a packet.
     private const int MaxReportRun = 512;
 
+    private static readonly TimeSpan ProcessInterval = TimeSpan.FromMilliseconds(25); // how often the sender's controller self-adapts
+    private readonly ICongestionController? _controller;
+    private readonly Lock _ccGate = new();
+
+    // Every sent packet's number, by SSRC and RTP sequence number, for mapping feedback onto them: one
+    // slot a sequence number per SSRC, so sending allocates nothing and nothing needs pruning.
+    private readonly Dictionary<uint, long[]> _sentIds = [];
+    private readonly DeliveryTracker _delivery = new();
+    private readonly List<PacketReport> _packetReports = [];
+    private readonly List<PacketObservation> _observations = [];
+    private readonly Dictionary<uint, CcfbReceiveTracker> _ccfbTrackers = [];
+    private readonly List<CcfbStreamReport> _ccfbScratch = [];
+    private readonly List<CcfbStreamReport> _reportScratch = [];
+    private readonly CcfbMetricStore _ccfbMetrics = new();
+    private readonly CcfbMetricStore _reportMetrics = new();
+
+    // Feedback arrives on every ICE socket's receive loop (the selected path and warm standbys) while the
+    // process timer also drives the controller; this serialises both, and the parse scratch with them.
+    // Taken before _ccGate, never after.
+    private readonly Lock _feedbackGate = new();
+    private long _nextPacketId;
+    private long _reportTimestamp = -1;
+    private ITimer? _ccfbTimer;
+    private ITimer? _processTimer;
+    private double _lossRate;
+
     private long _firstUnreportedArrivalMicros = -1;
     private int _unreportedPackets;
     private bool _markerSinceFeedback;
     private long _nextFeedbackMicros;
     private long _lastFeedbackMicros = -1;
     private double _feedbackDebtBytes;
+
+    // Lifetime loss-recovery counters (monotonic; cross-thread, so read/written via Interlocked). The media
+    // layer logs per-second deltas of these to trace where packets/frames are lost and how much recovery helps.
+    private long _mediaPacketsSent;
+    private long _rtxPacketsSent;
+    private long _nackSequencesRequested;
+    private long _rtxPacketsRecovered;
+    private long _keyframeRequestsSent;
+
+    // The last path media went over, to tell a move to new addresses from NAT rebinding.
+    private IcePath? _lastPath;
 
     /// <summary>
     /// Raised when the congestion controller produces a new estimate. The connection's pacer has already
@@ -78,14 +88,6 @@ public sealed partial class PeerConnection
 
     /// <summary>The controller's latest estimate, or a zero estimate when no controller is attached.</summary>
     public CapacityEstimate CurrentCapacity => _controller?.Current ?? default;
-
-    // Lifetime loss-recovery counters (monotonic; cross-thread, so read/written via Interlocked). The media
-    // layer logs per-second deltas of these to trace where packets/frames are lost and how much recovery helps.
-    private long _mediaPacketsSent;
-    private long _rtxPacketsSent;
-    private long _nackSequencesRequested;
-    private long _rtxPacketsRecovered;
-    private long _keyframeRequestsSent;
 
     /// <summary>
     /// A snapshot of the transport's loss-recovery counters (lifetime totals): primary RTP packets sent, RTX
@@ -121,6 +123,60 @@ public sealed partial class PeerConnection
         }
     }
 
+    private TimeSpan Now => _time.GetElapsedTime(_origin);
+
+    /// <summary>How long the oldest video packet has waited to be sent.</summary>
+    public TimeSpan VideoQueueDelay => _pacer.VideoQueueDelay;
+
+    /// <summary>
+    /// Drops the video that waits to be sent, with its repairs: for a keyframe that makes it obsolete.
+    /// </summary>
+    /// <returns>How many packets were dropped.</returns>
+    public int DiscardQueuedVideo() => _pacer.DiscardVideo();
+
+    /// <summary>
+    /// Notes an encoded video frame as the media layer hands it over, so the congestion controller can keep
+    /// the sender queue short and leave room for frames larger than nominal.
+    /// </summary>
+    /// <param name="bytes">The frame's size.</param>
+    public void NoteMediaFrame(int bytes)
+    {
+        if (_controller is not { } controller)
+        {
+            return;
+        }
+
+        TimeSpan queueDelay = _pacer.QueueDelay;
+        lock (_feedbackGate)
+        {
+            controller.OnMediaFrame(bytes, queueDelay, Now);
+        }
+    }
+
+    // RFC 9000 section 9.4: on new addresses the congestion controller and round-trip estimate start over,
+    // since the old path's capacity says nothing about the new one; only a port change (NAT rebinding)
+    // keeps them. The new pair's round trip, measured by its keep-alives while it stood by, seeds the
+    // controller, so its first window fits the path it is on. The pacer keeps its queue and NACK repairs
+    // what the switch lost.
+    private static bool SameAddresses(IcePath a, IcePath b) =>
+        a.Local.Address.Equals(b.Local.Address) && a.Remote.Address.Equals(b.Remote.Address);
+
+    private static long Key(uint ssrc, ushort seq) => ((long)ssrc << 16) | seq;
+
+    // A report block's bytes: SSRC, begin and count, then two bytes a packet padded to 32 bits.
+    private static int BlockLength(CcfbStreamReport report) =>
+        8 + (((report.Metrics.Length + 1) / 2) * 4);
+
+    [Microsoft.Extensions.Logging.LoggerMessage(
+        EventId = 1158,
+        Level = Microsoft.Extensions.Logging.LogLevel.Debug,
+        Message = "A congestion feedback report could not be sent"
+    )]
+    private static partial void LogFeedbackFailed(
+        Microsoft.Extensions.Logging.ILogger logger,
+        Exception exception
+    );
+
     // Microseconds on the connection's monotonic clock, counted from its creation.
     // A new estimate retunes the pacer here, so media and repairs follow it, then the media layer.
     private void OnEstimate(CapacityEstimate estimate)
@@ -132,19 +188,6 @@ public sealed partial class PeerConnection
         _pacer.Wake();
         CapacityChanged?.Invoke(estimate);
     }
-
-    private TimeSpan Now => _time.GetElapsedTime(_origin);
-
-    // The last path media went over, to tell a move to new addresses from NAT rebinding.
-    private IcePath? _lastPath;
-
-    // RFC 9000 section 9.4: on new addresses the congestion controller and round-trip estimate start over,
-    // since the old path's capacity says nothing about the new one; only a port change (NAT rebinding)
-    // keeps them. The new pair's round trip, measured by its keep-alives while it stood by, seeds the
-    // controller, so its first window fits the path it is on. The pacer keeps its queue and NACK repairs
-    // what the switch lost.
-    private static bool SameAddresses(IcePath a, IcePath b) =>
-        a.Local.Address.Equals(b.Local.Address) && a.Remote.Address.Equals(b.Remote.Address);
 
     private void RestartCongestionControl(IcePath path)
     {
@@ -183,28 +226,7 @@ public sealed partial class PeerConnection
         }
     }
 
-    /// <summary>
-    /// Notes an encoded video frame as the media layer hands it over, so the congestion controller can keep
-    /// the sender queue short and leave room for frames larger than nominal.
-    /// </summary>
-    /// <param name="bytes">The frame's size.</param>
-    public void NoteMediaFrame(int bytes)
-    {
-        if (_controller is not { } controller)
-        {
-            return;
-        }
-
-        TimeSpan queueDelay = _pacer.QueueDelay;
-        lock (_feedbackGate)
-        {
-            controller.OnMediaFrame(bytes, queueDelay, Now);
-        }
-    }
-
     private long NowMicros() => _time.GetElapsedTime(_origin).Ticks / TimeSpan.TicksPerMicrosecond;
-
-    private static long Key(uint ssrc, ushort seq) => ((long)ssrc << 16) | seq;
 
     // The packet a feedback report names. A sequence number recurs after 65536 packets of its SSRC, so
     // a slot older than that many packets is a number from before the wrap.
@@ -525,10 +547,6 @@ public sealed partial class PeerConnection
         }
     }
 
-    // A report block's bytes: SSRC, begin and count, then two bytes a packet padded to 32 bits.
-    private static int BlockLength(CcfbStreamReport report) =>
-        8 + (((report.Metrics.Length + 1) / 2) * 4);
-
     // Under _ccGate: when the next report may go, from the bytes reports have cost against the rate limit.
     private void ScheduleNextFeedback(long nowMicros, int bytes)
     {
@@ -691,16 +709,6 @@ public sealed partial class PeerConnection
                 : _reportTimestamp + (int)(compact - (uint)_reportTimestamp);
         return TimeSpan.FromTicks(_reportTimestamp * TimeSpan.TicksPerSecond / 65536);
     }
-
-    [Microsoft.Extensions.Logging.LoggerMessage(
-        EventId = 1158,
-        Level = Microsoft.Extensions.Logging.LogLevel.Debug,
-        Message = "A congestion feedback report could not be sent"
-    )]
-    private static partial void LogFeedbackFailed(
-        Microsoft.Extensions.Logging.ILogger logger,
-        Exception exception
-    );
 
     private void DisposeCongestion()
     {

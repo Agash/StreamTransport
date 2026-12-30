@@ -71,8 +71,9 @@ public sealed class WasapiTests
 
                 sink.OnFrame(
                     new AudioFrame(
-                        MemoryMarshal.AsBytes(samples.AsSpan()),
-                        WasapiClient.Format,
+                        samples,
+                        WasapiClient.Format.SampleRate,
+                        WasapiClient.Format.Channels,
                         MediaTimestamp.Captured(MediaClock.System.Now)
                     )
                 );
@@ -124,7 +125,7 @@ public sealed class WasapiTests
             Kind = frame.Timestamp.Kind;
             Monotonic &= frame.Timestamp.Time > Last;
             Last = frame.Timestamp.Time;
-            foreach (float value in MemoryMarshal.Cast<byte, float>(frame.Samples))
+            foreach (float value in frame.Floats)
             {
                 if (value != 0 || _count > 0)
                 {

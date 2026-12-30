@@ -173,6 +173,31 @@ public sealed class RelayIntegrationTests
             return new InProcessRelay(listener, port);
         }
 
+        public async ValueTask DisposeAsync()
+        {
+            await _cts.CancelAsync().ConfigureAwait(false);
+            _listener.Close();
+            try
+            {
+                await _accept.ConfigureAwait(false);
+            }
+            catch (Exception)
+            {
+                // Teardown race.
+            }
+
+            _cts.Dispose();
+        }
+
+        private static int FreePort()
+        {
+            var probe = new TcpListener(IPAddress.Loopback, 0);
+            probe.Start();
+            int port = ((IPEndPoint)probe.LocalEndpoint).Port;
+            probe.Stop();
+            return port;
+        }
+
         private async Task AcceptLoopAsync()
         {
             while (!_cts.IsCancellationRequested)
@@ -236,31 +261,6 @@ public sealed class RelayIntegrationTests
             {
                 // Peer disconnected.
             }
-        }
-
-        private static int FreePort()
-        {
-            var probe = new TcpListener(IPAddress.Loopback, 0);
-            probe.Start();
-            int port = ((IPEndPoint)probe.LocalEndpoint).Port;
-            probe.Stop();
-            return port;
-        }
-
-        public async ValueTask DisposeAsync()
-        {
-            await _cts.CancelAsync().ConfigureAwait(false);
-            _listener.Close();
-            try
-            {
-                await _accept.ConfigureAwait(false);
-            }
-            catch (Exception)
-            {
-                // Teardown race.
-            }
-
-            _cts.Dispose();
         }
     }
 }

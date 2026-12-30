@@ -23,6 +23,11 @@ public sealed partial class StunBindingServer : IAsyncDisposable
     /// <summary>The meter the server reports on: <c>Agash.StreamTransport.Stun</c>.</summary>
     public const string MeterName = "Agash.StreamTransport.Stun";
 
+    // A STUN request is a UDP datagram; the answers are a binding response or a 420 naming up to eight
+    // attributes.
+    private const int MaxDatagram = 2048;
+    private const int MaxResponse = 128;
+
     private readonly Socket _socket;
     private readonly ILogger _logger;
     private readonly Meter? _ownMeter;
@@ -73,15 +78,15 @@ public sealed partial class StunBindingServer : IAsyncDisposable
         ListenEndPoint = (IPEndPoint)socket.LocalEndPoint!;
     }
 
+    /// <summary>The bound local endpoint (the port is resolved when binding to port 0).</summary>
+    public IPEndPoint ListenEndPoint { get; }
+
     /// <summary>
     /// Every address this host has on IPv6 and IPv4, port <paramref name="port"/>; IPv4 only where the
     /// host has no IPv6.
     /// </summary>
     public static IPEndPoint AnyAddress(int port) =>
         new(Socket.OSSupportsIPv6 ? IPAddress.IPv6Any : IPAddress.Any, port);
-
-    /// <summary>The bound local endpoint (the port is resolved when binding to port 0).</summary>
-    public IPEndPoint ListenEndPoint { get; }
 
     /// <summary>Start answering binding requests until disposed.</summary>
     public void Start()
@@ -91,6 +96,82 @@ public sealed partial class StunBindingServer : IAsyncDisposable
             LogListening(ListenEndPoint);
             _loop = Task.Run(() => ReceiveLoopAsync(_cts.Token));
         }
+    }
+
+    /// <inheritdoc/>
+    public async ValueTask DisposeAsync()
+    {
+        await _cts.CancelAsync().ConfigureAwait(false);
+        try
+        {
+            if (_loop is not null)
+            {
+                await _loop.ConfigureAwait(false);
+            }
+        }
+        catch (Exception)
+        {
+            // Loop teardown races are benign.
+        }
+
+        _socket.Dispose();
+        _cts.Dispose();
+        _ownMeter?.Dispose();
+    }
+
+    // The response's length in the buffer, or 0 when the datagram is not a binding request to answer.
+    private static int TryBuildBindingResponse(
+        ReadOnlySpan<byte> datagram,
+        IPEndPoint from,
+        Span<byte> response
+    )
+    {
+        if (
+            !StunMessageReader.TryParse(datagram, out StunMessageReader request)
+            || request.Class != StunMessageClass.Request
+            || request.Method != StunMethod.Binding
+            || (
+                request.TryFindAttribute(StunAttributeType.Fingerprint, out _)
+                && !request.VerifyFingerprint()
+            )
+        )
+        {
+            return 0;
+        }
+
+        // RFC 8489 section 6.3.1: a comprehension-required attribute this server does not know is answered
+        // with 420 naming it.
+        Span<ushort> unknown = stackalloc ushort[8];
+        int count = request.CollectUnknownRequired([], unknown);
+        if (count > 0)
+        {
+            var refusal = new StunMessageWriter(
+                response,
+                StunMessageClass.ErrorResponse,
+                StunMethod.Binding,
+                request.TransactionId
+            );
+            refusal.AddErrorCode(420, "Unknown Attribute");
+            refusal.AddUnknownAttributes(unknown[..count]);
+            refusal.AddFingerprint();
+            return refusal.Length;
+        }
+
+        var writer = new StunMessageWriter(
+            response,
+            StunMessageClass.SuccessResponse,
+            StunMethod.Binding,
+            request.TransactionId
+        );
+        // A dual-stack socket sees IPv4 senders as IPv4-mapped IPv6; they reflect as the IPv4 they are.
+        writer.AddXorMappedAddress(
+            from.Address.IsIPv4MappedToIPv6
+                ? new IPEndPoint(from.Address.MapToIPv4(), from.Port)
+                : from
+        );
+        // No message-integrity key; append a FINGERPRINT so clients can validate the response.
+        writer.AddFingerprint();
+        return writer.Length;
     }
 
     // One loop serves the socket, so its buffers and the sender's address are reused for every request.
@@ -165,87 +246,6 @@ public sealed partial class StunBindingServer : IAsyncDisposable
                 LogAnswerFailed(exception, exception.SocketErrorCode);
             }
         }
-    }
-
-    // A STUN request is a UDP datagram; the answers are a binding response or a 420 naming up to eight
-    // attributes.
-    private const int MaxDatagram = 2048;
-    private const int MaxResponse = 128;
-
-    // The response's length in the buffer, or 0 when the datagram is not a binding request to answer.
-    private static int TryBuildBindingResponse(
-        ReadOnlySpan<byte> datagram,
-        IPEndPoint from,
-        Span<byte> response
-    )
-    {
-        if (
-            !StunMessageReader.TryParse(datagram, out StunMessageReader request)
-            || request.Class != StunMessageClass.Request
-            || request.Method != StunMethod.Binding
-            || (
-                request.TryFindAttribute(StunAttributeType.Fingerprint, out _)
-                && !request.VerifyFingerprint()
-            )
-        )
-        {
-            return 0;
-        }
-
-        // RFC 8489 section 6.3.1: a comprehension-required attribute this server does not know is answered
-        // with 420 naming it.
-        Span<ushort> unknown = stackalloc ushort[8];
-        int count = request.CollectUnknownRequired([], unknown);
-        if (count > 0)
-        {
-            var refusal = new StunMessageWriter(
-                response,
-                StunMessageClass.ErrorResponse,
-                StunMethod.Binding,
-                request.TransactionId
-            );
-            refusal.AddErrorCode(420, "Unknown Attribute");
-            refusal.AddUnknownAttributes(unknown[..count]);
-            refusal.AddFingerprint();
-            return refusal.Length;
-        }
-
-        var writer = new StunMessageWriter(
-            response,
-            StunMessageClass.SuccessResponse,
-            StunMethod.Binding,
-            request.TransactionId
-        );
-        // A dual-stack socket sees IPv4 senders as IPv4-mapped IPv6; they reflect as the IPv4 they are.
-        writer.AddXorMappedAddress(
-            from.Address.IsIPv4MappedToIPv6
-                ? new IPEndPoint(from.Address.MapToIPv4(), from.Port)
-                : from
-        );
-        // No message-integrity key; append a FINGERPRINT so clients can validate the response.
-        writer.AddFingerprint();
-        return writer.Length;
-    }
-
-    /// <inheritdoc/>
-    public async ValueTask DisposeAsync()
-    {
-        await _cts.CancelAsync().ConfigureAwait(false);
-        try
-        {
-            if (_loop is not null)
-            {
-                await _loop.ConfigureAwait(false);
-            }
-        }
-        catch (Exception)
-        {
-            // Loop teardown races are benign.
-        }
-
-        _socket.Dispose();
-        _cts.Dispose();
-        _ownMeter?.Dispose();
     }
 
     [LoggerMessage(

@@ -1,62 +1,5 @@
 namespace Agash.StreamTransport.Adaptation;
 
-/// <summary>Whether a <see cref="CircuitBreaker"/> lets media through.</summary>
-public enum CircuitBreakerState
-{
-    /// <summary>Media flows at whatever the congestion controller allows.</summary>
-    Closed,
-
-    /// <summary>
-    /// Congestion persisted: media is held to a tenth of the rate that tripped it, to see whether that
-    /// resolves it (RFC 8083 section 4.3).
-    /// </summary>
-    Reduced,
-
-    /// <summary>Transmission has ceased until the application resumes it (RFC 8083 section 4.5).</summary>
-    Open,
-}
-
-/// <summary>Why a <see cref="CircuitBreaker"/> left <see cref="CircuitBreakerState.Closed"/>.</summary>
-public enum CircuitBreakerReason
-{
-    /// <summary>It has not tripped.</summary>
-    None,
-
-    /// <summary>No feedback came back for three reporting intervals: the receiver or the return path is gone.</summary>
-    FeedbackTimeout,
-
-    /// <summary>Feedback keeps showing that the media sent is not arriving: the forward path failed.</summary>
-    MediaTimeout,
-
-    /// <summary>The send rate stayed above ten times what TCP would get on the path.</summary>
-    Congestion,
-}
-
-/// <summary>Tunables for a <see cref="CircuitBreaker"/>, defaulting to RFC 8083's values.</summary>
-public sealed class CircuitBreakerOptions
-{
-    /// <summary>
-    /// The deterministic reporting interval Td, at least the five seconds of RFC 3550's minimum; feedback
-    /// silent for three of these trips the breaker.
-    /// </summary>
-    public TimeSpan ReportingInterval { get; set; } = TimeSpan.FromSeconds(5);
-
-    /// <summary>The receiver's reception-report interval Tdr, about a second here.</summary>
-    public TimeSpan ReceiverReportInterval { get; set; } = TimeSpan.FromSeconds(1);
-
-    /// <summary>The time a group of pictures spans (G times Tf), the keyframe interval.</summary>
-    public TimeSpan GroupOfPictures { get; set; } = TimeSpan.FromSeconds(2);
-
-    /// <summary>Consecutive reports showing no progress that trip the media timeout (k, RECOMMENDED 5).</summary>
-    public int MediaTimeoutReports { get; set; } = 5;
-
-    /// <summary>
-    /// Whether the congestion breaker uses the full TCP throughput equation rather than the simplified one
-    /// RFC 8083 recommends; the full one reacts earlier, which measurements found better balanced on LTE.
-    /// </summary>
-    public bool FullThroughputEquation { get; set; }
-}
-
 /// <summary>
 /// The RTP circuit breakers of RFC 8083, kept apart from congestion control: the controller decides the rate;
 /// this decides when sending is no longer safe or useful. One missed report does nothing, and intermittent
@@ -71,7 +14,12 @@ public sealed class CircuitBreakerOptions
 public sealed class CircuitBreaker(CircuitBreakerOptions? options = null)
 {
     private readonly CircuitBreakerOptions _options = options ?? new CircuitBreakerOptions();
-    private readonly Queue<(double FractionLost, TimeSpan Interval)> _losses = new();
+
+    // The last CB_INTERVAL reports about the stream.
+    private readonly Queue<Report> _reports = new();
+
+    // Reports since the window last started over, those that have left it included.
+    private long _reportsCounted;
     private TimeSpan? _lastFeedback;
     private TimeSpan? _lastSent;
     private TimeSpan _lastReport;
@@ -154,34 +102,43 @@ public sealed class CircuitBreaker(CircuitBreakerOptions? options = null)
             return;
         }
 
-        // Congestion (section 4.3): the average loss over the last CB_INTERVAL reports against the rate.
+        // Congestion (section 4.3): what a TCP flow would get at the loss and round trip of the last CB_INTERVAL
+        // reports, against the rate sent. All three are averages over those reports: a report's round trip is
+        // a single sample, and one taken while a wireless link stalls says nothing about the other reports'
+        // loss, nor about the "reasonable timescale" the section compares on.
         TimeSpan interval =
             _lastReport == TimeSpan.Zero ? _options.ReceiverReportInterval : now - _lastReport;
         _lastReport = now;
-        int window = CongestionWindowReports(roundTrip);
-        _losses.Enqueue((Math.Clamp(fractionLost, 0, 1), interval));
-        while (_losses.Count > window)
-        {
-            _ = _losses.Dequeue();
-        }
-
-        if (_losses.Count < window || roundTrip <= TimeSpan.Zero || packetSize <= 0)
+        if (roundTrip <= TimeSpan.Zero || packetSize <= 0)
         {
             return;
         }
 
-        double weighted = 0;
-        double total = 0;
-        foreach ((double lost, TimeSpan span) in _losses)
+        int window = CongestionWindowReports(roundTrip);
+        _reports.Enqueue(
+            new Report(
+                Math.Clamp(fractionLost, 0, 1),
+                roundTrip.TotalSeconds,
+                sendBitsPerSecond,
+                interval.TotalSeconds
+            )
+        );
+        _reportsCounted++;
+        while (_reports.Count > window)
         {
-            weighted += lost * span.TotalSeconds;
-            total += span.TotalSeconds;
+            _ = _reports.Dequeue();
         }
 
-        double p = total > 0 ? weighted / total : 0;
-        double tcpBitsPerSecond = TcpThroughput(packetSize, roundTrip.TotalSeconds, p) * 8;
+        // Evaluated once more than CB_INTERVAL reports have come.
+        if (_reportsCounted <= window)
+        {
+            return;
+        }
+
+        (double lost, double averageRoundTrip, double averageRate, double total) = Average();
+        double tcpBitsPerSecond = TcpThroughput(packetSize, averageRoundTrip, lost) * 8;
         var windowSpan = TimeSpan.FromSeconds(total);
-        if (sendBitsPerSecond <= 10 * tcpBitsPerSecond)
+        if (averageRate <= 10 * tcpBitsPerSecond)
         {
             // Resolved: a reduction that held for a full window is lifted.
             if (State == CircuitBreakerState.Reduced && now - _reducedAt >= windowSpan)
@@ -202,9 +159,9 @@ public sealed class CircuitBreaker(CircuitBreakerOptions? options = null)
         {
             State = CircuitBreakerState.Reduced;
             Reason = CircuitBreakerReason.Congestion;
-            ReducedBitsPerSecond = Math.Max(1, sendBitsPerSecond / 10);
+            ReducedBitsPerSecond = Math.Max(1, (long)(averageRate / 10));
             _reducedAt = now;
-            _losses.Clear();
+            StartWindowOver();
         }
     }
 
@@ -247,9 +204,35 @@ public sealed class CircuitBreaker(CircuitBreakerOptions? options = null)
         ReducedBitsPerSecond = 0;
         _stalledReports = 0;
         _haveHighest = false;
-        _losses.Clear();
+        StartWindowOver();
         _lastFeedback = now;
         return true;
+    }
+
+    private void StartWindowOver()
+    {
+        _reports.Clear();
+        _reportsCounted = 0;
+    }
+
+    // The averages over the window, each report weighted by the time it covers.
+    private Report Average()
+    {
+        double lost = 0;
+        double roundTrip = 0;
+        double rate = 0;
+        double total = 0;
+        foreach (Report report in _reports)
+        {
+            lost += report.FractionLost * report.Seconds;
+            roundTrip += report.RoundTrip * report.Seconds;
+            rate += report.BitsPerSecond * report.Seconds;
+            total += report.Seconds;
+        }
+
+        return total > 0
+            ? new Report(lost / total, roundTrip / total, rate / total, total)
+            : default;
     }
 
     private void Trip(TimeSpan now, CircuitBreakerReason reason, TimeSpan triggeringInterval)
@@ -303,4 +286,11 @@ public sealed class CircuitBreaker(CircuitBreakerOptions? options = null)
 
         return packetSize / denominator;
     }
+
+    private readonly record struct Report(
+        double FractionLost,
+        double RoundTrip,
+        double BitsPerSecond,
+        double Seconds
+    );
 }

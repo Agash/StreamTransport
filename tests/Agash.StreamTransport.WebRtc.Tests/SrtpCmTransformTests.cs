@@ -6,6 +6,12 @@ namespace Agash.StreamTransport.WebRtc.Tests;
 [TestClass]
 public sealed class SrtpCmTransformTests
 {
+    private const string ReferencePlaintext =
+        "800F1234DECAFBADCAFEBABE" + "ABABABABABABABABABABABABABABABAB";
+
+    private const string ReferenceProtected =
+        "800F1234DECAFBADCAFEBABE" + "4E55DC4CE79978D88CA4D215949D2402" + "B78D6ACC99EA179B8DBB";
+
     // The master key and salt of the RFC 3711 appendix B.3 derivation and the libsrtp driver test.
     private static readonly byte[] MasterKey = Convert.FromHexString(
         "E1F97A0D3E018BE0D64FA32C06DE4139"
@@ -13,12 +19,6 @@ public sealed class SrtpCmTransformTests
     private static readonly byte[] MasterSalt = Convert.FromHexString(
         "0EC675AD498AFEEBB6960B3AABE6"
     );
-
-    private const string ReferencePlaintext =
-        "800F1234DECAFBADCAFEBABE" + "ABABABABABABABABABABABABABABABAB";
-
-    private const string ReferenceProtected =
-        "800F1234DECAFBADCAFEBABE" + "4E55DC4CE79978D88CA4D215949D2402" + "B78D6ACC99EA179B8DBB";
 
     [TestMethod]
     public void ProtectRtp_Rfc3711KeystreamVector_EncryptsWithExpectedKeystream()

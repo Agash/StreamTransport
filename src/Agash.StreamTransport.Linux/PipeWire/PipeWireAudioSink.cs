@@ -92,7 +92,7 @@ public sealed class PipeWireAudioSink : IAudioSink, IDisposable
             );
         }
 
-        _ring.Write(MemoryMarshal.Cast<byte, float>(frame.Samples));
+        _ring.Write(frame.Floats);
     }
 
     /// <summary>Stops playing and removes the node.</summary>
@@ -107,7 +107,8 @@ public sealed class PipeWireAudioSink : IAudioSink, IDisposable
         AudioSampleFormat format
     )
     {
-        Span<float> floats = MemoryMarshal.Cast<byte, float>(samples);
+        // SAFETY: any bytes are valid floats.
+        Span<float> floats = unsafe(MemoryMarshal.Cast<byte, float>(samples));
         int read = _ring.Read(floats);
         floats[read..].Clear();
         return samples.Length;

@@ -2,8 +2,6 @@ using System.Numerics;
 using Agash.StreamTransport.Codecs.FFmpeg;
 using Agash.StreamTransport.Media;
 using Agash.StreamTransport.Windows.Direct3D12;
-using Windows.Win32.Graphics.Direct3D12;
-using Windows.Win32.Graphics.Dxgi.Common;
 
 namespace Agash.StreamTransport.Windows.Tests;
 
@@ -14,6 +12,9 @@ public sealed class D3D12ProcessorTests
     private const int Width = 64;
     private const int Height = 32;
     private static readonly D3D12VideoProcessorFactory Factory = new();
+
+    // The size of a texture that holds a picture with room around it.
+    private static readonly VideoSize Around = new(128, 64);
 
     [TestMethod]
     [DataRow(PixelFormat.Bgra)]
@@ -64,7 +65,7 @@ public sealed class D3D12ProcessorTests
         using var gpu = TestGpu.Open();
         using (D3D12Engine engine = new(gpu.Device))
         {
-            if (!engine.StoresNv12)
+            if (!engine.Memory.StoresNv12)
             {
                 Assert.Inconclusive("This GPU stores to NV12 only through separate planes.");
             }
@@ -79,8 +80,8 @@ public sealed class D3D12ProcessorTests
         );
 
         Assert.IsTrue(
-            Direct3D12
-                .D3D12Engine.Describe(output.Image.Resource)
+            D3D12Memory
+                .Describe(D3D12Engine.TextureOf(output.Image))
                 .Flags.HasFlag(D3D12_RESOURCE_FLAGS.D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS)
         );
     }
@@ -230,7 +231,7 @@ public sealed class D3D12ProcessorTests
         using var gpu = TestGpu.Open();
         byte[] luma = [.. Enumerable.Repeat((byte)128, Width * Height)];
         byte[] chroma = [.. Enumerable.Repeat((byte)128, Width * Height / 2)];
-        nint texture = gpu.Upload(DXGI_FORMAT.DXGI_FORMAT_NV12, Width, Height, luma, chroma);
+        D3D12Image texture = gpu.Upload(DXGI_FORMAT.DXGI_FORMAT_NV12, Width, Height, luma, chroma);
 
         Kept output = Run(
             gpu,
@@ -370,6 +371,52 @@ public sealed class D3D12ProcessorTests
         output.Lease.Dispose();
     }
 
+    // A camera's picture sent with alpha has none of its own: its packed half is opaque, and it never leaves the GPU.
+    [TestMethod]
+    public void OpaqueNv12_PacksAnOpaqueHalfThroughAChainOnTheGpu()
+    {
+        using var gpu = TestGpu.Open();
+        MediaCodecRegistry registry = new([], [], [Factory], [], []);
+        byte[] luma = [.. Enumerable.Repeat((byte)128, Width * Height)];
+        byte[] chroma = [.. Enumerable.Repeat((byte)128, Width * Height / 2)];
+        D3D12Image texture = gpu.Upload(DXGI_FORMAT.DXGI_FORMAT_NV12, Width, Height, luma, chroma);
+        Assert.IsTrue(
+            registry.TryCreateVideoProcessor(
+                new VideoStreamDescription(
+                    VideoStorageKind.D3D12,
+                    PixelFormat.Nv12,
+                    new VideoSize(Width, Height),
+                    gpu.Adapter
+                ),
+                new VideoProcessing(
+                    new VideoConstraints([VideoStorageKind.D3D12], [PixelFormat.Nv12], gpu.Adapter),
+                    Alpha: AlphaLayout.PackStacked
+                ),
+                out IVideoProcessor? chain
+            )
+        );
+        using (chain)
+        {
+            Keeper keeper = new();
+            chain.Process(
+                new VideoFrame(
+                    new VideoStorage(texture),
+                    new VideoFormat(PixelFormat.Nv12, Width, Height),
+                    MediaTimestamp.Captured(new MediaTime(42)),
+                    color: VideoColor.Bt709,
+                    retainer: new NotRetained()
+                ),
+                keeper
+            );
+            Kept output = keeper.Kept!;
+            Assert.AreEqual(new VideoSize(Width, Height * 2), chain.Info.Output.Size);
+            byte[] packed = gpu.Download(output.Image, 2)[0];
+            Assert.AreEqual(128, packed[0], 1.0, "colour");
+            Assert.AreEqual(235, packed[Width * (Height + 2)], 1.0, "alpha");
+            output.Lease.Dispose();
+        }
+    }
+
     [TestMethod]
     public void Yuva420InMemory_ReachesAnRgbTextureThroughAChain()
     {
@@ -426,6 +473,137 @@ public sealed class D3D12ProcessorTests
 
             output.Lease.Dispose();
         }
+    }
+
+    // A frame may show part of its texture: a decoder pads its surfaces, a capture crops a window. What
+    // is around the visible part never reaches the output, not even through the chroma filter.
+    [TestMethod]
+    public void RgbToNv12_ReadsOnlyTheVisiblePart()
+    {
+        using var gpu = TestGpu.Open();
+        byte[] pixels = Picture(PixelFormat.Bgra);
+        VideoProcessing processing = new(Nv12Output(gpu));
+        Kept whole = Run(gpu, PixelFormat.Bgra, pixels, processing, out _);
+        Kept part = RunVisible(
+            gpu,
+            gpu.Upload(
+                DXGI_FORMAT.DXGI_FORMAT_B8G8R8A8_UNORM,
+                Around.Width,
+                Around.Height,
+                Surrounded(
+                    pixels,
+                    4,
+                    Width,
+                    Height,
+                    new VideoRect(16, 8, Around.Width, Around.Height)
+                )
+            ),
+            PixelFormat.Bgra,
+            processing,
+            VideoColor.Srgb
+        );
+
+        byte[][] expected = gpu.Download(whole.Image, 2);
+        byte[][] actual = gpu.Download(part.Image, 2);
+        CollectionAssert.AreEqual(expected[0], actual[0], "luma");
+        CollectionAssert.AreEqual(expected[1], actual[1], "chroma");
+    }
+
+    [TestMethod]
+    public void Nv12ToBgra_ReadsOnlyTheVisiblePart()
+    {
+        using var gpu = TestGpu.Open();
+        Kept nv12 = Run(gpu, PixelFormat.Bgra, Ramp(), new VideoProcessing(Nv12Output(gpu)), out _);
+        byte[][] planes = gpu.Download(nv12.Image, 2);
+        VideoProcessing processing = new(
+            new VideoConstraints([VideoStorageKind.D3D12], [PixelFormat.Bgra], gpu.Adapter)
+        );
+        VideoStreamDescription description = new(
+            VideoStorageKind.D3D12,
+            PixelFormat.Nv12,
+            new VideoSize(Width, Height),
+            gpu.Adapter
+        );
+        Kept whole = Run(gpu, nv12, description, processing, out _);
+        Kept part = RunVisible(
+            gpu,
+            gpu.Upload(
+                DXGI_FORMAT.DXGI_FORMAT_NV12,
+                Around.Width,
+                Around.Height,
+                Surrounded(
+                    planes[0],
+                    1,
+                    Width,
+                    Height,
+                    new VideoRect(16, 8, Around.Width, Around.Height)
+                ),
+                Surrounded(
+                    planes[1],
+                    2,
+                    Width / 2,
+                    Height / 2,
+                    new VideoRect(8, 4, Around.Width / 2, Around.Height / 2)
+                )
+            ),
+            PixelFormat.Nv12,
+            processing,
+            VideoColor.Bt709
+        );
+
+        CollectionAssert.AreEqual(gpu.Download(whole.Image, 1)[0], gpu.Download(part.Image, 1)[0]);
+    }
+
+    // A plane placed in a larger one, whose other samples are all at their highest.
+    private static byte[] Surrounded(
+        byte[] plane,
+        int pixel,
+        int width,
+        int height,
+        VideoRect place
+    )
+    {
+        byte[] larger = new byte[place.Width * place.Height * pixel];
+        larger.AsSpan().Fill(255);
+        for (int y = 0; y < height; y++)
+        {
+            plane
+                .AsSpan(y * width * pixel, width * pixel)
+                .CopyTo(larger.AsSpan((((place.Y + y) * place.Width) + place.X) * pixel));
+        }
+
+        return larger;
+    }
+
+    private static Kept RunVisible(
+        TestGpu gpu,
+        D3D12Image texture,
+        PixelFormat format,
+        VideoProcessing processing,
+        VideoColor color
+    )
+    {
+        using IVideoProcessor processor = Factory.Create(
+            new VideoStreamDescription(
+                VideoStorageKind.D3D12,
+                format,
+                new VideoSize(Width, Height),
+                gpu.Adapter
+            ),
+            processing
+        );
+        Keeper keeper = new();
+        processor.Process(
+            new VideoFrame(
+                new VideoStorage(texture),
+                new VideoFormat(format, Around, new VideoRect(16, 8, Width, Height)),
+                MediaTimestamp.Captured(new MediaTime(42)),
+                color: color,
+                retainer: new NotRetained()
+            ),
+            keeper
+        );
+        return keeper.Kept!;
     }
 
     private static VideoConstraints Nv12Output(TestGpu gpu) =>
@@ -499,7 +677,7 @@ public sealed class D3D12ProcessorTests
             format == PixelFormat.Bgra
                 ? DXGI_FORMAT.DXGI_FORMAT_B8G8R8A8_UNORM
                 : DXGI_FORMAT.DXGI_FORMAT_R8G8B8A8_UNORM;
-        nint texture = gpu.Upload(dxgi, Width, Height, pixels);
+        D3D12Image texture = gpu.Upload(dxgi, Width, Height, pixels);
         return Run(
             gpu,
             texture,
@@ -534,7 +712,7 @@ public sealed class D3D12ProcessorTests
 
     private static Kept Run(
         TestGpu gpu,
-        nint texture,
+        D3D12Image texture,
         PixelFormat format,
         VideoStreamDescription description,
         VideoProcessing processing,
@@ -547,7 +725,7 @@ public sealed class D3D12ProcessorTests
         Keeper keeper = new();
         processor.Process(
             new VideoFrame(
-                new VideoStorage(new D3D12Image(texture, 0, gpu.Adapter)),
+                new VideoStorage(texture),
                 new VideoFormat(format, description.Size.Width, description.Size.Height),
                 MediaTimestamp.Captured(new MediaTime(42)),
                 color: color,

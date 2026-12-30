@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Buffers.Binary;
 using System.Buffers.Text;
 using System.Collections.Concurrent;
 using System.Collections.Frozen;
@@ -29,34 +30,65 @@ namespace Agash.StreamTransport.WebRtc;
 /// </summary>
 public sealed partial class PeerConnection : IAsyncDisposable
 {
+    // UDP over IPv4 and the largest SRTP tag: what each packet costs the budget beyond itself.
+    private static readonly int PacketOverhead = 28 + SrtpSession.MaxProtectionOverhead;
+
+    // A compound's feedback entries, kept per thread: the ICE agent may receive on several sockets at
+    // once, and a list for each compound would be allocated for every RTCP packet.
+    [ThreadStatic]
+    private static List<ushort>? t_lost;
+
+    [ThreadStatic]
+    private static List<ushort>? t_missing;
+
+    [ThreadStatic]
+    private static List<(uint, byte)>? t_fir;
+
+    [ThreadStatic]
+    private static List<TmmbEntry>? t_tmmb;
     private readonly IMeterFactory? _meterFactory;
     private readonly WebRtcMetrics _metrics;
+    private readonly PeerConnectionOptions _options;
+    private readonly ILogger _logger;
+    private readonly List<IceCandidate> _bufferedRemoteCandidates = [];
+    private readonly List<IceCandidate> _localCandidates = [];
+    private readonly Dictionary<uint, ushort> _sendSequence = [];
+    private readonly Pacer _pacer;
+    private readonly FrozenSet<uint> _audioSsrcs;
+    private readonly ConcurrentDictionary<uint, RtpSendHistory> _sendHistory = new();
+    private readonly Lock _gate = new();
+
+    // RFC 3264 section 8: one o= session id for the connection, the version one higher per description.
+    private readonly long _sessionId = SecureRandom.SessionId();
+
+    private readonly ILoggerFactory _loggerFactory;
+    private readonly TimeProvider _time;
+    private readonly long _origin;
+
+    // RFC 5104 section 4.3.1.2: a FIR for one of this endpoint's streams with a new command sequence number
+    // from that requester asks for a decoder refresh point; a repeated number is a retransmission of a
+    // request already served.
+    private readonly Dictionary<(uint Requester, uint Target), byte> _firSequences = [];
+
+    // The msid stream every sent track belongs to: hex, since an msid is an SDP token (RFC 8866), which
+    // the base64 CNAME's '/' and '=' are not.
+    private readonly string _streamId = Convert.ToHexStringLower(
+        System.Security.Cryptography.RandomNumberGenerator.GetBytes(8)
+    );
     private Activity? _connecting;
     private long _connectStarted;
     private int _connectSettled;
     private int _disposedForMetrics;
-    private readonly PeerConnectionOptions _options;
 
     // The certificate this side authenticates with; a renewal can bring another (RFC 8842 section 5.5).
     private RtcCertificate _certificate;
-    private readonly ILogger _logger;
     private IceCredentials _localIceCredentials = IceCredentials.Generate();
-    private readonly List<IceCandidate> _bufferedRemoteCandidates = [];
 
     // The peer's end-of-candidates, held until ICE starts (RFC 8838 section 14).
     private bool _remoteCandidatesEnded;
-    private readonly List<IceCandidate> _localCandidates = [];
-    private readonly Dictionary<uint, ushort> _sendSequence = [];
-
-    // UDP over IPv4 and the largest SRTP tag: what each packet costs the budget beyond itself.
-    private static readonly int PacketOverhead = 28 + SrtpSession.MaxProtectionOverhead;
-    private readonly Pacer _pacer;
-    private readonly FrozenSet<uint> _audioSsrcs;
-    private readonly ConcurrentDictionary<uint, RtpSendHistory> _sendHistory = new();
 
     // Retransmission as negotiated: replaced whole when a description is applied, read without a lock.
     private RtxConfiguration _rtx = RtxConfiguration.None;
-    private readonly Lock _gate = new();
     private uint _rtcpSenderSsrc;
 
     private IceAgent? _iceAgent;
@@ -66,45 +98,7 @@ public sealed partial class PeerConnection : IAsyncDisposable
     private SrtpSession? _srtp;
     private SdpDescription? _remoteDescription;
     private DtlsRole _dtlsRole = DtlsRole.Client;
-
-    // RFC 3264 section 8: one o= session id for the connection, the version one higher per description.
-    private readonly long _sessionId = SecureRandom.SessionId();
     private long _sessionVersion;
-
-    // The role this side answers with: the one an active or passive offer leaves, or for actpass the one
-    // already agreed, the client's at first (RFC 8842 section 5.3).
-    private DtlsRole AnswerRole(SdpSetup offered) =>
-        offered switch
-        {
-            SdpSetup.Active => DtlsRole.Server,
-            SdpSetup.Passive => DtlsRole.Client,
-            _ => _association?.Role ?? DtlsRole.Client,
-        };
-
-    // RFC 8842 section 4: tls-id goes on the section carrying the transport, the first not rejected.
-    private static void TagTlsId(ImmutableArray<SdpMediaDescription>.Builder media, string tlsId)
-    {
-        for (int i = 0; i < media.Count; i++)
-        {
-            if (!media[i].Rejected)
-            {
-                media[i] = media[i] with { TlsId = tlsId };
-                return;
-            }
-        }
-    }
-
-    private SdpDescription Describe(
-        ImmutableArray<SdpMediaDescription> media,
-        ImmutableArray<string>? bundle
-    ) =>
-        new()
-        {
-            Media = media,
-            SessionId = _sessionId,
-            SessionVersion = Interlocked.Increment(ref _sessionVersion),
-            BundleGroup = bundle is { Length: > 0 } ? bundle : null,
-        };
 
     private ImmutableArray<DtlsFingerprint> _expectedRemoteFingerprints = [];
     private int _state = (int)PeerConnectionState.New;
@@ -118,9 +112,16 @@ public sealed partial class PeerConnection : IAsyncDisposable
     private DtlsAssociation? _association;
     private bool _refuseNewAssociation;
 
-    private readonly ILoggerFactory _loggerFactory;
-    private readonly TimeProvider _time;
-    private readonly long _origin;
+    // RFC 5104 section 4.3.1.1: the command sequence number, one higher per new request.
+    private int _firSequence;
+
+    // Whether ICE had connected, and whether a restart this side made or the peer asked for is under way,
+    // so checking again reads as a lost path only when neither explains it.
+    private volatile bool _iceWasConnected;
+    private volatile bool _restarting;
+
+    // IsOwnSource as a delegate, made once.
+    private Func<uint, bool>? _isOwnSource;
 
     /// <summary>Creates a peer connection.</summary>
     /// <param name="options">The media and ICE configuration.</param>
@@ -210,6 +211,14 @@ public sealed partial class PeerConnection : IAsyncDisposable
     /// <summary>Raised when the peer requests a keyframe (PLI/FIR) for the given media SSRC.</summary>
     public event Action<uint>? KeyframeRequested;
 
+    /// <summary>
+    /// Raised when consent to the path media used was lost and no other path is up (RFC 7675). The
+    /// credentials in use cannot reach the peer again, so it takes an ICE restart (<see cref="RestartIce"/>,
+    /// offered to the peer) to carry on; without one the connection fails after
+    /// <see cref="IceTimings.FailureTimeout"/>.
+    /// </summary>
+    public event Action? ConnectivityLost;
+
     /// <summary>The current connection state.</summary>
     public PeerConnectionState State => (PeerConnectionState)Volatile.Read(ref _state);
 
@@ -222,6 +231,9 @@ public sealed partial class PeerConnection : IAsyncDisposable
 
     /// <summary>The local DTLS certificate fingerprint (advertised in offers/answers).</summary>
     public DtlsFingerprint LocalFingerprint => _certificate.Fingerprint;
+
+    /// <summary>The path media takes, once ICE has selected one; null before and during a recovery.</summary>
+    public IcePath? SelectedPath => _iceAgent?.SelectedPath;
 
     /// <summary>Creates the offer, generates local credentials, and starts gathering ICE candidates.</summary>
     public SdpDescription CreateOffer()
@@ -366,10 +378,10 @@ public sealed partial class PeerConnection : IAsyncDisposable
                 }
             }
 
-            // Retransmission for each answered codec the offer pairs with an rtx codec, when this
-            // endpoint retransmits on the line too (RFC 4588).
+            // Retransmission for each answered codec the offer pairs with an rtx codec (RFC 4588), when this
+            // endpoint retransmits on the line or takes the peer's retransmissions.
             uint? rtxSsrc = LocalRtxSsrcFor(remote.Mid, remote.Kind);
-            if (rtxSsrc is not null)
+            if (rtxSsrc is not null || local.Any(Rtx.IsRtx))
             {
                 // Only the codecs answered so far; the rtx codecs added here are not paired again.
                 for (int i = 0, primaries = answered.Count; i < primaries; i++)
@@ -462,85 +474,6 @@ public sealed partial class PeerConnection : IAsyncDisposable
         return Describe(sections, bundled ? AnswerGroup(offer, sections) : null);
     }
 
-    private static ImmutableArray<string> AnswerGroup(
-        SdpDescription offer,
-        ImmutableArray<SdpMediaDescription> answered
-    )
-    {
-        ImmutableArray<string> accepted =
-        [
-            .. offer.BundleGroup!.Value.Where(mid =>
-                answered.Any(m => m.Mid == mid && !m.Rejected)
-            ),
-        ];
-        string? tagged = accepted.FirstOrDefault(mid =>
-            offer.Media.Any(m => m.Mid == mid && !m.BundleOnly)
-        );
-        return tagged is null || accepted[0] == tagged
-            ? accepted
-            : [tagged, .. accepted.Where(mid => mid != tagged)];
-    }
-
-    // A section refused as offered: port 0, its protocol and formats, nothing negotiated.
-    private SdpMediaDescription Refuse(SdpMediaDescription remote, SdpSetup setup) =>
-        BuildMediaSection(
-            remote.Mid,
-            remote.Kind,
-            remote.Codecs,
-            ssrc: 0,
-            setup,
-            SdpDirection.Inactive,
-            rtxSsrc: null
-        ) with
-        {
-            Rejected = true,
-            Extensions = [],
-            Protocol = remote.Protocol,
-            Formats = remote.Formats,
-            Codecs = remote.Protocol.Contains("RTP", StringComparison.Ordinal) ? remote.Codecs : [],
-        };
-
-    // The feedback both sides list for a codec pair, the wildcard included (RFC 4585 section 4.2).
-    private static ImmutableArray<string> AgreedFeedback(SdpCodec local, SdpCodec remote) =>
-        [
-            .. local.RtcpFeedback.Where(fb =>
-                remote.RtcpFeedback.Contains(fb, StringComparer.OrdinalIgnoreCase)
-            ),
-        ];
-
-    // Whether a negotiated section of the kind agreed the feedback for one of its codecs.
-    private bool FeedbackAgreed(SdpMediaKind kind, string feedback)
-    {
-        foreach (NegotiatedMediaInfo section in NegotiatedMedia)
-        {
-            if (section.Kind == kind && FeedbackAgreed(section, feedback))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    // RFC 4585 section 4.2: feedback both descriptions list for one of the section's codecs.
-    private static bool FeedbackAgreed(NegotiatedMediaInfo section, string feedback)
-    {
-        for (int i = 0; i < section.Codecs.Length && i < section.RemoteCodecs.Length; i++)
-        {
-            if (
-                section.Codecs[i].RtcpFeedback.Contains(feedback, StringComparer.OrdinalIgnoreCase)
-                && section
-                    .RemoteCodecs[i]
-                    .RtcpFeedback.Contains(feedback, StringComparer.OrdinalIgnoreCase)
-            )
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     /// <summary>
     /// Waits until ICE has gathered every local candidate (bounded by <paramref name="limit"/>), for a
     /// description that carries them all to a peer that does not trickle.
@@ -584,18 +517,6 @@ public sealed partial class PeerConnection : IAsyncDisposable
             ],
         };
     }
-
-    // A restart gathers anew; the old candidates belong to the old credentials.
-    private void ForgetLocalCandidates()
-    {
-        lock (_localCandidates)
-        {
-            _localCandidates.Clear();
-        }
-    }
-
-    /// <summary>The path media takes, once ICE has selected one; null before and during a recovery.</summary>
-    public IcePath? SelectedPath => _iceAgent?.SelectedPath;
 
     /// <summary>
     /// Begin an ICE restart (RFC 8829): adopt fresh local ICE credentials, restart the agent (re-gather), and
@@ -878,7 +799,7 @@ public sealed partial class PeerConnection : IAsyncDisposable
             return false;
         }
 
-        ushort sequence = NextSequence(ssrc);
+        var queueNumber = (ushort)Interlocked.Increment(ref _queueNumber);
         extensions = WithMid(ssrc, extensions);
 
         // RTP header + optional abs-capture-time + payload, with room to protect it in place and room
@@ -896,7 +817,7 @@ public sealed partial class PeerConnection : IAsyncDisposable
             buffer.AsSpan(IceAgent.SendHeadroom),
             marker,
             payloadType,
-            sequence,
+            queueNumber,
             rtpTimestamp,
             ssrc,
             payload,
@@ -906,20 +827,7 @@ public sealed partial class PeerConnection : IAsyncDisposable
         );
         if (timingAt >= 0 && extensions.AbsoluteCaptureTimeNtp is { } timedCapture)
         {
-            NotePacerStamp(ssrc, sequence, timingAt, timedCapture);
-        }
-        ReadOnlySpan<byte> packet = buffer.AsSpan(IceAgent.SendHeadroom, rtpLength);
-
-        // FlexFEC protects the video stream: the cleartext is what FEC XORs.
-        PacedPacket? fecRepair =
-            Volatile.Read(ref _fec).Send is { } protecting && ssrc == protecting.ProtectedSsrc
-                ? AccumulateFec(packet, protecting)
-                : null;
-
-        // Kept for a NACK-driven RTX retransmission.
-        if (Volatile.Read(ref _rtx).Send.ContainsKey(ssrc))
-        {
-            _sendHistory.GetOrAdd(ssrc, static _ => new RtpSendHistory()).Store(sequence, packet);
+            NotePacerStamp(ssrc, queueNumber, timingAt, timedCapture);
         }
 
         _pacer.Enqueue(
@@ -932,12 +840,6 @@ public sealed partial class PeerConnection : IAsyncDisposable
                 Offset = IceAgent.SendHeadroom,
             }
         );
-
-        // The repair rides its own SSRC behind the group it protects, and is not itself protected.
-        if (fecRepair is { } repair)
-        {
-            _pacer.Enqueue(repair);
-        }
 
         return true;
     }
@@ -1012,8 +914,325 @@ public sealed partial class PeerConnection : IAsyncDisposable
         }
     }
 
-    // RFC 5104 section 4.3.1.1: the command sequence number, one higher per new request.
-    private int _firSequence;
+    /// <summary>
+    /// The bytes the connection has sent in a traffic class, with per-packet overhead; two samples give
+    /// the class's rate.
+    /// </summary>
+    /// <param name="trafficClass">The class.</param>
+    /// <returns>The bytes.</returns>
+    public long SentBytes(TrafficClass trafficClass) => _pacer.SentBytes(trafficClass);
+
+    /// <inheritdoc/>
+    public async ValueTask DisposeAsync()
+    {
+        if (Interlocked.Exchange(ref _disposedForMetrics, 1) == 0)
+        {
+            _metrics.ConnectionsActive.Add(-1);
+            Settle("closed");
+        }
+
+        DisposeCongestion();
+        await _pacer.DisposeAsync().ConfigureAwait(false);
+        await StopReportsAsync().ConfigureAwait(false);
+        SetState(PeerConnectionState.Closed);
+        if (_dtls is { } dtls)
+        {
+            await dtls.DisposeAsync().ConfigureAwait(false);
+        }
+
+        _dtlsTransport?.Complete();
+        Volatile.Read(ref _pendingAssociation)?.Transport.Complete();
+        _replacedTransport?.Complete();
+
+        if (_iceAgent is { } agent)
+        {
+            await agent.DisposeAsync().ConfigureAwait(false);
+        }
+
+        // After the agent: nothing arrives to unprotect any more, and a send racing the close fails.
+        Interlocked.Exchange(ref _srtp, null)?.Dispose();
+        ForgetPreviousKeys();
+    }
+
+    // The line of a section: the same mid and kind, else the same kind. A peer's offer numbers its
+    // sections its own way (a browser may put video first), so the kind decides.
+    // RFC 8108 section 5.2: feedback about a stream goes out from the local SSRC of the media section
+    // that receives it. A stream this side cannot place, or a section without a local SSRC, takes the
+    // session's.
+    internal uint FeedbackSenderFor(uint mediaSsrc)
+    {
+        if (
+            SectionOf(mediaSsrc) is { } associated
+            && _options.Media.FirstOrDefault(l => l.Mid == associated)?.LocalSsrc
+                is uint local
+                    and not 0
+        )
+        {
+            return WireSsrc(local);
+        }
+
+        if (
+            Volatile
+                .Read(ref _remoteDescription)
+                ?.Media.FirstOrDefault(m =>
+                    m.Ssrc == mediaSsrc || m.RtxSsrc == mediaSsrc || m.FecSsrc == mediaSsrc
+                )
+                is { } section
+            && LocalSsrcFor(section.Mid, section.Kind) is not 0 and var signalled
+        )
+        {
+            return signalled;
+        }
+
+        foreach (UnsignalledRepair stream in Volatile.Read(ref _rtx).Unsignalled)
+        {
+            if (
+                stream.MediaSsrc == mediaSsrc
+                && _options.Media.FirstOrDefault(l => l.Mid == stream.Mid)?.LocalSsrc
+                    is uint learned
+                        and not 0
+            )
+            {
+                return learned;
+            }
+        }
+
+        return _rtcpSenderSsrc;
+    }
+
+    // RFC 8842 section 4: tls-id goes on the section carrying the transport, the first not rejected.
+    private static void TagTlsId(ImmutableArray<SdpMediaDescription>.Builder media, string tlsId)
+    {
+        for (int i = 0; i < media.Count; i++)
+        {
+            if (!media[i].Rejected)
+            {
+                media[i] = media[i] with { TlsId = tlsId };
+                return;
+            }
+        }
+    }
+
+    private static ImmutableArray<string> AnswerGroup(
+        SdpDescription offer,
+        ImmutableArray<SdpMediaDescription> answered
+    )
+    {
+        ImmutableArray<string> accepted =
+        [
+            .. offer.BundleGroup!.Value.Where(mid =>
+                answered.Any(m => m.Mid == mid && !m.Rejected)
+            ),
+        ];
+        string? tagged = accepted.FirstOrDefault(mid =>
+            offer.Media.Any(m => m.Mid == mid && !m.BundleOnly)
+        );
+        return tagged is null || accepted[0] == tagged
+            ? accepted
+            : [tagged, .. accepted.Where(mid => mid != tagged)];
+    }
+
+    // The feedback both sides list for a codec pair, the wildcard included (RFC 4585 section 4.2).
+    private static ImmutableArray<string> AgreedFeedback(SdpCodec local, SdpCodec remote) =>
+        [
+            .. local.RtcpFeedback.Where(fb =>
+                remote.RtcpFeedback.Contains(fb, StringComparer.OrdinalIgnoreCase)
+            ),
+        ];
+
+    // RFC 4585 section 4.2: feedback both descriptions list for one of the section's codecs.
+    private static bool FeedbackAgreed(NegotiatedMediaInfo section, string feedback)
+    {
+        for (int i = 0; i < section.Codecs.Length && i < section.RemoteCodecs.Length; i++)
+        {
+            if (
+                section.Codecs[i].RtcpFeedback.Contains(feedback, StringComparer.OrdinalIgnoreCase)
+                && section
+                    .RemoteCodecs[i]
+                    .RtcpFeedback.Contains(feedback, StringComparer.OrdinalIgnoreCase)
+            )
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool Sends(SdpDirection direction) =>
+        direction is SdpDirection.SendRecv or SdpDirection.SendOnly;
+
+    // The answer's direction: the offer's mirrored, then only what this endpoint does (RFC 3264 section 6.1).
+    private static SdpDirection Answer(SdpDirection offered, SdpDirection local)
+    {
+        bool send = offered is SdpDirection.SendRecv or SdpDirection.RecvOnly;
+        bool receive = offered is SdpDirection.SendRecv or SdpDirection.SendOnly;
+        send &= local is SdpDirection.SendRecv or SdpDirection.SendOnly;
+        receive &= local is SdpDirection.SendRecv or SdpDirection.RecvOnly;
+        return (send, receive) switch
+        {
+            (true, true) => SdpDirection.SendRecv,
+            (true, false) => SdpDirection.SendOnly,
+            (false, true) => SdpDirection.RecvOnly,
+            _ => SdpDirection.Inactive,
+        };
+    }
+
+    [LoggerMessage(
+        EventId = 1116,
+        Level = LogLevel.Information,
+        Message = "Agreed: Cryptex {Cryptex}, encrypted extensions {EncryptedExtensions}, ECN {Ecn}, congestion feedback {Ccfb} (transport-wide {TransportWide}), reduced-size RTCP {ReducedSize}"
+    )]
+    private static partial void LogAgreed(
+        ILogger logger,
+        bool cryptex,
+        bool encryptedExtensions,
+        EcnCodepoint ecn,
+        bool ccfb,
+        bool transportWide,
+        bool reducedSize
+    );
+
+    [LoggerMessage(
+        EventId = 1100,
+        Level = LogLevel.Information,
+        Message = "PeerConnection established ({Protocol}, SRTP {Profile})"
+    )]
+    private static partial void LogConnected(
+        ILogger logger,
+        DtlsProtocols protocol,
+        SrtpProtectionProfile profile
+    );
+
+    [LoggerMessage(
+        EventId = 1101,
+        Level = LogLevel.Error,
+        Message = "PeerConnection DTLS handshake failed"
+    )]
+    private static partial void LogHandshakeFailed(ILogger logger, Exception exception);
+
+    [LoggerMessage(
+        EventId = 1103,
+        Level = LogLevel.Warning,
+        Message = "The {Kind} section {Mid} is rejected: the peers share no codec for it."
+    )]
+    private static partial void LogSectionRejected(ILogger logger, SdpMediaKind kind, string mid);
+
+    [LoggerMessage(
+        EventId = 1188,
+        Level = LogLevel.Warning,
+        Message = "The remote {Type} asks for a new DTLS association (RFC 8842 section 3.1); this connection keeps its own and refuses it"
+    )]
+    private static partial void LogNewAssociationRefused(ILogger logger, SdpType type);
+
+    [LoggerMessage(
+        EventId = 1180,
+        Level = LogLevel.Warning,
+        Message = "The {Kind} section {Mid} is rejected: {Reason}"
+    )]
+    private static partial void LogSectionRefused(
+        ILogger logger,
+        SdpMediaKind kind,
+        string mid,
+        string reason
+    );
+
+    [LoggerMessage(
+        EventId = 1181,
+        Level = LogLevel.Information,
+        Message = "No keyframe request sent for {Ssrc}: the description agreed neither PLI nor FIR"
+    )]
+    private static partial void LogKeyframeRequestNotAgreed(ILogger logger, uint ssrc);
+
+    [LoggerMessage(
+        EventId = 1182,
+        Level = LogLevel.Debug,
+        Message = "Dropped a {Bytes}-byte {Class} datagram above the path MTU of {Limit} bytes"
+    )]
+    private static partial void LogAbovePathMtu(
+        ILogger logger,
+        int bytes,
+        TrafficClass @class,
+        int limit
+    );
+
+    [LoggerMessage(
+        EventId = 1175,
+        Level = LogLevel.Warning,
+        Message = "Consent to the path was lost and no other path is up; it takes an ICE restart to carry on"
+    )]
+    private static partial void LogConnectivityLost(ILogger logger);
+
+    [LoggerMessage(
+        EventId = 1176,
+        Level = LogLevel.Warning,
+        Message = "RTP sequence {Sequence} on SSRC {Ssrc} reached the wire out of order; it is dropped, as protecting it would reuse an SRTP index"
+    )]
+    private static partial void LogOutOfOrderDropped(ILogger logger, uint ssrc, ushort sequence);
+
+    // The role this side answers with: the one an active or passive offer leaves, or for actpass the one
+    // already agreed, the client's at first (RFC 8842 section 5.3).
+    private DtlsRole AnswerRole(SdpSetup offered) =>
+        offered switch
+        {
+            SdpSetup.Active => DtlsRole.Server,
+            SdpSetup.Passive => DtlsRole.Client,
+            _ => _association?.Role ?? DtlsRole.Client,
+        };
+
+    private SdpDescription Describe(
+        ImmutableArray<SdpMediaDescription> media,
+        ImmutableArray<string>? bundle
+    ) =>
+        new()
+        {
+            Media = media,
+            SessionId = _sessionId,
+            SessionVersion = Interlocked.Increment(ref _sessionVersion),
+            BundleGroup = bundle is { Length: > 0 } ? bundle : null,
+        };
+
+    // A section refused as offered: port 0, its protocol and formats, nothing negotiated.
+    private SdpMediaDescription Refuse(SdpMediaDescription remote, SdpSetup setup) =>
+        BuildMediaSection(
+            remote.Mid,
+            remote.Kind,
+            remote.Codecs,
+            ssrc: 0,
+            setup,
+            SdpDirection.Inactive,
+            rtxSsrc: null
+        ) with
+        {
+            Rejected = true,
+            Extensions = [],
+            Protocol = remote.Protocol,
+            Formats = remote.Formats,
+            Codecs = remote.Protocol.Contains("RTP", StringComparison.Ordinal) ? remote.Codecs : [],
+        };
+
+    // Whether a negotiated section of the kind agreed the feedback for one of its codecs.
+    private bool FeedbackAgreed(SdpMediaKind kind, string feedback)
+    {
+        foreach (NegotiatedMediaInfo section in NegotiatedMedia)
+        {
+            if (section.Kind == kind && FeedbackAgreed(section, feedback))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // A restart gathers anew; the old candidates belong to the old credentials.
+    private void ForgetLocalCandidates()
+    {
+        lock (_localCandidates)
+        {
+            _localCandidates.Clear();
+        }
+    }
 
     private ushort NextSequence(uint ssrc)
     {
@@ -1029,7 +1248,7 @@ public sealed partial class PeerConnection : IAsyncDisposable
 
     // The pacer's send: protect in place, account for it (congestion feedback, sender reports), send.
     // The pacer runs one send at a time in queue order, so SRTP protection is never concurrent.
-    private ValueTask TransmitAsync(PacedPacket packet, CancellationToken cancellationToken)
+    private ValueTask<bool> TransmitAsync(PacedPacket packet, CancellationToken cancellationToken)
     {
         if (
             _srtp is not { } srtp
@@ -1047,15 +1266,50 @@ public sealed partial class PeerConnection : IAsyncDisposable
                 AbandonProbe();
             }
 
-            return ValueTask.CompletedTask;
+            return ValueTask.FromResult(false);
         }
 
         int payloadLength = payload.Length;
         Span<byte> wire = packet.Buffer.AsSpan(packet.Offset);
-        StampPacerExit(wire, header.Ssrc, header.SequenceNumber);
+        uint setupSsrc = header.Ssrc;
+
+        StampPacerExit(wire, setupSsrc, header.SequenceNumber);
+        if (packet.Class == TrafficClass.Retransmission)
+        {
+            NoteRepeated(setupSsrc, payload);
+        }
+
+        // RFC 3550 section 5.1: the number increments by one for each packet sent, so it is given here. A
+        // packet dropped in the queue leaves no gap that would look like loss, and retransmissions and probes,
+        // which share the RTX stream and pass each other in the queue, stay in order (RFC 4588 section 4).
+        ushort next = NextSequence(setupSsrc);
+        BinaryPrimitives.WriteUInt16BigEndian(wire[2..], next);
+        header = header with { SequenceNumber = next };
+
+        // Kept for a NACK-driven retransmission, which takes a transport-wide number of its own.
+        if (Volatile.Read(ref _rtx).Send.ContainsKey(setupSsrc))
+        {
+            _sendHistory
+                .GetOrAdd(setupSsrc, static _ => new RtpSendHistory())
+                .Store(header.SequenceNumber, packet.Packet.Span);
+        }
+
         RewriteSsrc(wire);
-        header = header with { Ssrc = WireSsrc(header.Ssrc) };
+        header = header with { Ssrc = WireSsrc(setupSsrc) };
         int length = StampTransportSequence(wire, packet.Length, out ushort? transportSequence);
+
+        // RFC 8627 section 4.2.2: the parity covers everything after the fixed header, extensions included,
+        // so it is taken from the packet as it leaves, with every stamp in it. The repair rides its own
+        // SSRC behind the group it protects.
+        if (
+            Volatile.Read(ref _fec).Send is { } protecting
+            && setupSsrc == protecting.ProtectedSsrc
+            && AccumulateFec(wire[..length], protecting) is { } repair
+        )
+        {
+            _pacer.Enqueue(repair);
+        }
+
         if (!srtp.TryProtectRtp(wire, length, out int protectedLength))
         {
             LogOutOfOrderDropped(_logger, header.Ssrc, header.SequenceNumber);
@@ -1064,7 +1318,7 @@ public sealed partial class PeerConnection : IAsyncDisposable
                 AbandonProbe();
             }
 
-            return ValueTask.CompletedTask;
+            return ValueTask.FromResult(false);
         }
 
         // RFC 8899 section 3, item 1: nothing but a probe goes out larger than the path MTU. After a black
@@ -1072,7 +1326,7 @@ public sealed partial class PeerConnection : IAsyncDisposable
         if (packet.Class != TrafficClass.Probe && protectedLength > MaximumDatagramSize)
         {
             LogAbovePathMtu(_logger, protectedLength, packet.Class, MaximumDatagramSize);
-            return ValueTask.CompletedTask;
+            return ValueTask.FromResult(false);
         }
 
         long now = NowMicros();
@@ -1118,18 +1372,26 @@ public sealed partial class PeerConnection : IAsyncDisposable
             _metrics.PacketsSent.Add(1);
         }
 
-        return agent.SendInPlaceAsync(
-            packet.Buffer,
-            packet.Offset,
-            protectedLength,
-            MarkingFor(packet.Class, ecn),
-            cancellationToken
+        return SentAsync(
+            agent.SendInPlaceAsync(
+                packet.Buffer,
+                packet.Offset,
+                protectedLength,
+                MarkingFor(packet.Class, ecn),
+                cancellationToken
+            )
         );
+    }
+
+    private static async ValueTask<bool> SentAsync(ValueTask send)
+    {
+        await send.ConfigureAwait(false);
+        return true;
     }
 
     // A repair on the standby path: counted for reports and metrics, kept out of the media path's
     // congestion control and feedback, and sent on the media path after all if the standby went away.
-    private async ValueTask SendOnStandbyAsync(
+    private async ValueTask<bool> SendOnStandbyAsync(
         Ice.IceAgent agent,
         PacedPacket packet,
         int protectedLength,
@@ -1168,15 +1430,9 @@ public sealed partial class PeerConnection : IAsyncDisposable
                 )
                 .ConfigureAwait(false);
         }
-    }
 
-    /// <summary>
-    /// The bytes the connection has sent in a traffic class, with per-packet overhead; two samples give
-    /// the class's rate.
-    /// </summary>
-    /// <param name="trafficClass">The class.</param>
-    /// <returns>The bytes.</returns>
-    public long SentBytes(TrafficClass trafficClass) => _pacer.SentBytes(trafficClass);
+        return true;
+    }
 
     private void StartIce(IceRole role)
     {
@@ -1297,19 +1553,6 @@ public sealed partial class PeerConnection : IAsyncDisposable
         }
     }
 
-    /// <summary>
-    /// Raised when consent to the path media used was lost and no other path is up (RFC 7675). The
-    /// credentials in use cannot reach the peer again, so it takes an ICE restart (<see cref="RestartIce"/>,
-    /// offered to the peer) to carry on; without one the connection fails after
-    /// <see cref="IceTimings.FailureTimeout"/>.
-    /// </summary>
-    public event Action? ConnectivityLost;
-
-    // Whether ICE had connected, and whether a restart this side made or the peer asked for is under way,
-    // so checking again reads as a lost path only when neither explains it.
-    private volatile bool _iceWasConnected;
-    private volatile bool _restarting;
-
     private void OnIceStateChanged(IceConnectionState iceState)
     {
         switch (iceState)
@@ -1383,6 +1626,15 @@ public sealed partial class PeerConnection : IAsyncDisposable
                 EncryptedExtensions = Volatile.Read(ref _extensions).Encrypted,
             };
             LogConnected(_logger, dtls.NegotiatedProtocol, keying.Profile);
+            LogAgreed(
+                _logger,
+                _sendCryptex,
+                !Volatile.Read(ref _extensions).Encrypted.IsEmpty,
+                _ecnAgreed,
+                _ccfbNegotiated,
+                _transportFeedbackNegotiated,
+                _rtcpReducedSize
+            );
             Settle("connected");
             SetState(PeerConnectionState.Connected);
         }
@@ -1468,20 +1720,6 @@ public sealed partial class PeerConnection : IAsyncDisposable
         }
     }
 
-    // A compound's feedback entries, kept per thread: the ICE agent may receive on several sockets at
-    // once, and a list for each compound would be allocated for every RTCP packet.
-    [ThreadStatic]
-    private static List<ushort>? t_lost;
-
-    [ThreadStatic]
-    private static List<(uint, byte)>? t_fir;
-
-    [ThreadStatic]
-    private static List<TmmbEntry>? t_tmmb;
-
-    // IsOwnSource as a delegate, made once.
-    private Func<uint, bool>? _isOwnSource;
-
     private void ReceiveRtcp(Memory<byte> data)
     {
         if (_srtp is not { } srtp)
@@ -1543,11 +1781,6 @@ public sealed partial class PeerConnection : IAsyncDisposable
         OnReports(rtcp, data.Length);
     }
 
-    // RFC 5104 section 4.3.1.2: a FIR for one of this endpoint's streams with a new command sequence number
-    // from that requester asks for a decoder refresh point; a repeated number is a retransmission of a
-    // request already served.
-    private readonly Dictionary<(uint Requester, uint Target), byte> _firSequences = [];
-
     private void OnFullIntraRequests(
         uint requester,
         List<(uint TargetSsrc, byte Sequence)> requests
@@ -1591,12 +1824,13 @@ public sealed partial class PeerConnection : IAsyncDisposable
             return;
         }
 
+        TimeSpan spacing = RepairRoundTrip / 2;
         Span<byte> held = stackalloc byte[RtpSendHistory.MaximumPacketLength];
         foreach (ushort seq in lostSequences)
         {
             // The repair travels with the rtx payload type paired with the original's (RFC 4588).
             if (
-                !history.TryCopy(seq, held, out int heldLength)
+                !history.TryTakeForRepeat(seq, Now, spacing, held, out int heldLength)
                 || heldLength < 2
                 || !rtx.PayloadTypes.TryGetValue((byte)(held[1] & 0x7F), out byte rtxPayloadType)
             )
@@ -1619,7 +1853,7 @@ public sealed partial class PeerConnection : IAsyncDisposable
                     buffer.AsSpan(IceAgent.SendHeadroom),
                     rtxPayloadType,
                     rtx.Ssrc,
-                    rtx.NextSequence(),
+                    rtxSequence: 0, // given as it leaves
                     out int rtxLength
                 )
             )
@@ -1702,6 +1936,7 @@ public sealed partial class PeerConnection : IAsyncDisposable
                     )
                     && RtpPacket.TryParse(
                         recovered.AsSpan(0, recoveredLength),
+                        Volatile.Read(ref _extensions),
                         out RtpHeader rtxHeader,
                         out ReadOnlySpan<byte> rtxPayload
                     )
@@ -1713,7 +1948,8 @@ public sealed partial class PeerConnection : IAsyncDisposable
                         rtxHeader,
                         recovered.AsMemory(0, recoveredLength),
                         recoveredLength,
-                        rtxPayload
+                        rtxPayload,
+                        asSent: false
                     );
                 }
             }
@@ -1725,7 +1961,7 @@ public sealed partial class PeerConnection : IAsyncDisposable
             return;
         }
 
-        DeliverMedia(header, data, plaintextLength, payload);
+        DeliverMedia(header, data, plaintextLength, payload, asSent: true);
     }
 
     // Common delivery for an original or RTX-recovered media packet: record its arrival for congestion feedback
@@ -1734,7 +1970,8 @@ public sealed partial class PeerConnection : IAsyncDisposable
         RtpHeader header,
         Memory<byte> packet,
         int plaintextLength,
-        ReadOnlySpan<byte> payload
+        ReadOnlySpan<byte> payload,
+        bool asSent
     )
     {
         // Loss recovery (NACK): only for media the peer said it retransmits.
@@ -1744,6 +1981,8 @@ public sealed partial class PeerConnection : IAsyncDisposable
         }
 
         // FlexFEC: a repair packet recovers a lost media packet; a protected media packet is cached for recovery.
+        // One rebuilt from a retransmission is not: its header extensions differ from those of the packet the
+        // parity was taken from, and every packet recovered with it would come out wrong.
         if (Volatile.Read(ref _fec).Receive is { } fecFrom)
         {
             if (header.Ssrc == fecFrom.FecSsrc)
@@ -1752,7 +1991,7 @@ public sealed partial class PeerConnection : IAsyncDisposable
                 return;
             }
 
-            if (header.Ssrc == fecFrom.ProtectedSsrc)
+            if (asSent && header.Ssrc == fecFrom.ProtectedSsrc)
             {
                 CacheProtectedPacket(packet.Span[..plaintextLength]);
             }
@@ -1812,61 +2051,6 @@ public sealed partial class PeerConnection : IAsyncDisposable
             MediaStreamId = Sends(direction) ? _streamId : null,
             TrackId = Sends(direction) ? $"{_streamId}-{mid}" : null,
         };
-
-    // The msid stream every sent track belongs to: hex, since an msid is an SDP token (RFC 8866), which
-    // the base64 CNAME's '/' and '=' are not.
-    private readonly string _streamId = Convert.ToHexStringLower(
-        System.Security.Cryptography.RandomNumberGenerator.GetBytes(8)
-    );
-
-    private static bool Sends(SdpDirection direction) =>
-        direction is SdpDirection.SendRecv or SdpDirection.SendOnly;
-
-    // The line of a section: the same mid and kind, else the same kind. A peer's offer numbers its
-    // sections its own way (a browser may put video first), so the kind decides.
-    // RFC 8108 section 5.2: feedback about a stream goes out from the local SSRC of the media section
-    // that receives it. A stream this side cannot place, or a section without a local SSRC, takes the
-    // session's.
-    internal uint FeedbackSenderFor(uint mediaSsrc)
-    {
-        if (
-            SectionOf(mediaSsrc) is { } associated
-            && _options.Media.FirstOrDefault(l => l.Mid == associated)?.LocalSsrc
-                is uint local
-                    and not 0
-        )
-        {
-            return WireSsrc(local);
-        }
-
-        if (
-            Volatile
-                .Read(ref _remoteDescription)
-                ?.Media.FirstOrDefault(m =>
-                    m.Ssrc == mediaSsrc || m.RtxSsrc == mediaSsrc || m.FecSsrc == mediaSsrc
-                )
-                is { } section
-            && LocalSsrcFor(section.Mid, section.Kind) is not 0 and var signalled
-        )
-        {
-            return signalled;
-        }
-
-        foreach (UnsignalledRepair stream in Volatile.Read(ref _rtx).Unsignalled)
-        {
-            if (
-                stream.MediaSsrc == mediaSsrc
-                && _options.Media.FirstOrDefault(l => l.Mid == stream.Mid)?.LocalSsrc
-                    is uint learned
-                        and not 0
-            )
-            {
-                return learned;
-            }
-        }
-
-        return _rtcpSenderSsrc;
-    }
 
     private uint LocalSsrcFor(string mid, SdpMediaKind kind) =>
         (
@@ -1988,22 +2172,6 @@ public sealed partial class PeerConnection : IAsyncDisposable
     private SdpDirection LocalDirectionFor(SdpMediaKind kind) =>
         _options.Media.FirstOrDefault(l => l.Kind == kind)?.Direction ?? SdpDirection.SendRecv;
 
-    // The answer's direction: the offer's mirrored, then only what this endpoint does (RFC 3264 section 6.1).
-    private static SdpDirection Answer(SdpDirection offered, SdpDirection local)
-    {
-        bool send = offered is SdpDirection.SendRecv or SdpDirection.RecvOnly;
-        bool receive = offered is SdpDirection.SendRecv or SdpDirection.SendOnly;
-        send &= local is SdpDirection.SendRecv or SdpDirection.SendOnly;
-        receive &= local is SdpDirection.SendRecv or SdpDirection.RecvOnly;
-        return (send, receive) switch
-        {
-            (true, true) => SdpDirection.SendRecv,
-            (true, false) => SdpDirection.SendOnly,
-            (false, true) => SdpDirection.RecvOnly,
-            _ => SdpDirection.Inactive,
-        };
-    }
-
     private void SetState(PeerConnectionState state)
     {
         if (Volatile.Read(ref _state) == (int)state)
@@ -2022,89 +2190,6 @@ public sealed partial class PeerConnection : IAsyncDisposable
 
         StateChanged?.Invoke(state);
     }
-
-    /// <inheritdoc/>
-    public async ValueTask DisposeAsync()
-    {
-        if (Interlocked.Exchange(ref _disposedForMetrics, 1) == 0)
-        {
-            _metrics.ConnectionsActive.Add(-1);
-            Settle("closed");
-        }
-
-        DisposeCongestion();
-        await _pacer.DisposeAsync().ConfigureAwait(false);
-        await StopReportsAsync().ConfigureAwait(false);
-        SetState(PeerConnectionState.Closed);
-        if (_dtls is { } dtls)
-        {
-            await dtls.DisposeAsync().ConfigureAwait(false);
-        }
-
-        _dtlsTransport?.Complete();
-        Volatile.Read(ref _pendingAssociation)?.Transport.Complete();
-        _replacedTransport?.Complete();
-
-        if (_iceAgent is { } agent)
-        {
-            await agent.DisposeAsync().ConfigureAwait(false);
-        }
-
-        // After the agent: nothing arrives to unprotect any more, and a send racing the close fails.
-        Interlocked.Exchange(ref _srtp, null)?.Dispose();
-        ForgetPreviousKeys();
-    }
-
-    // Repairs of one of this endpoint's media streams: the RTX SSRC, the rtx payload type for each
-    // media payload type, and the RTX stream's own sequence.
-    private sealed class RtxSender(uint ssrc, FrozenDictionary<byte, byte> payloadTypes)
-    {
-        // RFC 3550 section 5.1, as RFC 4588 section 4 has the RTX stream follow it: a random start.
-        private int _sequence = SecureRandom.SequenceNumber();
-
-        public uint Ssrc { get; } = ssrc;
-
-        public FrozenDictionary<byte, byte> PayloadTypes { get; } = payloadTypes;
-
-        public ushort NextSequence() => (ushort)Interlocked.Increment(ref _sequence);
-    }
-
-    // The peer's repairs of one of its media streams: the media SSRC, and the original payload type for
-    // each rtx payload type.
-    private sealed record RtxReceiver(
-        uint MediaSsrc,
-        FrozenDictionary<byte, byte> OriginalPayloadTypes
-    );
-
-    private sealed record RtxConfiguration(
-        FrozenDictionary<uint, RtxSender> Send,
-        FrozenDictionary<uint, RtxReceiver> Receive,
-        FrozenSet<uint> Repairable
-    )
-    {
-        // Sections whose SSRCs are learned from the packets.
-        public ImmutableArray<UnsignalledRepair> Unsignalled { get; init; } = [];
-
-        public static RtxConfiguration None { get; } = new([], [], []);
-    }
-
-    [LoggerMessage(
-        EventId = 1100,
-        Level = LogLevel.Information,
-        Message = "PeerConnection established ({Protocol}, SRTP {Profile})"
-    )]
-    private static partial void LogConnected(
-        ILogger logger,
-        DtlsProtocols protocol,
-        SrtpProtectionProfile profile
-    );
-
-    [LoggerMessage(
-        EventId = 1101,
-        Level = LogLevel.Error,
-        Message = "PeerConnection DTLS handshake failed"
-    )]
-    private static partial void LogHandshakeFailed(ILogger logger, Exception exception);
 
     [LoggerMessage(
         EventId = 1102,
@@ -2127,19 +2212,28 @@ public sealed partial class PeerConnection : IAsyncDisposable
     )]
     private partial void LogRecoveryPlan(int group, double loss, TimeSpan roundTrip);
 
-    [LoggerMessage(
-        EventId = 1103,
-        Level = LogLevel.Warning,
-        Message = "The {Kind} section {Mid} is rejected: the peers share no codec for it."
-    )]
-    private static partial void LogSectionRejected(ILogger logger, SdpMediaKind kind, string mid);
+    // Repairs of one of this endpoint's media streams: the RTX SSRC, and the rtx payload type for each
+    // media payload type.
+    private sealed record RtxSender(uint Ssrc, FrozenDictionary<byte, byte> PayloadTypes);
 
-    [LoggerMessage(
-        EventId = 1188,
-        Level = LogLevel.Warning,
-        Message = "The remote {Type} asks for a new DTLS association (RFC 8842 section 3.1); this connection keeps its own and refuses it"
-    )]
-    private static partial void LogNewAssociationRefused(ILogger logger, SdpType type);
+    // The peer's repairs of one of its media streams: the media SSRC, and the original payload type for
+    // each rtx payload type.
+    private sealed record RtxReceiver(
+        uint MediaSsrc,
+        FrozenDictionary<byte, byte> OriginalPayloadTypes
+    );
+
+    private sealed record RtxConfiguration(
+        FrozenDictionary<uint, RtxSender> Send,
+        FrozenDictionary<uint, RtxReceiver> Receive,
+        FrozenSet<uint> Repairable
+    )
+    {
+        public static RtxConfiguration None { get; } = new([], [], []);
+
+        // Sections whose SSRCs are learned from the packets.
+        public ImmutableArray<UnsignalledRepair> Unsignalled { get; init; } = [];
+    }
 
     // What identifies the DTLS association the first exchange agreed (RFC 8842 section 3.1).
     private sealed record DtlsAssociation(
@@ -2153,49 +2247,4 @@ public sealed partial class PeerConnection : IAsyncDisposable
             || (RemoteTlsId is not null && remote.TlsId is not null && remote.TlsId != RemoteTlsId)
             || !RemoteFingerprints.ToHashSet().SetEquals(remote.Fingerprints);
     }
-
-    [LoggerMessage(
-        EventId = 1180,
-        Level = LogLevel.Warning,
-        Message = "The {Kind} section {Mid} is rejected: {Reason}"
-    )]
-    private static partial void LogSectionRefused(
-        ILogger logger,
-        SdpMediaKind kind,
-        string mid,
-        string reason
-    );
-
-    [LoggerMessage(
-        EventId = 1181,
-        Level = LogLevel.Information,
-        Message = "No keyframe request sent for {Ssrc}: the description agreed neither PLI nor FIR"
-    )]
-    private static partial void LogKeyframeRequestNotAgreed(ILogger logger, uint ssrc);
-
-    [LoggerMessage(
-        EventId = 1182,
-        Level = LogLevel.Debug,
-        Message = "Dropped a {Bytes}-byte {Class} datagram above the path MTU of {Limit} bytes"
-    )]
-    private static partial void LogAbovePathMtu(
-        ILogger logger,
-        int bytes,
-        TrafficClass @class,
-        int limit
-    );
-
-    [LoggerMessage(
-        EventId = 1175,
-        Level = LogLevel.Warning,
-        Message = "Consent to the path was lost and no other path is up; it takes an ICE restart to carry on"
-    )]
-    private static partial void LogConnectivityLost(ILogger logger);
-
-    [LoggerMessage(
-        EventId = 1176,
-        Level = LogLevel.Warning,
-        Message = "RTP sequence {Sequence} on SSRC {Ssrc} reached the wire out of order; it is dropped, as protecting it would reuse an SRTP index"
-    )]
-    private static partial void LogOutOfOrderDropped(ILogger logger, uint ssrc, ushort sequence);
 }

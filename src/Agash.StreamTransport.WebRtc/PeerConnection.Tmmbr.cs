@@ -66,6 +66,20 @@ public sealed partial class PeerConnection
             .ConfigureAwait(false);
     }
 
+    [LoggerMessage(
+        EventId = 1194,
+        Level = LogLevel.Information,
+        Message = "Source {Requester} asked for at most {BitsPerSecond} bit/s (TMMBR, RFC 5104 section 4.2.1)"
+    )]
+    private static partial void LogTmmbr(ILogger logger, uint requester, long bitsPerSecond);
+
+    [LoggerMessage(
+        EventId = 1195,
+        Level = LogLevel.Debug,
+        Message = "A TMMBR or TMMBN could not be sent"
+    )]
+    private static partial void LogTmmbFailed(ILogger logger, Exception exception);
+
     // A request from the peer: its entries for this side's streams set its limit, the lowest of all
     // requesters' limits caps what is sent, and the request is confirmed with the bounding set (section
     // 4.2.2; with one peer the bounding set is its request).
@@ -180,18 +194,4 @@ public sealed partial class PeerConnection
             ArrayPool<byte>.Shared.Return(buffer);
         }
     }
-
-    [LoggerMessage(
-        EventId = 1194,
-        Level = LogLevel.Information,
-        Message = "Source {Requester} asked for at most {BitsPerSecond} bit/s (TMMBR, RFC 5104 section 4.2.1)"
-    )]
-    private static partial void LogTmmbr(ILogger logger, uint requester, long bitsPerSecond);
-
-    [LoggerMessage(
-        EventId = 1195,
-        Level = LogLevel.Debug,
-        Message = "A TMMBR or TMMBN could not be sent"
-    )]
-    private static partial void LogTmmbFailed(ILogger logger, Exception exception);
 }

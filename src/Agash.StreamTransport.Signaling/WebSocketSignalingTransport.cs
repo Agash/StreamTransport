@@ -24,11 +24,10 @@ public sealed partial class WebSocketSignalingTransport(
     TimeProvider? timeProvider = null
 ) : IDuplexSignalingTransport
 {
+    private static readonly TimeSpan CloseTimeout = TimeSpan.FromSeconds(2);
     private readonly TimeProvider _time = timeProvider ?? TimeProvider.System;
 
     private readonly ILogger _logger = logger ?? NullLogger<WebSocketSignalingTransport>.Instance;
-
-    private static readonly TimeSpan CloseTimeout = TimeSpan.FromSeconds(2);
 
     private readonly SemaphoreSlim _sendLock = new(1, 1);
 
@@ -108,29 +107,6 @@ public sealed partial class WebSocketSignalingTransport(
         }
     }
 
-    // Completes a close the peer started. Without the reply the peer's CloseAsync waits for a frame
-    // that never comes.
-    private async Task AnswerCloseAsync()
-    {
-        if (socket.State != WebSocketState.CloseReceived)
-        {
-            return;
-        }
-
-        using var timeout = new CancellationTokenSource(CloseTimeout, _time);
-        try
-        {
-            await socket
-                .CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, timeout.Token)
-                .ConfigureAwait(false);
-        }
-        catch (Exception ex) when (ex is WebSocketException or OperationCanceledException)
-        {
-            // Deliberately not logged: the peer has already closed; failing to acknowledge it only
-            // means its close handshake ends by its own timeout.
-        }
-    }
-
     /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
@@ -159,6 +135,29 @@ public sealed partial class WebSocketSignalingTransport(
         }
 
         _sendLock.Dispose();
+    }
+
+    // Completes a close the peer started. Without the reply the peer's CloseAsync waits for a frame
+    // that never comes.
+    private async Task AnswerCloseAsync()
+    {
+        if (socket.State != WebSocketState.CloseReceived)
+        {
+            return;
+        }
+
+        using var timeout = new CancellationTokenSource(CloseTimeout, _time);
+        try
+        {
+            await socket
+                .CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, timeout.Token)
+                .ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is WebSocketException or OperationCanceledException)
+        {
+            // Deliberately not logged: the peer has already closed; failing to acknowledge it only
+            // means its close handshake ends by its own timeout.
+        }
     }
 
     [LoggerMessage(

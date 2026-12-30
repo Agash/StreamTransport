@@ -6,26 +6,6 @@ using Microsoft.Extensions.Logging;
 
 namespace Agash.StreamTransport.Streams;
 
-/// <summary>What a video receive stream is built from.</summary>
-/// <param name="Format">The negotiated codec and its parameters.</param>
-/// <param name="Alpha">How the sender laid out transparency.</param>
-/// <param name="RequestKeyframe">Asks the sender for a keyframe; the transport combines requests.</param>
-/// <param name="Transform">What frames pass through before the decoder; null for none.</param>
-internal sealed record VideoReceiveSetup(
-    VideoCodecFormat Format,
-    AlphaLayout Alpha,
-    Action RequestKeyframe,
-    IEncodedVideoTransform? Transform = null
-);
-
-/// <summary>Where a receive stream's timing frames go, and the clocks that place them.</summary>
-/// <param name="SenderClockOffset">This side's clock less the sender's, when estimated.</param>
-/// <param name="Reported">Takes each timing frame's report once the frame is presented.</param>
-internal sealed record VideoTimingSetup(
-    Func<TimeSpan?> SenderClockOffset,
-    Action<VideoFrameTimingReport> Reported
-);
-
 /// <summary>
 /// Receives one video stream from a peer: the transport hands over complete frames, and a worker
 /// decodes, converts what the sink cannot take (and unpacks alpha), and plays each frame on arrival or
@@ -36,6 +16,12 @@ internal sealed partial class VideoReceiveStream : IVideoFrameConsumer, IAsyncDi
     // Complete frames waiting for the decoder beyond which it is behind: a decoder or output that cannot
     // keep up drops what waits and resumes at a keyframe, so latency stays bounded instead of growing.
     private const int MaxBacklog = 8;
+
+    // Senders cap at 60 frames a second by default; playout's frame count is reckoned at that rate.
+    private const double MaxFrameRate = 60;
+
+    // How long the decoder has to work a backlog off.
+    private static readonly TimeSpan s_patience = TimeSpan.FromMilliseconds(500);
 
     private readonly VideoReceiveSetup _setup;
     private readonly IVideoSink _sink;
@@ -70,6 +56,7 @@ internal sealed partial class VideoReceiveStream : IVideoFrameConsumer, IAsyncDi
     private int _framesDecoded;
     private int _framesFailed;
     private int _framesSkipped;
+    private MediaTime? _behindSince;
     private bool _awaitingKeyframe;
     private int _waiting;
 
@@ -115,6 +102,10 @@ internal sealed partial class VideoReceiveStream : IVideoFrameConsumer, IAsyncDi
 
     /// <summary>Frames dropped undecoded because the decoder or the output fell behind.</summary>
     public int FramesSkipped => Volatile.Read(ref _framesSkipped);
+
+    // The frames playout keeps while they wait for their slots, at most: its longest wait at the highest
+    // frame rate sent, and the one being shown.
+    private int HeldFrames => (int)Math.Ceiling(_playout.MaxDelay.TotalSeconds * MaxFrameRate) + 1;
 
     /// <summary>Takes a complete frame from the transport, on its receive thread; the stream owns it.</summary>
     /// <param name="frame">The access unit.</param>
@@ -204,6 +195,22 @@ internal sealed partial class VideoReceiveStream : IVideoFrameConsumer, IAsyncDi
         _playout.Video(in shown, _stamps.TakeCapture(shown.Timestamp), _presenter, presented);
     }
 
+    /// <inheritdoc/>
+    public async ValueTask DisposeAsync()
+    {
+        _frames.Complete();
+        await _stop.CancelAsync().ConfigureAwait(false);
+        await _worker.ConfigureAwait(false);
+        while (_frames.TryRead(out (EncodedFrameBuffer Frame, bool, MediaTimestamp) left))
+        {
+            left.Frame.Dispose();
+        }
+
+        _presenter.Dispose();
+        _decoder?.Dispose();
+        _stop.Dispose();
+    }
+
     // In a method of its own, so only a frame with a timing report pays for its closure.
     private Action Presented(VideoTimingSetup setup, PendingTiming pending) =>
         () => Report(setup, pending);
@@ -228,34 +235,6 @@ internal sealed partial class VideoReceiveStream : IVideoFrameConsumer, IAsyncDi
                 setup.SenderClockOffset()
             )
         );
-    }
-
-    // A timing frame's stamps so far: what arrived with it, then its decoding.
-    private struct PendingTiming(VideoReceiveTiming received, NtpTime capture)
-    {
-        public VideoReceiveTiming Received { get; } = received;
-
-        public NtpTime Capture { get; } = capture;
-
-        public NtpTime DecodeStart { get; set; }
-
-        public NtpTime DecodeFinish { get; set; }
-    }
-
-    /// <inheritdoc/>
-    public async ValueTask DisposeAsync()
-    {
-        _frames.Complete();
-        await _stop.CancelAsync().ConfigureAwait(false);
-        await _worker.ConfigureAwait(false);
-        while (_frames.TryRead(out (EncodedFrameBuffer Frame, bool, MediaTimestamp) left))
-        {
-            left.Frame.Dispose();
-        }
-
-        _presenter.Dispose();
-        _decoder?.Dispose();
-        _stop.Dispose();
     }
 
     private async Task RunAsync(CancellationToken cancellationToken)
@@ -346,21 +325,21 @@ internal sealed partial class VideoReceiveStream : IVideoFrameConsumer, IAsyncDi
             return;
         }
 
+        // Many frames waiting at once say nothing of the decoder's speed: they come together after a stall of the
+        // network, and while the decoder opens. It is too slow when it does not work them off.
         _awaitingKeyframe = false;
-        if (waiting >= MaxBacklog)
+        if (_decoder is null || waiting < MaxBacklog)
         {
+            _behindSince = null;
+        }
+        else if (_clock.Now - (_behindSince ??= _clock.Now) >= s_patience)
+        {
+            _behindSince = null;
             CatchUp(frame.Timestamp, waiting);
             return;
         }
 
         Decode(in frame);
-    }
-
-    // What a receive transform passes on is admitted as the frame it came from would have been.
-    private sealed class Transformed(VideoReceiveStream stream) : IEncodedVideoConsumer
-    {
-        public void OnEncoded(in EncodedVideoFrame frame) =>
-            stream.Admit(in frame, stream._backlog);
     }
 
     private void Decode(in EncodedVideoFrame frame)
@@ -413,13 +392,6 @@ internal sealed partial class VideoReceiveStream : IVideoFrameConsumer, IAsyncDi
         }
     }
 
-    // Senders cap at 60 frames a second by default; playout's frame count is reckoned at that rate.
-    private const double MaxFrameRate = 60;
-
-    // The frames playout keeps while they wait for their slots, at most: its longest wait at the highest
-    // frame rate sent, and the one being shown.
-    private int HeldFrames => (int)Math.Ceiling(_playout.MaxDelay.TotalSeconds * MaxFrameRate) + 1;
-
     private bool NeedsProcessing(
         VideoStreamDescription description,
         VideoConstraints constraints
@@ -440,9 +412,7 @@ internal sealed partial class VideoReceiveStream : IVideoFrameConsumer, IAsyncDi
         )
         && constraints.Storages.Contains(VideoStorageKind.Cpu)
         && constraints.PixelFormats.Contains(frame.Format.PixelFormat)
-        && !constraints.PixelFormats.Any(static f =>
-            f is PixelFormat.Bgra or PixelFormat.Rgba or PixelFormat.Yuva420
-        );
+        && !constraints.PixelFormats.Any(static f => f.HasAlpha());
 
     private IVideoProcessor CreateProcessor(
         VideoStreamDescription description,
@@ -489,6 +459,7 @@ internal sealed partial class VideoReceiveStream : IVideoFrameConsumer, IAsyncDi
         VideoConstraints[] outputs = _setup.Alpha.IsPacked()
             ?
             [
+                .. UnpackedOnTheGpu(sink),
                 sink with
                 {
                     PixelFormats = [PixelFormat.Nv12, PixelFormat.I420],
@@ -523,6 +494,42 @@ internal sealed partial class VideoReceiveStream : IVideoFrameConsumer, IAsyncDi
         );
     }
 
+    // A sink in memory that takes alpha gets frames a GPU unpacked and read back in one go, where a processor
+    // does that for a storage: a packed frame is twice the picture, and unpacking it on the CPU takes longer
+    // than a frame lasts at 1080p and 60 fps.
+    private IEnumerable<VideoConstraints> UnpackedOnTheGpu(VideoConstraints sink)
+    {
+        if (
+            !sink.Storages.All(static s => s == VideoStorageKind.Cpu)
+            || !sink.PixelFormats.Any(static f => f is PixelFormat.Bgra or PixelFormat.Rgba)
+        )
+        {
+            yield break;
+        }
+
+        // Any size will do: what a processor takes does not depend on it.
+        VideoSize size = new(256, 256);
+        VideoProcessing unpacking = new(sink, Alpha: _setup.Alpha.Unpacking());
+        foreach (VideoStorageKind storage in Enum.GetValues<VideoStorageKind>())
+        {
+            if (
+                storage != VideoStorageKind.Cpu
+                && _registry.QueryVideoProcessor(
+                    new VideoStreamDescription(storage, PixelFormat.Nv12, size),
+                    unpacking
+                )
+                    is not null
+            )
+            {
+                yield return sink with
+                {
+                    Storages = [storage],
+                    PixelFormats = [PixelFormat.Nv12],
+                };
+            }
+        }
+    }
+
     // Asks for a keyframe unless one was asked for within the interval; true when it asked.
     private void RequestKeyframe()
     {
@@ -549,6 +556,33 @@ internal sealed partial class VideoReceiveStream : IVideoFrameConsumer, IAsyncDi
 
     [LoggerMessage(2051, LogLevel.Debug, "Asked the sender for a keyframe.")]
     private partial void LogKeyframeRequested();
+
+    // A timing frame's stamps so far: what arrived with it, then its decoding.
+    private struct PendingTiming(VideoReceiveTiming received, NtpTime capture)
+    {
+        public VideoReceiveTiming Received { get; } = received;
+
+        public NtpTime Capture { get; } = capture;
+
+        public NtpTime DecodeStart { get; set; }
+
+        public NtpTime DecodeFinish { get; set; }
+    }
+
+    // A frame and the processor that draws it, for a sink that lends its surface.
+    private readonly ref struct Drawing(IVideoProcessor processor, VideoFrame frame)
+    {
+        public readonly IVideoProcessor Processor = processor;
+
+        public readonly VideoFrame Frame = frame;
+    }
+
+    // What a receive transform passes on is admitted as the frame it came from would have been.
+    private sealed class Transformed(VideoReceiveStream stream) : IEncodedVideoConsumer
+    {
+        public void OnEncoded(in EncodedVideoFrame frame) =>
+            stream.Admit(in frame, stream._backlog);
+    }
 
     // Shows frames as playout releases them: as they are when the sink takes them, otherwise converted,
     // drawn straight into the surface the sink lends when it lends one, else through the processor's own
@@ -632,13 +666,5 @@ internal sealed partial class VideoReceiveStream : IVideoFrameConsumer, IAsyncDi
                 _processor = null;
             }
         }
-    }
-
-    // A frame and the processor that draws it, for a sink that lends its surface.
-    private readonly ref struct Drawing(IVideoProcessor processor, VideoFrame frame)
-    {
-        public readonly IVideoProcessor Processor = processor;
-
-        public readonly VideoFrame Frame = frame;
     }
 }

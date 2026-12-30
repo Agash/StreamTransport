@@ -12,6 +12,9 @@ artifacts/
 # VS/Rider per-user launch profiles
 **/Properties/launchSettings.json
 
+## Working files of the binding generator
+generate/.cache/
+
 ## Bundled native assets (FFmpeg builds), fetched per platform - not committed
 native/ffmpeg/
 

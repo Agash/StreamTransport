@@ -5,28 +5,11 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using PipeWire.NET;
 using PipeWire.NET.Media;
-using Vortice.Vulkan;
 using PipeWirePlane = PipeWire.NET.Media.VideoPlane;
 using PixelFormat = Agash.StreamTransport.Media.PixelFormat;
 using VideoFrame = Agash.StreamTransport.Media.VideoFrame;
 
 namespace Agash.StreamTransport.Linux.PipeWire;
-
-/// <summary>Where a <see cref="PipeWireVideoSink"/> publishes.</summary>
-public sealed record PipeWireVideoSinkOptions
-{
-    /// <summary>The node to publish into, by id; null leaves routing to the session manager.</summary>
-    public uint? TargetNodeId { get; init; }
-
-    /// <summary>
-    /// Let the session manager route the node. Off publishes it unlinked, for an application or
-    /// consumer that links it deliberately. A node of GPU frames is always left to its consumer to link.
-    /// </summary>
-    public bool AutoConnect { get; init; } = true;
-
-    /// <summary>The frame rate the node announces.</summary>
-    public int FrameRate { get; init; } = 30;
-}
 
 /// <summary>
 /// Publishes frames as a PipeWire video node, which OBS and every other PipeWire consumer sees as a
@@ -46,13 +29,34 @@ public sealed record PipeWireVideoSinkOptions
 /// </summary>
 public sealed partial class PipeWireVideoSink : IVideoSink, IDisposable
 {
+    // Shared buffers are drawn in these; memory takes I420 besides.
+    private static readonly ImmutableArray<PixelFormat> GpuFormats =
+    [
+        PixelFormat.Bgra,
+        PixelFormat.Rgba,
+        PixelFormat.Nv12,
+    ];
+
+    private static readonly ImmutableArray<PixelFormat> AnyFormats =
+    [
+        PixelFormat.Bgra,
+        PixelFormat.Rgba,
+        PixelFormat.Nv12,
+        PixelFormat.I420,
+    ];
+
+    private static readonly VideoConstraints Any = new(
+        [VideoStorageKind.DmaBuf, VideoStorageKind.Cpu],
+        AnyFormats,
+        DrmModifiers: [VulkanEngine.LinearModifier]
+    );
     private readonly PipeWireContext _context;
     private readonly string _name;
     private readonly PipeWireVideoSinkOptions _options;
     private readonly ILogger _logger;
     private readonly Lock _gate = new();
-    private readonly Dictionary<int, VulkanImage[]> _shared = [];
-    private readonly VulkanTransfer.Readback _readback = new();
+    private readonly SharedPictures _shared = new();
+    private readonly VulkanReadback _readback = new();
     private PipeWireVideoOutput? _output;
 
     // The node's size, and the format of the frames it was last handed.
@@ -93,31 +97,6 @@ public sealed partial class PipeWireVideoSink : IVideoSink, IDisposable
     /// once it is running. What the consumer adds after (OBS compositing, the display) is not counted.
     /// </summary>
     public TimeSpan? OutputLatency => Volatile.Read(ref _output)?.Time?.Delay;
-
-    // Shared buffers are drawn in these; memory takes I420 besides.
-    private static readonly ImmutableArray<PixelFormat> GpuFormats =
-    [
-        PixelFormat.Bgra,
-        PixelFormat.Rgba,
-        PixelFormat.Nv12,
-    ];
-
-    private static readonly ImmutableArray<PixelFormat> AnyFormats =
-    [
-        PixelFormat.Bgra,
-        PixelFormat.Rgba,
-        PixelFormat.Nv12,
-        PixelFormat.I420,
-    ];
-
-    private static readonly VideoConstraints Any = new(
-        [VideoStorageKind.DmaBuf, VideoStorageKind.Cpu],
-        AnyFormats,
-        DrmModifiers: [VulkanEngine.LinearModifier]
-    );
-
-    // The constraints for the format a consumer settled on, made once per format.
-    private sealed record Narrowed(PixelFormat Format, VideoConstraints Constraints);
 
     /// <inheritdoc/>
     /// <remarks>
@@ -222,7 +201,7 @@ public sealed partial class PipeWireVideoSink : IVideoSink, IDisposable
                 format,
                 new Copying(this, frame),
                 static (in VideoTarget _, scoped in Copying copying) =>
-                    copying.Sink.CopyInto(in copying.Frame)
+                    copying.Sink.CopyIntoLent(in copying.Frame)
             ) != VideoRenderResult.Unavailable
         )
         {
@@ -253,18 +232,16 @@ public sealed partial class PipeWireVideoSink : IVideoSink, IDisposable
 
             if (gpu)
             {
-                // Frames are handed over one at a time, so the read-back staging has one reader.
                 _ = frame.Storage.TryGetValue(out DmaBufImage image);
-                VulkanTransfer.Read(
-                    engine!,
-                    _readback,
-                    in image,
-                    pixels,
-                    size.Width,
-                    size.Height,
-                    written.Pixels,
-                    written.Stride
-                );
+                lock (_gate)
+                {
+                    if (_disposed)
+                    {
+                        return;
+                    }
+
+                    _readback.Read(engine!, in image, frame.Format, written.Pixels, written.Stride);
+                }
             }
             else
             {
@@ -321,10 +298,7 @@ public sealed partial class PipeWireVideoSink : IVideoSink, IDisposable
         {
             lock (_gate)
             {
-                if (
-                    output != _output
-                    || !_shared.TryGetValue(frame.BufferIndex, out VulkanImage[]? images)
-                )
+                if (output != _output || _shared.Find(frame.BufferIndex) is not { } images)
                 {
                     return VideoRenderResult.Unavailable;
                 }
@@ -335,7 +309,14 @@ public sealed partial class PipeWireVideoSink : IVideoSink, IDisposable
                     ? new DrmSyncTimeline(acquire.Fd, acquire.Point, -1, 0)
                     : null;
                 VideoTarget target = new(
-                    new VideoStorage(Describe(images, format.PixelFormat, ready)),
+                    new VideoStorage(
+                        VulkanPictures.Describe(
+                            images,
+                            format.PixelFormat,
+                            _engine!.Identity,
+                            ready
+                        )
+                    ),
                     format
                 );
                 _lentSync = ready;
@@ -378,11 +359,36 @@ public sealed partial class PipeWireVideoSink : IVideoSink, IDisposable
         output?.Dispose();
         lock (_gate)
         {
-            DropShared();
+            _shared.Clear();
+            _readback.Dispose();
+        }
+    }
+
+    // The visible picture of a frame in memory into the daemon's buffer: planes one after another, each
+    // at the first plane's stride scaled as the plane's rows are to the first's.
+    private static void Write(
+        in VideoFrame frame,
+        VideoFormat format,
+        Span<byte> pixels,
+        int stride
+    )
+    {
+        VideoSize size = Size(format);
+        var packed = PlaneLayout.Packed(format.PixelFormat, size);
+        Span<Media.VideoPlane> planes = stackalloc Media.VideoPlane[packed.Count];
+        int offset = 0;
+        for (int plane = 0; plane < planes.Length; plane++)
+        {
+            int planeStride = stride * packed[plane].Stride / packed[0].Stride;
+            planes[plane] = new Media.VideoPlane(offset, planeStride);
+            offset += planeStride * PlaneLayout.PlaneRows(format.PixelFormat, plane, size.Height);
         }
 
-        _readback.Dispose();
+        frame.CopyVisibleTo(pixels, new PlaneLayout(planes));
     }
+
+    private static VideoSize Size(VideoFormat format) =>
+        new(format.CodedSize.Width, format.CodedSize.Height);
 
     // The node's colour is its first format's. Frames in another format it offers are the session's
     // conversion of those for the consumer, in that format's colour (RGB as sRGB, without a matrix or
@@ -395,7 +401,7 @@ public sealed partial class PipeWireVideoSink : IVideoSink, IDisposable
     {
         _output?.Dispose();
         _output = null;
-        DropShared();
+        _shared.Clear();
         _format = format;
         _color = color;
         _gpu = gpu;
@@ -440,7 +446,7 @@ public sealed partial class PipeWireVideoSink : IVideoSink, IDisposable
                 // waits; a consumer that does not take explicit sync gets frames finished first.
                 output.HostMemoryFallback = true;
                 DmaBufDeviceOffer offer = new(
-                    Drm(_engine.Identity),
+                    PipeWireMapping.ToPipeWire(_engine.Identity),
                     [
                         .. _offered
                             .Where(GpuFormats.Contains)
@@ -489,186 +495,43 @@ public sealed partial class PipeWireVideoSink : IVideoSink, IDisposable
     {
         lock (_gate)
         {
-            VulkanEngine engine = _engine!;
-            const VkImageUsageFlags usage =
-                VkImageUsageFlags.TransferDst | VkImageUsageFlags.TransferSrc;
-            // One DMA-BUF per picture, its planes at their offsets: importers such as VA-API map only
-            // pictures made of a single object.
-            VulkanImage[] images = PipeWireMapping.ToMedia(sender.NegotiatedPixelFormat) switch
+            PixelFormat format = PipeWireMapping.ToMedia(sender.NegotiatedPixelFormat)
+                ?? PixelFormat.Bgra;
+            ReadOnlySpan<VulkanImage> picture = _shared.Back(
+                _engine!,
+                bufferIndex,
+                format,
+                new VideoSize(width, height)
+            );
+            for (int i = 0; i < picture.Length; i++)
             {
-                PixelFormat.Nv12 => VulkanImage.ExportPicture(
-                    engine,
-                    [
-                        (VkFormat.R8Unorm, width, height),
-                        (VkFormat.R8G8Unorm, width / 2, height / 2),
-                    ],
-                    usage
-                ),
-                PixelFormat.Rgba => VulkanImage.ExportPicture(
-                    engine,
-                    [(VkFormat.R8G8B8A8Unorm, width, height)],
-                    usage
-                ),
-                _ => VulkanImage.ExportPicture(
-                    engine,
-                    [(VkFormat.B8G8R8A8Unorm, width, height)],
-                    usage
-                ),
-            };
-            if (_shared.Remove(bufferIndex, out VulkanImage[]? previous))
-            {
-                Dispose(previous);
-            }
-
-            _shared[bufferIndex] = images;
-            for (int i = 0; i < images.Length; i++)
-            {
-                DmaBufPlane plane = images[i].Plane;
+                DmaBufPlane plane = picture[i].Plane;
                 planes[i] = new PipeWirePlane(
                     plane.Fd,
                     (uint)plane.Offset,
                     plane.Stride,
-                    (uint)(plane.Stride * images[i].Height)
+                    (uint)(plane.Stride * picture[i].Height)
                 );
             }
 
-            return images.Length;
+            return picture.Length;
         }
     }
 
-    // A GPU frame copied into the buffer being lent, for a frame no processor drew there; called holding
-    // the lock.
-    private bool CopyInto(in VideoFrame frame)
+    // A frame no processor drew into the lent buffer; called holding the lock.
+    private bool CopyIntoLent(in VideoFrame frame)
     {
-        _ = frame.Storage.TryGetValue(out DmaBufImage image);
-        VulkanTransfer.Copy(
-            _engine!,
-            in image,
-            frame.Format.PixelFormat,
-            frame.Format.CodedSize.Width,
-            frame.Format.CodedSize.Height,
-            _lent!,
-            _lentSync,
-            _lentSync is null ? null : frame.Retain()
-        );
+        SharedPictures.Copy(_engine!, in frame, _lent!, _lentSync);
         return true;
-    }
-
-    // A GPU frame handed to the sink, copied into a lent buffer.
-    private readonly ref struct Copying(PipeWireVideoSink sink, VideoFrame frame)
-    {
-        public readonly PipeWireVideoSink Sink = sink;
-
-        public readonly VideoFrame Frame = frame;
-    }
-
-    // A buffer's images, a picture in the given format, as DMA-BUF storage on the sink's GPU.
-    private DmaBufImage Describe(
-        VulkanImage[] images,
-        PixelFormat format,
-        DrmSyncTimeline? ready = null
-    )
-    {
-        Span<DmaBufPlane> planes = stackalloc DmaBufPlane[images.Length];
-        for (int i = 0; i < images.Length; i++)
-        {
-            planes[i] = images[i].Plane;
-        }
-
-        return new DmaBufImage(
-            planes,
-            DrmFourcc.Of(format),
-            VulkanEngine.LinearModifier,
-            _engine!.Identity,
-            ready
-        );
     }
 
     private void ReleaseShared(PipeWireVideoOutput sender, int bufferIndex)
     {
         lock (_gate)
         {
-            if (_shared.Remove(bufferIndex, out VulkanImage[]? images))
-            {
-                Dispose(images);
-            }
+            _shared.Release(bufferIndex);
         }
     }
-
-    // Called holding the lock.
-    private void DropShared()
-    {
-        foreach (VulkanImage[] images in _shared.Values)
-        {
-            Dispose(images);
-        }
-
-        _shared.Clear();
-    }
-
-    // The visible picture of a frame in memory into the daemon's buffer: planes one after another, each
-    // at the first plane's stride scaled as the plane's rows are to the first's.
-    private static void Write(
-        in VideoFrame frame,
-        VideoFormat format,
-        Span<byte> pixels,
-        int stride
-    )
-    {
-        VideoSize size = Size(format);
-        var packed = PlaneLayout.Packed(format.PixelFormat, size);
-        _ = frame.Storage.TryGetValue(out CpuImage image);
-        VideoRect visible = frame.Format.VisibleRect;
-        int offset = 0;
-        for (int plane = 0; plane < packed.Count; plane++)
-        {
-            (int x, int y) = PlaneOrigin(format.PixelFormat, plane, visible);
-            int sourceStride = image.Planes[plane].Stride;
-            ReadOnlySpan<byte> source = frame.GetPlane(plane);
-            int planeStride = stride * packed[plane].Stride / packed[0].Stride;
-            int rowBytes = packed[plane].Stride;
-            int rows = PlaneLayout.PlaneRows(format.PixelFormat, plane, size.Height);
-            for (int row = 0; row < rows; row++)
-            {
-                source
-                    .Slice(((y + row) * sourceStride) + x, rowBytes)
-                    .CopyTo(pixels[(offset + (row * planeStride))..]);
-            }
-
-            offset += rows * planeStride;
-        }
-    }
-
-    private static void Dispose(VulkanImage[] images)
-    {
-        foreach (VulkanImage image in images)
-        {
-            image.Dispose();
-        }
-    }
-
-    // The DRM device a dev_t names, split as glibc's major and minor do.
-    private static DrmDevice Drm(GpuIdentity identity)
-    {
-        ulong dev = identity.Value;
-        uint major = (uint)(((dev >> 32) & 0xfffff000) | ((dev >> 8) & 0xfff));
-        uint minor = (uint)(((dev >> 12) & 0xffffff00) | (dev & 0xff));
-        return DrmDevice.FromNumbers(major, minor);
-    }
-
-    private static VideoSize Size(VideoFormat format) =>
-        new(format.CodedSize.Width, format.CodedSize.Height);
-
-    // Where the visible picture starts in a plane, in bytes and rows.
-    private static (int X, int Y) PlaneOrigin(PixelFormat format, int plane, VideoRect visible) =>
-        format switch
-        {
-            PixelFormat.Bgra or PixelFormat.Rgba => (visible.X * 4, visible.Y),
-            PixelFormat.Nv12 => plane == 0
-                ? (visible.X, visible.Y)
-                : (visible.X & ~1, visible.Y / 2),
-            _ => plane == 0 ? (visible.X, visible.Y) : (visible.X / 2, visible.Y / 2),
-        };
 
     [LoggerMessage(
         2510,
@@ -682,4 +545,15 @@ public sealed partial class PipeWireVideoSink : IVideoSink, IDisposable
         int height,
         bool shared
     );
+
+    // A GPU frame handed to the sink, copied into a lent buffer.
+    private readonly ref struct Copying(PipeWireVideoSink sink, VideoFrame frame)
+    {
+        public readonly PipeWireVideoSink Sink = sink;
+
+        public readonly VideoFrame Frame = frame;
+    }
+
+    // The constraints for the format a consumer settled on, made once per format.
+    private sealed record Narrowed(PixelFormat Format, VideoConstraints Constraints);
 }

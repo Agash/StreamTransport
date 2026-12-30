@@ -22,6 +22,7 @@ struct RgbToYuvParameters
     float4 rowY;       // Y' = dot(rgb, rowY.xyz) + rowY.w
     float4 rowCb;
     float4 rowCr;
+    float4 visible;    // the picture inside the source texture, in texels: left, top, width, height
 };
 
 static float3 colour_at(texture2d<float, access::sample> source, sampler linear,
@@ -31,8 +32,10 @@ static float3 colour_at(texture2d<float, access::sample> source, sampler linear,
     uint2 inHalf = alpha
         ? (p.pack == 1 ? uint2(at.x - p.colourWidth, at.y) : uint2(at.x, at.y - p.colourHeight))
         : at;
-    float2 uv = (float2(inHalf) + 0.5) / float2(p.colourWidth, p.colourHeight);
-    float4 s = source.sample(linear, uv, level(0));
+    float2 texel = p.visible.xy + (float2(inHalf) + 0.5) / float2(p.colourWidth, p.colourHeight) * p.visible.zw;
+    // Inside the picture's outer texel centres, so filtering takes nothing from beyond its edge.
+    texel = clamp(texel, p.visible.xy + 0.5, p.visible.xy + p.visible.zw - 0.5);
+    float4 s = source.sample(linear, texel / float2(source.get_width(), source.get_height()), level(0));
     return alpha ? s.aaa : s.rgb;
 }
 
@@ -84,7 +87,9 @@ struct YuvToRgbParameters
     uint outWidth;
     uint outHeight;
     uint unpack;       // 1: alpha comes from the right half's luma; 2: from the bottom half's
-    uint padding;
+    uint swapRedBlue;  // unused here: Metal writes BGRA as it is
+    uint2 origin;      // where the picture starts in the source planes, in luma samples; even both ways
+    uint2 padding;
     float4 lumaScale;  // x: offset subtracted from Y', y: scale after it, z: neutral chroma
     float4 rowR;       // R = dot(float3(Y, Cb, Cr), rowR.xyz) + rowR.w, on normalised Y, Cb, Cr
     float4 rowG;
@@ -92,11 +97,11 @@ struct YuvToRgbParameters
 };
 
 // The chroma for luma column x on chroma row r, interpolated across columns.
-static float2 chroma_row(texture2d<float, access::read> chroma, uint x, uint r, uint last)
+static float2 chroma_row(texture2d<float, access::read> chroma, uint2 start, uint x, uint r, uint last)
 {
     uint c = x / 2;
-    float2 here = chroma.read(uint2(c, r)).rg;
-    return (x & 1) == 0 ? here : (here + chroma.read(uint2(min(c + 1, last), r)).rg) * 0.5;
+    float2 here = chroma.read(start + uint2(c, r)).rg;
+    return (x & 1) == 0 ? here : (here + chroma.read(start + uint2(min(c + 1, last), r)).rg) * 0.5;
 }
 
 kernel void yuv_to_rgb(texture2d<float, access::read> luma [[texture(0)]],
@@ -110,12 +115,12 @@ kernel void yuv_to_rgb(texture2d<float, access::read> luma [[texture(0)]],
         return;
     }
 
-    float y = (luma.read(id).r - p.lumaScale.x) * p.lumaScale.y;
+    float y = (luma.read(id + p.origin).r - p.lumaScale.x) * p.lumaScale.y;
     uint lastColumn = (p.outWidth + 1) / 2 - 1;
     uint row = id.y / 2;
     uint other = (id.y & 1) == 0 ? max(row, 1u) - 1 : min(row + 1, (p.outHeight + 1) / 2 - 1);
-    float2 cbcr = chroma_row(chroma, id.x, row, lastColumn) * 0.75
-        + chroma_row(chroma, id.x, other, lastColumn) * 0.25 - p.lumaScale.z;
+    float2 cbcr = chroma_row(chroma, p.origin / 2, id.x, row, lastColumn) * 0.75
+        + chroma_row(chroma, p.origin / 2, id.x, other, lastColumn) * 0.25 - p.lumaScale.z;
     float3 ycc = float3(y, cbcr);
     float3 rgb = saturate(float3(dot(ycc, p.rowR.xyz) + p.rowR.w,
                                  dot(ycc, p.rowG.xyz) + p.rowG.w,
@@ -125,7 +130,7 @@ kernel void yuv_to_rgb(texture2d<float, access::read> luma [[texture(0)]],
     if (p.unpack != 0)
     {
         uint2 at = p.unpack == 1 ? uint2(id.x + p.outWidth, id.y) : uint2(id.x, id.y + p.outHeight);
-        alpha = saturate((luma.read(at).r - p.lumaScale.x) * p.lumaScale.y);
+        alpha = saturate((luma.read(at + p.origin).r - p.lumaScale.x) * p.lumaScale.y);
     }
 
     output.write(float4(rgb, alpha), id);

@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Agash.StreamTransport.MacOS.Metal;
 using Agash.StreamTransport.MacOS.Syphon;
 using Agash.StreamTransport.Media;
@@ -138,6 +139,24 @@ public sealed class SyphonTests
             new byte[] { 130, 130, 130, 255 },
             TestSurfaces.Download(image, PixelFormat.Bgra, Width, Height)[0][..4]
         );
+    }
+
+    // A server that was there first answers a new directory; the first listing already has it.
+    [TestMethod]
+    [Timeout(30_000)]
+    public async Task InputProvider_FirstListing_HasTheRunningServer()
+    {
+        using SyphonVideoSink sink = new(
+            $"StreamTransport test {Guid.NewGuid():N}",
+            TestSurfaces.Device
+        );
+        using SyphonVideoInputProvider provider = new();
+
+        ImmutableArray<VideoInputInfo> inputs = await provider.GetInputsAsync(
+            CancellationToken.None
+        );
+
+        Assert.Contains(sink.Description.Uuid, inputs.Select(static i => i.Id));
     }
 
     [TestMethod]

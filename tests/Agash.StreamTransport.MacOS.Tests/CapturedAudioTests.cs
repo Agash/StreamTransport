@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using Agash.StreamTransport.MacOS.Audio;
 using Agash.StreamTransport.Media;
 using AVFoundation;
@@ -83,19 +82,23 @@ public sealed class CapturedAudioTests
         );
     }
 
-    private static unsafe AVAudioPcmBuffer Buffer(
+    private static AVAudioPcmBuffer Buffer(
         AVAudioFormat format,
         int frames,
         Func<int, int, float> sample
     )
     {
         AVAudioPcmBuffer buffer = new(format, (uint)frames) { FrameLength = (uint)frames };
-        float** channels = (float**)buffer.FloatChannelData;
         for (int channel = 0; channel < format.ChannelCount; channel++)
         {
+            // SAFETY: the buffer's own channels, one pointer each to the frames it was made for.
+            var samples =
+                unsafe(
+                new Span<float>(((float**)buffer.FloatChannelData)[channel], frames)
+            );
             for (int frame = 0; frame < frames; frame++)
             {
-                channels[channel][frame] = sample(channel, frame);
+                samples[frame] = sample(channel, frame);
             }
         }
 
@@ -115,7 +118,7 @@ public sealed class CapturedAudioTests
         public void OnFrame(in AudioFrame frame)
         {
             Format = frame.Format;
-            Samples.AddRange(MemoryMarshal.Cast<byte, float>(frame.Samples));
+            Samples.AddRange(frame.Floats);
             Times.Add(frame.Timestamp.Time);
             Kinds.Add(frame.Timestamp.Kind);
         }

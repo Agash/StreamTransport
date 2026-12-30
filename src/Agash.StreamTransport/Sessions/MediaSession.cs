@@ -8,20 +8,6 @@ using Microsoft.Extensions.Logging;
 
 namespace Agash.StreamTransport.Sessions;
 
-/// <summary>What every media session of a host shares.</summary>
-/// <param name="Codecs">The registered codecs and processors.</param>
-/// <param name="Transports">Makes each session's transport.</param>
-/// <param name="Clock">The media clock.</param>
-/// <param name="Loggers">The logging.</param>
-/// <param name="Metrics">The library's instruments.</param>
-internal sealed record SessionServices(
-    MediaCodecRegistry Codecs,
-    IMediaTransportFactory Transports,
-    MediaClock Clock,
-    ILoggerFactory Loggers,
-    StreamTransportMetrics Metrics
-);
-
 /// <summary>
 /// A media session with one peer over a transport. It offers the registered codecs the endpoints need, and
 /// once the transport connects builds a send stream for each source and a receive stream for each sink
@@ -33,6 +19,8 @@ internal sealed partial class MediaSession : IMediaSession, IReceivedMediaConsum
     private const long DefaultStartBitsPerSecond = 2_000_000;
     private const long MinimumVideoBitsPerSecond = 100_000;
 
+    private static readonly TimeSpan OutputLatencyInterval = TimeSpan.FromSeconds(1);
+
     private readonly MediaSessionRole _role;
     private readonly MediaEndpoints _endpoints;
     private readonly MediaSessionOptions _options;
@@ -43,11 +31,12 @@ internal sealed partial class MediaSession : IMediaSession, IReceivedMediaConsum
         TaskCreationOptions.RunContinuationsAsynchronously
     );
     private readonly Playout _playout;
+    private readonly CaptureClock _captureClock;
+    private readonly MediaRateAllocator _allocator;
+    private readonly ITimer? _outputLatency;
 
     // The video's playout: the session's, unless the peer's audio and video are not played together.
     private Playout? _videoPlayout;
-    private readonly CaptureClock _captureClock;
-    private readonly MediaRateAllocator _allocator;
     private Activity? _connecting;
     private int _disposed;
     private VideoSendStream? _videoSend;
@@ -115,9 +104,6 @@ internal sealed partial class MediaSession : IMediaSession, IReceivedMediaConsum
 
     public TransportStatistics Transport => _transport.Statistics;
 
-    /// <summary>How the video's alpha travels, as negotiated; none until the media is built.</summary>
-    internal AlphaLayout VideoAlpha { get; private set; }
-
     /// <inheritdoc/>
     public MediaRoute? Route => _transport.Route;
 
@@ -147,24 +133,16 @@ internal sealed partial class MediaSession : IMediaSession, IReceivedMediaConsum
             ApplyAudioOutputOffset();
         }
     }
-    private readonly ITimer? _outputLatency;
 
-    private static readonly TimeSpan OutputLatencyInterval = TimeSpan.FromSeconds(1);
+    /// <summary>How the video's alpha travels, as negotiated; none until the media is built.</summary>
+    internal AlphaLayout VideoAlpha { get; private set; }
 
-    // The offset the playout uses: the application's, or the video sink's output latency less the audio
-    // sink's. Sinks report theirs once running and as their buffers change, so it is read again every
-    // second; a change under a millisecond is left alone, so playout does not jitter with the sinks'
-    // buffer levels.
-    private void ApplyAudioOutputOffset()
-    {
-        TimeSpan offset = AudioOutputOffset
-            ?? (_endpoints.VideoSink?.OutputLatency ?? TimeSpan.Zero)
-                - (_endpoints.AudioSink?.OutputLatency ?? TimeSpan.Zero);
-        if ((offset - _playout.AudioOutputOffset).Duration() >= TimeSpan.FromMilliseconds(1))
-        {
-            _playout.AudioOutputOffset = offset;
-        }
-    }
+    private bool SendsPackedAlpha =>
+        _endpoints.VideoSource is not null
+        && _options.Alpha
+            is AlphaLayout.Layer
+                or AlphaLayout.PackSideBySide
+                or AlphaLayout.PackStacked;
 
     public Task StartAsync(CancellationToken cancellationToken = default)
     {
@@ -282,6 +260,24 @@ internal sealed partial class MediaSession : IMediaSession, IReceivedMediaConsum
         else
         {
             packet.Dispose();
+        }
+    }
+
+    private static bool Fits(VideoSize size, VideoSize most) =>
+        most.Width <= 0 || (size.Width <= most.Width && size.Height <= most.Height);
+
+    // The offset the playout uses: the application's, or the video sink's output latency less the audio
+    // sink's. Sinks report theirs once running and as their buffers change, so it is read again every
+    // second; a change under a millisecond is left alone, so playout does not jitter with the sinks'
+    // buffer levels.
+    private void ApplyAudioOutputOffset()
+    {
+        TimeSpan offset = AudioOutputOffset
+            ?? (_endpoints.VideoSink?.OutputLatency ?? TimeSpan.Zero)
+                - (_endpoints.AudioSink?.OutputLatency ?? TimeSpan.Zero);
+        if ((offset - _playout.AudioOutputOffset).Duration() >= TimeSpan.FromMilliseconds(1))
+        {
+            _playout.AudioOutputOffset = offset;
         }
     }
 
@@ -518,19 +514,6 @@ internal sealed partial class MediaSession : IMediaSession, IReceivedMediaConsum
         _ = _transport.TrySendVideo(in frame, CaptureTime(frame.Timestamp), timing);
     }
 
-    // What a send transform passes on goes to the packetizer, with the encoded frame's send timing.
-    private sealed class TransformedVideo(MediaSession session) : IEncodedVideoConsumer
-    {
-        public FrameSendTiming? Timing { get; set; }
-
-        public void OnEncoded(in EncodedVideoFrame frame) =>
-            _ = session._transport.TrySendVideo(
-                in frame,
-                session.CaptureTime(frame.Timestamp),
-                Timing
-            );
-    }
-
     private void SendAudio(in EncodedAudioFrame frame) =>
         _ = _transport.TrySendAudio(in frame, CaptureTime(frame.Timestamp));
 
@@ -604,13 +587,6 @@ internal sealed partial class MediaSession : IMediaSession, IReceivedMediaConsum
             : [AlphaLayout.PackStacked, AlphaLayout.PackSideBySide];
     }
 
-    private bool SendsPackedAlpha =>
-        _endpoints.VideoSource is not null
-        && _options.Alpha
-            is AlphaLayout.Layer
-                or AlphaLayout.PackSideBySide
-                or AlphaLayout.PackStacked;
-
     private bool HardwareEncodes(VideoCodecId codec) =>
         _services.Codecs.QueryVideoEncoder(new VideoCodecFormat(codec), device: null)
             is { IsHardwareAccelerated: true };
@@ -633,9 +609,6 @@ internal sealed partial class MediaSession : IMediaSession, IReceivedMediaConsum
                 .Codecs.QueryVideoEncoder(new VideoCodecFormat(codec), device: null)
                 ?.MaximumSize
         );
-
-    private static bool Fits(VideoSize size, VideoSize most) =>
-        most.Width <= 0 || (size.Width <= most.Width && size.Height <= most.Height);
 
     private void OnStateChanged(TransportState state)
     {
@@ -740,4 +713,17 @@ internal sealed partial class MediaSession : IMediaSession, IReceivedMediaConsum
 
     [LoggerMessage(2111, LogLevel.Information, "Media session stopped.")]
     private partial void LogStopped();
+
+    // What a send transform passes on goes to the packetizer, with the encoded frame's send timing.
+    private sealed class TransformedVideo(MediaSession session) : IEncodedVideoConsumer
+    {
+        public FrameSendTiming? Timing { get; set; }
+
+        public void OnEncoded(in EncodedVideoFrame frame) =>
+            _ = session._transport.TrySendVideo(
+                in frame,
+                session.CaptureTime(frame.Timestamp),
+                Timing
+            );
+    }
 }

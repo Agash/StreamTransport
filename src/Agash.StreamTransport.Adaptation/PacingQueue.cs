@@ -1,10 +1,5 @@
 namespace Agash.StreamTransport.Adaptation;
 
-/// <summary>What the pacer does next: send a packet, wait, or wait for packets.</summary>
-/// <param name="Packet">The packet to send now, if one may go.</param>
-/// <param name="Wait">How long until the next packet may go, when none may go now; null when the queue is empty.</param>
-internal readonly record struct PacingStep(PacedPacket? Packet, TimeSpan? Wait);
-
 /// <summary>
 /// The pacing decisions, apart from threads and clocks: every call is given the time, so tests step it
 /// directly. Audio goes first and never waits, and may drive the budget negative. The other classes wait
@@ -65,6 +60,33 @@ internal sealed class PacingQueue
         }
 
         return now - oldest;
+    }
+
+    /// <summary>How long the oldest packet of a class has waited.</summary>
+    /// <param name="trafficClass">The class; audio never waits.</param>
+    /// <param name="now">The time on the pacer's clock.</param>
+    /// <returns>The wait, or zero when none waits.</returns>
+    public TimeSpan QueueDelay(TrafficClass trafficClass, TimeSpan now) =>
+        trafficClass != TrafficClass.Audio
+        && _paced[(int)trafficClass - 1].TryPeek(out (PacedPacket Packet, TimeSpan Enqueued) oldest)
+            ? now - oldest.Enqueued
+            : TimeSpan.Zero;
+
+    /// <summary>Gives back the budget of a packet that was not sent after all.</summary>
+    /// <param name="packet">The packet.</param>
+    public void Refund(PacedPacket packet) => _budgetBytes += Cost(packet);
+
+    /// <summary>Takes every waiting packet of a class, for returning their buffers.</summary>
+    /// <param name="trafficClass">The class.</param>
+    /// <returns>The packets.</returns>
+    public IEnumerable<PacedPacket> Take(TrafficClass trafficClass)
+    {
+        Queue<(PacedPacket Packet, TimeSpan Enqueued)> queue = _paced[(int)trafficClass - 1];
+        while (queue.TryDequeue(out (PacedPacket Packet, TimeSpan) next))
+        {
+            _pacedBytes -= Cost(next.Packet);
+            yield return next.Packet;
+        }
     }
 
     public void Enqueue(PacedPacket packet, TimeSpan now)

@@ -10,6 +10,10 @@ namespace Agash.StreamTransport.Codecs.FFmpeg;
 // that drifts between FFmpeg releases fails the encoder's open.
 internal static class EncoderSettings
 {
+    // Frames between keyframes when the configuration asks for none: long enough never to matter,
+    // since receivers ask for keyframes when they need them.
+    public const int NoKeyframeInterval = 600 * 60;
+
     // The rate-control buffer, in seconds of the target bit rate. A shallow buffer keeps latency low
     // because the encoder cannot run ahead of the budget; a deep one rides out a varying uplink.
     public static double BufferSeconds(EncodeTuning tuning) =>
@@ -19,10 +23,6 @@ internal static class EncoderSettings
             EncodeTuning.LossResilient => 1.5,
             _ => 0.5,
         };
-
-    // Frames between keyframes when the configuration asks for none: long enough never to matter,
-    // since receivers ask for keyframes when they need them.
-    public const int NoKeyframeInterval = 600 * 60;
 
     public static int GopSize(TimeSpan keyframeInterval, double framesPerSecond)
     {
@@ -83,10 +83,7 @@ internal static class EncoderSettings
             ),
             // realtime encodes at least as fast as capture. VideoToolbox's constant_bit_rate is not
             // supported for HEVC, so the ceiling comes from the rate-control buffer instead.
-            "h264_videotoolbox" or "hevc_videotoolbox" => Options(
-                ("realtime", "1"),
-                ("prio_speed", "1")
-            ),
+            "h264_videotoolbox" or "hevc_videotoolbox" => Options(("realtime", "1")),
             "h264_mf" or "hevc_mf" or "av1_mf" => Options(
                 ("rate_control", "cbr"),
                 ("scenario", screen ? "display_remoting" : "video_conference")
@@ -141,11 +138,13 @@ internal static class EncoderSettings
 
     // The options that make an encoder code the frames' alpha as the codec's alpha layer, or null when it
     // cannot. VideoToolbox codes H.265 with an alpha layer from BGRA when given an alpha quality; edges
-    // of a keyed or rendered subject want it high. Other FFmpeg encoders take BGRA but drop its alpha.
+    // of a keyed or rendered subject want it high. It codes one without its low-latency mode, which is
+    // tuned for speed and refuses the option, so speed is asked for here. Other FFmpeg encoders take BGRA
+    // but drop its alpha.
     public static ImmutableDictionary<string, string>? AlphaLayerOptions(string encoder) =>
         encoder switch
         {
-            "hevc_videotoolbox" => Options(("alpha_quality", "0.9")),
+            "hevc_videotoolbox" => Options(("alpha_quality", "0.9"), ("prio_speed", "1")),
             _ => null,
         };
 
@@ -153,6 +152,16 @@ internal static class EncoderSettings
     // cannot create an HEVC-with-alpha session in low-latency mode (kVTParameterErr); without it, with no
     // B-frames and in real time, it still outputs each frame as it is encoded.
     public static bool LowDelayWithAlphaLayer(string encoder) => encoder != "hevc_videotoolbox";
+
+    public static string Describe(ImmutableDictionary<string, string> options) =>
+        string.Join(
+            ' ',
+            options
+                .OrderBy(static o => o.Key, StringComparer.Ordinal)
+                .Select(static o =>
+                    string.Create(CultureInfo.InvariantCulture, $"{o.Key}={o.Value}")
+                )
+        );
 
     private static ImmutableDictionary<string, string> Options(
         params ReadOnlySpan<(string Key, string Value)> options
@@ -169,14 +178,4 @@ internal static class EncoderSettings
 
         return builder.ToImmutable();
     }
-
-    public static string Describe(ImmutableDictionary<string, string> options) =>
-        string.Join(
-            ' ',
-            options
-                .OrderBy(static o => o.Key, StringComparer.Ordinal)
-                .Select(static o =>
-                    string.Create(CultureInfo.InvariantCulture, $"{o.Key}={o.Value}")
-                )
-        );
 }

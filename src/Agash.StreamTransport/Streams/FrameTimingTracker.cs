@@ -11,9 +11,9 @@ namespace Agash.StreamTransport.Streams;
 /// </summary>
 internal sealed class FrameTimingTracker
 {
-    private static readonly TimeSpan TimerInterval = TimeSpan.FromMilliseconds(200);
     private const int OutlierPercent = 500;
     private const int MaxPending = 150;
+    private static readonly TimeSpan TimerInterval = TimeSpan.FromMilliseconds(200);
 
     private readonly Lock _gate = new();
     private readonly Dictionary<MediaTime, MediaTime> _starts = [];

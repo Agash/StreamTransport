@@ -127,7 +127,7 @@ public sealed partial class MediaDevices
 
     /// <summary>
     /// Opens a video input by spec: <c>provider:name</c>, <c>provider</c> for its first input, <c>name</c>
-    /// for the first input of that name or id, or a kind (<c>camera</c>, <c>application</c>, ...) for the
+    /// for the first input of that name, published name or id, or a kind (<c>camera</c>, <c>application</c>, ...) for the
     /// first input of it. An empty name part matches the provider's first input.
     /// </summary>
     /// <param name="spec">Which input.</param>
@@ -162,7 +162,10 @@ public sealed partial class MediaDevices
             VideoInputInfo? input = chosen is { } first
                 // A fallback provider must have the same input.
                 ? inputs.FirstOrDefault(i => Same(i, first))
-                : inputs.FirstOrDefault(i => Matches(i.Id, i.Name, i.Kind, name, kind));
+                : inputs.FirstOrDefault(i =>
+                    Matches(i.Id, i.Name, i.Kind, name, kind)
+                    || (i.PublishedName is { } published && Is(published, name!))
+                );
             if (input is null)
             {
                 continue;
@@ -306,38 +309,6 @@ public sealed partial class MediaDevices
         return await chosen.CreateAsync(name, cancellationToken).ConfigureAwait(false);
     }
 
-    private async ValueTask<ImmutableArray<VideoInputInfo>> EnumerateAsync(
-        IVideoInputProvider provider,
-        CancellationToken cancellationToken
-    )
-    {
-        try
-        {
-            return await provider.GetInputsAsync(cancellationToken).ConfigureAwait(false);
-        }
-        catch (Exception exception) when (IsEnumerationFailure(exception))
-        {
-            LogEnumerationFailed(exception, provider.Name);
-            return [];
-        }
-    }
-
-    private async ValueTask<ImmutableArray<AudioInputInfo>> EnumerateAsync(
-        IAudioInputProvider provider,
-        CancellationToken cancellationToken
-    )
-    {
-        try
-        {
-            return await provider.GetInputsAsync(cancellationToken).ConfigureAwait(false);
-        }
-        catch (Exception exception) when (IsEnumerationFailure(exception))
-        {
-            LogEnumerationFailed(exception, provider.Name);
-            return [];
-        }
-    }
-
     // provider:name, provider, or name; a leading part is a provider only when one is registered by it.
     private static (string? Provider, string? Name) Split(
         string spec,
@@ -399,6 +370,38 @@ public sealed partial class MediaDevices
     private static bool IsEnumerationFailure(Exception exception) =>
         IsOpenFailure(exception)
         || exception is DllNotFoundException or EntryPointNotFoundException;
+
+    private async ValueTask<ImmutableArray<VideoInputInfo>> EnumerateAsync(
+        IVideoInputProvider provider,
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            return await provider.GetInputsAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (IsEnumerationFailure(exception))
+        {
+            LogEnumerationFailed(exception, provider.Name);
+            return [];
+        }
+    }
+
+    private async ValueTask<ImmutableArray<AudioInputInfo>> EnumerateAsync(
+        IAudioInputProvider provider,
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            return await provider.GetInputsAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (IsEnumerationFailure(exception))
+        {
+            LogEnumerationFailed(exception, provider.Name);
+            return [];
+        }
+    }
 
     [LoggerMessage(2900, LogLevel.Information, "Opened {Input} through {Provider}: {Mode}.")]
     private partial void LogOpened(string input, string provider, string mode);

@@ -128,11 +128,10 @@ internal abstract class TurnConnection : IDisposable
 
     private sealed class StreamTurnConnection(Stream stream) : TurnConnection
     {
-        private readonly SemaphoreSlim _writer = new(1, 1);
-        private readonly byte[] _frame = new byte[4 + 65535 + 3];
-
         // RFC 8656 section 12.5's padding to a multiple of four: at most three zero bytes.
         private static readonly byte[] Padding = new byte[3];
+        private readonly SemaphoreSlim _writer = new(1, 1);
+        private readonly byte[] _frame = new byte[4 + 65535 + 3];
 
         public override bool IsReliable => true;
 

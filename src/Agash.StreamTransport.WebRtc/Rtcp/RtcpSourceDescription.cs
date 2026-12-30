@@ -4,11 +4,6 @@ using Agash.StreamTransport.WebRtc.Rtp;
 
 namespace Agash.StreamTransport.WebRtc.Rtcp;
 
-/// <summary>One source an SDES packet describes, with the media section it sends for, when it names one.</summary>
-/// <param name="Ssrc">The source.</param>
-/// <param name="Mid">Its section's identification-tag (RFC 9143 section 15.1), or default for none.</param>
-public readonly record struct SdesSource(uint Ssrc, RtpMid Mid = default);
-
 /// <summary>
 /// RTCP source description and goodbye packets (RFC 3550 sections 6.5 and 6.6): every compound report
 /// carries the sender's CNAME, with the MID of the section each source sends for (RFC 9143 section 15.1),

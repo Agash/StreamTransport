@@ -16,6 +16,10 @@ public sealed partial class PeerConnection
     private readonly Lock _breakerGate = new();
     private readonly Dictionary<uint, StreamBreaker> _breakers = [];
 
+    // Why the breaker opened, and the ICE path confirmations then.
+    private CircuitBreakerReason _openReason;
+    private long _confirmationsAtOpen;
+
     /// <summary>Raised when the connection's circuit breaker state changes, with the reason.</summary>
     public event Action<CircuitBreakerState, CircuitBreakerReason>? CircuitBreakerChanged;
 
@@ -25,6 +29,8 @@ public sealed partial class PeerConnection
     /// <see cref="TryResumeTransmission"/>.
     /// </summary>
     public CircuitBreakerState CircuitBreakerState { get; private set; }
+
+    private bool TransmissionCeased => CircuitBreakerState == CircuitBreakerState.Open;
 
     /// <summary>
     /// Resumes media after the circuit breaker opened, when the application has reason to think the problem
@@ -50,11 +56,23 @@ public sealed partial class PeerConnection
         return true;
     }
 
-    private bool TransmissionCeased => CircuitBreakerState == CircuitBreakerState.Open;
+    [LoggerMessage(
+        EventId = 1159,
+        Level = LogLevel.Warning,
+        Message = "Circuit breaker {State}: {Reason}"
+    )]
+    private static partial void LogCircuitBreaker(
+        ILogger logger,
+        CircuitBreakerState state,
+        CircuitBreakerReason reason
+    );
 
-    // Why the breaker opened, and the ICE path confirmations then.
-    private CircuitBreakerReason _openReason;
-    private long _confirmationsAtOpen;
+    [LoggerMessage(
+        EventId = 1179,
+        Level = LogLevel.Information,
+        Message = "Media resumed: ICE shows the path carries packets both ways again"
+    )]
+    private static partial void LogResumedOnPath(ILogger logger);
 
     private void ResumeIfPathConfirmed()
     {
@@ -244,22 +262,4 @@ public sealed partial class PeerConnection
 
         public long Packets { get; set; }
     }
-
-    [LoggerMessage(
-        EventId = 1159,
-        Level = LogLevel.Warning,
-        Message = "Circuit breaker {State}: {Reason}"
-    )]
-    private static partial void LogCircuitBreaker(
-        ILogger logger,
-        CircuitBreakerState state,
-        CircuitBreakerReason reason
-    );
-
-    [LoggerMessage(
-        EventId = 1179,
-        Level = LogLevel.Information,
-        Message = "Media resumed: ICE shows the path carries packets both ways again"
-    )]
-    private static partial void LogResumedOnPath(ILogger logger);
 }

@@ -3,7 +3,6 @@ using Agash.StreamTransport.Media;
 using Agash.StreamTransport.Tests;
 using Agash.StreamTransport.WebRtc.Transport;
 using Microsoft.Extensions.DependencyInjection;
-using Windows.Win32.Graphics.Dxgi.Common;
 
 namespace Agash.StreamTransport.Windows.Tests;
 
@@ -35,7 +34,12 @@ public sealed class GpuAlphaSessionTests
             }
         }
 
-        nint texture = gpu.Upload(DXGI_FORMAT.DXGI_FORMAT_B8G8R8A8_UNORM, Width, Height, pixels);
+        D3D12Image texture = gpu.Upload(
+            DXGI_FORMAT.DXGI_FORMAT_B8G8R8A8_UNORM,
+            Width,
+            Height,
+            pixels
+        );
         ServiceCollection services = new();
         services.AddSingleton<Microsoft.Extensions.Logging.ILoggerFactory>(
             new ConsoleLogs(Microsoft.Extensions.Logging.LogLevel.Warning)
@@ -55,7 +59,7 @@ public sealed class GpuAlphaSessionTests
         await using (offer)
         await using (answer)
         {
-            using TextureSource source = new(texture, gpu.Adapter);
+            using TextureSource source = new(texture);
             await using IMediaSession sender = factory.Create(
                 offer,
                 MediaSessionRole.Offerer,
@@ -98,9 +102,7 @@ public sealed class GpuAlphaSessionTests
     }
 
     // One texture of colour over an alpha ramp, pushed as a frame every 33 ms.
-    private sealed class TextureSource(nint texture, GpuIdentity adapter)
-        : IVideoSource,
-            IDisposable
+    private sealed class TextureSource(D3D12Image texture) : IVideoSource, IDisposable
     {
         private readonly CancellationTokenSource _stop = new();
 
@@ -121,7 +123,7 @@ public sealed class GpuAlphaSessionTests
                 {
                     consumer.OnFrame(
                         new VideoFrame(
-                            new VideoStorage(new D3D12Image(texture, 0, adapter)),
+                            new VideoStorage(texture),
                             new VideoFormat(PixelFormat.Bgra, Width, Height),
                             MediaTimestamp.Captured(MediaClock.System.Now),
                             color: VideoColor.Srgb,

@@ -67,7 +67,6 @@ public sealed partial class ScreamCongestionController : ICongestionController
 
     private readonly ScreamOptions _options;
     private readonly ILogger _logger;
-    private double _lastStateLog = double.NegativeInfinity;
     private readonly double _virtualRtt;
     private readonly double _qdelayTargetLo;
     private readonly double _qdelayTargetHi;
@@ -76,6 +75,7 @@ public sealed partial class ScreamCongestionController : ICongestionController
 
     // The normalised queue delays, oldest first from _qdelayNormNext once full.
     private readonly double[] _qdelayNorm = new double[QdelayNormHistory];
+    private double _lastStateLog = double.NegativeInfinity;
     private int _qdelayNormCount;
     private int _qdelayNormNext;
 
@@ -112,6 +112,7 @@ public sealed partial class ScreamCongestionController : ICongestionController
     private double _qdelayTarget;
     private double _lastCongestionDetected;
     private double _lastReaction;
+    private double _lastLossReaction;
     private double _maxPolicedRefWnd;
 
     // ECN response.
@@ -163,9 +164,6 @@ public sealed partial class ScreamCongestionController : ICongestionController
     }
 
     /// <inheritdoc/>
-    public void OnPathChanged(TimeSpan? roundTrip, TimeSpan now) => Initialize(roundTrip);
-
-    /// <inheritdoc/>
     public CapacityEstimate Current { get; private set; }
 
     /// <inheritdoc/>
@@ -183,6 +181,20 @@ public sealed partial class ScreamCongestionController : ICongestionController
     /// </summary>
     public EcnMode EcnMode { get; private set; }
 
+    /// <summary>The reference window, bytes.</summary>
+    public double ReferenceWindow { get; private set; }
+
+    /// <summary>The bytes sent and not yet acknowledged.</summary>
+    public long BytesInFlight { get; private set; }
+
+    /// <summary>The queue delay target now; it rises from its floor only when loss-based flows compete.</summary>
+    public TimeSpan QueueDelayTarget => TimeSpan.FromSeconds(_qdelayTarget);
+
+    private double SmoothedRtt => _sRtt > 0 ? _sRtt : _virtualRtt;
+
+    /// <inheritdoc/>
+    public void OnPathChanged(TimeSpan? roundTrip, TimeSpan now) => Initialize(roundTrip);
+
     /// <inheritdoc/>
     public void UseEcn(EcnCodepoint codepoint)
     {
@@ -195,15 +207,6 @@ public sealed partial class ScreamCongestionController : ICongestionController
         };
         _classicScore = 0;
     }
-
-    /// <summary>The reference window, bytes.</summary>
-    public double ReferenceWindow { get; private set; }
-
-    /// <summary>The bytes sent and not yet acknowledged.</summary>
-    public long BytesInFlight { get; private set; }
-
-    /// <summary>The queue delay target now; it rises from its floor only when loss-based flows compete.</summary>
-    public TimeSpan QueueDelayTarget => TimeSpan.FromSeconds(_qdelayTarget);
 
     /// <inheritdoc/>
     public void OnPacketSent(in SentPacket packet)
@@ -352,8 +355,6 @@ public sealed partial class ScreamCongestionController : ICongestionController
         return Current;
     }
 
-    private double SmoothedRtt => _sRtt > 0 ? _sRtt : _virtualRtt;
-
     private static double Seconds(TimeSpan time) => time.TotalSeconds;
 
     // Section 4.1: everything up to the highest acknowledged unit leaves flight, lost units included.
@@ -478,7 +479,10 @@ public sealed partial class ScreamCongestionController : ICongestionController
         bool isCe = false;
         bool isVirtualCe = false;
         double l4sAlphaV = 0;
-        if (_lossDetected)
+        // Section 4.2.1: at most one reduction a smoothed round trip. The reactions to marks and delay may come
+        // each virtual round trip because they are scaled down for it; the one to loss is not, so losses of
+        // the same round trip are one event, as in the reference implementation.
+        if (_lossDetected && t - _lastLossReaction >= SmoothedRtt)
         {
             // Section 4.5.2: back off only for loss above link-layer noise, or with a queue behind it.
             isLoss = _lossRate > _options.LossRateThreshold || _qdelayAvg > _qdelayTarget / 4;
@@ -523,6 +527,7 @@ public sealed partial class ScreamCongestionController : ICongestionController
         if (isLoss)
         {
             ReferenceWindow *= _options.LossBeta;
+            _lastLossReaction = t;
         }
 
         if (isCe)
@@ -845,6 +850,7 @@ public sealed partial class ScreamCongestionController : ICongestionController
         _refWndIUpdateAllowed = true;
         _lastCongestionDetected = double.NegativeInfinity;
         _lastReaction = 0;
+        _lastLossReaction = double.NegativeInfinity;
         _maxPolicedRefWnd = double.PositiveInfinity;
         _classicScore = 0;
         _sRtt = 0;

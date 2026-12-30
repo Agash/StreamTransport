@@ -6,6 +6,16 @@ namespace Agash.StreamTransport.Codecs.FFmpeg;
 // Translations between the Media model and FFmpeg's names for the same things.
 internal static class Formats
 {
+    public static FF.PixelFormat Bgr0 { get; } = FF.PixelFormat.Parse("bgr0");
+
+    public static FF.PixelFormat Rgb0 { get; } = FF.PixelFormat.Parse("rgb0");
+
+    public static FF.PixelFormat Yuva420P { get; } = FF.PixelFormat.Parse("yuva420p");
+
+    public static FF.PixelFormat Yuyv422 { get; } = FF.PixelFormat.Parse("yuyv422");
+
+    public static FF.PixelFormat Uyvy422 { get; } = FF.PixelFormat.Parse("uyvy422");
+
     // Whether a storage exists on this operating system: DMA-BUFs on Linux, Direct3D on Windows,
     // IOSurfaces on macOS, memory everywhere.
     public static bool OnThisPlatform(VideoStorageKind storage) =>
@@ -54,16 +64,6 @@ internal static class Formats
         : format == Yuyv422 ? PixelFormat.Yuy2
         : format == Uyvy422 ? PixelFormat.Uyvy
         : null;
-
-    public static FF.PixelFormat Bgr0 { get; } = FF.PixelFormat.Parse("bgr0");
-
-    public static FF.PixelFormat Rgb0 { get; } = FF.PixelFormat.Parse("rgb0");
-
-    public static FF.PixelFormat Yuva420P { get; } = FF.PixelFormat.Parse("yuva420p");
-
-    public static FF.PixelFormat Yuyv422 { get; } = FF.PixelFormat.Parse("yuyv422");
-
-    public static FF.PixelFormat Uyvy422 { get; } = FF.PixelFormat.Parse("uyvy422");
 
     // The DXGI format a Direct3D surface pool holds for a Media format.
     public static FF.PixelFormat SurfaceSoftwareFormat(PixelFormat format) =>

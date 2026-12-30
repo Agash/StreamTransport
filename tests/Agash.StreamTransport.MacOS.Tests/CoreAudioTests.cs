@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using Agash.StreamTransport.MacOS.Audio;
 using Agash.StreamTransport.Media;
 
@@ -46,8 +45,9 @@ public sealed class CoreAudioTests
 
                 sink.OnFrame(
                     new AudioFrame(
-                        MemoryMarshal.AsBytes(samples.AsSpan()),
-                        CoreAudioSink.Format,
+                        samples,
+                        CoreAudioSink.Format.SampleRate,
+                        CoreAudioSink.Format.Channels,
                         MediaTimestamp.Captured(MediaClock.System.Now)
                     )
                 );

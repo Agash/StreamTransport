@@ -13,6 +13,10 @@ namespace Agash.StreamTransport;
 /// </summary>
 public sealed partial class MediaCodecRegistry
 {
+    // What a decoder of an alpha layer is asked to produce: frames with alpha, in memory.
+    private static readonly VideoConstraints AlphaOutput = VideoConstraints.Cpu(
+        PixelFormat.Yuva420
+    );
     private readonly ImmutableArray<IVideoEncoderFactory> _videoEncoders;
     private readonly ImmutableArray<IVideoDecoderFactory> _videoDecoders;
     private readonly ImmutableArray<IVideoProcessorFactory> _videoProcessors;
@@ -83,11 +87,6 @@ public sealed partial class MediaCodecRegistry
             factory.QueryCapabilities(new VideoCodecFormat(codec), AlphaOutput)
                 is { DecodesAlphaLayer: true }
         );
-
-    // What a decoder of an alpha layer is asked to produce: frames with alpha, in memory.
-    private static readonly VideoConstraints AlphaOutput = VideoConstraints.Cpu(
-        PixelFormat.Yuva420
-    );
 
     /// <summary>What the best encoder for a format would take, without making one.</summary>
     /// <param name="format">The codec format.</param>
@@ -169,30 +168,6 @@ public sealed partial class MediaCodecRegistry
         return false;
     }
 
-    // The encoders for a format, best first: those that take frames on the GPU ahead of those that take
-    // only system memory, so a GPU source's frames stay on the GPU whenever an encoder can take them; then
-    // those that change rate while running, since one that cannot is reopened at each change of the
-    // congestion controller's target, which stalls it for tens of milliseconds, forces a keyframe and
-    // drops frames; and by rank within each.
-    private IEnumerable<(IVideoEncoderFactory Factory, VideoEncoderInfo Info)> Encoders(
-        VideoCodecFormat format,
-        GpuIdentity? device
-    ) =>
-        // A factory's first answer opens encoders to find out (hundreds of milliseconds to seconds each,
-        // for each driver stack), so the factories are asked at once; each caches its answer.
-        _videoEncoders
-            .AsParallel()
-            .AsOrdered()
-            .WithDegreeOfParallelism(Math.Max(1, _videoEncoders.Length))
-            .Select(factory => (Factory: factory, Info: factory.QueryCapabilities(format, device)))
-            .ToArray()
-            .Where(static e => e.Info is not null)
-            .Select(static e => (e.Factory, Info: e.Info!))
-            .OrderBy(static e =>
-                e.Info.Input.Storages.Any(static s => s != VideoStorageKind.Cpu) ? 0 : 1
-            )
-            .ThenByDescending(static e => e.Info.RateChange);
-
     /// <summary>Makes the best decoder that opens for a format and what its consumer accepts.</summary>
     /// <param name="format">The codec format.</param>
     /// <param name="output">What the consumer of decoded frames accepts.</param>
@@ -242,6 +217,27 @@ public sealed partial class MediaCodecRegistry
         return false;
     }
 
+    /// <summary>What the best processor would make of a stream, without making one.</summary>
+    /// <param name="input">The frames it is fed.</param>
+    /// <param name="processing">What is asked of it.</param>
+    /// <returns>The best processor's information, or null when no single one does it.</returns>
+    public VideoProcessorInfo? QueryVideoProcessor(
+        VideoStreamDescription input,
+        VideoProcessing processing
+    )
+    {
+        ArgumentNullException.ThrowIfNull(processing);
+        foreach (IVideoProcessorFactory factory in _videoProcessors)
+        {
+            if (factory.QueryCapabilities(input, processing) is { } info)
+            {
+                return info;
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>Makes the best processor that opens for a stream and a request.</summary>
     /// <param name="input">The frames it will be fed.</param>
     /// <param name="processing">What to turn them into.</param>
@@ -273,41 +269,29 @@ public sealed partial class MediaCodecRegistry
             }
         }
 
-        // No one processor does it: two, through a picture in memory. The first converts (and packs or
-        // unpacks alpha) to a format the second takes on to the output: a software decoder's frames
-        // reaching a GPU sink are converted in memory and uploaded.
+        // No one processor does it: two. A GPU packs alpha from RGB, so a picture of its own in another
+        // format, which is an opaque one, becomes RGB there first.
+        if (processing.Alpha.IsPacked() && input.Storage != VideoStorageKind.Cpu)
+        {
+            VideoConstraints there = new([input.Storage], [PixelFormat.Bgra], input.Device);
+            if (TryChain(input, new VideoProcessing(there), processing, out processor))
+            {
+                return true;
+            }
+        }
+
+        // Otherwise through a picture in memory. The first converts (and packs or unpacks alpha) to a
+        // format the second takes on to the output: a software decoder's frames reaching a GPU sink are
+        // converted in memory and uploaded.
+        VideoProcessing onward = new(processing.Output, Color: processing.Color);
         foreach (
             PixelFormat between in (PixelFormat[])
                 [PixelFormat.Bgra, PixelFormat.Rgba, PixelFormat.Nv12]
         )
         {
             VideoProcessing first = processing with { Output = VideoConstraints.Cpu(between) };
-            if (FirstProcessor(input, first) is not { } head)
+            if (TryChain(input, first, onward, out processor))
             {
-                continue;
-            }
-
-            if (
-                FirstProcessor(
-                    head.Output,
-                    new VideoProcessing(processing.Output, Color: processing.Color)
-                )
-                is null
-            )
-            {
-                continue;
-            }
-
-            if (
-                TryCreateVideoProcessor(input, first, out IVideoProcessor? converter)
-                && TryCreateVideoProcessor(
-                    head.Output,
-                    new VideoProcessing(processing.Output, Color: processing.Color),
-                    out IVideoProcessor? onward
-                )
-            )
-            {
-                processor = new ChainedVideoProcessor(converter, onward);
                 return true;
             }
         }
@@ -316,20 +300,32 @@ public sealed partial class MediaCodecRegistry
         return false;
     }
 
-    private VideoProcessorInfo? FirstProcessor(
+    // Two processors in a row, when one of each does its part.
+    private bool TryChain(
         VideoStreamDescription input,
-        VideoProcessing processing
+        VideoProcessing first,
+        VideoProcessing second,
+        [NotNullWhen(true)] out IVideoProcessor? processor
     )
     {
-        foreach (IVideoProcessorFactory factory in _videoProcessors)
+        processor = null;
+        if (
+            QueryVideoProcessor(input, first) is not { } head
+            || QueryVideoProcessor(head.Output, second) is null
+            || !TryCreateVideoProcessor(input, first, out IVideoProcessor? converter)
+        )
         {
-            if (factory.QueryCapabilities(input, processing) is { } info)
-            {
-                return info;
-            }
+            return false;
         }
 
-        return null;
+        if (!TryCreateVideoProcessor(head.Output, second, out IVideoProcessor? onward))
+        {
+            converter.Dispose();
+            return false;
+        }
+
+        processor = new ChainedVideoProcessor(converter, onward);
+        return true;
     }
 
     /// <summary>What the best audio encoder for a format would take, without making one.</summary>
@@ -417,6 +413,30 @@ public sealed partial class MediaCodecRegistry
         decoder = null;
         return false;
     }
+
+    // The encoders for a format, best first: those that take frames on the GPU ahead of those that take
+    // only system memory, so a GPU source's frames stay on the GPU whenever an encoder can take them; then
+    // those that change rate while running, since one that cannot is reopened at each change of the
+    // congestion controller's target, which stalls it for tens of milliseconds, forces a keyframe and
+    // drops frames; and by rank within each.
+    private IEnumerable<(IVideoEncoderFactory Factory, VideoEncoderInfo Info)> Encoders(
+        VideoCodecFormat format,
+        GpuIdentity? device
+    ) =>
+        // A factory's first answer opens encoders to find out (hundreds of milliseconds to seconds each,
+        // for each driver stack), so the factories are asked at once; each caches its answer.
+        _videoEncoders
+            .AsParallel()
+            .AsOrdered()
+            .WithDegreeOfParallelism(Math.Max(1, _videoEncoders.Length))
+            .Select(factory => (Factory: factory, Info: factory.QueryCapabilities(format, device)))
+            .ToArray()
+            .Where(static e => e.Info is not null)
+            .Select(static e => (e.Factory, Info: e.Info!))
+            .OrderBy(static e =>
+                e.Info.Input.Storages.Any(static s => s != VideoStorageKind.Cpu) ? 0 : 1
+            )
+            .ThenByDescending(static e => e.Info.RateChange);
 
     [LoggerMessage(2000, LogLevel.Information, "Encoding {Codec} at {Size} with {Implementation}.")]
     private partial void LogVideoEncoder(string implementation, VideoCodecId codec, VideoSize size);

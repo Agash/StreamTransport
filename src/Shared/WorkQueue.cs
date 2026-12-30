@@ -13,6 +13,18 @@ internal sealed class WorkQueue<T>
     private readonly WakeSignal _arrived = new();
     private bool _completed;
 
+    /// <summary>Whether the queue was completed and all its work taken: the loop ends then.</summary>
+    public bool IsFinished
+    {
+        get
+        {
+            lock (_items)
+            {
+                return _completed && _items.Count == 0;
+            }
+        }
+    }
+
     /// <summary>Queues work, unless the queue has been completed.</summary>
     /// <param name="item">The work.</param>
     /// <returns>False once completed; the caller keeps the work then.</returns>
@@ -40,18 +52,6 @@ internal sealed class WorkQueue<T>
         lock (_items)
         {
             return _items.TryDequeue(out item!);
-        }
-    }
-
-    /// <summary>Whether the queue was completed and all its work taken: the loop ends then.</summary>
-    public bool IsFinished
-    {
-        get
-        {
-            lock (_items)
-            {
-                return _completed && _items.Count == 0;
-            }
         }
     }
 

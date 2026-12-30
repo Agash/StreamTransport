@@ -8,53 +8,6 @@ using Microsoft.Extensions.Logging;
 
 namespace Agash.StreamTransport.WebRtc.Ice;
 
-/// <summary>A datagram the state machine wants sent.</summary>
-/// <param name="Local">The local endpoint to send from, by the handle it was added with.</param>
-/// <param name="Destination">Where to send it.</param>
-/// <param name="Buffer">The buffer the datagram is in, from its start.</param>
-/// <param name="Length">The datagram's length.</param>
-/// <param name="Pooled">Whether the buffer was rented and goes back to the pool once sent.</param>
-internal readonly record struct IceTransmit(
-    int Local,
-    IPEndPoint Destination,
-    byte[] Buffer,
-    int Length,
-    bool Pooled
-)
-{
-    /// <summary>The datagram.</summary>
-    public ReadOnlyMemory<byte> Data => Buffer.AsMemory(0, Length);
-
-    /// <summary>A datagram the sender owns for retransmission; the agent leaves it alone.</summary>
-    /// <param name="local">The local socket.</param>
-    /// <param name="destination">Where it goes.</param>
-    /// <param name="message">The datagram, exactly.</param>
-    /// <returns>The transmit.</returns>
-    public static IceTransmit Owned(int local, IPEndPoint destination, byte[] message) =>
-        new(local, destination, message, message.Length, Pooled: false);
-
-    /// <summary>
-    /// A datagram written into a buffer rented from <see cref="ArrayPool{T}.Shared"/>; the agent returns it
-    /// once it is sent.
-    /// </summary>
-    /// <param name="local">The local socket.</param>
-    /// <param name="destination">Where it goes.</param>
-    /// <param name="rented">The rented buffer.</param>
-    /// <param name="length">The datagram's length in it.</param>
-    /// <returns>The transmit.</returns>
-    public static IceTransmit Rented(
-        int local,
-        IPEndPoint destination,
-        byte[] rented,
-        int length
-    ) => new(local, destination, rented, length, Pooled: true);
-}
-
-/// <summary>Something the state machine reports: a gathered candidate or a new state.</summary>
-/// <param name="Candidate">A local candidate to trickle, or null.</param>
-/// <param name="State">The new connection state, when <paramref name="Candidate"/> is null.</param>
-internal readonly record struct IceEvent(IceCandidate? Candidate, IceConnectionState State);
-
 /// <summary>
 /// A full-ICE agent (RFC 8445) with trickle (RFC 8838), consent freshness (RFC 7675) and hot standby,
 /// as a state machine with no sockets, threads or clock of its own. It is given datagrams and the time;
@@ -69,6 +22,8 @@ internal sealed partial class IceStateMachine
     // A valid pair stops being writable after this many unanswered pings over at least WriteTimeout, as
     // libwebrtc's ice_unwritable_min_checks and ice_unwritable_timeout.
     private const int UnwritableChecks = 5;
+    private const int GatherTransmits = 7;
+    private const int GatherFinalWait = 16;
 
     // A pair's round trip is stable after this many samples with at most one ping outstanding, as
     // libwebrtc's Connection::stable (RTT_RATIO + 1).
@@ -77,6 +32,20 @@ internal sealed partial class IceStateMachine
 
     // Equally ranked pairs switch only for this much less round trip, as libwebrtc's kMinImprovement.
     private static readonly TimeSpan MinimumRoundTripImprovement = TimeSpan.FromMilliseconds(10);
+
+    // RFC 8489 section 6.2.1: a request over UDP is sent again after RTO, doubling, up to Rc times, and given
+    // up Rm times RTO after the last.
+    private static readonly TimeSpan GatherRto = TimeSpan.FromMilliseconds(500);
+
+    // The attributes a connectivity check may carry (RFC 8445 section 7.1, RFC 8489, renomination).
+    private static readonly StunAttributeType[] UnderstoodInChecks =
+    [
+        StunAttributeType.Username,
+        StunAttributeType.MessageIntegrity,
+        StunAttributeType.MessageIntegritySha256,
+        StunAttributeType.Priority,
+        StunAttributeType.UseCandidate,
+    ];
 
     private readonly IceTimings _timings;
     private readonly WebRtcMetrics _metrics;
@@ -90,14 +59,9 @@ internal sealed partial class IceStateMachine
     // Checks awaiting their response, with when each was sent: a response times its pair's round trip.
     private readonly Dictionary<UInt128, (CandidatePair Pair, TimeSpan SentAt)> _inFlight = [];
     private readonly Dictionary<UInt128, GatherRequest> _gatherInFlight = [];
-
-    // RFC 8489 section 6.2.1: a request over UDP is sent again after RTO, doubling, up to Rc times, and given
-    // up Rm times RTO after the last.
-    private static readonly TimeSpan GatherRto = TimeSpan.FromMilliseconds(500);
-    private const int GatherTransmits = 7;
-    private const int GatherFinalWait = 16;
     private readonly Queue<IceTransmit> _transmits = new();
     private readonly Queue<IceEvent> _events = new();
+    private readonly Random _random;
     private byte[] _localPassword;
     private byte[] _localUfrag;
     private IceCredentials _remote;
@@ -112,7 +76,6 @@ internal sealed partial class IceStateMachine
     // peer last trickled a candidate, so failed pairs fail the agent only once it has gone quiet.
     private TimeSpan? _checkingSince;
     private bool _renomination;
-    private readonly Random _random;
 
     // Whether the selected pair was weak at the last look, and when it last became so.
     private bool _weak;
@@ -152,6 +115,15 @@ internal sealed partial class IceStateMachine
         _tieBreaker = BinaryPrimitives.ReadUInt64BigEndian(tieBreaker);
     }
 
+    private enum PairState
+    {
+        Frozen,
+        Waiting,
+        InProgress,
+        Succeeded,
+        Failed,
+    }
+
     public IceCredentials LocalCredentials { get; private set; }
 
     public IceConnectionState State { get; private set; } = IceConnectionState.New;
@@ -177,50 +149,6 @@ internal sealed partial class IceStateMachine
             : null;
 
     /// <summary>
-    /// Sets the peer's ICE credentials. New ones after the first come with an ICE restart, which restarts
-    /// this agent too and forgets the peer's old candidates (<see cref="Restart"/>).
-    /// </summary>
-    /// <param name="remote">The peer's credentials.</param>
-    public void SetRemoteCredentials(IceCredentials remote)
-    {
-        _remote = remote;
-        EncodeCheckCredentials();
-    }
-
-    private void EncodeCheckCredentials()
-    {
-        _remotePassword = _remote.Password is { Length: > 0 } password
-            ? Encoding.UTF8.GetBytes(password)
-            : [];
-        _checkUsername = _remote.UsernameFragment is { Length: > 0 }
-            ? Encoding.UTF8.GetBytes(
-                IceCredentials.CheckUsername(
-                    _remote.UsernameFragment,
-                    LocalCredentials.UsernameFragment
-                )
-            )
-            : [];
-    }
-
-    // A transaction ID (96 bits) as a dictionary key.
-    private static UInt128 Key(ReadOnlySpan<byte> transaction)
-    {
-        Span<byte> padded = stackalloc byte[16];
-        padded[..4].Clear();
-        transaction.CopyTo(padded[4..]);
-        return BinaryPrimitives.ReadUInt128BigEndian(padded);
-    }
-
-    /// <summary>
-    /// Sets the peer's ICE options. With renomination on both sides the controlling agent may nominate
-    /// another pair at any time; without it a pair is nominated once, and moving takes an ICE restart
-    /// (RFC 8445 section 8.1.1).
-    /// </summary>
-    /// <param name="remote">The peer's options.</param>
-    public void SetRemoteOptions(IceOptions remote) =>
-        _renomination = remote.HasFlag(IceOptions.Renomination);
-
-    /// <summary>
     /// Whether the agent can move media to another pair on its own: as the controlled agent it follows the
     /// controlling one; as the controlling agent before its first nomination or with renomination. When
     /// false, leaving the selected pair takes an ICE restart.
@@ -233,13 +161,35 @@ internal sealed partial class IceStateMachine
     /// </summary>
     public long PathConfirmations { get; private set; }
 
+    /// <summary>Server-reflexive queries still waiting for a response.</summary>
+    public int PendingGathers => _gatherInFlight.Count;
+
+    /// <summary>The agent's role now: the one it started with, or the one a role conflict settled on.</summary>
+    public IceRole Role { get; private set; }
+
     // Whether this agent may nominate now: always as the controlled agent, which never does; as the
     // controlling one before its first nomination succeeded, or at any time with renomination.
     private bool MayNominate => Role == IceRole.Controlled || _renomination || !_nominationDone;
 
-    // Numbers each nomination, so a controlled agent with renomination takes the latest whatever the order
-    // its checks arrive in.
-    private uint NextNomination() => _nominationNumber = (_nominationNumber % 0xFFFFFF) + 1;
+    /// <summary>
+    /// Sets the peer's ICE credentials. New ones after the first come with an ICE restart, which restarts
+    /// this agent too and forgets the peer's old candidates (<see cref="Restart"/>).
+    /// </summary>
+    /// <param name="remote">The peer's credentials.</param>
+    public void SetRemoteCredentials(IceCredentials remote)
+    {
+        _remote = remote;
+        EncodeCheckCredentials();
+    }
+
+    /// <summary>
+    /// Sets the peer's ICE options. With renomination on both sides the controlling agent may nominate
+    /// another pair at any time; without it a pair is nominated once, and moving takes an ICE restart
+    /// (RFC 8445 section 8.1.1).
+    /// </summary>
+    /// <param name="remote">The peer's options.</param>
+    public void SetRemoteOptions(IceOptions remote) =>
+        _renomination = remote.HasFlag(IceOptions.Renomination);
 
     /// <summary>
     /// The best valid pair on another local endpoint than the selected one, writable and answering its
@@ -272,9 +222,6 @@ internal sealed partial class IceStateMachine
 
         return best is null ? null : (best.Local.Handle, best.Remote.Endpoint);
     }
-
-    /// <summary>Server-reflexive queries still waiting for a response.</summary>
-    public int PendingGathers => _gatherInFlight.Count;
 
     public void AddStunServer(IPEndPoint server) => _stunServers.Add(server);
 
@@ -575,6 +522,67 @@ internal sealed partial class IceStateMachine
 
     public bool TryPollEvent(out IceEvent iceEvent) => _events.TryDequeue(out iceEvent);
 
+    /// <summary>
+    /// Takes a role, as when the peer is an ICE lite agent, which leaves the full agent controlling
+    /// (RFC 8445 section 6.1.1).
+    /// </summary>
+    /// <param name="role">The role.</param>
+    public void SetRole(IceRole role)
+    {
+        if (role == Role)
+        {
+            return;
+        }
+
+        Role = role;
+        foreach (CandidatePair pair in _pairs)
+        {
+            pair.Priority = PairPriority(pair.Local.Candidate, pair.Remote);
+        }
+
+        _pairs.Sort(static (a, b) => b.Priority.CompareTo(a.Priority));
+        LogRoleChanged(role);
+    }
+
+    // A transaction ID (96 bits) as a dictionary key.
+    private static UInt128 Key(ReadOnlySpan<byte> transaction)
+    {
+        Span<byte> padded = stackalloc byte[16];
+        padded[..4].Clear();
+        transaction.CopyTo(padded[4..]);
+        return BinaryPrimitives.ReadUInt128BigEndian(padded);
+    }
+
+    private static string Foundation(IceCandidateKind kind, IPAddress baseAddress) =>
+        $"{(int)kind}-{baseAddress}";
+
+    // How long ago something happened; forever when it never did.
+    private static TimeSpan Since(TimeSpan? at, TimeSpan now) =>
+        at is { } then ? now - then : TimeSpan.MaxValue;
+
+    private static bool IsWritable(CandidatePair pair, TimeSpan now) =>
+        pair.State == PairState.Succeeded
+        && !(pair.Unanswered >= UnwritableChecks && Since(pair.LastResponse, now) > WriteTimeout);
+
+    private void EncodeCheckCredentials()
+    {
+        _remotePassword = _remote.Password is { Length: > 0 } password
+            ? Encoding.UTF8.GetBytes(password)
+            : [];
+        _checkUsername = _remote.UsernameFragment is { Length: > 0 }
+            ? Encoding.UTF8.GetBytes(
+                IceCredentials.CheckUsername(
+                    _remote.UsernameFragment,
+                    LocalCredentials.UsernameFragment
+                )
+            )
+            : [];
+    }
+
+    // Numbers each nomination, so a controlled agent with renomination takes the latest whatever the order
+    // its checks arrive in.
+    private uint NextNomination() => _nominationNumber = (_nominationNumber % 0xFFFFFF) + 1;
+
     // Asks every STUN server the endpoint reaches for its server-reflexive address.
     private void QueryStunServers(LocalEndpoint local)
     {
@@ -607,13 +615,6 @@ internal sealed partial class IceStateMachine
             _transmits.Enqueue(IceTransmit.Owned(local.Handle, server, request));
         }
     }
-
-    private static string Foundation(IceCandidateKind kind, IPAddress baseAddress) =>
-        $"{(int)kind}-{baseAddress}";
-
-    // How long ago something happened; forever when it never did.
-    private static TimeSpan Since(TimeSpan? at, TimeSpan now) =>
-        at is { } then ? now - then : TimeSpan.MaxValue;
 
     private void Pair(LocalEndpoint local, IceCandidate remote)
     {
@@ -746,31 +747,6 @@ internal sealed partial class IceStateMachine
         pair.TriggeredCheck = true;
     }
 
-    /// <summary>The agent's role now: the one it started with, or the one a role conflict settled on.</summary>
-    public IceRole Role { get; private set; }
-
-    /// <summary>
-    /// Takes a role, as when the peer is an ICE lite agent, which leaves the full agent controlling
-    /// (RFC 8445 section 6.1.1).
-    /// </summary>
-    /// <param name="role">The role.</param>
-    public void SetRole(IceRole role)
-    {
-        if (role == Role)
-        {
-            return;
-        }
-
-        Role = role;
-        foreach (CandidatePair pair in _pairs)
-        {
-            pair.Priority = PairPriority(pair.Local.Candidate, pair.Remote);
-        }
-
-        _pairs.Sort(static (a, b) => b.Priority.CompareTo(a.Priority));
-        LogRoleChanged(role);
-    }
-
     // RFC 8445 section 7.3.1.1: both agents claiming one role is settled by the tie-breakers. The agent with
     // the larger one keeps the role it claims, and answers 487 when that is its own role; the other agent
     // takes the opposite role and carries on. True when this request is answered with 487.
@@ -805,16 +781,6 @@ internal sealed partial class IceStateMachine
 
         return true;
     }
-
-    // The attributes a connectivity check may carry (RFC 8445 section 7.1, RFC 8489, renomination).
-    private static readonly StunAttributeType[] UnderstoodInChecks =
-    [
-        StunAttributeType.Username,
-        StunAttributeType.MessageIntegrity,
-        StunAttributeType.MessageIntegritySha256,
-        StunAttributeType.Priority,
-        StunAttributeType.UseCandidate,
-    ];
 
     private void SendError(
         StunMessageReader stun,
@@ -1428,10 +1394,6 @@ internal sealed partial class IceStateMachine
         return Since(pair.LastReceived, now) <= window;
     }
 
-    private static bool IsWritable(CandidatePair pair, TimeSpan now) =>
-        pair.State == PairState.Succeeded
-        && !(pair.Unanswered >= UnwritableChecks && Since(pair.LastResponse, now) > WriteTimeout);
-
     // A request's USERNAME starts with our username fragment and a colon (RFC 8445 section 7.2.2).
     private bool IsOurUsername(ReadOnlySpan<byte> username) =>
         username.Length > _localUfrag.Length
@@ -1536,20 +1498,6 @@ internal sealed partial class IceStateMachine
                 IceTransmit.Owned(request.Local.Handle, request.Server, request.Message)
             );
         }
-    }
-
-    // A server-reflexive gather request: where it went, what it was, and its retransmissions.
-    private sealed class GatherRequest(LocalEndpoint local, IPEndPoint server, byte[] message)
-    {
-        public LocalEndpoint Local { get; } = local;
-
-        public IPEndPoint Server { get; } = server;
-
-        public byte[] Message { get; } = message;
-
-        public TimeSpan? SentAt { get; set; }
-
-        public int Transmits { get; set; } = 1;
     }
 
     // RFC 8445 section 8.1.2: the agent fails when every pair has failed and no more candidates are coming,
@@ -1658,16 +1606,53 @@ internal sealed partial class IceStateMachine
     )]
     private partial void LogRestart();
 
-    private sealed record LocalEndpoint(int Handle, IceCandidate Candidate);
+    [LoggerMessage(
+        EventId = 1139,
+        Level = LogLevel.Warning,
+        Message = "ICE failed: {Pairs} candidate pairs, {Reason}"
+    )]
+    private partial void LogFailedCore(int pairs, string reason);
 
-    private enum PairState
+    private void LogFailed(int pairs, bool ended) =>
+        LogFailedCore(
+            pairs,
+            ended
+                ? "every one failed after the peer's end-of-candidates"
+                : "every one failed and the PAC timer ran out waiting for more"
+        );
+
+    [LoggerMessage(
+        EventId = 1141,
+        Level = LogLevel.Debug,
+        Message = "ICE remote candidates ended after {Count} (RFC 8838 section 14)"
+    )]
+    private partial void LogRemoteCandidatesEnded(int count);
+
+    [LoggerMessage(
+        EventId = 1142,
+        Level = LogLevel.Debug,
+        Message = "ICE remote candidate {Kind} {Endpoint} came after end-of-candidates; ignored"
+    )]
+    private partial void LogCandidateAfterEnd(IceCandidateKind kind, IPEndPoint endpoint);
+
+    [LoggerMessage(EventId = 1140, Level = LogLevel.Information, Message = "ICE role is {Role}")]
+    private partial void LogRoleChanged(IceRole role);
+
+    // A server-reflexive gather request: where it went, what it was, and its retransmissions.
+    private sealed class GatherRequest(LocalEndpoint local, IPEndPoint server, byte[] message)
     {
-        Frozen,
-        Waiting,
-        InProgress,
-        Succeeded,
-        Failed,
+        public LocalEndpoint Local { get; } = local;
+
+        public IPEndPoint Server { get; } = server;
+
+        public byte[] Message { get; } = message;
+
+        public TimeSpan? SentAt { get; set; }
+
+        public int Transmits { get; set; } = 1;
     }
+
+    private sealed record LocalEndpoint(int Handle, IceCandidate Candidate);
 
     private sealed class CandidatePair(LocalEndpoint local, IceCandidate remote, ulong priority)
     {
@@ -1727,44 +1712,12 @@ internal sealed partial class IceStateMachine
         // weighs one to the estimate's three.
         public TimeSpan? RoundTrip { get; private set; }
 
+        public int Transmits { get; set; }
+
         public void NoteRoundTrip(TimeSpan sample)
         {
             RoundTrip = RoundTrip is { } smoothed ? ((smoothed * 3) + sample) / 4 : sample;
             RoundTripSamples++;
         }
-
-        public int Transmits { get; set; }
     }
-
-    [LoggerMessage(
-        EventId = 1139,
-        Level = LogLevel.Warning,
-        Message = "ICE failed: {Pairs} candidate pairs, {Reason}"
-    )]
-    private partial void LogFailedCore(int pairs, string reason);
-
-    private void LogFailed(int pairs, bool ended) =>
-        LogFailedCore(
-            pairs,
-            ended
-                ? "every one failed after the peer's end-of-candidates"
-                : "every one failed and the PAC timer ran out waiting for more"
-        );
-
-    [LoggerMessage(
-        EventId = 1141,
-        Level = LogLevel.Debug,
-        Message = "ICE remote candidates ended after {Count} (RFC 8838 section 14)"
-    )]
-    private partial void LogRemoteCandidatesEnded(int count);
-
-    [LoggerMessage(
-        EventId = 1142,
-        Level = LogLevel.Debug,
-        Message = "ICE remote candidate {Kind} {Endpoint} came after end-of-candidates; ignored"
-    )]
-    private partial void LogCandidateAfterEnd(IceCandidateKind kind, IPEndPoint endpoint);
-
-    [LoggerMessage(EventId = 1140, Level = LogLevel.Information, Message = "ICE role is {Role}")]
-    private partial void LogRoleChanged(IceRole role);
 }

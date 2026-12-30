@@ -19,6 +19,8 @@ layout(push_constant) uniform Parameters
     uint outHeight;
     uint unpack;       // 1: alpha comes from the right half's luma; 2: from the bottom half's
     uint swapRedBlue;  // 1: the output's memory is BGRA, written through an RGBA view
+    uvec2 origin;      // where the picture starts in the source planes, in luma samples; even both ways
+    uvec2 padding;
     vec4 lumaScale;    // x: offset subtracted from Y', y: scale after it, z: neutral chroma
     vec4 rowR;         // R = dot(vec3(Y, Cb, Cr), rowR.xyz) + rowR.w, on normalised Y, Cb, Cr
     vec4 rowG;
@@ -29,8 +31,10 @@ layout(push_constant) uniform Parameters
 vec2 chromaRow(uint x, uint r, uint last)
 {
     uint c = x / 2;
-    vec2 here = imageLoad(chroma, ivec2(c, r)).rg;
-    return (x & 1u) == 0u ? here : (here + imageLoad(chroma, ivec2(min(c + 1, last), r)).rg) * 0.5;
+    vec2 here = imageLoad(chroma, ivec2(uvec2(c, r) + p.origin / 2)).rg;
+    return (x & 1u) == 0u
+        ? here
+        : (here + imageLoad(chroma, ivec2(uvec2(min(c + 1, last), r) + p.origin / 2)).rg) * 0.5;
 }
 
 void main()
@@ -41,7 +45,7 @@ void main()
         return;
     }
 
-    float y = (imageLoad(luma, ivec2(id)).r - p.lumaScale.x) * p.lumaScale.y;
+    float y = (imageLoad(luma, ivec2(id + p.origin)).r - p.lumaScale.x) * p.lumaScale.y;
     uint lastColumn = (p.outWidth + 1) / 2 - 1;
     uint row = id.y / 2;
     uint other = (id.y & 1u) == 0u ? max(row, 1u) - 1 : min(row + 1, (p.outHeight + 1) / 2 - 1);
@@ -56,7 +60,7 @@ void main()
     if (p.unpack != 0)
     {
         ivec2 at = p.unpack == 1u ? ivec2(id.x + p.outWidth, id.y) : ivec2(id.x, id.y + p.outHeight);
-        float a = imageLoad(luma, at).r;
+        float a = imageLoad(luma, at + ivec2(p.origin)).r;
         alpha = clamp((a - p.lumaScale.x) * p.lumaScale.y, 0.0, 1.0);
     }
 

@@ -20,6 +20,9 @@ internal sealed class IceDatagramTransport(IceAgent agent) : IDatagramTransport
         static dropped => ArrayPool<byte>.Shared.Return(dropped.Buffer)
     );
 
+    // Once complete, nothing is delivered or sent: an association replaced by a new one goes quiet.
+    private volatile bool _complete;
+
     public void Deliver(ReadOnlySpan<byte> datagram)
     {
         byte[] buffer = ArrayPool<byte>.Shared.Rent(datagram.Length);
@@ -29,9 +32,6 @@ internal sealed class IceDatagramTransport(IceAgent agent) : IDatagramTransport
             ArrayPool<byte>.Shared.Return(buffer);
         }
     }
-
-    // Once complete, nothing is delivered or sent: an association replaced by a new one goes quiet.
-    private volatile bool _complete;
 
     public void Complete()
     {

@@ -2,7 +2,6 @@
   <PropertyGroup>
     <TargetFramework Condition="'$(BuildMacOS)' == 'true'">net11.0-macos</TargetFramework>
     <TargetFramework Condition="'$(BuildMacOS)' != 'true'">net11.0</TargetFramework>
-    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <!-- A test module on this target is an app bundle. It is emitted only for a RID-specific build, so
@@ -27,7 +26,9 @@
   </PropertyGroup>
 
   <ItemGroup Condition="'$(BuildMacOS)' == 'true'">
-    <ProjectReference Include="..\..\src\Agash.StreamTransport.MacOS\Agash.StreamTransport.MacOS.csproj" />
+    <Compile Include="../Shared/PaddedPicture.cs" Link="PaddedPicture.cs" />
+    <ProjectReference Include="../../src/Agash.StreamTransport/Agash.StreamTransport.csproj" />
+    <ProjectReference Include="../../src/Agash.StreamTransport.MacOS/Agash.StreamTransport.MacOS.csproj" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
   </ItemGroup>
 </Project>

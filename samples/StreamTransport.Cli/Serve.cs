@@ -17,106 +17,6 @@ namespace StreamTransport.Cli;
 /// </summary>
 internal static class Serve
 {
-    public static async Task<int> RunAsync(
-        CommandLine command,
-        Action<IServiceCollection> addMedia,
-        ILoggerFactory loggers,
-        CancellationToken stop
-    )
-    {
-        WebApplicationBuilder builder = WebApplication.CreateSlimBuilder();
-        builder.WebHost.UseUrls(command.Relay.ToString());
-        builder.Logging.ClearProviders();
-        builder.Services.AddSingleton(loggers);
-        addMedia(builder.Services);
-        builder.Services.AddHttpMediaEndpoints();
-        await using WebApplication app = builder.Build();
-        ILogger log = loggers.CreateLogger("streamtransport");
-        MediaDevices devices = app.Services.GetRequiredService<MediaDevices>();
-
-        using IVideoInput? video = command.Video is { } v
-            ? await devices.OpenVideoInputAsync(v, command.Capture, stop)
-            : null;
-        using IAudioInput? audio = command.Audio is { } a
-            ? await devices.OpenAudioInputAsync(a, stop)
-            : null;
-        TestSignalAnalyzer? analyzer = command.Measure
-            ? new TestSignalAnalyzer(logger: loggers.CreateLogger<TestSignalAnalyzer>())
-            : null;
-
-        app.MapGet("/", () => Results.Content(Page, "text/html"));
-        app.MapWhep("/whep", (_, _) =>
-            ValueTask.FromResult<HttpMediaSetup?>(
-                new HttpMediaSetup(
-                    new MediaEndpoints { VideoSource = video, AudioSource = audio },
-                    command.Session
-                )
-            )
-        );
-        app.MapWhip("/whip/{name}", async (context, cancellationToken) =>
-        {
-            string name = (string)context.Request.RouteValues["name"]!;
-            if (analyzer is not null)
-            {
-                return new HttpMediaSetup(
-                    new MediaEndpoints
-                    {
-                        VideoSink = analyzer.WrapVideo(),
-                        AudioSink = analyzer.WrapAudio(),
-                    },
-                    command.Session
-                );
-            }
-
-            IVideoOutput output = await devices.CreateVideoOutputAsync(
-                null,
-                name,
-                cancellationToken
-            );
-            IAudioOutput speaker = await devices.CreateAudioOutputAsync(
-                null,
-                null,
-                cancellationToken
-            );
-            return new HttpMediaSetup(
-                new MediaEndpoints { VideoSink = output, AudioSink = speaker },
-                command.Session
-            )
-            {
-                Ended = () =>
-                {
-                    output.Dispose();
-                    speaker.Dispose();
-                    return ValueTask.CompletedTask;
-                },
-            };
-        });
-
-        await app.StartAsync(stop);
-        log.LogInformation(
-            "Serving WHEP at /whep, WHIP at /whip/{{name}} and a test page at / on {Urls}; Ctrl+C stops.",
-            command.Relay
-        );
-        using PeriodicTimer every = new(TimeSpan.FromSeconds(5));
-        try
-        {
-            while (await every.WaitForNextTickAsync(stop))
-            {
-                if (analyzer is not null)
-                {
-                    log.LogInformation("WHIP test signal: {Measurement}.", analyzer.Measure());
-                }
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            // Deliberately not logged: Ctrl+C is how serving ends.
-        }
-
-        await app.StopAsync(CancellationToken.None);
-        return 0;
-    }
-
     // Plays WHEP into a video element, and publishes WHIP from a canvas and WebAudio drawing the test
     // signal on whole wall-clock seconds; window.report() reads the connections' statistics.
     private const string Page = """
@@ -199,4 +99,107 @@ internal static class Serve
         </script>
         </body></html>
         """;
+
+    public static async Task<int> RunAsync(
+        CommandLine command,
+        Action<IServiceCollection> addMedia,
+        ILoggerFactory loggers,
+        CancellationToken stop
+    )
+    {
+        WebApplicationBuilder builder = WebApplication.CreateSlimBuilder();
+        builder.WebHost.UseUrls(command.Relay.ToString());
+        builder.Logging.ClearProviders();
+        builder.Services.AddSingleton(loggers);
+        addMedia(builder.Services);
+        builder.Services.AddHttpMediaEndpoints();
+        await using WebApplication app = builder.Build();
+        ILogger log = loggers.CreateLogger("streamtransport");
+        MediaDevices devices = app.Services.GetRequiredService<MediaDevices>();
+
+        using IVideoInput? video = command.Video is { } v
+            ? await devices.OpenVideoInputAsync(v, command.Capture, stop)
+            : null;
+        using IAudioInput? audio = command.Audio is { } a
+            ? await devices.OpenAudioInputAsync(a, stop)
+            : null;
+        TestSignalAnalyzer? analyzer = command.Measure
+            ? new TestSignalAnalyzer(logger: loggers.CreateLogger<TestSignalAnalyzer>())
+            {
+                MeasuresAlpha = command.Capture.PixelFormat == PixelFormat.Bgra,
+            }
+            : null;
+
+        app.MapGet("/", () => Results.Content(Page, "text/html"));
+        app.MapWhep("/whep", (_, _) =>
+            ValueTask.FromResult<HttpMediaSetup?>(
+                new HttpMediaSetup(
+                    new MediaEndpoints { VideoSource = video, AudioSource = audio },
+                    command.Session
+                )
+            )
+        );
+        app.MapWhip("/whip/{name}", async (context, cancellationToken) =>
+        {
+            string name = (string)context.Request.RouteValues["name"]!;
+            if (analyzer is not null)
+            {
+                return new HttpMediaSetup(
+                    new MediaEndpoints
+                    {
+                        VideoSink = analyzer.WrapVideo(),
+                        AudioSink = analyzer.WrapAudio(),
+                    },
+                    command.Session
+                );
+            }
+
+            IVideoOutput output = await devices.CreateVideoOutputAsync(
+                null,
+                name,
+                cancellationToken
+            );
+            IAudioOutput speaker = await devices.CreateAudioOutputAsync(
+                null,
+                null,
+                cancellationToken
+            );
+            return new HttpMediaSetup(
+                new MediaEndpoints { VideoSink = output, AudioSink = speaker },
+                command.Session
+            )
+            {
+                Ended = () =>
+                {
+                    output.Dispose();
+                    speaker.Dispose();
+                    return ValueTask.CompletedTask;
+                },
+            };
+        });
+
+        await app.StartAsync(stop);
+        log.LogInformation(
+            "Serving WHEP at /whep, WHIP at /whip/{{name}} and a test page at / on {Urls}; Ctrl+C stops.",
+            command.Relay
+        );
+        using PeriodicTimer every = new(TimeSpan.FromSeconds(5));
+        try
+        {
+            while (await every.WaitForNextTickAsync(stop))
+            {
+                if (analyzer is not null)
+                {
+                    log.LogInformation("WHIP test signal: {Measurement}.", analyzer.Measure());
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Deliberately not logged: Ctrl+C is how serving ends.
+        }
+
+        await app.StopAsync(CancellationToken.None);
+        return 0;
+    }
 }

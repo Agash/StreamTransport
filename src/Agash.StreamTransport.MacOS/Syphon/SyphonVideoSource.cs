@@ -27,8 +27,7 @@ public sealed partial class SyphonVideoSource : IVideoSource, IDisposable
     private readonly GpuIdentity? _device;
     private readonly ILoggerFactory _loggers;
     private readonly ILogger _logger;
-    private readonly Lock _gate = new();
-    private ImmutableArray<IVideoFrameConsumer> _consumers = [];
+    private readonly VideoConsumers _consumers;
     private Receiving? _receiving;
 
     /// <summary>A source of a Syphon server's frames.</summary>
@@ -46,6 +45,7 @@ public sealed partial class SyphonVideoSource : IVideoSource, IDisposable
         _device = device;
         _loggers = loggerFactory ?? NullLoggerFactory.Instance;
         _logger = _loggers.CreateLogger<SyphonVideoSource>();
+        _consumers = new VideoConsumers(Run, LogConsumerFailed);
     }
 
     /// <inheritdoc/>
@@ -53,46 +53,25 @@ public sealed partial class SyphonVideoSource : IVideoSource, IDisposable
     /// Frames are the server's own: 8-bit BGRA IOSurfaces. What a consumer needs beyond that, a
     /// processor makes.
     /// </remarks>
-    public IDisposable Connect(IVideoFrameConsumer consumer, VideoConstraints constraints)
-    {
-        ArgumentNullException.ThrowIfNull(consumer);
-        lock (_gate)
-        {
-            _receiving ??= new Receiving(this);
-            _consumers = _consumers.Add(consumer);
-        }
-
-        return new Connection(this, consumer);
-    }
+    public IDisposable Connect(IVideoFrameConsumer consumer, VideoConstraints constraints) =>
+        _consumers.Connect(consumer, constraints);
 
     /// <summary>Stops receiving and disconnects every consumer.</summary>
-    public void Dispose()
+    public void Dispose() => _consumers.Dispose();
+
+    private void Run(ImmutableArray<VideoConstraints> connected)
     {
-        Receiving? receiving;
-        lock (_gate)
+        // One that ended with an error is made again for the next consumer.
+        if (_receiving is { } running && (connected.IsEmpty || running.HasEnded))
         {
-            receiving = _receiving;
             _receiving = null;
-            _consumers = [];
+            running.Dispose();
         }
 
-        receiving?.Dispose();
-    }
-
-    private void Disconnect(IVideoFrameConsumer consumer)
-    {
-        Receiving? stopped = null;
-        lock (_gate)
+        if (!connected.IsEmpty)
         {
-            _consumers = _consumers.Remove(consumer);
-            if (_consumers.IsEmpty)
-            {
-                stopped = _receiving;
-                _receiving = null;
-            }
+            _receiving ??= new Receiving(this);
         }
-
-        stopped?.Dispose();
     }
 
     [LoggerMessage(2400, LogLevel.Information, "Receiving Syphon server {Server} on {Device}.")]
@@ -114,20 +93,6 @@ public sealed partial class SyphonVideoSource : IVideoSource, IDisposable
     )]
     private partial void LogCopyFailed(string server, string failure);
 
-    private sealed class Connection(SyphonVideoSource source, IVideoFrameConsumer consumer)
-        : IDisposable
-    {
-        private int _disposed;
-
-        public void Dispose()
-        {
-            if (Interlocked.Exchange(ref _disposed, 1) == 0)
-            {
-                source.Disconnect(consumer);
-            }
-        }
-    }
-
     // One Syphon client on a Metal device of the source's, handing frames to the consumers.
     private sealed class Receiving : IVideoFrameRetainer, IDisposable
     {
@@ -135,6 +100,7 @@ public sealed partial class SyphonVideoSource : IVideoSource, IDisposable
         private readonly MetalEngine _engine;
         private readonly SyphonClient _client;
         private readonly CancellationTokenSource _stop = new();
+        private readonly Task _running;
         private readonly CommandCompletions _completions = new();
         private IOSurfacePool? _copies;
         private PooledSurface? _delivering;
@@ -148,18 +114,19 @@ public sealed partial class SyphonVideoSource : IVideoSource, IDisposable
                 new SyphonClientOptions { Device = _engine.Device, LoggerFactory = source._loggers }
             );
             source.LogReceiving(source._server.Name, _engine.Identity);
-            _ = RunAsync();
+            _running = RunAsync();
         }
+
+        public bool HasEnded => _running.IsCompleted;
 
         // Stops receiving without waiting for it: the loop releases the client itself as it ends, so nothing is
         // released while it may still be using it and nobody blocks on it.
-        public void Dispose() => _stop.Cancel();
-
-        private void Release()
+        public void Dispose()
         {
-            _client.Dispose();
-            _copies?.Dispose();
-            _stop.Dispose();
+            if (!HasEnded)
+            {
+                _stop.Cancel();
+            }
         }
 
         // Called by a consumer inside OnFrame, on the delivering thread: the copy it was handed is held.
@@ -169,6 +136,13 @@ public sealed partial class SyphonVideoSource : IVideoSource, IDisposable
                 ?? throw new InvalidOperationException("Frames are retained only while delivered.");
             copy.Hold();
             return new IOSurfaceFrameLease(in frame, copy);
+        }
+
+        private void Release()
+        {
+            _client.Dispose();
+            _copies?.Dispose();
+            _stop.Dispose();
         }
 
         // A new frame is copied on the GPU into a surface of the source's at once: Syphon has no lock,
@@ -181,6 +155,12 @@ public sealed partial class SyphonVideoSource : IVideoSource, IDisposable
             {
                 _copies?.Dispose();
                 _copies = pool = new IOSurfacePool(PixelFormat.Bgra, size);
+            }
+
+            // Consumers that have not taken the last frames miss this one.
+            if (!_completions.TryReserve())
+            {
+                return;
             }
 
             PooledSurface copy = pool.Rent();
@@ -211,6 +191,7 @@ public sealed partial class SyphonVideoSource : IVideoSource, IDisposable
             catch
             {
                 copy.Release();
+                _completions.Release();
                 throw;
             }
         }
@@ -228,25 +209,15 @@ public sealed partial class SyphonVideoSource : IVideoSource, IDisposable
 
                 using NSAutoreleasePool autoreleased = new();
                 VideoFrame video = new(
-                    new VideoStorage(new IOSurfaceImage(copy.Handle, _engine.Identity)),
+                    // SAFETY: the copy is held while it is delivered, and by each frame kept.
+                    new VideoStorage(unsafe(new IOSurfaceImage(copy.Handle, _engine.Identity))),
                     new VideoFormat(PixelFormat.Bgra, size.Width, size.Height),
                     MediaTimestamp.Observed(new MediaTime(observedAt)),
                     color: VideoColor.Srgb,
                     retainer: this
                 );
                 _delivering = copy;
-                foreach (IVideoFrameConsumer consumer in _source._consumers)
-                {
-                    try
-                    {
-                        consumer.OnFrame(in video);
-                    }
-                    catch (Exception exception) when (exception is not OutOfMemoryException)
-                    {
-                        // One consumer's failure does not stop the others or the client.
-                        _source.LogConsumerFailed(exception);
-                    }
-                }
+                _source._consumers.Deliver(in video);
             }
             finally
             {

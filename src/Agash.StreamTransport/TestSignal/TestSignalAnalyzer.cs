@@ -1,43 +1,10 @@
 using System.Buffers;
 using System.Numerics.Tensors;
-using System.Runtime.InteropServices;
 using Agash.StreamTransport.Media;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Agash.StreamTransport.TestSignal;
-
-/// <summary>What a <see cref="TestSignalAnalyzer"/> has measured.</summary>
-/// <param name="Pairs">Flashes matched with their clicks.</param>
-/// <param name="MeanOffset">Mean of click minus flash at the outputs: positive when audio lags video.</param>
-/// <param name="MinOffset">The smallest offset.</param>
-/// <param name="MaxOffset">The largest offset.</param>
-/// <param name="Frames">Video frames whose barcode was read.</param>
-/// <param name="MeanLatency">Mean of the receiver's wall time minus the barcode's, at the video output.</param>
-/// <param name="MinLatency">The smallest latency.</param>
-/// <param name="MaxLatency">The largest latency.</param>
-/// <param name="Unreadable">
-/// Video frames with no barcode, or one further than <see cref="TestSignalAnalyzer.MaxLatency"/> from the
-/// receiver's clock: a picture that is not the test signal, or a clock that is not synchronised.
-/// </param>
-public readonly record struct TestSignalMeasurement(
-    int Pairs,
-    TimeSpan MeanOffset,
-    TimeSpan MinOffset,
-    TimeSpan MaxOffset,
-    int Frames,
-    TimeSpan MeanLatency,
-    TimeSpan MinLatency,
-    TimeSpan MaxLatency,
-    int Unreadable
-)
-{
-    /// <inheritdoc/>
-    public override string ToString() =>
-        FormattableString.Invariant(
-            $"A/V offset {MeanOffset.TotalMilliseconds:0.0} ms ({MinOffset.TotalMilliseconds:0.0} to {MaxOffset.TotalMilliseconds:0.0}) over {Pairs} clicks; latency {MeanLatency.TotalMilliseconds:0.0} ms ({MinLatency.TotalMilliseconds:0.0} to {MaxLatency.TotalMilliseconds:0.0}) over {Frames} frames{(Unreadable > 0 ? $", {Unreadable} frames without a readable barcode" : "")}"
-        );
-}
 
 /// <summary>
 /// Measures a received test signal where it leaves the session: wrap the video and audio outputs with it
@@ -45,7 +12,7 @@ public readonly record struct TestSignalMeasurement(
 /// barcode against this machine's wall clock. The wrapped outputs still get every frame.
 /// </summary>
 /// <remarks>
-/// It reads CPU frames in NV12 or I420; give it an output that takes those (or none) to measure. The
+/// It reads CPU frames in NV12, I420 or BGRA; give it an output that takes those (or none) to measure. The
 /// times are when the session releases media to the outputs, so a device's own output buffering is not
 /// part of the offset.
 /// </remarks>
@@ -57,11 +24,21 @@ public sealed partial class TestSignalAnalyzer
     /// </summary>
     public static readonly TimeSpan MaxLatency = TimeSpan.FromSeconds(10);
 
+    private static readonly VideoConstraints AnalyzedVideo = VideoConstraints.Cpu(
+        PixelFormat.Nv12,
+        PixelFormat.I420
+    );
+
+    private static readonly VideoConstraints AnalyzedAlpha = VideoConstraints.Cpu(PixelFormat.Bgra);
+
+    private static readonly AudioConstraints AnalyzedAudio = new([48_000], [SampleFormat.F32], 2);
+
     private readonly TimeProvider _time;
     private readonly MediaClock _clock;
     private readonly Lock _gate = new();
     private readonly List<MediaTime> _flashes = [];
     private readonly List<MediaTime> _clicks = [];
+    private readonly ILogger _logger;
 
     // Latency as running totals: a session measured for hours keeps no list of every frame.
     private int _latencyCount;
@@ -72,7 +49,7 @@ public sealed partial class TestSignalAnalyzer
     private bool _clicking;
     private long _silentSamples = long.MaxValue;
     private int _unreadable;
-    private readonly ILogger _logger;
+    private int _withAlpha;
 
     /// <summary>An analyzer on a clock.</summary>
     /// <param name="timeProvider">The clock; the system's when null.</param>
@@ -101,6 +78,14 @@ public sealed partial class TestSignalAnalyzer
             field = value;
         }
     } = 0.1f;
+
+    /// <summary>
+    /// Whether the video's alpha is measured too, for a signal sent as BGRA: the analyzer then asks for BGRA,
+    /// so a session unpacks the alpha for it.
+    /// </summary>
+    public bool MeasuresAlpha { get; init; }
+
+    private VideoConstraints Analyzed => MeasuresAlpha ? AnalyzedAlpha : AnalyzedVideo;
 
     /// <summary>A video output that measures, then hands frames to <paramref name="inner"/>.</summary>
     /// <remarks>
@@ -133,6 +118,7 @@ public sealed partial class TestSignalAnalyzer
             _latencyMin = TimeSpan.MaxValue;
             _latencyMax = TimeSpan.MinValue;
             _unreadable = 0;
+            _withAlpha = 0;
         }
     }
 
@@ -178,61 +164,9 @@ public sealed partial class TestSignalAnalyzer
                     : TimeSpan.Zero,
                 _latencyCount > 0 ? _latencyMin : TimeSpan.Zero,
                 _latencyCount > 0 ? _latencyMax : TimeSpan.Zero,
-                _unreadable
+                _unreadable,
+                _withAlpha
             );
-        }
-    }
-
-    private void OnVideo(in VideoFrame frame)
-    {
-        if (
-            frame.Storage.Kind != VideoStorageKind.Cpu
-            || frame.Format.PixelFormat is not (PixelFormat.Nv12 or PixelFormat.I420)
-        )
-        {
-            return;
-        }
-
-        _ = frame.Storage.TryGetValue(out CpuImage image);
-        ObserveVideo(
-            frame.GetPlane(0),
-            image.Planes[0].Stride,
-            frame.Format.CodedSize,
-            _clock.Now,
-            _time.GetUtcNow()
-        );
-    }
-
-    private void OnAudio(in AudioFrame frame)
-    {
-        MediaTime now = _clock.Now;
-        AudioFormat format = frame.Format;
-        if (format.SampleFormat == SampleFormat.F32)
-        {
-            ObserveAudio(
-                MemoryMarshal.Cast<byte, float>(frame.Samples),
-                format.Channels,
-                format.SampleRate,
-                now
-            );
-            return;
-        }
-
-        int count = frame.SampleCount * format.Channels;
-        float[] converted = ArrayPool<float>.Shared.Rent(count);
-        try
-        {
-            Span<float> samples = converted.AsSpan(0, count);
-            TensorPrimitives.ConvertChecked(
-                MemoryMarshal.Cast<byte, short>(frame.Samples)[..count],
-                samples
-            );
-            TensorPrimitives.Multiply(samples, 1f / 32768, samples);
-            ObserveAudio(samples, format.Channels, format.SampleRate, now);
-        }
-        finally
-        {
-            ArrayPool<float>.Shared.Return(converted);
         }
     }
 
@@ -253,11 +187,27 @@ public sealed partial class TestSignalAnalyzer
         VideoSize size,
         MediaTime at,
         DateTimeOffset? received
+    ) => Observe(luma, stride, 1, size, at, received);
+
+    private void Observe(
+        ReadOnlySpan<byte> luma,
+        int stride,
+        int step,
+        VideoSize size,
+        MediaTime at,
+        DateTimeOffset? received
     )
     {
         TimeSpan? latency =
             received is { } now
-            && TestSignalGenerator.TryReadBarcode(luma, stride, size, now, out DateTimeOffset sent)
+            && TestSignalGenerator.TryReadBarcode(
+                luma,
+                stride,
+                step,
+                size,
+                now,
+                out DateTimeOffset sent
+            )
             && (now - sent).Duration() <= MaxLatency
                 ? now - sent
                 : null;
@@ -269,7 +219,7 @@ public sealed partial class TestSignalAnalyzer
         {
             for (int x = size.Width * 3 / 8; x < size.Width * 5 / 8; x += 4)
             {
-                sum += luma[(y * stride) + x];
+                sum += luma[(y * stride) + (x * step)];
                 samples++;
             }
         }
@@ -335,12 +285,91 @@ public sealed partial class TestSignalAnalyzer
         }
     }
 
-    private static readonly VideoConstraints AnalyzedVideo = VideoConstraints.Cpu(
-        PixelFormat.Nv12,
-        PixelFormat.I420
+    [LoggerMessage(
+        2950,
+        LogLevel.Warning,
+        "No processor reads {Format} {Storage} frames back into memory, so the test signal in them is not measured; the output still shows them."
+    )]
+    private static partial void LogNotReadBack(
+        ILogger logger,
+        PixelFormat format,
+        VideoStorageKind storage
     );
 
-    private static readonly AudioConstraints AnalyzedAudio = new([48_000], [SampleFormat.F32], 2);
+    private void OnVideo(in VideoFrame frame)
+    {
+        if (!IsRead(in frame))
+        {
+            return;
+        }
+
+        _ = frame.Storage.TryGetValue(out CpuImage image);
+        // The picture is the visible part; a decoder's surface may be larger than it.
+        VideoRect visible = frame.Format.VisibleRect;
+        int stride = image.Planes[0].Stride;
+        (int left, int top) = PlaneLayout.Origin(frame.Format.PixelFormat, 0, visible);
+        ReadOnlySpan<byte> picture = frame.GetPlane(0)[((top * stride) + left)..];
+        VideoSize size = new(visible.Width, visible.Height);
+        MediaTime at = _clock.Now;
+        DateTimeOffset received = _time.GetUtcNow();
+        if (frame.Format.PixelFormat == PixelFormat.Bgra)
+        {
+            ObserveBgra(picture, stride, size, at, received);
+        }
+        else
+        {
+            ObserveVideo(picture, stride, size, at, received);
+        }
+    }
+
+    // Whether the analyzer reads a frame where it is.
+    private bool IsRead(in VideoFrame frame) =>
+        frame.Storage.Kind == VideoStorageKind.Cpu
+        && Analyzed.PixelFormats.Contains(frame.Format.PixelFormat);
+
+    private void ObserveBgra(
+        ReadOnlySpan<byte> pixels,
+        int stride,
+        VideoSize size,
+        MediaTime at,
+        DateTimeOffset received
+    )
+    {
+        // The signal is grey, so its green is the luma, stretched to the full range.
+        Observe(pixels[1..], stride, 4, size, at, received);
+        if (TestSignalGenerator.HasAlpha(pixels, stride, size))
+        {
+            lock (_gate)
+            {
+                _withAlpha++;
+            }
+        }
+    }
+
+    private void OnAudio(in AudioFrame frame)
+    {
+        MediaTime now = _clock.Now;
+        AudioFormat format = frame.Format;
+        if (format.SampleFormat == SampleFormat.F32)
+        {
+            ObserveAudio(frame.Floats, format.Channels, format.SampleRate, now);
+            return;
+        }
+
+        int count = frame.SampleCount * format.Channels;
+        float[] converted = ArrayPool<float>.Shared.Rent(count);
+        try
+        {
+            Span<float> samples = converted.AsSpan(0, count);
+            TensorPrimitives.ConvertChecked(frame.Shorts[..count], samples);
+            TensorPrimitives.Multiply(samples, 1f / 32768, samples);
+            ObserveAudio(samples, format.Channels, format.SampleRate, now);
+        }
+        finally
+        {
+            ArrayPool<float>.Shared.Return(converted);
+        }
+    }
 
     // Constraints are read through, as the output may change them.
     private sealed class VideoTap(
@@ -356,17 +385,14 @@ public sealed partial class TestSignalAnalyzer
         private VideoStreamDescription? _readFor;
         private bool _readFailed;
 
-        public VideoConstraints Constraints => inner?.Constraints ?? AnalyzedVideo;
+        public VideoConstraints Constraints => inner?.Constraints ?? analyzer.Analyzed;
 
         public TimeSpan? OutputLatency => inner?.OutputLatency;
 
         public void OnFrame(in VideoFrame frame)
         {
-            // The analyzer reads luma in memory; anything else, a GPU texture or RGB, is read back as that.
-            if (
-                frame.Storage.Kind == VideoStorageKind.Cpu
-                && frame.Format.PixelFormat is PixelFormat.Nv12 or PixelFormat.I420
-            )
+            // Anything the analyzer does not read where it is, such as a GPU texture, is read back.
+            if (analyzer.IsRead(in frame))
             {
                 analyzer.OnVideo(in frame);
             }
@@ -390,6 +416,27 @@ public sealed partial class TestSignalAnalyzer
                 ? inner.Render(format, in state, render)
                 : VideoRenderResult.Unavailable;
 
+        // The output is its owner's to dispose.
+        public void Dispose()
+        {
+            _reader?.Dispose();
+            _reader = null;
+        }
+
+        // The picture at the width that keeps eight pixels to a barcode cell; null when it is that small
+        // already.
+        private static VideoSize? Reduced(VideoSize size)
+        {
+            const int width = TestSignalGenerator.BarcodeBits * 8;
+            if (size.Width <= width)
+            {
+                return null;
+            }
+
+            int height = (int)Math.Round(size.Height * (double)width / size.Width / 2) * 2;
+            return new VideoSize(width, Math.Max(height, 2));
+        }
+
         private void ReadBack(in VideoFrame frame)
         {
             VideoStreamDescription description = new(
@@ -411,13 +458,13 @@ public sealed partial class TestSignalAnalyzer
                         Reduced(description.Size) is { } reduced
                         && registry!.TryCreateVideoProcessor(
                             description,
-                            new VideoProcessing(AnalyzedVideo, reduced),
+                            new VideoProcessing(analyzer.Analyzed, reduced),
                             out _reader
                         )
                     )
                     && !registry!.TryCreateVideoProcessor(
                         description,
-                        new VideoProcessing(AnalyzedVideo),
+                        new VideoProcessing(analyzer.Analyzed),
                         out _reader
                     );
                 if (_readFailed)
@@ -432,39 +479,7 @@ public sealed partial class TestSignalAnalyzer
                 _reader!.Process(in frame, _readBack);
             }
         }
-
-        // The picture at the width that keeps eight pixels to a barcode cell; null when it is that small
-        // already.
-        private static VideoSize? Reduced(VideoSize size)
-        {
-            const int width = TestSignalGenerator.BarcodeBits * 8;
-            if (size.Width <= width)
-            {
-                return null;
-            }
-
-            int height = (int)Math.Round(size.Height * (double)width / size.Width / 2) * 2;
-            return new VideoSize(width, Math.Max(height, 2));
-        }
-
-        // The output is its owner's to dispose.
-        public void Dispose()
-        {
-            _reader?.Dispose();
-            _reader = null;
-        }
     }
-
-    [LoggerMessage(
-        2950,
-        LogLevel.Warning,
-        "No processor reads {Format} {Storage} frames back into memory, so the test signal in them is not measured; the output still shows them."
-    )]
-    private static partial void LogNotReadBack(
-        ILogger logger,
-        PixelFormat format,
-        VideoStorageKind storage
-    );
 
     // The analyzer takes the read-back, as it takes a frame in memory.
     private sealed class ReadBackConsumer(TestSignalAnalyzer analyzer) : IVideoFrameConsumer

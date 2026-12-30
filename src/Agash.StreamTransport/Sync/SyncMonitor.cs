@@ -14,10 +14,9 @@ namespace Agash.StreamTransport.Sync;
 /// </remarks>
 internal sealed class SyncMonitor(MediaClock clock, StreamTransportMetrics metrics)
 {
-    private static readonly TimeSpan AudioStale = TimeSpan.FromMilliseconds(500);
-
     // How much each new measurement moves the smoothed offset.
     private const double Smoothing = 1.0 / 16;
+    private static readonly TimeSpan AudioStale = TimeSpan.FromMilliseconds(500);
 
     private readonly Lock _gate = new();
     private NtpTime _audioCapture;

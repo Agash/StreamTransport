@@ -66,6 +66,69 @@ public sealed partial class PeerConnection
             Interlocked.Read(ref _rtcpRoundTripMicros) * TimeSpan.TicksPerMicrosecond
         );
 
+    private int UdpIpOverhead =>
+        _iceAgent?.SelectedPath is { } path
+        && path.Local.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6
+            ? UdpIpv6Overhead
+            : UdpIpv4Overhead;
+
+    private static ulong ToNtp(DateTimeOffset time)
+    {
+        long micros = (time - new DateTimeOffset(1900, 1, 1, 0, 0, 0, TimeSpan.Zero)).Ticks / 10;
+        return MicrosToNtp(micros);
+    }
+
+    private static ulong MicrosToNtp(long micros) =>
+        ((ulong)(micros / 1_000_000) << 32) | ((ulong)(micros % 1_000_000) << 32) / 1_000_000;
+
+    // A bandwidth every section states, summed; null when one does not.
+    private static long? SumOf(SdpDescription? description, Func<SdpBandwidth, long?> select)
+    {
+        if (description is null || description.Media.Length == 0)
+        {
+            return null;
+        }
+
+        long sum = 0;
+        foreach (SdpMediaDescription media in description.Media)
+        {
+            if (media.Rejected)
+            {
+                continue;
+            }
+
+            if (select(media.Bandwidth) is not { } value)
+            {
+                return null;
+            }
+
+            sum = sum > long.MaxValue - value ? long.MaxValue : sum + value;
+        }
+
+        return sum;
+    }
+
+    [LoggerMessage(
+        EventId = 1190,
+        Level = LogLevel.Debug,
+        Message = "RTP source {Ssrc} left the session (BYE, RFC 3550 section 6.3.7)"
+    )]
+    private static partial void LogMemberLeft(ILogger logger, uint ssrc);
+
+    [LoggerMessage(
+        EventId = 1191,
+        Level = LogLevel.Debug,
+        Message = "RTP source {Ssrc} timed out of the session (RFC 3550 section 6.3.5)"
+    )]
+    private static partial void LogMemberTimedOut(ILogger logger, uint ssrc);
+
+    [LoggerMessage(
+        EventId = 1157,
+        Level = LogLevel.Debug,
+        Message = "An RTCP report could not be sent"
+    )]
+    private static partial void LogReportFailed(ILogger logger, Exception exception);
+
     // NTP time (RFC 3550 section 4) at a point on the connection's monotonic clock: the wall clock read once,
     // advanced by the monotonic clock, so reports never jump with wall-clock corrections.
     private ulong NtpAt(long micros)
@@ -77,15 +140,6 @@ public sealed partial class PeerConnection
 
         return _ntpOrigin + MicrosToNtp(micros);
     }
-
-    private static ulong ToNtp(DateTimeOffset time)
-    {
-        long micros = (time - new DateTimeOffset(1900, 1, 1, 0, 0, 0, TimeSpan.Zero)).Ticks / 10;
-        return MicrosToNtp(micros);
-    }
-
-    private static ulong MicrosToNtp(long micros) =>
-        ((ulong)(micros / 1_000_000) << 32) | ((ulong)(micros % 1_000_000) << 32) / 1_000_000;
 
     // Notes a sent packet for the sender report: counts, and the newest RTP timestamp with when it left.
     private void RecordSentForReports(
@@ -459,12 +513,6 @@ public sealed partial class PeerConnection
         }
     }
 
-    private int UdpIpOverhead =>
-        _iceAgent?.SelectedPath is { } path
-        && path.Local.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6
-            ? UdpIpv6Overhead
-            : UdpIpv4Overhead;
-
     // RTCP's bandwidth (RFC 3556): the peer's RS and RR when it states them, else 5% of the session
     // bandwidth, which is the peer's CT, the sum of its sections' AS (RFC 8859 section 6.2 sums them under
     // BUNDLE), or the measured media rate both ways.
@@ -482,33 +530,6 @@ public sealed partial class PeerConnection
             senders,
             receivers
         );
-    }
-
-    // A bandwidth every section states, summed; null when one does not.
-    private static long? SumOf(SdpDescription? description, Func<SdpBandwidth, long?> select)
-    {
-        if (description is null || description.Media.Length == 0)
-        {
-            return null;
-        }
-
-        long sum = 0;
-        foreach (SdpMediaDescription media in description.Media)
-        {
-            if (media.Rejected)
-            {
-                continue;
-            }
-
-            if (select(media.Bandwidth) is not { } value)
-            {
-                return null;
-            }
-
-            sum = sum > long.MaxValue - value ? long.MaxValue : sum + value;
-        }
-
-        return sum;
     }
 
     // The media rate both ways, averaged over about a second.
@@ -701,20 +722,6 @@ public sealed partial class PeerConnection
     // A remote source in the member table: when it was last heard, and when it last sent RTP (-1 never).
     private readonly record struct RemoteMember(long LastActivity, long LastRtp);
 
-    [LoggerMessage(
-        EventId = 1190,
-        Level = LogLevel.Debug,
-        Message = "RTP source {Ssrc} left the session (BYE, RFC 3550 section 6.3.7)"
-    )]
-    private static partial void LogMemberLeft(ILogger logger, uint ssrc);
-
-    [LoggerMessage(
-        EventId = 1191,
-        Level = LogLevel.Debug,
-        Message = "RTP source {Ssrc} timed out of the session (RFC 3550 section 6.3.5)"
-    )]
-    private static partial void LogMemberTimedOut(ILogger logger, uint ssrc);
-
     private sealed class SendStatistics(int clockRate)
     {
         public int ClockRate { get; } = clockRate;
@@ -727,11 +734,4 @@ public sealed partial class PeerConnection
 
         public long SentMicros { get; set; }
     }
-
-    [LoggerMessage(
-        EventId = 1157,
-        Level = LogLevel.Debug,
-        Message = "An RTCP report could not be sent"
-    )]
-    private static partial void LogReportFailed(ILogger logger, Exception exception);
 }

@@ -57,6 +57,15 @@ public sealed class DeliveryTracker
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(_history, TimeSpan.Zero);
     }
 
+    private enum State : byte
+    {
+        InFlight,
+        Missing,
+        Lost,
+        Unreported,
+        Delivered,
+    }
+
     /// <summary>
     /// The longest a packet that was declared lost then took to arrive, beyond the allowance it was judged
     /// with: the reordering this path has shown.
@@ -219,6 +228,8 @@ public sealed class DeliveryTracker
         DetectLosses(now, observations);
     }
 
+    private static TimeSpan Max(TimeSpan a, TimeSpan b) => a > b ? a : b;
+
     private void DetectLosses(TimeSpan now, List<PacketObservation> observations)
     {
         DetectUnreported(now, observations);
@@ -348,17 +359,6 @@ public sealed class DeliveryTracker
         }
 
         _lostAt = now;
-    }
-
-    private static TimeSpan Max(TimeSpan a, TimeSpan b) => a > b ? a : b;
-
-    private enum State : byte
-    {
-        InFlight,
-        Missing,
-        Lost,
-        Unreported,
-        Delivered,
     }
 
     // Since is when the packet was seen missing, or when it was declared lost; Window is the reordering

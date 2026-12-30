@@ -19,6 +19,18 @@ public sealed class RtpPayloadWriter
     /// <summary>The number of payloads produced since the last <see cref="Reset"/>.</summary>
     public int Count { get; private set; }
 
+    /// <summary>The <paramref name="index"/>-th payload produced since the last <see cref="Reset"/>.</summary>
+    /// <param name="index">A payload index in <c>[0, Count)</c>.</param>
+    /// <returns>A view of the payload bytes, valid until the next <see cref="Reset"/>.</returns>
+    public ReadOnlyMemory<byte> this[int index]
+    {
+        get
+        {
+            (int offset, int length) = _segments[index];
+            return _buffer.AsMemory(offset, length);
+        }
+    }
+
     /// <summary>Drops the previous frame's payloads, keeping the backing storage for reuse.</summary>
     public void Reset()
     {
@@ -49,17 +61,5 @@ public sealed class RtpPayloadWriter
         Span<byte> span = _buffer.AsSpan(_used, length);
         _used += length;
         return span;
-    }
-
-    /// <summary>The <paramref name="index"/>-th payload produced since the last <see cref="Reset"/>.</summary>
-    /// <param name="index">A payload index in <c>[0, Count)</c>.</param>
-    /// <returns>A view of the payload bytes, valid until the next <see cref="Reset"/>.</returns>
-    public ReadOnlyMemory<byte> this[int index]
-    {
-        get
-        {
-            (int offset, int length) = _segments[index];
-            return _buffer.AsMemory(offset, length);
-        }
     }
 }

@@ -4,13 +4,6 @@ using LibOpus.Interop;
 
 namespace Agash.StreamTransport.Codecs.Opus;
 
-/// <summary>Settings particular to Opus, beyond an <see cref="AudioEncoderConfiguration"/>.</summary>
-public sealed record OpusOptions
-{
-    /// <summary>The encoder's effort, 0 (fastest) to 10 (best).</summary>
-    public int Complexity { get; init; } = 7;
-}
-
 /// <summary>
 /// An Opus encoder. Capture frames of any length go in; packets of <see cref="AudioEncoderConfiguration.FrameDuration"/>
 /// come out as they fill, each stamped with the capture time of its first sample.
@@ -135,10 +128,17 @@ public sealed class OpusAudioEncoder : IAudioEncoder
                 taken += count;
                 if (_pendingSamples == _frameSamples)
                 {
+                    // SAFETY: the buffer is an array of its own, aligned for either sample, and any bits are one.
                     int length =
                         Input.SampleFormat == SampleFormat.F32
-                            ? _encoder.Encode(MemoryMarshal.Cast<byte, float>(_pending), _packet)
-                            : _encoder.Encode(MemoryMarshal.Cast<byte, short>(_pending), _packet);
+                            ? _encoder.Encode(
+                                unsafe(MemoryMarshal.Cast<byte, float>(_pending)),
+                                _packet
+                            )
+                            : _encoder.Encode(
+                                unsafe(MemoryMarshal.Cast<byte, short>(_pending)),
+                                _packet
+                            );
                     consumer.OnEncoded(
                         new EncodedAudioFrame(
                             _packet.AsSpan(0, length),

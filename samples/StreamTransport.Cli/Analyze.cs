@@ -31,16 +31,14 @@ internal static class Analyze
             ?? throw new InvalidOperationException($"{path} has no audio stream.");
         using Decoder videoDecoder = video.CreateDecoder();
         using Decoder audioDecoder = audio.CreateDecoder();
-        using Packet packet = new();
-        using Frame frame = new();
         TestSignalAnalyzer analyzer = new() { ClickThreshold = peak / 3 };
         byte[] luma = [];
         long pictures = 0;
-        while (reader.TryReadPacket(packet))
+        foreach (Packet packet in reader.ReadPackets())
         {
             if (packet.StreamIndex == video.Index)
             {
-                foreach (Frame picture in videoDecoder.Decode(packet, frame))
+                foreach (Frame picture in videoDecoder.Decode(packet))
                 {
                     ReadOnlyImagePlane plane = picture.GetPlane(0);
                     int size = plane.Stride * plane.Height;
@@ -62,7 +60,7 @@ internal static class Analyze
             }
             else if (packet.StreamIndex == audio.Index)
             {
-                foreach (Frame samples in audioDecoder.Decode(packet, frame))
+                foreach (Frame samples in audioDecoder.Decode(packet))
                 {
                     // Planar audio holds the first channel in plane 0; interleaved holds all of them.
                     bool planar = samples.SampleFormat.IsPlanar;
@@ -100,17 +98,15 @@ internal static class Analyze
         MediaStream audio = reader.FindBestStream(FFmpegMediaType.Audio)
             ?? throw new InvalidOperationException($"{path} has no audio stream.");
         using Decoder decoder = audio.CreateDecoder();
-        using Packet packet = new();
-        using Frame frame = new();
         float peak = 0;
-        while (reader.TryReadPacket(packet))
+        foreach (Packet packet in reader.ReadPackets())
         {
             if (packet.StreamIndex != audio.Index)
             {
                 continue;
             }
 
-            foreach (Frame samples in decoder.Decode(packet, frame))
+            foreach (Frame samples in decoder.Decode(packet))
             {
                 int channels = samples.SampleFormat.IsPlanar
                     ? 1

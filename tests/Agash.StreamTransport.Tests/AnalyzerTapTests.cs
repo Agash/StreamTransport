@@ -53,6 +53,88 @@ public sealed class AnalyzerTapTests
         ((IDisposable)tap).Dispose();
     }
 
+    [TestMethod]
+    public void Tap_PictureInsideALargerFrame_ReadsTheBarcodeOfTheVisiblePart()
+    {
+        VideoSize size = new(640, 360);
+        VideoSize coded = new(768, 416);
+        VideoRect visible = new(32, 16, size.Width, size.Height);
+        TestSignalGenerator generator = new();
+        byte[] picture = new byte[PlaneLayout.PackedSize(PixelFormat.Nv12, size)];
+        generator.Draw(
+            picture.AsSpan(0, size.Width * size.Height),
+            picture.AsSpan(size.Width * size.Height),
+            size,
+            generator.Origin
+                + (TimeProvider.System.GetUtcNow() - generator.WallTime(generator.Origin)),
+            flash: false
+        );
+        byte[] pixels = new byte[PlaneLayout.PackedSize(PixelFormat.Nv12, coded)];
+        new Random(7).NextBytes(pixels);
+        for (int y = 0; y < size.Height; y++)
+        {
+            picture
+                .AsSpan(y * size.Width, size.Width)
+                .CopyTo(pixels.AsSpan(((visible.Y + y) * coded.Width) + visible.X));
+        }
+
+        TestSignalAnalyzer analyzer = new();
+        IVideoSink tap = analyzer.WrapVideo();
+        tap.OnFrame(
+            new VideoFrame(
+                new CpuImage(PlaneLayout.Packed(PixelFormat.Nv12, coded)),
+                new VideoFormat(PixelFormat.Nv12, coded, visible),
+                MediaTimestamp.Captured(MediaTime.Zero),
+                pixels,
+                VideoColor.Bt709
+            )
+        );
+
+        TestSignalMeasurement measured = analyzer.Measure();
+        Assert.AreEqual(0, measured.Unreadable, measured.ToString());
+        ((IDisposable)tap).Dispose();
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void Tap_MeasuringAlpha_CountsOnlyFramesThatKeptIt(bool kept)
+    {
+        VideoSize size = new(640, 360);
+        TestSignalGenerator generator = new();
+        byte[] pixels = new byte[size.Width * size.Height * 4];
+        generator.DrawBgra(
+            pixels,
+            size.Width * 4,
+            new byte[PlaneLayout.PackedSize(PixelFormat.Nv12, size)],
+            size,
+            generator.Origin
+                + (TimeProvider.System.GetUtcNow() - generator.WallTime(generator.Origin)),
+            flash: false
+        );
+        for (int i = 3; !kept && i < pixels.Length; i += 4)
+        {
+            pixels[i] = 255;
+        }
+
+        TestSignalAnalyzer analyzer = new() { MeasuresAlpha = true };
+        IVideoSink tap = analyzer.WrapVideo();
+        tap.OnFrame(
+            new VideoFrame(
+                new CpuImage(PlaneLayout.Packed(PixelFormat.Bgra, size)),
+                new VideoFormat(PixelFormat.Bgra, size.Width, size.Height),
+                MediaTimestamp.Captured(MediaTime.Zero),
+                pixels,
+                VideoColor.Bt709
+            )
+        );
+
+        TestSignalMeasurement measured = analyzer.Measure();
+        Assert.AreEqual(1, measured.Frames, "the barcode is read from the green");
+        Assert.AreEqual(kept ? 1 : 0, measured.WithAlpha);
+        ((IDisposable)tap).Dispose();
+    }
+
     private static VideoFrame Frame(PixelFormat format) =>
         new(
             new CpuImage(PlaneLayout.Packed(format, Size)),

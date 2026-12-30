@@ -19,6 +19,7 @@ internal sealed class FlexFecAccumulator
     private int _maxBody;
     private int _span;
     private ushort _snBase;
+    private TimeSpan _started;
     private UInt128 _mask;
     private byte _headerBits;
     private byte _second;
@@ -37,13 +38,24 @@ internal sealed class FlexFecAccumulator
 
     /// <summary>Folds a cleartext RTP packet of the protected stream into the group.</summary>
     /// <param name="rtp">The packet, its fixed header first.</param>
-    public void Add(ReadOnlySpan<byte> rtp)
+    /// <param name="now">When it leaves.</param>
+    /// <param name="window">
+    /// The repair window: RFC 8627 section 1.1.8 allows no repair for packets longer ago, so a group a pause
+    /// interrupted starts again.
+    /// </param>
+    public void Add(ReadOnlySpan<byte> rtp, TimeSpan now, TimeSpan window)
     {
         ReadOnlySpan<byte> body = rtp[RtpPacket.FixedHeaderLength..];
         ushort sequence = BinaryPrimitives.ReadUInt16BigEndian(rtp[2..]);
+        if (Count > 0 && now - _started > window)
+        {
+            Reset();
+        }
+
         if (Count == 0)
         {
             _snBase = sequence;
+            _started = now;
         }
 
         int offset = (ushort)(sequence - _snBase);
@@ -52,6 +64,7 @@ internal sealed class FlexFecAccumulator
             // Outside what one mask covers: start the group again from this packet.
             Reset();
             _snBase = sequence;
+            _started = now;
             offset = 0;
         }
 

@@ -37,6 +37,19 @@ internal sealed partial class TurnAllocation : IIceSocket
     // initial RTO; over TCP and TLS one transmission and a 39.5 s timeout (Ti).
     private const int UdpTransmissions = 7;
     private const int LastWaitFactor = 16;
+
+    // Datagrams waiting for their peer's permission; checks retransmit, so a few suffice.
+    private const int MaxQueuedPerPermission = 8;
+
+    // RFC 8656 section 12.4: channel number and length.
+    private const int ChannelDataHeader = 4;
+
+    // The most a Send indication adds around its data, padding included.
+    private const int SendIndicationRoom = 64;
+
+    // The most a request or response here takes: STUN over UDP stays well within a datagram.
+    private const int RequestCapacity = 1024;
+    private const int ResponseCapacity = 2048;
     private static readonly TimeSpan InitialRto = TimeSpan.FromMilliseconds(500);
     private static readonly TimeSpan ReliableTimeout = TimeSpan.FromSeconds(39.5);
 
@@ -44,9 +57,6 @@ internal sealed partial class TurnAllocation : IIceSocket
     // refreshed a minute before the permission would lapse, as libwebrtc does.
     private static readonly TimeSpan PermissionRefresh = TimeSpan.FromMinutes(4);
     private static readonly TimeSpan FailureRetry = TimeSpan.FromSeconds(5);
-
-    // Datagrams waiting for their peer's permission; checks retransmit, so a few suffice.
-    private const int MaxQueuedPerPermission = 8;
 
     private static readonly byte[] s_software = Encoding.UTF8.GetBytes(
         "Agash.StreamTransport "
@@ -92,6 +102,17 @@ internal sealed partial class TurnAllocation : IIceSocket
         _origin = time.GetTimestamp();
         LocalEndPoint = new IPEndPoint(IPAddress.None, 0);
         MappedAddress = LocalEndPoint;
+    }
+
+    private delegate int BuildRequest(UInt128 transaction, Span<byte> buffer);
+
+    private delegate void WriteAttributes(ref StunMessageWriter writer);
+
+    private enum PermissionState
+    {
+        Requesting,
+        Installed,
+        Failed,
     }
 
     /// <summary>The relayed transport address peers send to.</summary>
@@ -174,7 +195,8 @@ internal sealed partial class TurnAllocation : IIceSocket
         CancellationToken cancellationToken = default
     ) =>
         SendInPlaceAsync(
-            MemoryMarshal.AsMemory(data),
+            // SAFETY: with no room in front of the data, its framing is written around a copy of it.
+            unsafe(MemoryMarshal.AsMemory(data)),
             0,
             data.Length,
             destination,
@@ -321,6 +343,121 @@ internal sealed partial class TurnAllocation : IIceSocket
         CancelPending();
         _connection.Dispose();
         _lifetime.Dispose();
+    }
+
+    // RFC 8489 section 9.2.5: the first algorithm on the server's list that this side supports.
+    private static StunPasswordAlgorithm? FirstSupported(ReadOnlySpan<byte> algorithms)
+    {
+        foreach (ushort algorithm in StunLongTermCredential.ReadAlgorithms(algorithms))
+        {
+            if (
+                algorithm
+                is (ushort)StunPasswordAlgorithm.Sha256
+                    or (ushort)StunPasswordAlgorithm.Md5
+            )
+            {
+                return (StunPasswordAlgorithm)algorithm;
+            }
+        }
+
+        return null;
+    }
+
+    // STUN header, XOR-PEER-ADDRESS for the peer's family, and the DATA attribute's header.
+    private static int SendIndicationHeader(IPEndPoint peer) =>
+        StunHeader.Length
+        + 4
+        + (peer.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6 ? 20 : 8)
+        + 4;
+
+    private static void WriteChannelDataHeader(Span<byte> frame, ushort channel, int length)
+    {
+        BinaryPrimitives.WriteUInt16BigEndian(frame, channel);
+        BinaryPrimitives.WriteUInt16BigEndian(frame[2..], (ushort)length);
+    }
+
+    // The Send indication around data already in place: the header and XOR-PEER-ADDRESS through the
+    // writer, the DATA attribute's header by hand, the padding zeroed, the message length set to cover it.
+    private static void WriteSendIndicationHeader(
+        Span<byte> frame,
+        IPEndPoint peer,
+        int header,
+        int length,
+        int padding
+    )
+    {
+        Span<byte> id = stackalloc byte[StunHeader.TransactionIdLength];
+        RandomNumberGenerator.Fill(id);
+        StunMessageWriter writer = new(
+            frame[..(header - 4)],
+            StunMessageClass.Indication,
+            StunMethod.Send,
+            id
+        );
+        writer.AddXorAddress(StunAttributeType.XorPeerAddress, peer);
+        BinaryPrimitives.WriteUInt16BigEndian(
+            frame[(header - 4)..],
+            (ushort)StunAttributeType.Data
+        );
+        BinaryPrimitives.WriteUInt16BigEndian(frame[(header - 2)..], (ushort)length);
+        frame.Slice(header + length, padding).Clear();
+        BinaryPrimitives.WriteUInt16BigEndian(
+            frame[2..],
+            (ushort)(header - StunHeader.Length + length + padding)
+        );
+    }
+
+    private static int WriteSendIndication(
+        Span<byte> buffer,
+        IPEndPoint peer,
+        ReadOnlySpan<byte> data
+    )
+    {
+        Span<byte> id = stackalloc byte[StunHeader.TransactionIdLength];
+        RandomNumberGenerator.Fill(id);
+        StunMessageWriter writer = new(buffer, StunMessageClass.Indication, StunMethod.Send, id);
+        writer.AddXorAddress(StunAttributeType.XorPeerAddress, peer);
+        writer.AddAttribute(StunAttributeType.Data, data);
+        return writer.Length;
+    }
+
+    private static int WriteChannelData(Span<byte> buffer, ushort channel, ReadOnlySpan<byte> data)
+    {
+        BinaryPrimitives.WriteUInt16BigEndian(buffer, channel);
+        BinaryPrimitives.WriteUInt16BigEndian(buffer[2..], (ushort)data.Length);
+        data.CopyTo(buffer[4..]);
+        return 4 + data.Length;
+    }
+
+    private static bool IsResponseTo(ReadOnlySpan<byte> message, UInt128 transaction) =>
+        StunMessageReader.TryParse(message, out StunMessageReader stun)
+        && stun.Class is StunMessageClass.SuccessResponse or StunMessageClass.ErrorResponse
+        && ReadTransaction(stun.TransactionId) == transaction;
+
+    private static TimeSpan Lifetime(StunMessageReader message) =>
+        TimeSpan.FromSeconds(
+            message.TryGetUInt32(StunAttributeType.Lifetime, out uint seconds)
+                ? seconds
+                : RequestedLifetime
+        );
+
+    private static UInt128 NewTransaction()
+    {
+        Span<byte> id = stackalloc byte[StunHeader.TransactionIdLength];
+        RandomNumberGenerator.Fill(id);
+        return ReadTransaction(id);
+    }
+
+    private static UInt128 ReadTransaction(ReadOnlySpan<byte> id) =>
+        new(
+            BinaryPrimitives.ReadUInt32BigEndian(id),
+            BinaryPrimitives.ReadUInt64BigEndian(id[4..])
+        );
+
+    private static void WriteTransaction(UInt128 transaction, Span<byte> id)
+    {
+        BinaryPrimitives.WriteUInt32BigEndian(id, (uint)(transaction >> 64));
+        BinaryPrimitives.WriteUInt64BigEndian(id[4..], (ulong)transaction);
     }
 
     // Allocate, answering the long-term credential challenge (RFC 8489 section 9.2.5). The ICE loop
@@ -495,24 +632,6 @@ internal sealed partial class TurnAllocation : IIceSocket
 
             return _credentials.Key.Length > 0;
         }
-    }
-
-    // RFC 8489 section 9.2.5: the first algorithm on the server's list that this side supports.
-    private static StunPasswordAlgorithm? FirstSupported(ReadOnlySpan<byte> algorithms)
-    {
-        foreach (ushort algorithm in StunLongTermCredential.ReadAlgorithms(algorithms))
-        {
-            if (
-                algorithm
-                is (ushort)StunPasswordAlgorithm.Sha256
-                    or (ushort)StunPasswordAlgorithm.Md5
-            )
-            {
-                return (StunPasswordAlgorithm)algorithm;
-            }
-        }
-
-        return null;
     }
 
     // Sends a request and reads the connection until its response arrives, retransmitting on UDP.
@@ -882,56 +1001,6 @@ internal sealed partial class TurnAllocation : IIceSocket
         }
     }
 
-    // RFC 8656 section 12.4: channel number and length.
-    private const int ChannelDataHeader = 4;
-
-    // The most a Send indication adds around its data, padding included.
-    private const int SendIndicationRoom = 64;
-
-    // STUN header, XOR-PEER-ADDRESS for the peer's family, and the DATA attribute's header.
-    private static int SendIndicationHeader(IPEndPoint peer) =>
-        StunHeader.Length
-        + 4
-        + (peer.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6 ? 20 : 8)
-        + 4;
-
-    private static void WriteChannelDataHeader(Span<byte> frame, ushort channel, int length)
-    {
-        BinaryPrimitives.WriteUInt16BigEndian(frame, channel);
-        BinaryPrimitives.WriteUInt16BigEndian(frame[2..], (ushort)length);
-    }
-
-    // The Send indication around data already in place: the header and XOR-PEER-ADDRESS through the
-    // writer, the DATA attribute's header by hand, the padding zeroed, the message length set to cover it.
-    private static void WriteSendIndicationHeader(
-        Span<byte> frame,
-        IPEndPoint peer,
-        int header,
-        int length,
-        int padding
-    )
-    {
-        Span<byte> id = stackalloc byte[StunHeader.TransactionIdLength];
-        RandomNumberGenerator.Fill(id);
-        StunMessageWriter writer = new(
-            frame[..(header - 4)],
-            StunMessageClass.Indication,
-            StunMethod.Send,
-            id
-        );
-        writer.AddXorAddress(StunAttributeType.XorPeerAddress, peer);
-        BinaryPrimitives.WriteUInt16BigEndian(
-            frame[(header - 4)..],
-            (ushort)StunAttributeType.Data
-        );
-        BinaryPrimitives.WriteUInt16BigEndian(frame[(header - 2)..], (ushort)length);
-        frame.Slice(header + length, padding).Clear();
-        BinaryPrimitives.WriteUInt16BigEndian(
-            frame[2..],
-            (ushort)(header - StunHeader.Length + length + padding)
-        );
-    }
-
     // The timer's callback: one maintenance pass at a time.
     private void Maintain()
     {
@@ -1297,20 +1366,6 @@ internal sealed partial class TurnAllocation : IIceSocket
             w.AddAttribute(StunAttributeType.Software, s_software);
         });
 
-    // The most a request or response here takes: STUN over UDP stays well within a datagram.
-    private const int RequestCapacity = 1024;
-    private const int ResponseCapacity = 2048;
-
-    private delegate int BuildRequest(UInt128 transaction, Span<byte> buffer);
-
-    // A response a transaction waits for, in a pooled buffer its reader returns.
-    private readonly record struct Response(byte[] Buffer, int Length) : IDisposable
-    {
-        public ReadOnlySpan<byte> Span => Buffer.AsSpan(0, Length);
-
-        public void Dispose() => ArrayPool<byte>.Shared.Return(Buffer);
-    }
-
     // Writes a request with the long-term credential attributes once the server has challenged.
     private int WriteRequest(
         Span<byte> buffer,
@@ -1351,59 +1406,6 @@ internal sealed partial class TurnAllocation : IIceSocket
 
         writer.AddFingerprint();
         return writer.Length;
-    }
-
-    private static int WriteSendIndication(
-        Span<byte> buffer,
-        IPEndPoint peer,
-        ReadOnlySpan<byte> data
-    )
-    {
-        Span<byte> id = stackalloc byte[StunHeader.TransactionIdLength];
-        RandomNumberGenerator.Fill(id);
-        StunMessageWriter writer = new(buffer, StunMessageClass.Indication, StunMethod.Send, id);
-        writer.AddXorAddress(StunAttributeType.XorPeerAddress, peer);
-        writer.AddAttribute(StunAttributeType.Data, data);
-        return writer.Length;
-    }
-
-    private static int WriteChannelData(Span<byte> buffer, ushort channel, ReadOnlySpan<byte> data)
-    {
-        BinaryPrimitives.WriteUInt16BigEndian(buffer, channel);
-        BinaryPrimitives.WriteUInt16BigEndian(buffer[2..], (ushort)data.Length);
-        data.CopyTo(buffer[4..]);
-        return 4 + data.Length;
-    }
-
-    private static bool IsResponseTo(ReadOnlySpan<byte> message, UInt128 transaction) =>
-        StunMessageReader.TryParse(message, out StunMessageReader stun)
-        && stun.Class is StunMessageClass.SuccessResponse or StunMessageClass.ErrorResponse
-        && ReadTransaction(stun.TransactionId) == transaction;
-
-    private static TimeSpan Lifetime(StunMessageReader message) =>
-        TimeSpan.FromSeconds(
-            message.TryGetUInt32(StunAttributeType.Lifetime, out uint seconds)
-                ? seconds
-                : RequestedLifetime
-        );
-
-    private static UInt128 NewTransaction()
-    {
-        Span<byte> id = stackalloc byte[StunHeader.TransactionIdLength];
-        RandomNumberGenerator.Fill(id);
-        return ReadTransaction(id);
-    }
-
-    private static UInt128 ReadTransaction(ReadOnlySpan<byte> id) =>
-        new(
-            BinaryPrimitives.ReadUInt32BigEndian(id),
-            BinaryPrimitives.ReadUInt64BigEndian(id[4..])
-        );
-
-    private static void WriteTransaction(UInt128 transaction, Span<byte> id)
-    {
-        BinaryPrimitives.WriteUInt32BigEndian(id, (uint)(transaction >> 64));
-        BinaryPrimitives.WriteUInt64BigEndian(id[4..], (ulong)transaction);
     }
 
     [LoggerMessage(
@@ -1501,7 +1503,13 @@ internal sealed partial class TurnAllocation : IIceSocket
     )]
     private partial void LogNoCommonAlgorithm(string server);
 
-    private delegate void WriteAttributes(ref StunMessageWriter writer);
+    // A response a transaction waits for, in a pooled buffer its reader returns.
+    private readonly record struct Response(byte[] Buffer, int Length) : IDisposable
+    {
+        public ReadOnlySpan<byte> Span => Buffer.AsSpan(0, Length);
+
+        public void Dispose() => ArrayPool<byte>.Shared.Return(Buffer);
+    }
 
     // What a transaction came to: success with the granted lifetime, or the error code (0 when the
     // server did not answer or the answer did not verify).
@@ -1569,13 +1577,6 @@ internal sealed partial class TurnAllocation : IIceSocket
         }
     }
 
-    private enum PermissionState
-    {
-        Requesting,
-        Installed,
-        Failed,
-    }
-
     private sealed class Permission
     {
         public PermissionState State { get; set; }
@@ -1602,34 +1603,4 @@ internal sealed partial class TurnAllocation : IIceSocket
 
         public TimeSpan RetryAt { get; set; }
     }
-}
-
-/// <summary>A TURN server refused or did not answer a request.</summary>
-public sealed class TurnException : Exception
-{
-    /// <summary>Creates the exception.</summary>
-    public TurnException() { }
-
-    /// <summary>Creates the exception with a message.</summary>
-    /// <param name="message">What went wrong.</param>
-    public TurnException(string message)
-        : base(message) { }
-
-    /// <summary>Creates the exception with a message and its cause.</summary>
-    /// <param name="message">What went wrong.</param>
-    /// <param name="innerException">The cause.</param>
-    public TurnException(string message, Exception innerException)
-        : base(message, innerException) { }
-
-    /// <summary>Creates the exception for a STUN error code.</summary>
-    /// <param name="code">The STUN error code, or 0 when the server sent none.</param>
-    /// <param name="message">What went wrong.</param>
-    public TurnException(int code, string message)
-        : base(message) => Code = code;
-
-    /// <summary>The STUN error code (RFC 8489 section 14.8), or 0 when the server sent none.</summary>
-    public int Code { get; }
-
-    // The server a 300 (Try Alternate) pointed to, of the request's address family.
-    internal IPEndPoint? AlternateServer { get; init; }
 }

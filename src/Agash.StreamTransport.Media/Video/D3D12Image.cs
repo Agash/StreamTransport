@@ -1,0 +1,38 @@
+namespace Agash.StreamTransport.Media;
+
+/// <summary>A Direct3D 12 texture (Windows): a 2D resource with one mip level.</summary>
+public readonly record struct D3D12Image
+{
+    /// <summary>A Direct3D 12 texture.</summary>
+    /// <param name="resource">The ID3D12Resource, borrowed, in D3D12_RESOURCE_STATE_COMMON.</param>
+    /// <param name="subresource">The array slice the frame is in; zero for a single texture.</param>
+    /// <param name="adapter">The adapter the resource lives on.</param>
+    /// <param name="sync">How to wait for the producer.</param>
+    /// <safety>
+    /// <paramref name="resource"/> is an ID3D12Resource, alive as long as the frame that carries it.
+    /// </safety>
+    public unsafe D3D12Image(
+        nint resource,
+        int subresource,
+        GpuIdentity adapter,
+        D3D12Sync sync = default
+    )
+    {
+        Resource = resource;
+        Subresource = subresource;
+        Adapter = adapter;
+        Sync = sync;
+    }
+
+    /// <summary>The ID3D12Resource, borrowed, in D3D12_RESOURCE_STATE_COMMON.</summary>
+    public nint Resource { get; }
+
+    /// <summary>The array slice the frame is in; zero for a single texture.</summary>
+    public int Subresource { get; }
+
+    /// <summary>The adapter the resource lives on.</summary>
+    public GpuIdentity Adapter { get; }
+
+    /// <summary>How to wait for the producer.</summary>
+    public D3D12Sync Sync { get; }
+}

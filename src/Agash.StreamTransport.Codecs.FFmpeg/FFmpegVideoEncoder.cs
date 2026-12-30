@@ -13,6 +13,7 @@ internal sealed partial class FFmpegVideoEncoder : IVideoEncoder
 {
     // Timestamps go through FFmpeg on the RTP video clock.
     private static readonly FF.Rational TimeBase = new(1, 90_000);
+    private static readonly TimeSpan OutputWindow = TimeSpan.FromSeconds(1);
 
     private readonly BackendSpec _spec;
     private readonly FF.Codec _codec;
@@ -26,6 +27,15 @@ internal sealed partial class FFmpegVideoEncoder : IVideoEncoder
 
     // GPU frames the encoder reads after Encode returns, kept until the packet made from each comes out.
     private readonly Queue<(long Pts, VideoFrameLease Frame)> _reading = new();
+    private readonly FFmpegCodecMetrics? _metrics;
+    private readonly TimeProvider _time;
+
+    // The rate ceiling of an encoder with an alpha layer; null for every other, whose ceiling is its rate.
+    private readonly AlphaLayerCeiling? _ceiling;
+
+    // When the encoder last refused a frame of an alpha layer.
+    private long? _refusedAt;
+    private readonly ManualResetEventSlim _prepareOpened = new(initialState: true);
     private VideoEncoderConfiguration _configuration;
 
     // The rate the encoder works to, apart from the configuration: congestion control moves it every few
@@ -42,7 +52,6 @@ internal sealed partial class FFmpegVideoEncoder : IVideoEncoder
     // with a time constant of OutputWindow, which a steady rate settles to.
     private double _outputBits;
     private long _outputAt = long.MinValue;
-    private static readonly TimeSpan OutputWindow = TimeSpan.FromSeconds(1);
     private Session? _session;
 
     // Why the encoder reopens on the next frame (rate, frame_rate); null when it does not.
@@ -50,8 +59,6 @@ internal sealed partial class FFmpegVideoEncoder : IVideoEncoder
 
     // The frame rate the running encoder was opened with.
     private double _openedFramesPerSecond;
-    private readonly FFmpegCodecMetrics? _metrics;
-    private readonly TimeProvider _time;
     private bool _keyframePending;
     private long _lastPts = long.MinValue;
     private bool _disposed;
@@ -62,7 +69,6 @@ internal sealed partial class FFmpegVideoEncoder : IVideoEncoder
     private Prepared? _prepared;
     private bool _preparing;
     private string? _preparedAgain;
-    private readonly ManualResetEventSlim _prepareOpened = new(initialState: true);
 
     public FFmpegVideoEncoder(
         BackendSpec spec,
@@ -74,9 +80,11 @@ internal sealed partial class FFmpegVideoEncoder : IVideoEncoder
         bool forcesKeyframes,
         ILogger logger,
         FFmpegCodecMetrics? metrics = null,
-        TimeProvider? timeProvider = null
+        TimeProvider? timeProvider = null,
+        AlphaLayerCeiling? ceiling = null
     )
     {
+        _ceiling = ceiling;
         _forcesKeyframes = forcesKeyframes;
         _metrics = metrics;
         _time = timeProvider ?? TimeProvider.System;
@@ -92,6 +100,16 @@ internal sealed partial class FFmpegVideoEncoder : IVideoEncoder
     }
 
     public VideoEncoderInfo Info { get; }
+
+    private double OutputBitsPerSecond => Decayed(_time.GetTimestamp()) / OutputWindow.TotalSeconds;
+
+    private TimeSpan RisingFor =>
+        _risingSince == long.MinValue ? TimeSpan.Zero : _time.GetElapsedTime(_risingSince);
+
+    private TimeSpan SinceKeyframedRateChange =>
+        _keyframedRateChange == long.MinValue
+            ? TimeSpan.MaxValue
+            : _time.GetElapsedTime(_keyframedRateChange);
 
     public void Encode(
         in VideoFrame frame,
@@ -200,10 +218,9 @@ internal sealed partial class FFmpegVideoEncoder : IVideoEncoder
             _keyframePending = false;
             session.FramesSent++;
 
-            foreach (FF.Packet packet in session.Encoder.Encode(session.Frame, session.Packet))
-            {
-                Emit(packet, consumer);
-            }
+            FollowTarget(session, pts);
+            FollowRate(session, pts);
+            EncodePrepared(session, consumer);
         }
     }
 
@@ -242,11 +259,9 @@ internal sealed partial class FFmpegVideoEncoder : IVideoEncoder
                 LogRateReopen(_logger, Info.ImplementationName, target.BitsPerSecond);
                 Prepare(session, "frame_rate");
             }
-            // A change that costs a keyframe, as a reopen does, waits until the target has moved well away.
-            else if (
-                (Info.RateChange != RateChange.InPlace || !TryRetarget(session, target))
-                && IsWorthReopening(session, target)
-            )
+            // A change that costs a keyframe, as a reopen does, waits until the target has moved well away. One
+            // that costs nothing is made with the next frame.
+            else if (Info.RateChange != RateChange.InPlace && IsWorthReopening(session, target))
             {
                 if (Info.RateChange == RateChange.Keyframe && TryRetarget(session, target))
                 {
@@ -259,110 +274,6 @@ internal sealed partial class FFmpegVideoEncoder : IVideoEncoder
             }
         }
     }
-
-    /// <summary>
-    /// Changes the rate of the running encoder, without reopening it.
-    /// </summary>
-    /// <returns>False when the encoder, or its driver, takes a rate only when opened.</returns>
-    internal bool TryRetarget(in RateTarget target)
-    {
-        lock (_gate)
-        {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            return _session is { } session && TryRetarget(session, target);
-        }
-    }
-
-    private bool TryRetarget(Session session, in RateTarget target)
-    {
-        if (
-            !session.Encoder.TrySetRateControl(
-                target.BitsPerSecond,
-                target.BitsPerSecond,
-                BufferSize(target, _configuration.Tuning)
-            )
-        )
-        {
-            return false;
-        }
-
-        session.Retargeted(target.BitsPerSecond);
-        LogRateChanged(_logger, Info.ImplementationName, target.BitsPerSecond);
-        return true;
-    }
-
-    private bool IsWorthReopening(Session session, in RateTarget target) =>
-        WorthReopening(
-            session.BitsPerSecond,
-            target.BitsPerSecond,
-            SinceKeyframedRateChange,
-            RisingFor,
-            OutputBitsPerSecond,
-            target.FramesPerSecond
-        );
-
-    private void ReopenForRate(Session session, in RateTarget target)
-    {
-        _keyframedRateChange = _time.GetTimestamp();
-        _risingSince = long.MinValue;
-        LogRateReopen(_logger, Info.ImplementationName, target.BitsPerSecond);
-        Prepare(session, "rate");
-    }
-
-    // A reopen costs a keyframe and the encoder's start-up, and the congestion controller moves the
-    // target a few percent at a time; an encoder that applies its rate only when opened reopens when the
-    // target has moved well away from it. A fall is followed sooner than a rise: sending above a lowered
-    // target is what fills the bottleneck queue. Shortly after a change that cost a keyframe, the target
-    // is still pulled down by that keyframe (draft-ietf-ccwg-rfc8298bis-screamv2-01 section 4.4): it
-    // fills the sender queue, whose delay the rate adjustment integrates, and it is far above the nominal
-    // frame size, which frame_size_dev tracks. Following that fall would open the next keyframe, so only
-    // a collapse reopens until the keyframe's effect has passed. A rise is followed only once it has
-    // lasted as long: the target swings back up as each keyframe's effect fades, and a reopen for each
-    // swing is a keyframe for each. And a rate binds only when the encoder sends close to it: one
-    // sending far less (a still picture, a static screen) is held back by neither rate, and then the
-    // target follows the round trip alone (ref_wnd / s_rtt with the window application-limited), so a
-    // reopen would buy nothing but a keyframe.
-    internal static bool WorthReopening(
-        long opened,
-        long target,
-        TimeSpan sinceKeyframedChange,
-        TimeSpan risingFor,
-        double output,
-        double framesPerSecond
-    )
-    {
-        TimeSpan settle = KeyframeSettle(framesPerSecond);
-        bool aboveTarget = output > target * 0.85;
-        bool heldBack = output > opened * 0.7;
-        return sinceKeyframedChange < settle
-            ? target < opened * 0.5 && aboveTarget
-            : (target < opened * 0.85 && aboveTarget)
-                || (target > opened * 1.3 && risingFor >= settle && heldBack);
-    }
-
-    // frame_size_dev decays by 1 - FRAME_SIZE_DEV_ALPHA (1/64) a frame: from its 0.2 cap, which a
-    // keyframe reaches, to a tenth of that takes ln(0.1) / ln(63/64), about 146 frames. The rate
-    // adjustment recovers sooner, within a few dozen frames.
-    internal static TimeSpan KeyframeSettle(double framesPerSecond) =>
-        TimeSpan.FromSeconds(Math.Max(2, 150 / Math.Max(1, framesPerSecond)));
-
-    private double OutputBitsPerSecond => Decayed(_time.GetTimestamp()) / OutputWindow.TotalSeconds;
-
-    private double Decayed(long now) =>
-        _outputAt == long.MinValue
-            ? 0
-            : _outputBits
-                * Math.Exp(
-                    -_time.GetElapsedTime(_outputAt, now).TotalSeconds / OutputWindow.TotalSeconds
-                );
-
-    private TimeSpan RisingFor =>
-        _risingSince == long.MinValue ? TimeSpan.Zero : _time.GetElapsedTime(_risingSince);
-
-    private TimeSpan SinceKeyframedRateChange =>
-        _keyframedRateChange == long.MinValue
-            ? TimeSpan.MaxValue
-            : _time.GetElapsedTime(_keyframedRateChange);
 
     public void Flush(IEncodedVideoConsumer consumer)
     {
@@ -402,6 +313,296 @@ internal sealed partial class FFmpegVideoEncoder : IVideoEncoder
             _prepareOpened.Dispose();
         }
     }
+
+    // A reopen costs a keyframe and the encoder's start-up, and the congestion controller moves the
+    // target a few percent at a time; an encoder that applies its rate only when opened reopens when the
+    // target has moved well away from it. A fall is followed sooner than a rise: sending above a lowered
+    // target is what fills the bottleneck queue. Shortly after a change that cost a keyframe, the target
+    // is still pulled down by that keyframe (draft-ietf-ccwg-rfc8298bis-screamv2-01 section 4.4): it
+    // fills the sender queue, whose delay the rate adjustment integrates, and it is far above the nominal
+    // frame size, which frame_size_dev tracks. Following that fall would open the next keyframe, so only
+    // a collapse reopens until the keyframe's effect has passed. A rise is followed only once it has
+    // lasted as long: the target swings back up as each keyframe's effect fades, and a reopen for each
+    // swing is a keyframe for each. And a rate binds only when the encoder sends close to it: one
+    // sending far less (a still picture, a static screen) is held back by neither rate, and then the
+    // target follows the round trip alone (ref_wnd / s_rtt with the window application-limited), so a
+    // reopen would buy nothing but a keyframe.
+    internal static bool WorthReopening(
+        long opened,
+        long target,
+        TimeSpan sinceKeyframedChange,
+        TimeSpan risingFor,
+        double output,
+        double framesPerSecond
+    )
+    {
+        TimeSpan settle = KeyframeSettle(framesPerSecond);
+        bool aboveTarget = output > target * 0.85;
+        bool heldBack = output > opened * 0.7;
+        return sinceKeyframedChange < settle
+            ? target < opened * 0.5 && aboveTarget
+            : (target < opened * 0.85 && aboveTarget)
+                || (target > opened * 1.3 && risingFor >= settle && heldBack);
+    }
+
+    // frame_size_dev decays by 1 - FRAME_SIZE_DEV_ALPHA (1/64) a frame: from its 0.2 cap, which a
+    // keyframe reaches, to a tenth of that takes ln(0.1) / ln(63/64), about 146 frames. The rate
+    // adjustment recovers sooner, within a few dozen frames.
+    internal static TimeSpan KeyframeSettle(double framesPerSecond) =>
+        TimeSpan.FromSeconds(Math.Max(2, 150 / Math.Max(1, framesPerSecond)));
+
+    internal static bool Takes(FF.Codec codec, FF.PixelFormat format)
+    {
+        ReadOnlySpan<FF.PixelFormat> formats = codec.PixelFormats;
+        if (formats.IsEmpty)
+        {
+            return true;
+        }
+
+        foreach (FF.PixelFormat candidate in formats)
+        {
+            if (
+                candidate == format
+                || (format == FF.PixelFormat.Bgra && candidate == Formats.Bgr0)
+                || (format == FF.PixelFormat.Rgba && candidate == Formats.Rgb0)
+            )
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    [LoggerMessage(
+        EventId = 1003,
+        Level = LogLevel.Information,
+        Message = "{Encoder} cannot read DMA-BUFs with modifier 0x{Modifier:x16} in place on this GPU; each picture is copied on the GPU"
+    )]
+    internal static partial void LogDmaBufCopied(ILogger logger, string encoder, ulong modifier);
+
+    /// <summary>
+    /// Changes the rate of the running encoder, without reopening it.
+    /// </summary>
+    /// <returns>False when the encoder, or its driver, takes a rate only when opened.</returns>
+    internal bool TryRetarget(in RateTarget target)
+    {
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            return _session is { } session && TryRetarget(session, target);
+        }
+    }
+
+    // Opens the next encoder at the configured rate on a worker. One preparation runs at a time; a target
+    // that moves meanwhile is prepared once that one is done, from the newest target.
+    // For tests: the encoder being prepared is ready, so the next frame goes to it.
+    internal void WaitForPrepared() => _prepareOpened.Wait();
+
+    private static long ToPts(MediaTime time) =>
+        (long)((Int128)time.Nanoseconds * TimeBase.Denominator / 1_000_000_000);
+
+    private static FF.Rational FrameRate(double framesPerSecond) =>
+        framesPerSecond <= 0 ? new FF.Rational(30, 1)
+        : Math.Abs(framesPerSecond - Math.Round(framesPerSecond)) < 1e-6
+            ? new FF.Rational((int)Math.Round(framesPerSecond), 1)
+        : new FF.Rational((int)Math.Round(framesPerSecond * 1000), 1000);
+
+    private static int BufferSize(RateTarget rate, EncodeTuning tuning) =>
+        (int)Math.Min(int.MaxValue, rate.BitsPerSecond * EncoderSettings.BufferSeconds(tuning));
+
+    [LoggerMessage(
+        EventId = 1000,
+        Level = LogLevel.Information,
+        Message = "Opened {Encoder} for {Storage} input at {Width}x{Height}, {BitsPerSecond} b/s ({Options})"
+    )]
+    private static partial void LogOpened(
+        ILogger logger,
+        string encoder,
+        VideoStorageKind storage,
+        int width,
+        int height,
+        long bitsPerSecond,
+        string options
+    );
+
+    [LoggerMessage(
+        EventId = 1001,
+        Level = LogLevel.Debug,
+        Message = "{Encoder} retargeted to {BitsPerSecond} b/s while running"
+    )]
+    private static partial void LogRateChanged(ILogger logger, string encoder, long bitsPerSecond);
+
+    [LoggerMessage(
+        EventId = 1002,
+        Level = LogLevel.Debug,
+        Message = "{Encoder} cannot change rate while running; reopening at {BitsPerSecond} b/s on the next frame"
+    )]
+    private static partial void LogRateReopen(ILogger logger, string encoder, long bitsPerSecond);
+
+    [LoggerMessage(
+        EventId = 1004,
+        Level = LogLevel.Warning,
+        Message = "{Encoder} did not open at {BitsPerSecond} b/s alongside the running encoder; it reopens on the next frame"
+    )]
+    private static partial void LogPrepareFailed(
+        ILogger logger,
+        Exception? exception,
+        string encoder,
+        long bitsPerSecond
+    );
+
+    [LoggerMessage(
+        EventId = 1005,
+        Level = LogLevel.Information,
+        Message = "{Encoder} refused a frame under {Ceiling} b/s; it goes on under {Raised} b/s"
+    )]
+    private static partial void LogCeilingRaised(
+        ILogger logger,
+        Exception exception,
+        string encoder,
+        long ceiling,
+        long raised
+    );
+
+    private bool TryRetarget(Session session, in RateTarget target)
+    {
+        // With an alpha layer the encoder is told before the next frame.
+        if (
+            _ceiling is null
+                ? !session.Encoder.TrySetRateControl(
+                    target.BitsPerSecond,
+                    target.BitsPerSecond,
+                    BufferSize(target, _configuration.Tuning)
+                )
+                : !session.Encoder.SupportsRateControlChanges
+        )
+        {
+            return false;
+        }
+
+        session.BitsPerSecond = target.BitsPerSecond;
+        LogRateChanged(_logger, Info.ImplementationName, target.BitsPerSecond);
+        return true;
+    }
+
+    // Before a frame of an encoder that takes a rate while running. A driver that refuses it after all gets a
+    // new encoder once the target has moved well away.
+    private void FollowTarget(Session session, long pts)
+    {
+        if (
+            Info.RateChange == RateChange.InPlace
+            && session.Rate.Next(
+                TimeSpan.FromSeconds(pts / (double)TimeBase.Denominator),
+                _rate.BitsPerSecond
+            )
+                is { } rate
+            && !TryRetarget(session, new RateTarget(rate, _rate.FramesPerSecond))
+            && IsWorthReopening(session, _rate)
+        )
+        {
+            ReopenForRate(session, _rate);
+        }
+    }
+
+    // Before a frame of an alpha layer: the rate wanted now and the ceiling the encoder can take with it. The
+    // encoder refuses a frame when the average is above the ceiling at any moment, so the ceiling goes up before
+    // the average does.
+    private void FollowRate(Session session, long pts)
+    {
+        if (_ceiling is null)
+        {
+            return;
+        }
+
+        RateTarget held = new(session.BitsPerSecond, _openedFramesPerSecond);
+        TimeSpan passed = TimeSpan.FromSeconds(
+            Math.Max(0, pts - (session.GivenAt ?? pts)) / (double)TimeBase.Denominator
+        );
+        long ceiling = Math.Max(
+            _ceiling.For(held, _configuration.Size),
+            AlphaLayerCeiling.Fallen(session.Given.Ceiling, passed)
+        );
+        if (session.Given == (held.BitsPerSecond, ceiling))
+        {
+            return;
+        }
+
+        int buffer = BufferSize(held, _configuration.Tuning);
+        if (held.BitsPerSecond > session.Given.Average)
+        {
+            _ = session.Encoder.TrySetRateControl(session.Given.Average, ceiling, buffer);
+        }
+
+        if (session.Encoder.TrySetRateControl(held.BitsPerSecond, ceiling, buffer))
+        {
+            session.Given = (held.BitsPerSecond, ceiling);
+            session.GivenAt = pts;
+        }
+    }
+
+    // Encodes the prepared frame. An alpha layer refused for its ceiling loses this frame, and the next one
+    // opens the encoder with a higher ceiling.
+    private void EncodePrepared(Session session, IEncodedVideoConsumer consumer)
+    {
+        try
+        {
+            foreach (FF.Packet packet in session.Encoder.Encode(session.Frame))
+            {
+                Emit(packet, consumer);
+            }
+        }
+        catch (FF.FFmpegException ex) when (_ceiling is not null)
+        {
+            // One refusal costs a frame. A second one soon after means that the ceiling is too low.
+            long pts = session.Frame.PresentationTimestamp ?? 0;
+            bool again = _refusedAt is { } before && pts - before <= TimeBase.Denominator;
+            _refusedAt = pts;
+            RateTarget held = new(session.BitsPerSecond, _openedFramesPerSecond);
+            long refused = Math.Max(session.Given.Ceiling, _ceiling.For(held, _configuration.Size));
+            CloseSession(session);
+            _session = null;
+            _keyframePending = true;
+            if (again && !_ceiling.TryRaise(refused, _configuration.Size, held.FramesPerSecond))
+            {
+                throw;
+            }
+
+            LogCeilingRaised(
+                _logger,
+                ex,
+                Info.ImplementationName,
+                refused,
+                _ceiling.For(held, _configuration.Size)
+            );
+        }
+    }
+
+    private bool IsWorthReopening(Session session, in RateTarget target) =>
+        WorthReopening(
+            session.BitsPerSecond,
+            target.BitsPerSecond,
+            SinceKeyframedRateChange,
+            RisingFor,
+            OutputBitsPerSecond,
+            target.FramesPerSecond
+        );
+
+    private void ReopenForRate(Session session, in RateTarget target)
+    {
+        _keyframedRateChange = _time.GetTimestamp();
+        _risingSince = long.MinValue;
+        LogRateReopen(_logger, Info.ImplementationName, target.BitsPerSecond);
+        Prepare(session, "rate");
+    }
+
+    private double Decayed(long now) =>
+        _outputAt == long.MinValue
+            ? 0
+            : _outputBits
+                * Math.Exp(
+                    -_time.GetElapsedTime(_outputAt, now).TotalSeconds / OutputWindow.TotalSeconds
+                );
 
     // The encoder input the backend declares for the frame's storage.
     private EncoderInput GpuInputFor(in VideoFrame frame, PixelFormat format, VideoSize size) =>
@@ -496,7 +697,7 @@ internal sealed partial class FFmpegVideoEncoder : IVideoEncoder
                 ),
                 MaxBFrames = 0,
                 BitRate = rate.BitsPerSecond,
-                MaxRate = rate.BitsPerSecond,
+                MaxRate = _ceiling?.For(rate, size) ?? rate.BitsPerSecond,
                 BufferSize = BufferSize(rate, _configuration.Tuning),
                 LowDelay =
                     _configuration.Alpha != AlphaLayout.Layer
@@ -550,11 +751,6 @@ internal sealed partial class FFmpegVideoEncoder : IVideoEncoder
             );
         }
     }
-
-    // Opens the next encoder at the configured rate on a worker. One preparation runs at a time; a target
-    // that moves meanwhile is prepared once that one is done, from the newest target.
-    // For tests: the encoder being prepared is ready, so the next frame goes to it.
-    internal void WaitForPrepared() => _prepareOpened.Wait();
 
     private void Prepare(Session session, string reason)
     {
@@ -677,29 +873,6 @@ internal sealed partial class FFmpegVideoEncoder : IVideoEncoder
             : new SystemMemoryInput(format, CreateDevice());
     }
 
-    internal static bool Takes(FF.Codec codec, FF.PixelFormat format)
-    {
-        ReadOnlySpan<FF.PixelFormat> formats = codec.PixelFormats;
-        if (formats.IsEmpty)
-        {
-            return true;
-        }
-
-        foreach (FF.PixelFormat candidate in formats)
-        {
-            if (
-                candidate == format
-                || (format == FF.PixelFormat.Bgra && candidate == Formats.Bgr0)
-                || (format == FF.PixelFormat.Rgba && candidate == Formats.Rgb0)
-            )
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     private FF.HardwareDevice CreateDevice() =>
         _spec.DeviceType is { } type
             ? SharedDevices.Open(type, _adapter)
@@ -707,7 +880,7 @@ internal sealed partial class FFmpegVideoEncoder : IVideoEncoder
 
     private void Drain(Session session, IEncodedVideoConsumer consumer)
     {
-        foreach (FF.Packet packet in session.Encoder.Encode(null, session.Packet))
+        foreach (FF.Packet packet in session.Encoder.Drain())
         {
             Emit(packet, consumer);
         }
@@ -731,6 +904,7 @@ internal sealed partial class FFmpegVideoEncoder : IVideoEncoder
         long pts = packet.PresentationTimestamp ?? _lastPts;
         MediaTimestamp timestamp = _timestamps.Take(pts);
         long now = _time.GetTimestamp();
+        _session?.Rate.OnOutput(packet.Data.Length);
         _outputBits = Decayed(now) + (packet.Data.Length * 8.0);
         _outputAt = now;
         consumer.OnEncoded(
@@ -739,22 +913,10 @@ internal sealed partial class FFmpegVideoEncoder : IVideoEncoder
         ReleaseRead(pts);
     }
 
-    private static long ToPts(MediaTime time) =>
-        (long)((Int128)time.Nanoseconds * TimeBase.Denominator / 1_000_000_000);
-
-    private static FF.Rational FrameRate(double framesPerSecond) =>
-        framesPerSecond <= 0 ? new FF.Rational(30, 1)
-        : Math.Abs(framesPerSecond - Math.Round(framesPerSecond)) < 1e-6
-            ? new FF.Rational((int)Math.Round(framesPerSecond), 1)
-        : new FF.Rational((int)Math.Round(framesPerSecond * 1000), 1000);
-
-    private static int BufferSize(RateTarget rate, EncodeTuning tuning) =>
-        (int)Math.Min(int.MaxValue, rate.BitsPerSecond * EncoderSettings.BufferSeconds(tuning));
-
-    // The encoder and what feeds it, replaced together when the encoder reopens.
     // An encoder opened alongside the running one, at the rate it holds.
     private sealed record Prepared(FF.Encoder Encoder, long BitsPerSecond);
 
+    // The encoder and what feeds it, replaced together when the encoder reopens.
     private sealed class Session(
         FF.Encoder encoder,
         EncoderInput input,
@@ -766,13 +928,27 @@ internal sealed partial class FFmpegVideoEncoder : IVideoEncoder
         public FF.Encoder Encoder { get; private set; } = encoder;
 
         // The rate the encoder holds: the one it was opened at, or last took in place.
-        public long BitsPerSecond { get; private set; } = bitsPerSecond;
+        public long BitsPerSecond { get; set; } = bitsPerSecond;
+
+        // When the running encoder is given a rate, and which.
+        public EncoderRate Rate { get; private set; } = new(bitsPerSecond);
+
+        // What the running encoder was last given for an alpha layer, and with which frame; no ceiling before it
+        // was given one while running.
+        public (long Average, long Ceiling) Given { get; set; } = (bitsPerSecond, 0);
+
+        public long? GivenAt { get; set; }
 
         // The colour the stream signals, kept across reopens.
         public VideoColor Color { get; } = color;
 
-        // The rate the running encoder took in place.
-        public void Retargeted(long bitsPerSecond) => BitsPerSecond = bitsPerSecond;
+        public EncoderInput Input { get; } = input;
+
+        public VideoStorageKind Storage { get; } = storage;
+
+        public FF.Frame Frame { get; } = new();
+
+        public int FramesSent { get; set; }
 
         // The next encoder on the same input, after the running one has been drained. The drained one is
         // closed on a worker: closing waits for its GPU work, and it holds its own references to the
@@ -786,24 +962,16 @@ internal sealed partial class FFmpegVideoEncoder : IVideoEncoder
             );
             Encoder = encoder;
             BitsPerSecond = bitsPerSecond;
+            Rate = new EncoderRate(bitsPerSecond);
+            Given = (bitsPerSecond, 0);
+            GivenAt = null;
             FramesSent = 0;
         }
-
-        public EncoderInput Input { get; } = input;
-
-        public VideoStorageKind Storage { get; } = storage;
-
-        public FF.Frame Frame { get; } = new();
-
-        public FF.Packet Packet { get; } = new();
-
-        public int FramesSent { get; set; }
 
         public void Dispose()
         {
             Encoder.Dispose();
             Frame.Dispose();
-            Packet.Dispose();
             Input.Dispose();
         }
     }
@@ -839,52 +1007,4 @@ internal sealed partial class FFmpegVideoEncoder : IVideoEncoder
             );
         }
     }
-
-    [LoggerMessage(
-        EventId = 1000,
-        Level = LogLevel.Information,
-        Message = "Opened {Encoder} for {Storage} input at {Width}x{Height}, {BitsPerSecond} b/s ({Options})"
-    )]
-    private static partial void LogOpened(
-        ILogger logger,
-        string encoder,
-        VideoStorageKind storage,
-        int width,
-        int height,
-        long bitsPerSecond,
-        string options
-    );
-
-    [LoggerMessage(
-        EventId = 1001,
-        Level = LogLevel.Debug,
-        Message = "{Encoder} retargeted to {BitsPerSecond} b/s while running"
-    )]
-    private static partial void LogRateChanged(ILogger logger, string encoder, long bitsPerSecond);
-
-    [LoggerMessage(
-        EventId = 1002,
-        Level = LogLevel.Debug,
-        Message = "{Encoder} cannot change rate while running; reopening at {BitsPerSecond} b/s on the next frame"
-    )]
-    private static partial void LogRateReopen(ILogger logger, string encoder, long bitsPerSecond);
-
-    [LoggerMessage(
-        EventId = 1004,
-        Level = LogLevel.Warning,
-        Message = "{Encoder} did not open at {BitsPerSecond} b/s alongside the running encoder; it reopens on the next frame"
-    )]
-    private static partial void LogPrepareFailed(
-        ILogger logger,
-        Exception? exception,
-        string encoder,
-        long bitsPerSecond
-    );
-
-    [LoggerMessage(
-        EventId = 1003,
-        Level = LogLevel.Information,
-        Message = "{Encoder} cannot read DMA-BUFs with modifier 0x{Modifier:x16} in place on this GPU; each picture is copied on the GPU"
-    )]
-    internal static partial void LogDmaBufCopied(ILogger logger, string encoder, ulong modifier);
 }

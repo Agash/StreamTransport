@@ -17,6 +17,13 @@ internal sealed class FrameRateMeter(double initial)
     /// <summary>The rate measured, or the initial one until a second of frames has been seen.</summary>
     public double FramesPerSecond { get; private set; } = initial;
 
+    /// <summary>Whether a rate differs enough from an applied one to retune the encoder.</summary>
+    /// <param name="applied">The rate the encoder plans for.</param>
+    /// <param name="measured">The rate now.</param>
+    /// <returns>Whether they differ by more than a fifth.</returns>
+    public static bool Moved(double applied, double measured) =>
+        measured < applied * 0.8 || measured > applied * 1.2;
+
     /// <summary>Notes a frame's capture time.</summary>
     /// <param name="time">The time.</param>
     public void Observe(MediaTime time)
@@ -40,11 +47,4 @@ internal sealed class FrameRateMeter(double initial)
             FramesPerSecond = (_times.Count - 1) / span.TotalSeconds;
         }
     }
-
-    /// <summary>Whether a rate differs enough from an applied one to retune the encoder.</summary>
-    /// <param name="applied">The rate the encoder plans for.</param>
-    /// <param name="measured">The rate now.</param>
-    /// <returns>Whether they differ by more than a fifth.</returns>
-    public static bool Moved(double applied, double measured) =>
-        measured < applied * 0.8 || measured > applied * 1.2;
 }

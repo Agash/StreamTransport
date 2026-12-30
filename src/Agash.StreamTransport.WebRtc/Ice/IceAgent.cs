@@ -26,6 +26,23 @@ namespace Agash.StreamTransport.WebRtc.Ice;
 /// </remarks>
 public sealed partial class IceAgent : IAsyncDisposable
 {
+    /// <summary>
+    /// The free bytes a datagram should have in front of it: the largest framing a relay puts there, a
+    /// TURN Send indication to an IPv6 peer (RFC 8656 section 11.4: STUN header, XOR-PEER-ADDRESS and the
+    /// DATA attribute's header).
+    /// </summary>
+    public const int SendHeadroom = 48;
+
+    /// <summary>The free bytes a datagram should have after it: the padding to 4 bytes a relay adds.</summary>
+    public const int SendTailroom = 3;
+
+    /// <summary>How long the previous generation's path is kept once a restart has selected a new one, at most.</summary>
+    /// <remarks>
+    /// Long enough for the peer to select the new pair too, which it does on the same nomination, and
+    /// to move its media there; data arriving on the new pair ends it sooner.
+    /// </remarks>
+    public static readonly TimeSpan RestartOverlap = TimeSpan.FromSeconds(2);
+
     private readonly IceStateMachine _machine;
     private readonly ILogger _logger;
     private readonly TimeProvider _time;
@@ -40,6 +57,16 @@ public sealed partial class IceAgent : IAsyncDisposable
     private readonly WakeSignal _wake;
     private readonly Lock _gate = new();
     private readonly Dictionary<int, LocalSocket> _sockets = [];
+
+    // Make before break across a restart: the previous generation's sockets stay open, and its selected
+    // pair keeps carrying media, until the restarted session selects a pair and that pair carries data
+    // (or a grace period passes). Under the lock.
+    private readonly List<LocalSocket> _retiring = [];
+    private readonly WebRtcMetrics _metrics;
+
+    // Every socket has its own receive loop, and the old path and a warm standby both carry packets
+    // around a switch; handlers (SRTP replay windows, RTCP, depacketizers) see one packet at a time.
+    private readonly Lock _delivery = new();
     private CancellationTokenSource? _cts;
     private Task? _timerLoop;
     private int _nextHandle;
@@ -53,18 +80,8 @@ public sealed partial class IceAgent : IAsyncDisposable
     // The selected pair as one object, so a reader never sees one selection's socket with another's peer.
     private Selection? _selection;
     private Selection? _standby;
-
-    // Make before break across a restart: the previous generation's sockets stay open, and its selected
-    // pair keeps carrying media, until the restarted session selects a pair and that pair carries data
-    // (or a grace period passes). Under the lock.
-    private readonly List<LocalSocket> _retiring = [];
     private Selection? _carrying;
     private ITimer? _retireTimer;
-    private readonly WebRtcMetrics _metrics;
-
-    // Every socket has its own receive loop, and the old path and a warm standby both carry packets
-    // around a switch; handlers (SRTP replay windows, RTCP, depacketizers) see one packet at a time.
-    private readonly Lock _delivery = new();
 
     /// <summary>
     /// Creates an agent. <paramref name="role"/> follows the offer/answer (offerer = controlling).
@@ -206,6 +223,9 @@ public sealed partial class IceAgent : IAsyncDisposable
         }
     }
 
+    /// <summary>Whether a standby pair on another interface is ready for repairs.</summary>
+    public bool HasStandby => Volatile.Read(ref _standby) is not null;
+
     // Monotonic time since the agent was created; wall-clock steps do not move it.
     private TimeSpan Now => _time.GetElapsedTime(_origin);
 
@@ -326,16 +346,6 @@ public sealed partial class IceAgent : IAsyncDisposable
     }
 
     /// <summary>
-    /// The free bytes a datagram should have in front of it: the largest framing a relay puts there, a
-    /// TURN Send indication to an IPv6 peer (RFC 8656 section 11.4: STUN header, XOR-PEER-ADDRESS and the
-    /// DATA attribute's header).
-    /// </summary>
-    public const int SendHeadroom = 48;
-
-    /// <summary>The free bytes a datagram should have after it: the padding to 4 bytes a relay adds.</summary>
-    public const int SendTailroom = 3;
-
-    /// <summary>
     /// Sends a datagram that has <see cref="SendHeadroom"/> free bytes in front of it over the selected
     /// pair, so a relay frames it in place. Dropped while no pair is selected.
     /// </summary>
@@ -435,9 +445,6 @@ public sealed partial class IceAgent : IAsyncDisposable
         return true;
     }
 
-    /// <summary>Whether a standby pair on another interface is ready for repairs.</summary>
-    public bool HasStandby => Volatile.Read(ref _standby) is not null;
-
     /// <summary>
     /// Re-checks every candidate pair at once, for a network change, while media keeps flowing on the
     /// selected pair; the agent moves only when another pair is valid and ranks higher. The DTLS-SRTP
@@ -455,13 +462,6 @@ public sealed partial class IceAgent : IAsyncDisposable
         Report();
         _wake.Signal();
     }
-
-    /// <summary>How long the previous generation's path is kept once a restart has selected a new one, at most.</summary>
-    /// <remarks>
-    /// Long enough for the peer to select the new pair too, which it does on the same nomination, and
-    /// to move its media there; data arriving on the new pair ends it sooner.
-    /// </remarks>
-    public static readonly TimeSpan RestartOverlap = TimeSpan.FromSeconds(2);
 
     /// <summary>
     /// Takes the role a new offer/answer exchange gives, as when this side's offer was refused and it
@@ -544,6 +544,27 @@ public sealed partial class IceAgent : IAsyncDisposable
 
         cts.Dispose();
     }
+
+    // RFC 8656 section 7.4: how long a refusal keeps the client off the server. A mismatch that
+    // survived three client ports keeps it off two minutes, a full server one minute; refused
+    // credentials, a forbidden or malformed request and an unsupported family or transport are not
+    // retried, as nothing this agent can change would make them succeed.
+    private static TimeSpan? HoldFor(int code) =>
+        code switch
+        {
+            437 => TimeSpan.FromMinutes(2),
+            486 or 508 => TimeSpan.FromMinutes(1),
+            400 or 401 or 403 or 440 or 441 or 442 => Timeout.InfiniteTimeSpan,
+            _ => null,
+        };
+
+    private static string TransportName(TurnTransport transport) =>
+        transport switch
+        {
+            TurnTransport.Udp => "udp",
+            TurnTransport.Tcp => "tcp",
+            _ => "tls",
+        };
 
     // Binds a socket per usable local address and hands each to the machine. Called holding the lock.
     private void Gather(CancellationToken cancellationToken)
@@ -672,19 +693,6 @@ public sealed partial class IceAgent : IAsyncDisposable
             }
         }
     }
-
-    // RFC 8656 section 7.4: how long a refusal keeps the client off the server. A mismatch that
-    // survived three client ports keeps it off two minutes, a full server one minute; refused
-    // credentials, a forbidden or malformed request and an unsupported family or transport are not
-    // retried, as nothing this agent can change would make them succeed.
-    private static TimeSpan? HoldFor(int code) =>
-        code switch
-        {
-            437 => TimeSpan.FromMinutes(2),
-            486 or 508 => TimeSpan.FromMinutes(1),
-            400 or 401 or 403 or 440 or 441 or 442 => Timeout.InfiniteTimeSpan,
-            _ => null,
-        };
 
     // One allocation per address family the server resolves to, IPv6 first.
     private async Task AllocateRelaysAsync(
@@ -1220,14 +1228,6 @@ public sealed partial class IceAgent : IAsyncDisposable
 
         public Task? Receiving { get; set; }
     }
-
-    private static string TransportName(TurnTransport transport) =>
-        transport switch
-        {
-            TurnTransport.Udp => "udp",
-            TurnTransport.Tcp => "tcp",
-            _ => "tls",
-        };
 
     private sealed record Selection(
         LocalSocket Socket,

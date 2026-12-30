@@ -19,6 +19,17 @@ public sealed class RtpExtensionTests
         new PlayoutDelay(TimeSpan.Zero, TimeSpan.FromMilliseconds(250))
     );
 
+    private static readonly RtcCertificate Certificate = RtcCertificate.Generate();
+
+    private static readonly SdpCodec H264 = new(
+        96,
+        "H264",
+        90000,
+        null,
+        "packetization-mode=1;profile-level-id=42e01f",
+        ["nack", "nack pli"]
+    );
+
     [TestMethod]
     [DataRow(1, 2, 3)]
     [DataRow(20, 200, 255)] // past 14: the two-byte form
@@ -322,17 +333,6 @@ public sealed class RtpExtensionTests
 
         Assert.AreEqual(new RtpExtensionMap(1, 0, 0), offerer.NegotiatedExtensions);
     }
-
-    private static readonly RtcCertificate Certificate = RtcCertificate.Generate();
-
-    private static readonly SdpCodec H264 = new(
-        96,
-        "H264",
-        90000,
-        null,
-        "packetization-mode=1;profile-level-id=42e01f",
-        ["nack", "nack pli"]
-    );
 
     private static SdpDescription Description(
         ImmutableArray<SdpExtension> extensions,

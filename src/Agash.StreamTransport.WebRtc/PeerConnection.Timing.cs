@@ -15,9 +15,12 @@ public sealed partial class PeerConnection
     // delayed by a queue does not move it.
     private const int ClockSamples = 9;
 
-    // Timing packets queued at the pacer, by SSRC and sequence number: where their video-timing value is,
+    // Timing packets queued at the pacer, by SSRC and queue number: where their video-timing value is,
     // and the capture time its offsets count from. A few a second; any left behind are cleared in bulk.
     private readonly ConcurrentDictionary<long, (int At, ulong Capture)> _pacerStamps = new();
+
+    // Numbers the packets as they are queued; it travels in the sequence number's place until they leave.
+    private int _queueNumber;
 
     private readonly Lock _clockGate = new();
     private readonly Queue<long> _clockSamples = new();

@@ -10,6 +10,21 @@ namespace Agash.StreamTransport;
 // outcome, reason; never a session, peer or address.
 internal sealed class StreamTransportMetrics : IDisposable
 {
+    // Encode and decode take from a fraction of a millisecond (GPU) to tens (software 4K).
+    private static readonly double[] DurationBuckets =
+    [
+        0.0005,
+        0.001,
+        0.002,
+        0.004,
+        0.008,
+        0.016,
+        0.033,
+        0.066,
+        0.133,
+        0.25,
+        0.5,
+    ];
     private readonly Meter _meter;
     private readonly bool _ownsMeter;
 
@@ -118,22 +133,6 @@ internal sealed class StreamTransportMetrics : IDisposable
         );
     }
 
-    // Encode and decode take from a fraction of a millisecond (GPU) to tens (software 4K).
-    private static readonly double[] DurationBuckets =
-    [
-        0.0005,
-        0.001,
-        0.002,
-        0.004,
-        0.008,
-        0.016,
-        0.033,
-        0.066,
-        0.133,
-        0.25,
-        0.5,
-    ];
-
     public UpDownCounter<long> SessionsActive { get; }
 
     public Histogram<double> SessionConnectDuration { get; }
@@ -172,33 +171,6 @@ internal sealed class StreamTransportMetrics : IDisposable
 
     public Histogram<double> VideoEndToEnd { get; }
 
-    public void RecordTiming(VideoFrameTimingReport report)
-    {
-        Stage("encode_queue", report.EncodeQueue);
-        Stage("encode", report.Encode);
-        Stage("packetize", report.Packetize);
-        Stage("pacer", report.Pacer);
-        if (report.Network is { } network)
-        {
-            Stage("network", network);
-        }
-
-        Stage("receive", report.Receive);
-        Stage("assembly", report.Assembly);
-        Stage("decode", report.Decode);
-        Stage("playout", report.Playout);
-        if (report.EndToEnd is { } total)
-        {
-            VideoEndToEnd.Record(total.TotalSeconds);
-        }
-    }
-
-    private void Stage(string stage, TimeSpan duration) =>
-        VideoStage.Record(
-            duration.TotalSeconds,
-            new KeyValuePair<string, object?>("streamtransport.stage", stage)
-        );
-
     public static KeyValuePair<string, object?> Codec(VideoCodecId codec) =>
         new("streamtransport.codec", codec.Name);
 
@@ -223,6 +195,27 @@ internal sealed class StreamTransportMetrics : IDisposable
     public static KeyValuePair<string, object?> Direction(string direction) =>
         new("streamtransport.direction", direction);
 
+    public void RecordTiming(VideoFrameTimingReport report)
+    {
+        Stage("encode_queue", report.EncodeQueue);
+        Stage("encode", report.Encode);
+        Stage("packetize", report.Packetize);
+        Stage("pacer", report.Pacer);
+        if (report.Network is { } network)
+        {
+            Stage("network", network);
+        }
+
+        Stage("receive", report.Receive);
+        Stage("assembly", report.Assembly);
+        Stage("decode", report.Decode);
+        Stage("playout", report.Playout);
+        if (report.EndToEnd is { } total)
+        {
+            VideoEndToEnd.Record(total.TotalSeconds);
+        }
+    }
+
     public void Dispose()
     {
         if (_ownsMeter)
@@ -230,4 +223,10 @@ internal sealed class StreamTransportMetrics : IDisposable
             _meter.Dispose();
         }
     }
+
+    private void Stage(string stage, TimeSpan duration) =>
+        VideoStage.Record(
+            duration.TotalSeconds,
+            new KeyValuePair<string, object?>("streamtransport.stage", stage)
+        );
 }

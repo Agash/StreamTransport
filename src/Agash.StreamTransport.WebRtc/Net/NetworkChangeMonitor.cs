@@ -16,6 +16,9 @@ public sealed class NetworkChangeMonitor : INetworkMonitor
     private bool _started;
 
     /// <inheritdoc/>
+    public event Action<ImmutableArray<NetworkPathInfo>>? NetworksChanged;
+
+    /// <inheritdoc/>
     public ImmutableArray<NetworkPathInfo> Current
     {
         get
@@ -26,9 +29,6 @@ public sealed class NetworkChangeMonitor : INetworkMonitor
             }
         }
     }
-
-    /// <inheritdoc/>
-    public event Action<ImmutableArray<NetworkPathInfo>>? NetworksChanged;
 
     /// <inheritdoc/>
     public void Start()
@@ -47,25 +47,20 @@ public sealed class NetworkChangeMonitor : INetworkMonitor
         Refresh();
     }
 
-    private void OnNetworkAddressChanged(object? sender, EventArgs e) => Refresh();
-
-    private void Refresh()
+    /// <inheritdoc/>
+    public void Dispose()
     {
-        ImmutableArray<NetworkPathInfo> snapshot = Snapshot();
-        bool changed;
         lock (_gate)
         {
-            changed = !snapshot.AsSpan().SequenceEqual(_current.AsSpan());
-            if (changed)
+            if (!_started)
             {
-                _current = snapshot;
+                return;
             }
+
+            _started = false;
         }
 
-        if (changed)
-        {
-            NetworksChanged?.Invoke(snapshot);
-        }
+        NetworkChange.NetworkAddressChanged -= OnNetworkAddressChanged;
     }
 
     private static ImmutableArray<NetworkPathInfo> Snapshot()
@@ -103,19 +98,24 @@ public sealed class NetworkChangeMonitor : INetworkMonitor
             _ => NetworkAdapterType.Other,
         };
 
-    /// <inheritdoc/>
-    public void Dispose()
+    private void OnNetworkAddressChanged(object? sender, EventArgs e) => Refresh();
+
+    private void Refresh()
     {
+        ImmutableArray<NetworkPathInfo> snapshot = Snapshot();
+        bool changed;
         lock (_gate)
         {
-            if (!_started)
+            changed = !snapshot.AsSpan().SequenceEqual(_current.AsSpan());
+            if (changed)
             {
-                return;
+                _current = snapshot;
             }
-
-            _started = false;
         }
 
-        NetworkChange.NetworkAddressChanged -= OnNetworkAddressChanged;
+        if (changed)
+        {
+            NetworksChanged?.Invoke(snapshot);
+        }
     }
 }

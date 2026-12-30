@@ -1,12 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <TargetFramework>net11.0</TargetFramework>
-    <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <NoWarn>$(NoWarn);CS1591</NoWarn>
-  </PropertyGroup>
-
   <ItemGroup>
-    <ProjectReference Include="..\..\src\Agash.StreamTransport.Adaptation\Agash.StreamTransport.Adaptation.csproj" />
+    <ProjectReference Include="../../src/Agash.StreamTransport.Adaptation/Agash.StreamTransport.Adaptation.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -1,10 +1,12 @@
 using System.Collections.Immutable;
 using System.Runtime.ExceptionServices;
 using Agash.StreamTransport.Media;
+using FFmpeg.Interop.Native;
 using Microsoft.Extensions.Logging;
 using static FFmpeg.Interop.D3D11VAExtensions;
 using static FFmpeg.Interop.D3D12VAExtensions;
 using static FFmpeg.Interop.DrmExtensions;
+using static FFmpeg.Interop.HardwareFrameExtensions;
 using static FFmpeg.Interop.VideoToolboxExtensions;
 using FF = FFmpeg.Interop;
 
@@ -15,6 +17,12 @@ namespace Agash.StreamTransport.Codecs.FFmpeg;
 // leaves the GPU only when the consumer takes system memory, in which case it is downloaded once.
 internal sealed partial class FFmpegVideoDecoder : IVideoDecoder, IVideoFrameRetainer
 {
+    // DMA-BUF frames are handed over by a worker. Mapping a surface waits for its decode (libva requires
+    // vaSyncSurface before a surface is read, and FFmpeg's map calls it), so mapped on the decoding
+    // thread each decode would wait for the one before; on the worker the next access unit is already
+    // decoding while the last one finishes. Two in flight is enough to overlap them, and the decoder's
+    // pool has a surface more for each.
+    private const int InFlight = 2;
     private static readonly FF.Rational TimeBase = new(1, 90_000);
 
     private readonly FF.Decoder _decoder;
@@ -26,7 +34,6 @@ internal sealed partial class FFmpegVideoDecoder : IVideoDecoder, IVideoFrameRet
     private readonly ILogger _logger;
     private readonly Lock _gate = new();
     private readonly FF.Packet _packet = new();
-    private readonly FF.Frame _decoded = new();
     private readonly FF.Frame _downloaded = new();
 
     // Pictures for downloads: a fresh one each frame would be megabytes of new pages faulted in on the
@@ -35,24 +42,14 @@ internal sealed partial class FFmpegVideoDecoder : IVideoDecoder, IVideoFrameRet
     private readonly FF.Frame _converted = new();
     private readonly FF.Frame _mapped = new();
     private readonly TimestampRing _timestamps = new();
-    private FF.Scaler? _scaler;
-    private FF.Frame? _current;
-    private nint _surfacePool;
-    private PixelFormat _surfaceFormat;
-    private VideoSize _surfaceSize;
-    private long _lastPts = long.MinValue;
-    private bool _disposed;
-
-    // DMA-BUF frames are handed over by a worker. Mapping a surface waits for its decode (libva requires
-    // vaSyncSurface before a surface is read, and FFmpeg's map calls it), so mapped on the decoding
-    // thread each decode would wait for the one before; on the worker the next access unit is already
-    // decoding while the last one finishes. Two in flight is enough to overlap them, and the decoder's
-    // pool has a surface more for each.
-    private const int InFlight = 2;
     private readonly Lock _deliveryGate = new();
     private readonly SemaphoreSlim _free = new(InFlight, InFlight);
     private readonly SemaphoreSlim _ready = new(0, InFlight + 1);
     private readonly Pending[] _pending = new Pending[InFlight];
+    private FF.Scaler? _scaler;
+    private FF.Frame? _current;
+    private long _lastPts = long.MinValue;
+    private bool _disposed;
     private int _pendingHead;
     private int _pendingCount;
     private Thread? _deliverer;
@@ -125,7 +122,7 @@ internal sealed partial class FFmpegVideoDecoder : IVideoDecoder, IVideoFrameRet
             _packet.CopyFrom(frame.Data);
             _packet.PresentationTimestamp = pts;
             _packet.TimeBase = TimeBase;
-            foreach (FF.Frame decoded in _decoder.Decode(_packet, _decoded))
+            foreach (FF.Frame decoded in _decoder.Decode(_packet))
             {
                 Deliver(decoded, consumer);
             }
@@ -194,11 +191,35 @@ internal sealed partial class FFmpegVideoDecoder : IVideoDecoder, IVideoFrameRet
             _device?.Dispose();
             _scaler?.Dispose();
             _packet.Dispose();
-            _decoded.Dispose();
             _downloaded.Dispose();
             _downloads.Dispose();
             _converted.Dispose();
             _mapped.Dispose();
+        }
+    }
+
+    // The DRM fourcc of a multi-planar format as one image.
+    private static uint DrmFourcc(PixelFormat format) =>
+        format switch
+        {
+            PixelFormat.Nv12 => 0x3231564E, // 'NV12'
+            PixelFormat.P010 => 0x30313050, // 'P010'
+            _ => throw new NotSupportedException($"{format} has no multi-planar DRM format."),
+        };
+
+    // The surfaces' format and size, read from the pool the frame is of: a decoder makes a new one when the stream
+    // changes its size.
+    private static VideoFormat SurfaceFormat(FF.Frame frame)
+    {
+        // SAFETY: a hardware frame refers to the pool it is of, which is alive while the frame is.
+        unsafe
+        {
+            var pool = (AVHWFramesContext*)frame.NativePointer->hw_frames_ctx->data;
+            return new VideoFormat(
+                Formats.FromFFmpeg((FF.PixelFormat)pool->sw_format) ?? PixelFormat.Nv12,
+                new VideoSize(pool->width, pool->height),
+                new VideoRect(0, 0, frame.Width, frame.Height)
+            );
         }
     }
 
@@ -226,11 +247,14 @@ internal sealed partial class FFmpegVideoDecoder : IVideoDecoder, IVideoFrameRet
                     _current = decoded;
                     consumer.OnFrame(
                         new VideoFrame(
-                            new D3D12Image(
-                                d3d12.Resource,
-                                d3d12.Subresource,
-                                _identity!.Value,
-                                new D3D12Sync(Fence: d3d12.Fence, Value: d3d12.FenceValue)
+                            // SAFETY: the decoded frame holds the texture and its fence while it is handed over.
+                            unsafe(
+                                new D3D12Image(
+                                    d3d12.Resource,
+                                    d3d12.Subresource,
+                                    _identity!.Value,
+                                    new D3D12Sync(fence: d3d12.Fence, value: d3d12.FenceValue)
+                                )
                             ),
                             SurfaceFormat(decoded),
                             timestamp,
@@ -245,7 +269,10 @@ internal sealed partial class FFmpegVideoDecoder : IVideoDecoder, IVideoFrameRet
                     _current = decoded;
                     consumer.OnFrame(
                         new VideoFrame(
-                            new D3D11Image(d3d11.Texture, d3d11.ArraySlice, _identity!.Value),
+                            // SAFETY: the decoded frame holds the texture while it is handed over.
+                            unsafe(
+                                new D3D11Image(d3d11.Texture, d3d11.ArraySlice, _identity!.Value)
+                            ),
                             SurfaceFormat(decoded),
                             timestamp,
                             color: color,
@@ -258,7 +285,8 @@ internal sealed partial class FFmpegVideoDecoder : IVideoDecoder, IVideoFrameRet
                     _current = decoded;
                     consumer.OnFrame(
                         new VideoFrame(
-                            new IOSurfaceImage(surface, _identity ?? default),
+                            // SAFETY: the decoded frame holds the surface while it is handed over.
+                            unsafe(new IOSurfaceImage(surface, _identity)),
                             SurfaceFormat(decoded),
                             timestamp,
                             color: color,
@@ -372,14 +400,6 @@ internal sealed partial class FFmpegVideoDecoder : IVideoDecoder, IVideoFrameRet
     )]
     private partial void LogDeliveryFailed(Exception exception);
 
-    // A decoded surface on its way to the worker, with what its delivery needs.
-    private readonly record struct Pending(
-        FF.Frame? Frame,
-        MediaTimestamp Timestamp,
-        VideoColor Color,
-        IVideoFrameConsumer Consumer
-    );
-
     // A surface mapped as DRM PRIME, so its DMA-BUFs can be shared.
     [System.Runtime.Versioning.SupportedOSPlatform("linux")]
     private void DeliverDmaBuf(
@@ -395,8 +415,7 @@ internal sealed partial class FFmpegVideoDecoder : IVideoDecoder, IVideoFrameRet
             || !(_exporter ??= new FF.VulkanDmaBufExporter()).Export(decoded, _mapped)
         )
         {
-            _mapped.PixelFormat = FF.PixelFormat.DrmPrime;
-            decoded.MapTo(_mapped, FF.HardwareMapAccess.Read);
+            decoded.MapTo(FF.PixelFormat.DrmPrime, _mapped, FF.HardwareMapAccess.Read);
         }
 
         if (!_mapped.TryGetDrmFrame(out FF.DrmFrameDescriptor descriptor))
@@ -437,7 +456,7 @@ internal sealed partial class FFmpegVideoDecoder : IVideoDecoder, IVideoFrameRet
                     planes[..planeCount],
                     drmFormat,
                     descriptor.GetObject(0).Modifier,
-                    _identity ?? default
+                    _identity
                 ),
                 format,
                 timestamp,
@@ -448,7 +467,7 @@ internal sealed partial class FFmpegVideoDecoder : IVideoDecoder, IVideoFrameRet
     }
 
     // System memory: FFmpeg's buffers as they are when the format is the consumer's, else converted.
-    private unsafe void DeliverCpu(
+    private void DeliverCpu(
         FF.Frame decoded,
         MediaTimestamp timestamp,
         VideoColor color,
@@ -479,34 +498,13 @@ internal sealed partial class FFmpegVideoDecoder : IVideoDecoder, IVideoFrameRet
         consumer.OnFrame(FFmpegFrames.View(source, format, timestamp, color, this));
     }
 
-    // The DRM fourcc of a multi-planar format as one image.
-    private static uint DrmFourcc(PixelFormat format) =>
-        format switch
-        {
-            PixelFormat.Nv12 => 0x3231564E, // 'NV12'
-            PixelFormat.P010 => 0x30313050, // 'P010'
-            _ => throw new NotSupportedException($"{format} has no multi-planar DRM format."),
-        };
-
-    // The surfaces' format and size come from the frame's pool, which changes only when the decoder makes
-    // a new one; read through a wrapper only then, as the wrapper takes a reference and a handle.
-    private unsafe VideoFormat SurfaceFormat(FF.Frame frame)
-    {
-        nint pool = (nint)frame.NativePointer->hw_frames_ctx->data;
-        if (pool != _surfacePool)
-        {
-            using var frames = FF.HardwareFramePool.Of(frame);
-            _surfaceFormat = Formats.FromFFmpeg(frames.SoftwareFormat) ?? PixelFormat.Nv12;
-            _surfaceSize = new VideoSize(frames.Width, frames.Height);
-            _surfacePool = pool;
-        }
-
-        return new VideoFormat(
-            _surfaceFormat,
-            _surfaceSize,
-            new VideoRect(0, 0, frame.Width, frame.Height)
-        );
-    }
+    // A decoded surface on its way to the worker, with what its delivery needs.
+    private readonly record struct Pending(
+        FF.Frame? Frame,
+        MediaTimestamp Timestamp,
+        VideoColor Color,
+        IVideoFrameConsumer Consumer
+    );
 
     // Capture timestamps by the pts the packets went into FFmpeg with.
     private sealed class TimestampRing

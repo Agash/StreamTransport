@@ -29,15 +29,3 @@ public sealed record HttpMediaSetup(MediaEndpoints Endpoints, MediaSessionOption
     /// <summary>Called once when the session ends, by the client's DELETE, a failure or shutdown.</summary>
     public Func<ValueTask>? Ended { get; init; }
 }
-
-/// <summary>
-/// Decides what a WHIP or WHEP offer gets: its endpoints and options, or null to refuse it with
-/// <c>404 Not Found</c>. Authentication and authorization are the host's, applied to the mapped group.
-/// </summary>
-/// <param name="context">The request, after the host's middleware.</param>
-/// <param name="cancellationToken">The request's cancellation.</param>
-/// <returns>The setup, or null.</returns>
-public delegate ValueTask<HttpMediaSetup?> HttpMediaHandler(
-    HttpContext context,
-    CancellationToken cancellationToken
-);

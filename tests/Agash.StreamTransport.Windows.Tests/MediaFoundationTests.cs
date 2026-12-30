@@ -2,7 +2,6 @@ using System.Threading.Channels;
 using Agash.StreamTransport.Codecs.FFmpeg;
 using Agash.StreamTransport.Media;
 using Agash.StreamTransport.Windows.MediaFoundation;
-using FFmpeg.Interop.Native;
 using FF = FFmpeg.Interop;
 
 namespace Agash.StreamTransport.Windows.Tests;
@@ -146,18 +145,17 @@ public sealed class MediaFoundationTests
     {
         using var decoder = FF.Decoder.Create(FF.Codec.FindDecoder("h264"));
         using FF.Packet packet = new();
-        using FF.Frame output = new();
         List<double> means = [];
         foreach (byte[] unit in units)
         {
             packet.CopyFrom(unit);
-            foreach (FF.Frame frame in decoder.Decode(packet, output))
+            foreach (FF.Frame frame in decoder.Decode(packet))
             {
                 means.Add(MeanOf(frame.GetPlane(0)));
             }
         }
 
-        foreach (FF.Frame frame in decoder.Decode(null, output))
+        foreach (FF.Frame frame in decoder.Drain())
         {
             means.Add(MeanOf(frame.GetPlane(0)));
         }
@@ -262,22 +260,10 @@ public sealed class MediaFoundationTests
         public void OnEncoded(in EncodedVideoFrame frame) => Units.Add(frame.Data.ToArray());
 
         // The picture's mean luma, copied out of the texture on the GPU.
-        private static unsafe double ReadBack(D3D11Image image, VideoFormat format)
+        private static double ReadBack(D3D11Image image, VideoFormat format)
         {
-            using var device = FF.D3D11VAExtensions.FromD3D11Texture(image.Texture);
-            using var pool = FF.HardwareFramePool.Create(
-                device,
-                FF.PixelFormat.D3D11,
-                FF.PixelFormat.Nv12,
-                format.CodedSize.Width,
-                format.CodedSize.Height,
-                initialSize: 1,
-                configure: pool => ((AVD3D11VAFramesContext*)pool.Context->hwctx)->BindFlags = 0x200
-            );
-            using FF.Frame copy = new();
-            using FF.Frame memory = new();
-            FF.D3D11VAExtensions.CopyFromD3D11Texture(pool, image.Texture, image.Subresource, copy);
-            copy.TransferTo(memory);
+            using D3D11Copies copies = new(format.CodedSize);
+            using FF.Frame memory = copies.Read(image);
             return MeanOf(memory.GetPlane(0));
         }
     }

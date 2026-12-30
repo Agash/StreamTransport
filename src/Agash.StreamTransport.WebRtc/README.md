@@ -75,6 +75,7 @@ recorded until something listens.
 | `streamtransport.webrtc.rtp.packets.sent` | `{packet}` | media packets sent |
 | `streamtransport.webrtc.nack.sequences` | `{packet}` | lost packets asked for again |
 | `streamtransport.webrtc.rtx.packets` | `{packet}` | retransmissions `sent` and `recovered` |
+| `streamtransport.webrtc.fec.packets` | `{packet}` | FlexFEC repairs `sent` and media packets `recovered` from them |
 
 The activity `streamtransport.webrtc.connect` spans ICE and the DTLS handshake, with the selected
 path's candidate kinds and address family. DTLS itself reports on the `Dtls.Core` meter.

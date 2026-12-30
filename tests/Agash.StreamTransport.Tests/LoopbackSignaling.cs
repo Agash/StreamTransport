@@ -15,6 +15,10 @@ internal sealed class LoopbackSignaling : ISignalingChannel
 
     public LoopbackSignaling() => _pump = Task.Run(PumpAsync);
 
+    public event Func<SessionDescription, Task>? DescriptionReceived;
+
+    public event Func<IceCandidateInit, Task>? IceCandidateReceived;
+
     public LoopbackSignaling? Peer { get; set; }
 
     // Two channels linked to each other.
@@ -25,10 +29,6 @@ internal sealed class LoopbackSignaling : ISignalingChannel
         a.Peer = b;
         return (a, b);
     }
-
-    public event Func<SessionDescription, Task>? DescriptionReceived;
-
-    public event Func<IceCandidateInit, Task>? IceCandidateReceived;
 
     public Task SendDescriptionAsync(
         SessionDescription description,
@@ -48,6 +48,12 @@ internal sealed class LoopbackSignaling : ISignalingChannel
         return Task.CompletedTask;
     }
 
+    public async ValueTask DisposeAsync()
+    {
+        _inbox.Writer.TryComplete();
+        await _pump.ConfigureAwait(false);
+    }
+
     private async Task PumpAsync()
     {
         await foreach (object item in _inbox.Reader.ReadAllAsync().ConfigureAwait(false))
@@ -64,11 +70,5 @@ internal sealed class LoopbackSignaling : ISignalingChannel
                     break;
             }
         }
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        _inbox.Writer.TryComplete();
-        await _pump.ConfigureAwait(false);
     }
 }

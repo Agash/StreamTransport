@@ -54,6 +54,9 @@ public sealed partial class MediaSubscriber : IAsyncDisposable
         _logger = logger ?? NullLogger<MediaSubscriber>.Instance;
     }
 
+    /// <summary>Raised when a session with a publisher starts; its <see cref="IMediaSession.Connected"/> follows.</summary>
+    public event Action<IMediaSession>? SessionStarted;
+
     /// <summary>The session with the publisher, when there is one.</summary>
     public IMediaSession? Session
     {
@@ -63,26 +66,6 @@ public sealed partial class MediaSubscriber : IAsyncDisposable
             {
                 return _current?.Session;
             }
-        }
-    }
-
-    /// <summary>Raised when a session with a publisher starts; its <see cref="IMediaSession.Connected"/> follows.</summary>
-    public event Action<IMediaSession>? SessionStarted;
-
-    /// <summary>Receives the publisher present now, or the next one that joins.</summary>
-    public void Start()
-    {
-        if (_started)
-        {
-            return;
-        }
-
-        _started = true;
-        _room.PeerJoined += OnPeerJoined;
-        _room.PeerLeft += OnPeerLeft;
-        foreach (PeerInfo peer in _room.Peers)
-        {
-            OnPeerJoined(peer);
         }
     }
 
@@ -100,6 +83,23 @@ public sealed partial class MediaSubscriber : IAsyncDisposable
             {
                 session.AudioOutputOffset = value;
             }
+        }
+    }
+
+    /// <summary>Receives the publisher present now, or the next one that joins.</summary>
+    public void Start()
+    {
+        if (_started)
+        {
+            return;
+        }
+
+        _started = true;
+        _room.PeerJoined += OnPeerJoined;
+        _room.PeerLeft += OnPeerLeft;
+        foreach (PeerInfo peer in _room.Peers)
+        {
+            OnPeerJoined(peer);
         }
     }
 

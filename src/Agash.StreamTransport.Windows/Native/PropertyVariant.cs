@@ -1,0 +1,22 @@
+using System.Runtime.InteropServices;
+
+namespace Agash.StreamTransport.Windows.Native;
+
+/// <summary>A PROPVARIANT, of which the text kind is read.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct PropertyVariant
+{
+    private const ushort WideText = 31;
+
+    private readonly ushort _kind;
+    private readonly ushort _reserved1;
+    private readonly ushort _reserved2;
+    private readonly ushort _reserved3;
+    private readonly nint _value;
+    private readonly nint _rest;
+
+    /// <summary>The text, or null when the value is something else.</summary>
+    /// <safety>The value was filled in by Windows and is not cleared yet.</safety>
+    public readonly unsafe string? Text =>
+        _kind == WideText ? unsafe(Marshal.PtrToStringUni(_value)) : null;
+}

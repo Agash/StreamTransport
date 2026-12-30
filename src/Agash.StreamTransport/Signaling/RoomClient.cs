@@ -30,15 +30,6 @@ public sealed class RoomClient : IMediaRoom
         _transport.MessageReceived += OnMessageAsync;
     }
 
-    /// <summary>This peer's id, assigned by the router on welcome.</summary>
-    public PeerId Self { get; private set; }
-
-    /// <summary>The room state from welcome: existing peers and the ICE servers to use.</summary>
-    public RoomState State { get; private set; } = new(default, [], []);
-
-    /// <summary>The ICE servers the router provisioned for this peer (STUN, plus any TURN with credentials).</summary>
-    public ImmutableArray<IceServer> IceServers => State.IceServers;
-
     /// <summary>Raised when another peer joins the room.</summary>
     public event Action<PeerInfo>? PeerJoined;
 
@@ -52,6 +43,21 @@ public sealed class RoomClient : IMediaRoom
     /// per-stream options (e.g. <c>stream.alpha</c>) before the offer.
     /// </summary>
     public event Action<PeerControlMessage>? ControlReceived;
+
+    /// <summary>This peer's id, assigned by the router on welcome.</summary>
+    public PeerId Self { get; private set; }
+
+    /// <summary>The room state from welcome: existing peers and the ICE servers to use.</summary>
+    public RoomState State { get; private set; } = new(default, [], []);
+
+    /// <summary>The ICE servers the router provisioned for this peer (STUN, plus any TURN with credentials).</summary>
+    public ImmutableArray<IceServer> IceServers => State.IceServers;
+
+    /// <summary>
+    /// The peers currently in the room (other than this one), kept live as peers join and leave. Prefer
+    /// this over <see cref="State"/>.<see cref="RoomState.Peers"/>, which is only the snapshot from join.
+    /// </summary>
+    public ImmutableArray<PeerInfo> Peers => [.. _peers.Values];
 
     /// <summary>
     /// Connect to a relay's WebSocket signaling endpoint, join <paramref name="room"/> as
@@ -128,6 +134,65 @@ public sealed class RoomClient : IMediaRoom
         return client.StartAsync(room, role, cancellationToken);
     }
 
+    /// <summary>
+    /// The signaling channel for the media session with <paramref name="peer"/>, created on first use.
+    /// </summary>
+    public ISignalingChannel ChannelFor(PeerId peer) =>
+        _channels.GetOrAdd(
+            peer.Value,
+            static (id, self) => new PeerSignalingChannel(self, new PeerId(id)),
+            this
+        );
+
+    /// <summary>
+    /// Send a generic control message over the signaling link. Addressed to <paramref name="to"/> when given,
+    /// otherwise fanned out to the rest of the room by the router. Ordered relative to SDP/ICE on the same
+    /// link, so a control message sent before an offer is observed before that offer on the far side.
+    /// </summary>
+    public Task SendControlAsync(
+        string topic,
+        string payload,
+        PeerId? to = null,
+        CancellationToken cancellationToken = default
+    ) =>
+        _transport
+            .SendAsync(new PeerControlMessage(topic, payload, To: to), cancellationToken)
+            .AsTask();
+
+    /// <inheritdoc/>
+    public async ValueTask DisposeAsync()
+    {
+        _transport.MessageReceived -= OnMessageAsync;
+        await _cts.CancelAsync().ConfigureAwait(false);
+
+        if (_pump is not null)
+        {
+            try
+            {
+                await _pump.ConfigureAwait(false);
+            }
+            catch (Exception)
+            {
+                // Pump teardown races are benign.
+            }
+        }
+
+        // Only dispose the transport (and its socket) when we created it; a caller-supplied transport
+        // (e.g. a host's SignalR link) is the caller's to dispose.
+        if (_ownsTransport)
+        {
+            await _transport.DisposeAsync().ConfigureAwait(false);
+        }
+
+        _cts.Dispose();
+    }
+
+    internal ValueTask SendToAsync(
+        PeerId target,
+        SignalingMessage message,
+        CancellationToken cancellationToken
+    ) => _transport.SendAsync(message, cancellationToken);
+
     private async Task<RoomClient> StartAsync(
         RoomCode room,
         PeerRole role,
@@ -153,43 +218,6 @@ public sealed class RoomClient : IMediaRoom
 
         return this;
     }
-
-    /// <summary>
-    /// The peers currently in the room (other than this one), kept live as peers join and leave. Prefer
-    /// this over <see cref="State"/>.<see cref="RoomState.Peers"/>, which is only the snapshot from join.
-    /// </summary>
-    public ImmutableArray<PeerInfo> Peers => [.. _peers.Values];
-
-    /// <summary>
-    /// The signaling channel for the media session with <paramref name="peer"/>, created on first use.
-    /// </summary>
-    public ISignalingChannel ChannelFor(PeerId peer) =>
-        _channels.GetOrAdd(
-            peer.Value,
-            static (id, self) => new PeerSignalingChannel(self, new PeerId(id)),
-            this
-        );
-
-    internal ValueTask SendToAsync(
-        PeerId target,
-        SignalingMessage message,
-        CancellationToken cancellationToken
-    ) => _transport.SendAsync(message, cancellationToken);
-
-    /// <summary>
-    /// Send a generic control message over the signaling link. Addressed to <paramref name="to"/> when given,
-    /// otherwise fanned out to the rest of the room by the router. Ordered relative to SDP/ICE on the same
-    /// link, so a control message sent before an offer is observed before that offer on the far side.
-    /// </summary>
-    public Task SendControlAsync(
-        string topic,
-        string payload,
-        PeerId? to = null,
-        CancellationToken cancellationToken = default
-    ) =>
-        _transport
-            .SendAsync(new PeerControlMessage(topic, payload, To: to), cancellationToken)
-            .AsTask();
 
     private async Task OnMessageAsync(SignalingMessage message)
     {
@@ -235,163 +263,4 @@ public sealed class RoomClient : IMediaRoom
                 break;
         }
     }
-
-    /// <inheritdoc/>
-    public async ValueTask DisposeAsync()
-    {
-        _transport.MessageReceived -= OnMessageAsync;
-        await _cts.CancelAsync().ConfigureAwait(false);
-
-        if (_pump is not null)
-        {
-            try
-            {
-                await _pump.ConfigureAwait(false);
-            }
-            catch (Exception)
-            {
-                // Pump teardown races are benign.
-            }
-        }
-
-        // Only dispose the transport (and its socket) when we created it; a caller-supplied transport
-        // (e.g. a host's SignalR link) is the caller's to dispose.
-        if (_ownsTransport)
-        {
-            await _transport.DisposeAsync().ConfigureAwait(false);
-        }
-
-        _cts.Dispose();
-    }
-}
-
-/// <summary>
-/// A per-peer <see cref="ISignalingChannel"/> over a <see cref="RoomClient"/>: outbound SDP/ICE are
-/// addressed to the remote peer; inbound messages are delivered by the room client routing on the
-/// sender's id.
-/// </summary>
-internal sealed class PeerSignalingChannel(RoomClient room, PeerId peer) : ISignalingChannel
-{
-    private readonly Lock _gate = new();
-    private readonly Queue<IceCandidateInit> _pendingIce = new();
-    private Func<SessionDescription, Task>? _descriptionReceived;
-    private Func<IceCandidateInit, Task>? _iceReceived;
-    private SessionDescription? _pendingDescription;
-
-    // The remote offer (or its ICE) can arrive before the media session attaches its handlers - the
-    // publisher offers the moment the subscriber joins. Buffer until a handler subscribes, then flush, so
-    // negotiation is independent of which side wires up first.
-    public event Func<SessionDescription, Task>? DescriptionReceived
-    {
-        add
-        {
-            SessionDescription? flush;
-            lock (_gate)
-            {
-                _descriptionReceived += value;
-                flush = _pendingDescription;
-                _pendingDescription = null;
-            }
-
-            if (flush is { } description && value is not null)
-            {
-                _ = value(description);
-            }
-        }
-        remove
-        {
-            lock (_gate)
-            {
-                _descriptionReceived -= value;
-            }
-        }
-    }
-
-    public event Func<IceCandidateInit, Task>? IceCandidateReceived
-    {
-        add
-        {
-            IceCandidateInit[] flush;
-            lock (_gate)
-            {
-                _iceReceived += value;
-                flush = [.. _pendingIce];
-                _pendingIce.Clear();
-            }
-
-            if (value is not null)
-            {
-                foreach (IceCandidateInit candidate in flush)
-                {
-                    _ = value(candidate);
-                }
-            }
-        }
-        remove
-        {
-            lock (_gate)
-            {
-                _iceReceived -= value;
-            }
-        }
-    }
-
-    public Task SendDescriptionAsync(
-        SessionDescription description,
-        CancellationToken cancellationToken = default
-    ) =>
-        room.SendToAsync(
-                peer,
-                new SdpMessage(description.Kind, description.Sdp, To: peer),
-                cancellationToken
-            )
-            .AsTask();
-
-    public Task SendCandidateAsync(
-        IceCandidateInit candidate,
-        CancellationToken cancellationToken = default
-    ) =>
-        room.SendToAsync(
-                peer,
-                new IceMessage(
-                    candidate.Candidate,
-                    candidate.SdpMid,
-                    candidate.SdpMLineIndex,
-                    To: peer
-                ),
-                cancellationToken
-            )
-            .AsTask();
-
-    internal Task DispatchDescriptionAsync(SessionDescription description)
-    {
-        Func<SessionDescription, Task>? handler;
-        lock (_gate)
-        {
-            handler = _descriptionReceived;
-            if (handler is null)
-            {
-                _pendingDescription = description;
-            }
-        }
-
-        return handler is null ? Task.CompletedTask : handler(description);
-    }
-
-    internal Task DispatchIceAsync(IceCandidateInit candidate)
-    {
-        Func<IceCandidateInit, Task>? handler;
-        lock (_gate)
-        {
-            handler = _iceReceived;
-            if (handler is null)
-            {
-                _pendingIce.Enqueue(candidate);
-            }
-        }
-
-        return handler is null ? Task.CompletedTask : handler(candidate);
-    }
-
-    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 }

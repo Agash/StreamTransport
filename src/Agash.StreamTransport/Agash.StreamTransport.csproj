@@ -1,45 +1,29 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net11.0</TargetFramework>
-    <IsAotCompatible>true</IsAotCompatible>
-    <AssemblyName>Agash.StreamTransport</AssemblyName>
-    <RootNamespace>Agash.StreamTransport</RootNamespace>
-    <PackageId>Agash.StreamTransport</PackageId>
     <Description>Peer-to-peer media sessions over WebRTC: sources and sinks of Agash.StreamTransport.Media joined to encoders, decoders and processors from any registered codec package, with pacing, loss recovery, lip sync and rooms.</Description>
     <PackageTags>webrtc;streaming;transport;h264;h265;av1;opus;dotnet;nativeaot</PackageTags>
-    <PackageReadmeFile>README.md</PackageReadmeFile>
-    <MinVerTagPrefix>v</MinVerTagPrefix>
-    <IsPackable>true</IsPackable>
-    <EmbedUntrackedSources>true</EmbedUntrackedSources>
-    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.Logging" />
-    <PackageReference Include="DotNet.ReproducibleBuilds" PrivateAssets="all" />
-    <PackageReference Include="MinVer" PrivateAssets="all" />
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Agash.StreamTransport.Abstractions\Agash.StreamTransport.Abstractions.csproj" />
-    <ProjectReference Include="..\Agash.StreamTransport.Media\Agash.StreamTransport.Media.csproj" />
-    <ProjectReference Include="..\Agash.StreamTransport.Signaling\Agash.StreamTransport.Signaling.csproj" />
-    <ProjectReference Include="..\Agash.StreamTransport.Adaptation\Agash.StreamTransport.Adaptation.csproj" />
+    <ProjectReference Include="../Agash.StreamTransport.Abstractions/Agash.StreamTransport.Abstractions.csproj" />
+    <ProjectReference Include="../Agash.StreamTransport.Media/Agash.StreamTransport.Media.csproj" />
+    <ProjectReference Include="../Agash.StreamTransport.Signaling/Agash.StreamTransport.Signaling.csproj" />
+    <ProjectReference Include="../Agash.StreamTransport.Adaptation/Agash.StreamTransport.Adaptation.csproj" />
   </ItemGroup>
 
   <ItemGroup>
-    <Compile Include="..\Shared\WakeSignal.cs" Link="Threading\WakeSignal.cs" />
-    <Compile Include="..\Shared\DeadlineSignal.cs" Link="Threading\DeadlineSignal.cs" />
-    <Compile Include="..\Shared\MediaThreads.cs" Link="Threading\MediaThreads.cs" />
-    <Compile Include="..\Shared\WorkQueue.cs" Link="Threading\WorkQueue.cs" />
+    <Compile Include="../Shared/WakeSignal.cs" Link="Threading/WakeSignal.cs" />
+    <Compile Include="../Shared/DeadlineSignal.cs" Link="Threading/DeadlineSignal.cs" />
+    <Compile Include="../Shared/WaitableTimer.cs" Link="Threading/WaitableTimer.cs" />
+    <Compile Include="../Shared/MediaThreads.cs" Link="Threading/MediaThreads.cs" />
+    <Compile Include="../Shared/WorkQueue.cs" Link="Threading/WorkQueue.cs" />
   </ItemGroup>
 
   <ItemGroup>
     <InternalsVisibleTo Include="Agash.StreamTransport.Tests" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <None Include="..\..\LICENSE" Pack="true" PackagePath="" />
-    <None Include="..\..\README.md" Pack="true" PackagePath="" />
   </ItemGroup>
 </Project>

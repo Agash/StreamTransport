@@ -11,8 +11,6 @@ public sealed class RtcpTimeoutFeedbackTests
     private const uint Theirs = 0x9999;
     private const uint Peer = 0x5555;
 
-    private static bool IsOurs(uint ssrc) => ssrc is Ours or OtherOfOurs;
-
     [TestMethod]
     public void Resets_AReceiverReportAboutOurStream_IsFeedback()
     {
@@ -56,6 +54,8 @@ public sealed class RtcpTimeoutFeedbackTests
             RtcpTimeoutFeedback.Resets([.. report, .. pli.AsSpan(0, pliLength)], IsOurs)
         );
     }
+
+    private static bool IsOurs(uint ssrc) => ssrc is Ours or OtherOfOurs;
 
     private static RtcpReportBlock Block(uint ssrc) => new(ssrc, 0, 0, 100, 0, 0, 0);
 

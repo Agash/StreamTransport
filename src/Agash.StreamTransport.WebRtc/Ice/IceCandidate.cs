@@ -32,6 +32,13 @@ public readonly record struct IceCandidate
         RelatedAddress = relatedAddress;
     }
 
+    private enum AddressScope
+    {
+        Loopback,
+        LinkLocal,
+        Global,
+    }
+
     /// <summary>An identifier shared by candidates of the same type, base, and protocol (RFC 8445 §5.1.1.3).</summary>
     public string Foundation { get; }
 
@@ -49,34 +56,6 @@ public readonly record struct IceCandidate
 
     /// <summary>For reflexive/relayed candidates, the base address they map from; otherwise null.</summary>
     public IPEndPoint? RelatedAddress { get; }
-
-    /// <summary>Formats the candidate as an SDP attribute value (without the leading <c>a=</c>).</summary>
-    public string ToSdp()
-    {
-        string typeName = Kind switch
-        {
-            IceCandidateKind.Host => "host",
-            IceCandidateKind.ServerReflexive => "srflx",
-            IceCandidateKind.PeerReflexive => "prflx",
-            IceCandidateKind.Relayed => "relay",
-            _ => "host",
-        };
-
-        string s = string.Create(
-            CultureInfo.InvariantCulture,
-            $"candidate:{Foundation} {ComponentId} udp {Priority} {Endpoint.Address} {Endpoint.Port} typ {typeName}"
-        );
-
-        if (RelatedAddress is { } rel)
-        {
-            s = string.Create(
-                CultureInfo.InvariantCulture,
-                $"{s} raddr {rel.Address} rport {rel.Port}"
-            );
-        }
-
-        return s;
-    }
 
     /// <summary>
     /// Parses an SDP candidate attribute value. Accepts an optional leading <c>candidate:</c> and an
@@ -240,23 +219,6 @@ public readonly record struct IceCandidate
         return local.AddressFamily == remote.AddressFamily && Scope(local) == Scope(remote);
     }
 
-    private enum AddressScope
-    {
-        Loopback,
-        LinkLocal,
-        Global,
-    }
-
-    private static AddressScope Scope(IPAddress address) =>
-        IPAddress.IsLoopback(address) ? AddressScope.Loopback
-        : address.IsIPv6LinkLocal
-        || (
-            address.AddressFamily == AddressFamily.InterNetwork
-            && address.GetAddressBytes() is [169, 254, _, _]
-        )
-            ? AddressScope.LinkLocal
-        : AddressScope.Global;
-
     /// <summary>
     /// Computes the priority of a candidate pair (RFC 8445 §6.1.2.3):
     /// <c>2^32·MIN(G,D) + 2·MAX(G,D) + (G&gt;D?1:0)</c>, where G is the controlling agent's candidate
@@ -268,4 +230,42 @@ public readonly record struct IceCandidate
         ulong d = controlledPriority;
         return ((ulong)Math.Min(g, d) << 32) + (2 * Math.Max(g, d)) + (g > d ? 1UL : 0UL);
     }
+
+    /// <summary>Formats the candidate as an SDP attribute value (without the leading <c>a=</c>).</summary>
+    public string ToSdp()
+    {
+        string typeName = Kind switch
+        {
+            IceCandidateKind.Host => "host",
+            IceCandidateKind.ServerReflexive => "srflx",
+            IceCandidateKind.PeerReflexive => "prflx",
+            IceCandidateKind.Relayed => "relay",
+            _ => "host",
+        };
+
+        string s = string.Create(
+            CultureInfo.InvariantCulture,
+            $"candidate:{Foundation} {ComponentId} udp {Priority} {Endpoint.Address} {Endpoint.Port} typ {typeName}"
+        );
+
+        if (RelatedAddress is { } rel)
+        {
+            s = string.Create(
+                CultureInfo.InvariantCulture,
+                $"{s} raddr {rel.Address} rport {rel.Port}"
+            );
+        }
+
+        return s;
+    }
+
+    private static AddressScope Scope(IPAddress address) =>
+        IPAddress.IsLoopback(address) ? AddressScope.Loopback
+        : address.IsIPv6LinkLocal
+        || (
+            address.AddressFamily == AddressFamily.InterNetwork
+            && address.GetAddressBytes() is [169, 254, _, _]
+        )
+            ? AddressScope.LinkLocal
+        : AddressScope.Global;
 }

@@ -5,48 +5,10 @@ namespace Agash.StreamTransport.Adaptation.Tests;
 [TestClass]
 public sealed class PathMtuDiscoveryTests
 {
+    private const int BlackHoleThreshold = PathMtuDiscovery.BlackHoleThreshold;
     private static readonly TimeSpan Start = TimeSpan.FromSeconds(1);
 
     private long _nextId;
-
-    // Drives the search on a link that carries datagrams up to a size, until it completes; returns the
-    // sizes probed, the base probe first.
-    private List<int> DriveToCompletion(PathMtuDiscovery search, TimeSpan now, int linkLimit)
-    {
-        List<int> probed = [];
-        for (int i = 0; i < 100; i++)
-        {
-            int? size = search.TakeProbe(now, int.MaxValue);
-            if (search.State == PathMtuState.SearchComplete)
-            {
-                break;
-            }
-
-            Assert.IsNotNull(size);
-            probed.Add(size.Value);
-            long id = SendProbe(search);
-            if (size <= linkLimit)
-            {
-                _ = search.OnAcknowledged(id, size.Value);
-            }
-            else
-            {
-                search.OnLost(id, size.Value, now);
-            }
-        }
-
-        return probed;
-    }
-
-    private long SendProbe(PathMtuDiscovery search)
-    {
-        long id = ++_nextId;
-        search.OnProbeSent(id);
-        return id;
-    }
-
-    private static PathMtuDiscovery Search(int maximum = 1452) =>
-        new(new PathMtuOptions { MaximumSize = maximum });
 
     [TestMethod]
     public void BlackHoleDetector_EmptyBurst_IsNoBlackHole()
@@ -422,11 +384,48 @@ public sealed class PathMtuDiscoveryTests
         Assert.IsFalse(search.CheckBlackHole(Start));
     }
 
-    private const int BlackHoleThreshold = PathMtuDiscovery.BlackHoleThreshold;
+    private static PathMtuDiscovery Search(int maximum = 1452) =>
+        new(new PathMtuOptions { MaximumSize = maximum });
 
     private static PathMtuDiscovery TakeBase(PathMtuDiscovery search)
     {
         Assert.AreEqual(1200, search.TakeProbe(Start, int.MaxValue));
         return search;
+    }
+
+    // Drives the search on a link that carries datagrams up to a size, until it completes; returns the
+    // sizes probed, the base probe first.
+    private List<int> DriveToCompletion(PathMtuDiscovery search, TimeSpan now, int linkLimit)
+    {
+        List<int> probed = [];
+        for (int i = 0; i < 100; i++)
+        {
+            int? size = search.TakeProbe(now, int.MaxValue);
+            if (search.State == PathMtuState.SearchComplete)
+            {
+                break;
+            }
+
+            Assert.IsNotNull(size);
+            probed.Add(size.Value);
+            long id = SendProbe(search);
+            if (size <= linkLimit)
+            {
+                _ = search.OnAcknowledged(id, size.Value);
+            }
+            else
+            {
+                search.OnLost(id, size.Value, now);
+            }
+        }
+
+        return probed;
+    }
+
+    private long SendProbe(PathMtuDiscovery search)
+    {
+        long id = ++_nextId;
+        search.OnProbeSent(id);
+        return id;
     }
 }

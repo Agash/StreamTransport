@@ -393,7 +393,7 @@ public sealed class PipeWireLoopbackTests
         }
 
         return new AudioFrame(
-            MemoryMarshal.AsBytes(samples.AsSpan()),
+            unsafe(MemoryMarshal.AsBytes(samples.AsSpan())),
             PipeWireAudioSource.Transport,
             MediaTimestamp.Captured(MediaClock.System.Now)
         );
@@ -410,6 +410,9 @@ public sealed class PipeWireLoopbackTests
     // Keeps the first frame it is handed, or the first once a frame has been drawn into the sink.
     private sealed class Keeper(bool afterDrawing = false) : IVideoFrameConsumer
     {
+        private readonly TaskCompletionSource<VideoFrameLease> _kept = new(
+            TaskCreationOptions.RunContinuationsAsynchronously
+        );
         private volatile bool _drawn;
 
         public bool Drawn
@@ -417,10 +420,6 @@ public sealed class PipeWireLoopbackTests
             get => _drawn;
             set => _drawn = value;
         }
-
-        private readonly TaskCompletionSource<VideoFrameLease> _kept = new(
-            TaskCreationOptions.RunContinuationsAsynchronously
-        );
 
         public Task<VideoFrameLease> Kept => _kept.Task;
 
@@ -461,7 +460,7 @@ public sealed class PipeWireLoopbackTests
             Kind = frame.Timestamp.Kind;
             Rising &= frame.Timestamp.Time > Last;
             Last = frame.Timestamp.Time;
-            foreach (float value in MemoryMarshal.Cast<byte, float>(frame.Samples))
+            foreach (float value in frame.Floats)
             {
                 if (value != 0 || _count > 0)
                 {

@@ -40,14 +40,14 @@ public sealed class MediaExtensionTests
 
         (double floatSquares, long floatCount) = AudioLevel.Measure(
             new AudioFrame(
-                MemoryMarshal.AsBytes(floats.AsSpan()),
+                unsafe(MemoryMarshal.AsBytes(floats.AsSpan())),
                 new AudioFormat(SampleFormat.F32, 48_000, 1),
                 default
             )
         );
         (double shortSquares, long shortCount) = AudioLevel.Measure(
             new AudioFrame(
-                MemoryMarshal.AsBytes(shorts.AsSpan()),
+                unsafe(MemoryMarshal.AsBytes(shorts.AsSpan())),
                 new AudioFormat(SampleFormat.S16, 48_000, 1),
                 default
             )

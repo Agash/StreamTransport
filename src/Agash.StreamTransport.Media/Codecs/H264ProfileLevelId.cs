@@ -2,28 +2,6 @@ using System.Globalization;
 
 namespace Agash.StreamTransport.Media;
 
-/// <summary>The H.264 profiles a session negotiates.</summary>
-public enum H264Profile
-{
-    /// <summary>Constrained Baseline: no B-slices, no CABAC, no FMO or ASO. Every decoder takes it.</summary>
-    ConstrainedBaseline,
-
-    /// <summary>Baseline.</summary>
-    Baseline,
-
-    /// <summary>Main.</summary>
-    Main,
-
-    /// <summary>Constrained High: High with no B-slices and progressive frames only.</summary>
-    ConstrainedHigh,
-
-    /// <summary>High.</summary>
-    High,
-
-    /// <summary>High 4:4:4 Predictive.</summary>
-    PredictiveHigh444,
-}
-
 /// <summary>
 /// An H.264 profile and level as the format parameter <c>profile-level-id</c> carries them (RFC 6184
 /// section 8.1): three bytes in hex, <c>profile_idc</c>, the constraint flags and <c>level_idc</c>.
@@ -34,9 +12,6 @@ public readonly record struct H264ProfileLevelId(H264Profile Profile, int Level)
 {
     /// <summary>The format parameter's name.</summary>
     public const string ParameterName = "profile-level-id";
-
-    /// <summary>What a stream is when the parameter is absent: Baseline at level 1 (RFC 6184).</summary>
-    public static H264ProfileLevelId Default { get; } = new(H264Profile.Baseline, 10);
 
     // profile_idc with the constraint flags that tell the profiles apart, after libwebrtc's table, except
     // that Main may also declare constraint_set4 and constraint_set5 (frames only, no B-slices), as
@@ -54,6 +29,9 @@ public readonly record struct H264ProfileLevelId(H264Profile Profile, int Level)
         (0x64, "00001100", H264Profile.ConstrainedHigh),
         (0xF4, "00000000", H264Profile.PredictiveHigh444),
     ];
+
+    /// <summary>What a stream is when the parameter is absent: Baseline at level 1 (RFC 6184).</summary>
+    public static H264ProfileLevelId Default { get; } = new(H264Profile.Baseline, 10);
 
     /// <summary>Reads the profile and level from codec format parameters.</summary>
     /// <param name="parameters">The format parameters, by their SDP names.</param>

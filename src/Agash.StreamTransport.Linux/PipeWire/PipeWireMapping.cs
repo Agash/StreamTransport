@@ -121,6 +121,17 @@ internal static class PipeWireMapping
             }
         );
 
+    /// <summary>A GPU as PipeWire names it: the major and minor of its dev_t, split as glibc does.</summary>
+    /// <param name="identity">The GPU's DRM device.</param>
+    /// <returns>The device.</returns>
+    public static DrmDevice ToPipeWire(GpuIdentity identity)
+    {
+        ulong dev = identity.Value;
+        uint major = (uint)(((dev >> 32) & 0xfffff000) | ((dev >> 8) & 0xfff));
+        uint minor = (uint)(((dev >> 12) & 0xffffff00) | (dev & 0xff));
+        return DrmDevice.FromNumbers(major, minor);
+    }
+
     /// <summary>
     /// When a buffer was made, on the media clock. PipeWire's graph runs on CLOCK_MONOTONIC, which is
     /// the media clock on Linux. A producer's own timestamp is its capture time when it is on that

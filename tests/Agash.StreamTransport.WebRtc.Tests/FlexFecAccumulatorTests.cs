@@ -8,6 +8,39 @@ namespace Agash.StreamTransport.WebRtc.Tests;
 [TestClass]
 public sealed class FlexFecAccumulatorTests
 {
+    private static readonly TimeSpan s_window = TimeSpan.FromSeconds(1);
+
+    // RFC 8627 section 1.1.8: no repair reaches back further than the repair window.
+    [TestMethod]
+    public void GroupInterruptedByAPause_StartsAgainAfterIt()
+    {
+        FlexFecAccumulator accumulator = new();
+        Random random = new(3);
+        accumulator.Add(Packet(random, 1, marker: true), TimeSpan.Zero, s_window);
+        TimeSpan after = s_window + TimeSpan.FromMilliseconds(1);
+        byte[][] later = [Packet(random, 2, marker: false), Packet(random, 3, marker: true)];
+
+        accumulator.Add(later[0], after, s_window);
+        Assert.IsFalse(accumulator.TryComplete(2, out _));
+        accumulator.Add(later[1], after, s_window);
+
+        Assert.IsTrue(accumulator.TryComplete(2, out ReadOnlySpan<byte> repair));
+        CollectionAssert.AreEqual(
+            FlexFec.BuildRepair([Source(later[0]), Source(later[1])]),
+            repair.ToArray()
+        );
+    }
+
+    [TestMethod]
+    [DataRow("repair-window=200000", 200)]
+    [DataRow("repair-window=5000000", 1000)]
+    [DataRow(null, 1000)]
+    public void RepairWindow_IsThePeersUpToOurs(string? parameters, int milliseconds) =>
+        Assert.AreEqual(
+            TimeSpan.FromMilliseconds(milliseconds),
+            FlexFec.RepairWindow(FlexFec.Codec(100) with { FormatParameters = parameters })
+        );
+
     [TestMethod]
     [DataRow(1)]
     [DataRow(5)]
@@ -27,7 +60,7 @@ public sealed class FlexFecAccumulatorTests
             {
                 byte[] rtp = Packet(random, sequence++, marker: i == groupSize - 1);
                 sources.Add(Source(rtp));
-                accumulator.Add(rtp);
+                accumulator.Add(rtp, TimeSpan.Zero, s_window);
                 bool complete = accumulator.TryComplete(groupSize, out repair);
                 Assert.AreEqual(i == groupSize - 1, complete);
             }
@@ -50,7 +83,7 @@ public sealed class FlexFecAccumulatorTests
         for (ushort sequence = 100; sequence < 110; sequence++)
         {
             byte[] rtp = Packet(random, sequence, marker: false);
-            accumulator.Add(rtp);
+            accumulator.Add(rtp, TimeSpan.Zero, s_window);
             if (sequence == 104)
             {
                 lost = rtp;

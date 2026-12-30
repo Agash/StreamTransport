@@ -98,18 +98,6 @@ public sealed class AudioConverter
         _resamples ? TimeSpan.FromSeconds((double)_halfTaps / Input.SampleRate) : TimeSpan.Zero;
 
     /// <summary>
-    /// A consumer that converts what it is given and passes it to <paramref name="consumer"/>, for a
-    /// source connected to something that takes another format.
-    /// </summary>
-    /// <param name="consumer">Where converted frames go.</param>
-    /// <returns>The converting consumer.</returns>
-    public IAudioFrameConsumer Feeding(IAudioFrameConsumer consumer)
-    {
-        ArgumentNullException.ThrowIfNull(consumer);
-        return new Feed(this, consumer);
-    }
-
-    /// <summary>
     /// The format nearest <paramref name="source"/> that <paramref name="constraints"/> take: the source's
     /// own rate, sample type and channels where allowed, otherwise the constraints' most preferred.
     /// </summary>
@@ -127,6 +115,18 @@ public sealed class AudioConverter
             : constraints.SampleFormats[0];
         int channels = Math.Clamp(source.Channels, 1, constraints.MaximumChannels);
         return new AudioFormat(sampleFormat, rate, channels);
+    }
+
+    /// <summary>
+    /// A consumer that converts what it is given and passes it to <paramref name="consumer"/>, for a
+    /// source connected to something that takes another format.
+    /// </summary>
+    /// <param name="consumer">Where converted frames go.</param>
+    /// <returns>The converting consumer.</returns>
+    public IAudioFrameConsumer Feeding(IAudioFrameConsumer consumer)
+    {
+        ArgumentNullException.ThrowIfNull(consumer);
+        return new Feed(this, consumer);
     }
 
     /// <summary>
@@ -202,102 +202,10 @@ public sealed class AudioConverter
         Emit(resampled[..(produced * _outChannels)], produced, stamp, consumer);
     }
 
-    // The input decoded to floats and mapped to the output's channels.
-    private void Map(ReadOnlySpan<byte> samples, int frames, Span<float> mapped)
-    {
-        int bytes = Input.BytesPerSample;
-        bool s16 = Input.SampleFormat == SampleFormat.S16;
-        for (int f = 0; f < frames; f++)
-        {
-            int at = f * _inChannels * bytes;
-            Span<float> to = mapped.Slice(f * _outChannels, _outChannels);
-            if (_inChannels == 1)
-            {
-                to.Fill(Read(samples[at..], s16));
-            }
-            else if (_outChannels == 1)
-            {
-                float sum = 0;
-                for (int c = 0; c < _inChannels; c++)
-                {
-                    sum += Read(samples[(at + (c * bytes))..], s16);
-                }
-
-                to[0] = sum / _inChannels;
-            }
-            else
-            {
-                for (int c = 0; c < _outChannels; c++)
-                {
-                    to[c] = c < _inChannels ? Read(samples[(at + (c * bytes))..], s16) : 0f;
-                }
-            }
-        }
-    }
-
     private static float Read(ReadOnlySpan<byte> sample, bool s16) =>
         s16
             ? BinaryPrimitives.ReadInt16LittleEndian(sample) / 32768f
             : BinaryPrimitives.ReadSingleLittleEndian(sample);
-
-    // One output sample of every channel, at a fractional input position.
-    private void Interpolate(double position, Span<float> into)
-    {
-        int index = (int)Math.Floor(position);
-        double phase = (position - index) * Phases;
-        int row = (int)phase;
-        float blend = (float)(phase - row);
-        int taps = 2 * _halfTaps;
-        ReadOnlySpan<float> low = _table.AsSpan(row * taps, taps);
-        ReadOnlySpan<float> high = _table.AsSpan((row + 1) * taps, taps);
-        into.Clear();
-        int start = index - _halfTaps + 1;
-        for (int k = 0; k < taps; k++)
-        {
-            float coefficient = low[k] + ((high[k] - low[k]) * blend);
-            ReadOnlySpan<float> sample = _history.AsSpan((start + k) * _outChannels, _outChannels);
-            for (int c = 0; c < _outChannels; c++)
-            {
-                into[c] += sample[c] * coefficient;
-            }
-        }
-    }
-
-    private void Emit(
-        ReadOnlySpan<float> samples,
-        int frames,
-        MediaTimestamp timestamp,
-        IAudioFrameConsumer consumer
-    )
-    {
-        int bytes = Output.BytesPerSample;
-        Span<byte> output = Grow(ref _output, frames * _outChannels * bytes);
-
-        // PCM is little-endian, as every platform this runs on is: the samples are written in place.
-        if (Output.SampleFormat == SampleFormat.S16)
-        {
-            // Scaled to 16 bits, rounded to nearest even, saturated at the ends.
-            Span<float> scaled = Grow(ref _scaled, samples.Length);
-            TensorPrimitives.Multiply(samples, 32768f, scaled);
-            TensorPrimitives.Round(scaled, scaled);
-            TensorPrimitives.ConvertSaturating(scaled, MemoryMarshal.Cast<byte, short>(output));
-        }
-        else
-        {
-            samples.CopyTo(MemoryMarshal.Cast<byte, float>(output));
-        }
-
-        consumer.OnFrame(new AudioFrame(output, Output, timestamp));
-    }
-
-    private void EnsureHistory(int frames)
-    {
-        int needed = frames * _outChannels;
-        if (_history.Length < needed)
-        {
-            Array.Resize(ref _history, Math.Max(needed, _history.Length * 2));
-        }
-    }
 
     private static Span<T> Grow<T>(ref T[] buffer, int length)
     {
@@ -356,12 +264,6 @@ public sealed class AudioConverter
         return table;
     }
 
-    private sealed class Feed(AudioConverter converter, IAudioFrameConsumer consumer)
-        : IAudioFrameConsumer
-    {
-        public void OnFrame(in AudioFrame frame) => converter.Convert(in frame, consumer);
-    }
-
     // The zeroth-order modified Bessel function of the first kind, by its series.
     private static double Bessel0(double x)
     {
@@ -379,5 +281,106 @@ public sealed class AudioConverter
         }
 
         return sum;
+    }
+
+    // The input decoded to floats and mapped to the output's channels.
+    private void Map(ReadOnlySpan<byte> samples, int frames, Span<float> mapped)
+    {
+        int bytes = Input.BytesPerSample;
+        bool s16 = Input.SampleFormat == SampleFormat.S16;
+        for (int f = 0; f < frames; f++)
+        {
+            int at = f * _inChannels * bytes;
+            Span<float> to = mapped.Slice(f * _outChannels, _outChannels);
+            if (_inChannels == 1)
+            {
+                to.Fill(Read(samples[at..], s16));
+            }
+            else if (_outChannels == 1)
+            {
+                float sum = 0;
+                for (int c = 0; c < _inChannels; c++)
+                {
+                    sum += Read(samples[(at + (c * bytes))..], s16);
+                }
+
+                to[0] = sum / _inChannels;
+            }
+            else
+            {
+                for (int c = 0; c < _outChannels; c++)
+                {
+                    to[c] = c < _inChannels ? Read(samples[(at + (c * bytes))..], s16) : 0f;
+                }
+            }
+        }
+    }
+
+    // One output sample of every channel, at a fractional input position.
+    private void Interpolate(double position, Span<float> into)
+    {
+        int index = (int)Math.Floor(position);
+        double phase = (position - index) * Phases;
+        int row = (int)phase;
+        float blend = (float)(phase - row);
+        int taps = 2 * _halfTaps;
+        ReadOnlySpan<float> low = _table.AsSpan(row * taps, taps);
+        ReadOnlySpan<float> high = _table.AsSpan((row + 1) * taps, taps);
+        into.Clear();
+        int start = index - _halfTaps + 1;
+        for (int k = 0; k < taps; k++)
+        {
+            float coefficient = low[k] + ((high[k] - low[k]) * blend);
+            ReadOnlySpan<float> sample = _history.AsSpan((start + k) * _outChannels, _outChannels);
+            for (int c = 0; c < _outChannels; c++)
+            {
+                into[c] += sample[c] * coefficient;
+            }
+        }
+    }
+
+    private void Emit(
+        ReadOnlySpan<float> samples,
+        int frames,
+        MediaTimestamp timestamp,
+        IAudioFrameConsumer consumer
+    )
+    {
+        int bytes = Output.BytesPerSample;
+        Span<byte> output = Grow(ref _output, frames * _outChannels * bytes);
+
+        // SAFETY: PCM is little-endian, as every platform this runs on is, so the samples are written in place.
+        if (Output.SampleFormat == SampleFormat.S16)
+        {
+            // Scaled to 16 bits, rounded to nearest even, saturated at the ends.
+            Span<float> scaled = Grow(ref _scaled, samples.Length);
+            TensorPrimitives.Multiply(samples, 32768f, scaled);
+            TensorPrimitives.Round(scaled, scaled);
+            TensorPrimitives.ConvertSaturating(
+                scaled,
+                unsafe(MemoryMarshal.Cast<byte, short>(output))
+            );
+        }
+        else
+        {
+            samples.CopyTo(unsafe(MemoryMarshal.Cast<byte, float>(output)));
+        }
+
+        consumer.OnFrame(new AudioFrame(output, Output, timestamp));
+    }
+
+    private void EnsureHistory(int frames)
+    {
+        int needed = frames * _outChannels;
+        if (_history.Length < needed)
+        {
+            Array.Resize(ref _history, Math.Max(needed, _history.Length * 2));
+        }
+    }
+
+    private sealed class Feed(AudioConverter converter, IAudioFrameConsumer consumer)
+        : IAudioFrameConsumer
+    {
+        public void OnFrame(in AudioFrame frame) => converter.Convert(in frame, consumer);
     }
 }

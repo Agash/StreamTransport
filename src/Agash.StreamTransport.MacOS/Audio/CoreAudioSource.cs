@@ -1,4 +1,3 @@
-using System.Collections.Immutable;
 using Agash.StreamTransport.Media;
 using AVFoundation;
 using Foundation;
@@ -20,60 +19,38 @@ namespace Agash.StreamTransport.MacOS.Audio;
 public sealed partial class CoreAudioSource : IAudioSource, IDisposable
 {
     private readonly ILogger _logger;
-    private readonly Lock _gate = new();
-    private ImmutableArray<IAudioFrameConsumer> _consumers = [];
+    private readonly AudioConsumers _consumers;
     private Capture? _capture;
 
     /// <summary>A source on the default input device.</summary>
     /// <param name="loggerFactory">Where the source logs.</param>
-    public CoreAudioSource(ILoggerFactory? loggerFactory = null) =>
+    public CoreAudioSource(ILoggerFactory? loggerFactory = null)
+    {
         _logger = (loggerFactory ?? NullLoggerFactory.Instance).CreateLogger<CoreAudioSource>();
+        _consumers = new AudioConsumers(Run, LogConsumerFailed);
+    }
 
     /// <inheritdoc/>
     public AudioFormat Format => CoreAudioSink.Format;
 
     /// <inheritdoc/>
     /// <exception cref="InvalidOperationException">The input device refused to start.</exception>
-    public IDisposable Connect(IAudioFrameConsumer consumer)
-    {
-        ArgumentNullException.ThrowIfNull(consumer);
-        lock (_gate)
-        {
-            _capture ??= new Capture(this);
-            _consumers = _consumers.Add(consumer);
-        }
-
-        return new Connection(this, consumer);
-    }
+    public IDisposable Connect(IAudioFrameConsumer consumer) => _consumers.Connect(consumer);
 
     /// <summary>Stops capturing and disconnects every consumer.</summary>
-    public void Dispose()
+    public void Dispose() => _consumers.Dispose();
+
+    private void Run(bool connected)
     {
-        Capture? capture;
-        lock (_gate)
+        if (connected)
         {
-            capture = _capture;
+            _capture ??= new Capture(this);
+        }
+        else
+        {
+            _capture?.Dispose();
             _capture = null;
-            _consumers = [];
         }
-
-        capture?.Dispose();
-    }
-
-    private void Disconnect(IAudioFrameConsumer consumer)
-    {
-        Capture? stopped = null;
-        lock (_gate)
-        {
-            _consumers = _consumers.Remove(consumer);
-            if (_consumers.IsEmpty)
-            {
-                stopped = _capture;
-                _capture = null;
-            }
-        }
-
-        stopped?.Dispose();
     }
 
     [LoggerMessage(
@@ -100,22 +77,8 @@ public sealed partial class CoreAudioSource : IAudioSource, IDisposable
     )]
     private partial void LogRestartFailed(Exception exception);
 
-    private sealed class Connection(CoreAudioSource source, IAudioFrameConsumer consumer)
-        : IDisposable
-    {
-        private int _disposed;
-
-        public void Dispose()
-        {
-            if (Interlocked.Exchange(ref _disposed, 1) == 0)
-            {
-                source.Disconnect(consumer);
-            }
-        }
-    }
-
     // An engine tapping the input node, converting each buffer the tap hands over.
-    private sealed class Capture : IAudioFrameConsumer, IDisposable
+    private sealed class Capture : IDisposable
     {
         private readonly CoreAudioSource _source;
         private readonly AVAudioEngine _engine = new();
@@ -132,7 +95,15 @@ public sealed partial class CoreAudioSource : IAudioSource, IDisposable
                 _ => Restart(),
                 _engine
             );
-            Start();
+            try
+            {
+                Start();
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
         }
 
         public void Dispose()
@@ -223,26 +194,9 @@ public sealed partial class CoreAudioSource : IAudioSource, IDisposable
         private void Deliver(AVAudioPcmBuffer captured, AVAudioTime when)
         {
             using NSAutoreleasePool autoreleased = new();
-            if (!_conversion.TryConvert(captured, when, this, out string? failure))
+            if (!_conversion.TryConvert(captured, when, _source._consumers, out string? failure))
             {
                 _source.LogConversionFailed(failure);
-            }
-        }
-
-        // The converted audio, handed to every consumer.
-        public void OnFrame(in AudioFrame frame)
-        {
-            foreach (IAudioFrameConsumer consumer in _source._consumers)
-            {
-                try
-                {
-                    consumer.OnFrame(in frame);
-                }
-                catch (Exception exception) when (exception is not OutOfMemoryException)
-                {
-                    // One consumer's failure does not stop the others or the capture.
-                    _source.LogConsumerFailed(exception);
-                }
             }
         }
     }

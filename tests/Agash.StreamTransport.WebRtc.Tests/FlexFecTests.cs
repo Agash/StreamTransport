@@ -12,18 +12,6 @@ namespace Agash.StreamTransport.WebRtc.Tests;
 [TestClass]
 public sealed class FlexFecTests
 {
-    private static FecSourcePacket[] SampleRun()
-    {
-        return
-        [
-            new FecSourcePacket(100, 0x01, 96, 9000, Body(0xA0, 40)),
-            new FecSourcePacket(101, 0x00, 96, 12000, Body(0xB0, 1100)), // largest body
-            new FecSourcePacket(102, 0x21, 0x80 | 96, 15000, Body(0xC0, 300)), // padding, marker
-            new FecSourcePacket(103, 0x00, 97, 18000, Body(0xD0, 20)),
-            new FecSourcePacket(104, 0x11, 0x80 | 96, 21000, Body(0xE0, 700)), // extension, marker
-        ];
-    }
-
     [TestMethod]
     public void Recover_SingleLostPacket_RestoresItByteExact()
     {
@@ -254,6 +242,18 @@ public sealed class FlexFecTests
         Assert.AreEqual(49, packet[1], "the marker is 0 and the payload type is FlexFEC's");
         Assert.AreEqual(0xAAAA_0001u, BinaryPrimitives.ReadUInt32BigEndian(packet.AsSpan(12)));
         CollectionAssert.AreEqual(body, packet[16..]);
+    }
+
+    private static FecSourcePacket[] SampleRun()
+    {
+        return
+        [
+            new FecSourcePacket(100, 0x01, 96, 9000, Body(0xA0, 40)),
+            new FecSourcePacket(101, 0x00, 96, 12000, Body(0xB0, 1100)), // largest body
+            new FecSourcePacket(102, 0x21, 0x80 | 96, 15000, Body(0xC0, 300)), // padding, marker
+            new FecSourcePacket(103, 0x00, 97, 18000, Body(0xD0, 20)),
+            new FecSourcePacket(104, 0x11, 0x80 | 96, 21000, Body(0xE0, 700)), // extension, marker
+        ];
     }
 
     private static FecSourcePacket? Find(FecSourcePacket[] run, ushort seq)

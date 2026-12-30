@@ -1,25 +1,20 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <TargetFramework>net11.0</TargetFramework>
-    <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <NoWarn>$(NoWarn);CS1591</NoWarn>
-  </PropertyGroup>
-
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <Compile
-      Include="..\Agash.StreamTransport.WebRtc.Tests\InMemoryIceNetwork.cs"
+      Include="../Agash.StreamTransport.WebRtc.Tests/InMemoryIceNetwork.cs"
       Link="InMemoryIceNetwork.cs"
     />
-    <ProjectReference Include="..\..\src\Agash.StreamTransport.WebRtc\Agash.StreamTransport.WebRtc.csproj" />
-    <ProjectReference Include="..\..\src\Agash.StreamTransport.WebRtc.DependencyInjection\Agash.StreamTransport.WebRtc.DependencyInjection.csproj" />
-    <ProjectReference Include="..\..\src\Agash.StreamTransport.Abstractions\Agash.StreamTransport.Abstractions.csproj" />
-    <ProjectReference Include="..\..\src\Agash.StreamTransport.AspNetCore\Agash.StreamTransport.AspNetCore.csproj" />
-    <ProjectReference Include="..\..\src\Agash.StreamTransport\Agash.StreamTransport.csproj" />
-    <ProjectReference Include="..\..\src\Agash.StreamTransport.Codecs.FFmpeg\Agash.StreamTransport.Codecs.FFmpeg.csproj" />
-    <ProjectReference Include="..\..\src\Agash.StreamTransport.Codecs.Opus\Agash.StreamTransport.Codecs.Opus.csproj" />
-    <ProjectReference Include="..\..\src\Agash.StreamTransport.Signaling\Agash.StreamTransport.Signaling.csproj" />
-    <ProjectReference Include="..\..\src\Agash.StreamTransport.Stun\Agash.StreamTransport.Stun.csproj" />
+    <Compile Include="../Shared/MeterRecorder.cs" Link="MeterRecorder.cs" />
+    <ProjectReference Include="../../src/Agash.StreamTransport.WebRtc/Agash.StreamTransport.WebRtc.csproj" />
+    <ProjectReference Include="../../src/Agash.StreamTransport.WebRtc.DependencyInjection/Agash.StreamTransport.WebRtc.DependencyInjection.csproj" />
+    <ProjectReference Include="../../src/Agash.StreamTransport.Abstractions/Agash.StreamTransport.Abstractions.csproj" />
+    <ProjectReference Include="../../src/Agash.StreamTransport.AspNetCore/Agash.StreamTransport.AspNetCore.csproj" />
+    <ProjectReference Include="../../src/Agash.StreamTransport/Agash.StreamTransport.csproj" />
+    <ProjectReference Include="../../src/Agash.StreamTransport.Codecs.FFmpeg/Agash.StreamTransport.Codecs.FFmpeg.csproj" />
+    <ProjectReference Include="../../src/Agash.StreamTransport.Codecs.Opus/Agash.StreamTransport.Codecs.Opus.csproj" />
+    <ProjectReference Include="../../src/Agash.StreamTransport.Signaling/Agash.StreamTransport.Signaling.csproj" />
+    <ProjectReference Include="../../src/Agash.StreamTransport.Stun/Agash.StreamTransport.Stun.csproj" />
   </ItemGroup>
 
   <ItemGroup>

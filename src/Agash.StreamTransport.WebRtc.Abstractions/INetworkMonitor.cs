@@ -1,0 +1,22 @@
+using System.Collections.Immutable;
+
+namespace Agash.StreamTransport.WebRtc;
+
+/// <summary>
+/// Observes the host's network interfaces and reports when they change - an interface added/removed, a link
+/// going up/down, a Wi-Fi↔cellular transition. The default implementation rides the BCL's
+/// <c>NetworkChange.NetworkAddressChanged</c> (netlink-backed on Linux), so it is cross-platform and
+/// allocation-free in steady state - it only does work when a change actually fires, which is rare. The
+/// mobility layer consumes this to pre-warm and fail over paths; on its own it is observability.
+/// </summary>
+public interface INetworkMonitor : IDisposable
+{
+    /// <summary>The current operational interfaces.</summary>
+    ImmutableArray<NetworkPathInfo> Current { get; }
+
+    /// <summary>Raised when the set of operational interfaces changes, carrying the new snapshot.</summary>
+    event Action<ImmutableArray<NetworkPathInfo>>? NetworksChanged;
+
+    /// <summary>Begin monitoring (idempotent). Populates <see cref="Current"/> and starts raising changes.</summary>
+    void Start();
+}

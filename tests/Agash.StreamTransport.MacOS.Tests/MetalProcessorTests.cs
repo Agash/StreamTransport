@@ -195,6 +195,46 @@ public sealed class MetalProcessorTests
         }
     }
 
+    // A camera's picture sent with alpha has none of its own: its packed half is opaque, and it never leaves the GPU.
+    [TestMethod]
+    public async Task OpaqueNv12_PacksAnOpaqueHalfThroughAChainOnTheGpu()
+    {
+        MediaCodecRegistry registry = new([], [], [Factory], [], []);
+        byte[] luma = [.. Enumerable.Repeat((byte)128, Width * Height)];
+        byte[] chroma = [.. Enumerable.Repeat((byte)128, Width * Height / 2)];
+        PooledSurface surface = TestSurfaces.Upload(PixelFormat.Nv12, Width, Height, luma, chroma);
+        try
+        {
+            Assert.IsTrue(
+                registry.TryCreateVideoProcessor(
+                    Description(PixelFormat.Nv12, Width),
+                    new VideoProcessing(Nv12Output(), Alpha: AlphaLayout.PackStacked),
+                    out IVideoProcessor? chain
+                )
+            );
+            using (chain)
+            {
+                Keeper keeper = new();
+                chain.Process(
+                    TestSurfaces.Frame(surface, PixelFormat.Nv12, Width, Height, VideoColor.Bt709),
+                    keeper
+                );
+                using VideoFrameLease output = await keeper.TakeAsync();
+                Assert.AreEqual(new VideoSize(Width, Height * 2), chain.Info.Output.Size);
+                Assert.IsTrue(output.Frame.Storage.TryGetValue(out IOSurfaceImage image));
+                byte[] packed = TestSurfaces.Download(image, PixelFormat.Nv12, Width, Height * 2)[
+                    0
+                ];
+                Assert.AreEqual(128, packed[0], 1.0, "colour");
+                Assert.AreEqual(235, packed[Width * (Height + 2)], 1.0, "alpha");
+            }
+        }
+        finally
+        {
+            surface.Release();
+        }
+    }
+
     [TestMethod]
     public async Task Upload_BgraInMemory_ArrivesUnchangedOnTheGpu()
     {
@@ -280,6 +320,40 @@ public sealed class MetalProcessorTests
         await discarder.WaitForAsync(4);
 
         CollectionAssert.AreEqual(before[0], Download(kept, PixelFormat.Nv12, Width)[0]);
+    }
+
+    [TestMethod]
+    public async Task Process_ConsumerFallsBehind_WaitsAndKeepsNoBacklog()
+    {
+        const int frames = 8;
+        byte[] picture = Picture();
+        using IVideoProcessor processor = Factory.Create(
+            Description(PixelFormat.Bgra, Width),
+            new VideoProcessing(Nv12Output())
+        );
+        using Stalled consumer = new();
+        int taken = 0;
+        var source = Task.Run(() =>
+        {
+            for (int i = 0; i < frames; i++)
+            {
+                Process(processor, picture, consumer);
+                _ = Interlocked.Increment(ref taken);
+            }
+        });
+
+        await consumer.Entered;
+        // The source runs into the wait: it would be through all of its frames in this time.
+        _ = await Task.WhenAny(
+            source,
+            Task.Delay(TimeSpan.FromMilliseconds(300), TimeProvider.System)
+        );
+        int whileStalled = Volatile.Read(ref taken);
+        consumer.Resume();
+        await source;
+        await consumer.WaitForAsync(frames);
+
+        Assert.IsLessThanOrEqualTo(2, whileStalled, "frames piled up in front of the consumer");
     }
 
     [TestMethod]
@@ -423,26 +497,6 @@ public sealed class MetalProcessorTests
         return new Pending(processor, keeper);
     }
 
-    // A frame handed to a processor: its output, once the GPU work completes, and then the processor
-    // goes.
-    private sealed class Pending(IVideoProcessor processor, Keeper keeper)
-    {
-        public async Task<Processed> FinishAsync()
-        {
-            using (processor)
-            {
-                VideoFrameLease output = await keeper.TakeAsync();
-                return new Processed(output, processor.Info);
-            }
-        }
-    }
-
-    // What a processor gave back, and what it said about its output.
-    private sealed record Processed(VideoFrameLease Output, VideoProcessorInfo Info) : IDisposable
-    {
-        public void Dispose() => Output.Dispose();
-    }
-
     private static void Process(
         IVideoProcessor processor,
         byte[] pixels,
@@ -514,6 +568,26 @@ public sealed class MetalProcessorTests
     private static float Apply(Vector4 row, Vector3 rgb) =>
         Vector3.Dot(new Vector3(row.X, row.Y, row.Z), rgb) + row.W;
 
+    // A frame handed to a processor: its output, once the GPU work completes, and then the processor
+    // goes.
+    private sealed class Pending(IVideoProcessor processor, Keeper keeper)
+    {
+        public async Task<Processed> FinishAsync()
+        {
+            using (processor)
+            {
+                VideoFrameLease output = await keeper.TakeAsync();
+                return new Processed(output, processor.Info);
+            }
+        }
+    }
+
+    // What a processor gave back, and what it said about its output.
+    private sealed record Processed(VideoFrameLease Output, VideoProcessorInfo Info) : IDisposable
+    {
+        public void Dispose() => Output.Dispose();
+    }
+
     // Keeps the frame it is handed; the processor hands it on when the GPU work completes.
     private sealed class Keeper : IVideoFrameConsumer
     {
@@ -542,6 +616,41 @@ public sealed class MetalProcessorTests
                     "a frame was never handed on"
                 );
             }
+        }
+    }
+
+    // Holds the first frame until told to go on.
+    private sealed class Stalled : IVideoFrameConsumer, IDisposable
+    {
+        private readonly TaskCompletionSource _entered = new(
+            TaskCreationOptions.RunContinuationsAsynchronously
+        );
+        private readonly ManualResetEventSlim _resume = new();
+        private readonly SemaphoreSlim _frames = new(0);
+
+        public Task Entered => _entered.Task;
+
+        public void Resume() => _resume.Set();
+
+        public async Task WaitForAsync(int count)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                await _frames.WaitAsync();
+            }
+        }
+
+        public void OnFrame(in VideoFrame frame)
+        {
+            _ = _entered.TrySetResult();
+            _resume.Wait();
+            _ = _frames.Release();
+        }
+
+        public void Dispose()
+        {
+            _resume.Dispose();
+            _frames.Dispose();
         }
     }
 }

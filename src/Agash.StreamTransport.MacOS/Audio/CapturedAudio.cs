@@ -27,7 +27,7 @@ internal sealed class CapturedAudio : IDisposable
     /// <param name="consumer">Where the converted audio goes.</param>
     /// <param name="failure">Why the conversion failed, when it did.</param>
     /// <returns>False when the conversion failed.</returns>
-    public unsafe bool TryConvert(
+    public bool TryConvert(
         AVAudioPcmBuffer captured,
         AVAudioTime when,
         IAudioFrameConsumer consumer,
@@ -62,11 +62,17 @@ internal sealed class CapturedAudio : IDisposable
 
         if (converted.FrameLength > 0)
         {
-            float* samples = *(float**)converted.FloatChannelData;
+            // SAFETY: the format is interleaved, so the first channel's pointer leads to every sample of the buffer,
+            // which lives until this returns.
+            var samples =
+                unsafe(
+                new ReadOnlySpan<byte>(
+                    *(void**)converted.FloatChannelData,
+                    (int)converted.FrameLength * 2 * sizeof(float)
+                )
+            );
             AudioFrame frame = new(
-                MemoryMarshal.AsBytes(
-                    new ReadOnlySpan<float>(samples, (int)converted.FrameLength * 2)
-                ),
+                samples,
                 CoreAudioSink.Format,
                 MediaTimestamp.Captured(CaptureTime(when))
             );

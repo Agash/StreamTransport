@@ -31,16 +31,6 @@ public sealed class RtpFrameBuffer : IDisposable
     private long _highestInserted = long.MinValue;
     private long _lastEmittedEnd = long.MinValue;
 
-    private struct Slot
-    {
-        public bool Present;
-        public long Seq; // unwrapped (monotonic) sequence number.
-        public uint Timestamp; // RTP timestamp (frame id; equal across a frame's packets).
-        public bool Marker;
-        public byte[]? Payload; // pool-rented copy of the RTP payload.
-        public int Length;
-    }
-
     /// <summary>An empty buffer for a stream of one payload format.</summary>
     /// <param name="format">The stream's payload format.</param>
     public RtpFrameBuffer(RtpPayloadFormat format)
@@ -51,22 +41,16 @@ public sealed class RtpFrameBuffer : IDisposable
         Array.Fill(_lastContinuous, long.MinValue);
     }
 
-    /// <summary>A completed frame, owned by the caller, who disposes it.</summary>
-    /// <param name="Frame">The encoded frame.</param>
-    /// <param name="IsKeyframe">Whether a decoder can start from it.</param>
-    /// <param name="Timestamp">Its RTP timestamp.</param>
-    public readonly record struct AssembledFrame(
-        EncodedFrameBuffer Frame,
-        bool IsKeyframe,
-        uint Timestamp
-    );
-
     /// <summary>
     /// True while the buffer is stranded behind an unfilled sequence gap (packets received past a hole that
     /// NACK/RTX has not yet repaired). The receiver times this: if it persists beyond a recovery window it
     /// requests a keyframe to resync, rather than freezing until the next periodic GOP keyframe.
     /// </summary>
     public bool HasUnresolvedGap => _highestInserted > MaxContinuous();
+
+    /// <summary>The last sequence number of the newest frame handed over; nothing before it is of use.</summary>
+    public ushort? LastCompleted =>
+        _lastEmittedEnd == long.MinValue ? null : unchecked((ushort)_lastEmittedEnd);
 
     /// <summary>
     /// Insert one received RTP packet (payload borrowed for this call only). Out-of-order and RTX-recovered
@@ -134,6 +118,30 @@ public sealed class RtpFrameBuffer : IDisposable
         }
 
         return FindFrames(seq, completed);
+    }
+
+    /// <summary>Returns all buffered packet payloads and the assembler buffer to the shared pool.</summary>
+    public void Dispose()
+    {
+        foreach (ref Slot slot in _buffer.AsSpan())
+        {
+            if (slot.Payload is { } buf)
+            {
+                ArrayPool<byte>.Shared.Return(buf);
+                slot.Payload = null;
+            }
+        }
+
+        _assembler.Dispose();
+    }
+
+    // 32-bit RTP timestamp comparison with wraparound: true if a is at or ahead of b.
+    private static bool TimestampAheadOrAt(uint a, uint b) => (uint)(a - b) < 0x8000_0000u;
+
+    private static long EuclideanMod(long n, long div)
+    {
+        long m = n % div;
+        return m < 0 ? m + div : m;
     }
 
     // Walk forward from the inserted packet over the continuous run; on each frame-ending (marker) packet, walk
@@ -309,27 +317,23 @@ public sealed class RtpFrameBuffer : IDisposable
         return _lastUnwrapped;
     }
 
-    // 32-bit RTP timestamp comparison with wraparound: true if a is at or ahead of b.
-    private static bool TimestampAheadOrAt(uint a, uint b) => (uint)(a - b) < 0x8000_0000u;
-
-    private static long EuclideanMod(long n, long div)
+    private struct Slot
     {
-        long m = n % div;
-        return m < 0 ? m + div : m;
+        public bool Present;
+        public long Seq; // unwrapped (monotonic) sequence number.
+        public uint Timestamp; // RTP timestamp (frame id; equal across a frame's packets).
+        public bool Marker;
+        public byte[]? Payload; // pool-rented copy of the RTP payload.
+        public int Length;
     }
 
-    /// <summary>Returns all buffered packet payloads and the assembler buffer to the shared pool.</summary>
-    public void Dispose()
-    {
-        foreach (ref Slot slot in _buffer.AsSpan())
-        {
-            if (slot.Payload is { } buf)
-            {
-                ArrayPool<byte>.Shared.Return(buf);
-                slot.Payload = null;
-            }
-        }
-
-        _assembler.Dispose();
-    }
+    /// <summary>A completed frame, owned by the caller, who disposes it.</summary>
+    /// <param name="Frame">The encoded frame.</param>
+    /// <param name="IsKeyframe">Whether a decoder can start from it.</param>
+    /// <param name="Timestamp">Its RTP timestamp.</param>
+    public readonly record struct AssembledFrame(
+        EncodedFrameBuffer Frame,
+        bool IsKeyframe,
+        uint Timestamp
+    );
 }

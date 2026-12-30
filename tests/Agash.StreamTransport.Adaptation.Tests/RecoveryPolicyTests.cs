@@ -6,9 +6,6 @@ public sealed class RecoveryPolicyTests
 {
     private static readonly RecoveryPolicy Policy = new();
 
-    private static RecoveryInputs Inputs(double loss, int rttMs, long bps = 4_000_000) =>
-        new(loss, TimeSpan.FromMilliseconds(rttMs), bps, 30, 12);
-
     // A repair that cannot make the receiver's playout budget is not asked for; FEC carries the loss even
     // on a round trip that would otherwise retransmit only.
     [TestMethod]
@@ -105,4 +102,7 @@ public sealed class RecoveryPolicyTests
             1e-12
         );
     }
+
+    private static RecoveryInputs Inputs(double loss, int rttMs, long bps = 4_000_000) =>
+        new(loss, TimeSpan.FromMilliseconds(rttMs), bps, 30, 12);
 }

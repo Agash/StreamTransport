@@ -1,7 +1,6 @@
 using System.Numerics;
 using Agash.StreamTransport.Media;
 using Agash.StreamTransport.Windows.Spout;
-using Windows.Win32.Graphics.Dxgi.Common;
 
 namespace Agash.StreamTransport.Windows.Tests;
 
@@ -24,7 +23,12 @@ public sealed class SpoutTests
             pixels[i] = (byte)(i * 7 % 251);
         }
 
-        nint texture = gpu.Upload(DXGI_FORMAT.DXGI_FORMAT_B8G8R8A8_UNORM, Width, Height, pixels);
+        D3D12Image texture = gpu.Upload(
+            DXGI_FORMAT.DXGI_FORMAT_B8G8R8A8_UNORM,
+            Width,
+            Height,
+            pixels
+        );
         using SpoutVideoSink sink = new(name, gpu.Adapter);
         using SpoutVideoSource source = new(
             new SpoutVideoSourceOptions { SenderName = name, Adapter = gpu.Adapter }
@@ -39,7 +43,7 @@ public sealed class SpoutTests
         {
             do
             {
-                Publish(sink, texture, gpu.Adapter);
+                Publish(sink, texture);
             } while (!keeper.Kept.IsCompleted && await frames.WaitForNextTickAsync(expiry.Token));
         }
 
@@ -69,7 +73,12 @@ public sealed class SpoutTests
             (pixels[i], pixels[i + 1], pixels[i + 2], pixels[i + 3]) = (40, 120, 200, 255);
         }
 
-        nint texture = gpu.Upload(DXGI_FORMAT.DXGI_FORMAT_B8G8R8A8_UNORM, Width, Height, pixels);
+        D3D12Image texture = gpu.Upload(
+            DXGI_FORMAT.DXGI_FORMAT_B8G8R8A8_UNORM,
+            Width,
+            Height,
+            pixels
+        );
         using SpoutVideoSink sink = new(name, gpu.Adapter);
         using SpoutVideoSource source = new(
             new SpoutVideoSourceOptions { SenderName = name, Adapter = gpu.Adapter }
@@ -97,7 +106,7 @@ public sealed class SpoutTests
         {
             do
             {
-                Publish(sink, texture, gpu.Adapter);
+                Publish(sink, texture);
             } while (!keeper.Kept.IsCompleted && await frames.WaitForNextTickAsync(expiry.Token));
         }
 
@@ -128,7 +137,7 @@ public sealed class SpoutTests
         string name = $"StreamTransport test {Guid.NewGuid():N}";
         byte[] luma = [.. Enumerable.Repeat((byte)128, Width * Height)];
         byte[] chroma = [.. Enumerable.Repeat((byte)128, Width * Height / 2)];
-        nint texture = gpu.Upload(DXGI_FORMAT.DXGI_FORMAT_NV12, Width, Height, luma, chroma);
+        D3D12Image texture = gpu.Upload(DXGI_FORMAT.DXGI_FORMAT_NV12, Width, Height, luma, chroma);
         using SpoutVideoSink sink = new(name, gpu.Adapter);
         using IVideoProcessor processor = new Direct3D12.D3D12VideoProcessorFactory().Create(
             new VideoStreamDescription(
@@ -152,7 +161,7 @@ public sealed class SpoutTests
             do
             {
                 VideoFrame frame = new(
-                    new VideoStorage(new D3D12Image(texture, 0, gpu.Adapter)),
+                    new VideoStorage(texture),
                     new VideoFormat(PixelFormat.Nv12, Width, Height),
                     MediaTimestamp.Captured(new MediaTime(1)),
                     color: VideoColor.Bt709,
@@ -199,14 +208,22 @@ public sealed class SpoutTests
         );
     }
 
-    private static void Publish(SpoutVideoSink sink, nint texture, GpuIdentity adapter) =>
+    private static void Publish(SpoutVideoSink sink, D3D12Image texture) =>
         sink.OnFrame(
             new VideoFrame(
-                new VideoStorage(new D3D12Image(texture, 0, adapter)),
+                new VideoStorage(texture),
                 new VideoFormat(PixelFormat.Bgra, Width, Height),
                 MediaTimestamp.Captured(new MediaTime(1))
             )
         );
+
+    // A frame and the processor that draws it into the sink's surface.
+    private readonly ref struct Drawing(IVideoProcessor processor, VideoFrame frame)
+    {
+        public readonly IVideoProcessor Processor = processor;
+
+        public readonly VideoFrame Frame = frame;
+    }
 
     // Keeps a frame whose texture the test owns for the whole test: nothing to hold or release.
     private sealed class Owned(in VideoFrame frame)
@@ -227,14 +244,6 @@ public sealed class SpoutTests
         {
             public VideoFrameLease Retain(in VideoFrame frame) => new Owned(in frame);
         }
-    }
-
-    // A frame and the processor that draws it into the sink's surface.
-    private readonly ref struct Drawing(IVideoProcessor processor, VideoFrame frame)
-    {
-        public readonly IVideoProcessor Processor = processor;
-
-        public readonly VideoFrame Frame = frame;
     }
 
     // Hands each frame to a processor, noting whether the source lent it for reads in place.

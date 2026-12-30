@@ -7,18 +7,6 @@ namespace Agash.StreamTransport.WebRtc.Tests;
 [TestClass]
 public sealed class SdpBandwidthTests
 {
-    private static readonly InMemoryIceNetwork OfflineNetwork = new();
-    private static readonly RtcCertificate Certificate = RtcCertificate.Generate();
-
-    private static readonly SdpCodec H264 = new(
-        96,
-        "H264",
-        90000,
-        null,
-        "packetization-mode=1",
-        ["nack", "nack pli"]
-    );
-
     private const string Description = """
         v=0
         o=- 1 1 IN IP4 127.0.0.1
@@ -41,6 +29,17 @@ public sealed class SdpBandwidthTests
         a=rtpmap:96 H264/90000
 
         """;
+    private static readonly InMemoryIceNetwork OfflineNetwork = new();
+    private static readonly RtcCertificate Certificate = RtcCertificate.Generate();
+
+    private static readonly SdpCodec H264 = new(
+        96,
+        "H264",
+        90000,
+        null,
+        "packetization-mode=1",
+        ["nack", "nack pli"]
+    );
 
     // AS and CT count kilobits, TIAS, RS and RR bits; an unknown type is ignored, and so is a session AS.
     [TestMethod]

@@ -28,6 +28,21 @@ public sealed class HeaderExtensionEncryptionTests
         .With(3)
         .With(4);
 
+    private static readonly RtcCertificate Certificate = RtcCertificate.Generate();
+
+    private static readonly SdpCodec Opus = new(111, "opus", 48000, 2, null, []);
+
+    private static readonly SdpCodec H264 = new(
+        96,
+        "H264",
+        90000,
+        null,
+        "packetization-mode=1",
+        ["nack", "nack pli"]
+    );
+
+    public TestContext TestContext { get; set; } = null!;
+
     [TestMethod]
     public void AesCm_EncryptsTheChosenElements()
     {
@@ -76,19 +91,6 @@ public sealed class HeaderExtensionEncryptionTests
 
         CollectionAssert.AreEqual(Convert.FromHexString(Plaintext)[..40], buffer[..40]);
     }
-
-    private static readonly RtcCertificate Certificate = RtcCertificate.Generate();
-
-    private static readonly SdpCodec H264 = new(
-        96,
-        "H264",
-        90000,
-        null,
-        "packetization-mode=1",
-        ["nack", "nack pli"]
-    );
-
-    public TestContext TestContext { get; set; } = null!;
 
     // Section 4: both sides offering encrypted elements and no Cryptex, the capture time's element header
     // stays readable on the wire and its value does not, and the receiver reads the value back.
@@ -165,6 +167,32 @@ public sealed class HeaderExtensionEncryptionTests
             Capture,
             BinaryPrimitives.ReadUInt64BigEndian(packet.AsSpan(16 + at + 1))
         );
+    }
+
+    // RFC 8843 section 9.1: an identifier means the same extension in every section of the BUNDLE group.
+    [TestMethod]
+    public async Task Offer_AudioAndVideo_MapsEachIdentifierToOneExtension()
+    {
+        await using PeerConnection peer = new(
+            new PeerConnectionOptions
+            {
+                Media =
+                [
+                    new MediaLine("0", SdpMediaKind.Audio, 0xA1, [Opus]),
+                    new MediaLine("1", SdpMediaKind.Video, 0xB1, [H264]),
+                ],
+                SocketFactory = new InMemoryIceNetwork().Factory(IPAddress.Parse("10.0.0.1")),
+                EncryptHeaderExtensions = true,
+            },
+            Certificate
+        );
+        SdpExtension[] offered = [.. peer.CreateOffer().Media.SelectMany(static m => m.Extensions)];
+
+        Assert.IsTrue(RtpExtensionMap.Conflicting(offered).IsEmpty);
+        RtpExtensionMap map = RtpExtensionMap.From(offered);
+        Assert.IsTrue(map.Encrypted.Contains(map.AudioLevel));
+        Assert.IsTrue(map.Encrypted.Contains(map.VideoTiming));
+        Assert.IsTrue(map.Encrypted.Contains(map.AbsoluteCaptureTime));
     }
 
     private static PeerConnection Peer(InMemoryIceNetwork network, string address, uint ssrc) =>

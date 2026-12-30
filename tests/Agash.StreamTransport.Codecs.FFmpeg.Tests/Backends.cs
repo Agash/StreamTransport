@@ -29,15 +29,15 @@ internal static class Backends
         from storage in factory.GpuStorages
         select (factory.Backend, storage);
 
-    public static bool Encodes(EncoderBackend backend, VideoStorageKind storage) =>
-        EncoderStorages.Contains((backend, storage));
-
-    public static bool Decodes(DecoderBackend backend, VideoStorageKind storage) =>
-        DecoderFactories.Any(f => f.Backend == backend && f.GpuStorages.Contains(storage));
-
     private static IEnumerable<FFmpegVideoEncoderFactory> EncoderFactories =>
         FFmpegVideoEncoderFactory.CreateAll();
 
     private static IEnumerable<FFmpegVideoDecoderFactory> DecoderFactories =>
         FFmpegVideoDecoderFactory.CreateAll();
+
+    public static bool Encodes(EncoderBackend backend, VideoStorageKind storage) =>
+        EncoderStorages.Contains((backend, storage));
+
+    public static bool Decodes(DecoderBackend backend, VideoStorageKind storage) =>
+        DecoderFactories.Any(f => f.Backend == backend && f.GpuStorages.Contains(storage));
 }

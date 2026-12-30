@@ -210,6 +210,44 @@ public sealed class VulkanProcessorTests
         }
     }
 
+    // A camera's picture sent with alpha has none of its own: its packed half is opaque, and it never leaves the GPU.
+    [TestMethod]
+    public void OpaqueNv12_PacksAnOpaqueHalfThroughAChainOnTheGpu()
+    {
+        MediaCodecRegistry registry = new([], [], [Factory], [], []);
+        byte[] luma = [.. Enumerable.Repeat((byte)128, Width * Height)];
+        byte[] chroma = [.. Enumerable.Repeat((byte)128, Width * Height / 2)];
+        PooledDmaBuf surface = TestDmaBufs.Upload(PixelFormat.Nv12, Width, Height, luma, chroma);
+        try
+        {
+            Assert.IsTrue(
+                registry.TryCreateVideoProcessor(
+                    Description(PixelFormat.Nv12, Width),
+                    new VideoProcessing(Nv12Output(), Alpha: AlphaLayout.PackStacked),
+                    out IVideoProcessor? chain
+                )
+            );
+            using (chain)
+            {
+                Keeper keeper = new();
+                chain.Process(
+                    TestDmaBufs.Frame(surface, PixelFormat.Nv12, Width, Height, VideoColor.Bt709),
+                    keeper
+                );
+                using VideoFrameLease output = keeper.Kept!;
+                Assert.AreEqual(new VideoSize(Width, Height * 2), chain.Info.Output.Size);
+                Assert.IsTrue(output.Frame.Storage.TryGetValue(out DmaBufImage image));
+                byte[] packed = TestDmaBufs.Download(image, PixelFormat.Nv12, Width, Height * 2)[0];
+                Assert.AreEqual(128, packed[0], 1.0, "colour");
+                Assert.AreEqual(235, packed[Width * (Height + 2)], 1.0, "alpha");
+            }
+        }
+        finally
+        {
+            surface.Release();
+        }
+    }
+
     [TestMethod]
     public void KeptOutput_IsNotReusedByLaterFrames()
     {

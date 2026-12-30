@@ -1,71 +1,63 @@
 using Agash.StreamTransport.Media;
-using Windows.Win32;
-using Windows.Win32.Foundation;
-using Windows.Win32.Graphics.Direct3D;
-using Windows.Win32.Graphics.Direct3D12;
-using Windows.Win32.Graphics.Dxgi;
-using Windows.Win32.System.Com;
+using Agash.StreamTransport.Windows.Native;
 
 namespace Agash.StreamTransport.Windows.Direct3D12;
 
-/// <summary>Opens Direct3D 12 devices on a chosen GPU.</summary>
-internal static unsafe class D3D12Devices
+/// <summary>Opens GPUs, and Direct3D 12 devices on them.</summary>
+internal static class D3D12Devices
 {
     /// <summary>A device on an adapter, or on the system's default GPU.</summary>
     /// <param name="adapter">The adapter, by its DXGI LUID; null for the default.</param>
-    /// <returns>The ID3D12Device, owned by the caller.</returns>
+    /// <returns>The device, owned by the caller.</returns>
     /// <exception cref="ArgumentException">The identity names no DXGI adapter.</exception>
-    public static nint Create(GpuIdentity? adapter)
+    public static ComPtr<ID3D12Device> Create(GpuIdentity? adapter)
     {
-        Guid device = typeof(ID3D12Device).GUID;
-        void* created;
-        if (adapter is not { } identity)
-        {
-            Win32.D3D12CreateDevice(
-                null,
-                D3D_FEATURE_LEVEL.D3D_FEATURE_LEVEL_11_0,
-                &device,
-                &created
-            );
-            return (nint)created;
-        }
+        using ComPtr<IDXGIAdapter> found = adapter is { } identity ? Adapter(identity) : default;
+        Guid id = ComPtr<ID3D12Device>.Id;
+        ID3D12Device* device;
 
+        // SAFETY: no adapter asks for the default one, and the call returns the device with a reference.
+        unsafe
+        {
+            NativeMethods
+                .D3D12CreateDevice(
+                    found.Pointer,
+                    D3D_FEATURE_LEVEL.D3D_FEATURE_LEVEL_11_0,
+                    &id,
+                    (void**)&device
+                )
+                .ThrowIfFailed();
+            return new ComPtr<ID3D12Device>(device);
+        }
+    }
+
+    /// <summary>An adapter.</summary>
+    /// <param name="identity">The adapter, by its DXGI LUID.</param>
+    /// <returns>The adapter, owned by the caller.</returns>
+    /// <exception cref="ArgumentException">The identity names no DXGI adapter.</exception>
+    public static ComPtr<IDXGIAdapter> Adapter(GpuIdentity identity)
+    {
         if (identity.Kind != GpuIdentityKind.DxgiAdapterLuid)
         {
-            throw new ArgumentException($"{identity} is not a DXGI adapter.", nameof(adapter));
+            throw new ArgumentException($"{identity} is not a DXGI adapter.", nameof(identity));
         }
 
-        Guid factoryId = typeof(IDXGIFactory4).GUID;
-        void* factory;
-        Win32.CreateDXGIFactory2(0, &factoryId, &factory);
-        try
+        Guid id = ComPtr<IDXGIFactory4>.Id;
+        LUID luid = new()
         {
-            LUID luid = new()
-            {
-                LowPart = (uint)identity.Value,
-                HighPart = (int)(identity.Value >> 32),
-            };
-            Guid adapterId = typeof(IDXGIAdapter1).GUID;
-            void* found;
-            ((IDXGIFactory4*)factory)->EnumAdapterByLuid(luid, &adapterId, &found);
-            try
-            {
-                Win32.D3D12CreateDevice(
-                    (IUnknown*)found,
-                    D3D_FEATURE_LEVEL.D3D_FEATURE_LEVEL_11_0,
-                    &device,
-                    &created
-                );
-                return (nint)created;
-            }
-            finally
-            {
-                _ = ((IUnknown*)found)->Release();
-            }
-        }
-        finally
+            LowPart = (uint)identity.Value,
+            HighPart = (int)(identity.Value >> 32),
+        };
+
+        // SAFETY: both calls return their object with a reference.
+        unsafe
         {
-            _ = ((IUnknown*)factory)->Release();
+            IDXGIFactory4* created;
+            NativeMethods.CreateDXGIFactory2(0, &id, (void**)&created).ThrowIfFailed();
+            using ComPtr<IDXGIFactory4> factory = new(created);
+            IDXGIAdapter* adapter;
+            factory.Object.EnumAdapterByLuid(luid, ComPtr<IDXGIAdapter>.Id, (void**)&adapter);
+            return new ComPtr<IDXGIAdapter>(adapter);
         }
     }
 }

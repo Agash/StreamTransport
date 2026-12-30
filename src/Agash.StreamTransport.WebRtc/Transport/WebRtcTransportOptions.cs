@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Agash.StreamTransport.Adaptation;
 using Agash.StreamTransport.WebRtc.Ice;
 
 namespace Agash.StreamTransport.WebRtc.Transport;
@@ -40,4 +41,22 @@ public sealed record WebRtcTransportOptions : MediaTransportOptions
     /// of another kind, or one a test simulates, plugs in here.
     /// </summary>
     public IIceSocketFactory? SocketFactory { get; init; }
+
+    /// <inheritdoc cref="PeerConnectionOptions.Cryptex"/>
+    public bool Cryptex { get; init; } = true;
+
+    /// <inheritdoc cref="PeerConnectionOptions.EncryptHeaderExtensions"/>
+    public bool EncryptHeaderExtensions { get; init; }
+
+    /// <inheritdoc cref="PeerConnectionOptions.NetworkPriority"/>
+    public NetworkPriority NetworkPriority { get; init; } = NetworkPriority.Medium;
+
+    /// <inheritdoc cref="PeerConnectionOptions.PathMtu"/>
+    public PathMtuOptions? PathMtu { get; init; } = new();
+
+    /// <inheritdoc cref="PeerConnectionOptions.CircuitBreaker"/>
+    public CircuitBreakerOptions? CircuitBreaker { get; init; }
+
+    /// <inheritdoc cref="PeerConnectionOptions.Recovery"/>
+    public RecoveryPolicyOptions Recovery { get; init; } = new();
 }

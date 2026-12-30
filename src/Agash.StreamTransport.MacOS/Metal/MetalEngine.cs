@@ -48,22 +48,6 @@ internal sealed class MetalEngine
             .Value;
     }
 
-    /// <summary>A command buffer, waiting first for a producer's shared event when it has one.</summary>
-    /// <param name="sync">The event's handle, or zero.</param>
-    /// <param name="value">The value it reaches when the producer is done.</param>
-    /// <returns>The command buffer.</returns>
-    public IMTLCommandBuffer Begin(nint sync = 0, ulong value = 0)
-    {
-        IMTLCommandBuffer commands = Queue.CommandBuffer()
-            ?? throw new InvalidOperationException("The command queue gave no command buffer.");
-        if (sync != 0)
-        {
-            commands.EncodeWait(Runtime.GetINativeObject<IMTLSharedEvent>(sync, false)!, value);
-        }
-
-        return commands;
-    }
-
     /// <summary>
     /// Commits a command buffer and waits until the GPU has run it. Frames leave the package finished:
     /// VideoToolbox and Syphon clients read IOSurfaces directly and cannot wait on a Metal event.
@@ -80,6 +64,22 @@ internal sealed class MetalEngine
                 $"The GPU failed to run the commands: {commands.Error?.LocalizedDescription}"
             );
         }
+    }
+
+    /// <summary>A command buffer, waiting first for a producer's shared event when it has one.</summary>
+    /// <param name="sync">The event's handle, or zero.</param>
+    /// <param name="value">The value it reaches when the producer is done.</param>
+    /// <returns>The command buffer.</returns>
+    public IMTLCommandBuffer Begin(nint sync = 0, ulong value = 0)
+    {
+        IMTLCommandBuffer commands = Queue.CommandBuffer()
+            ?? throw new InvalidOperationException("The command queue gave no command buffer.");
+        if (sync != 0)
+        {
+            commands.EncodeWait(Runtime.GetINativeObject<IMTLSharedEvent>(sync, false)!, value);
+        }
+
+        return commands;
     }
 
     /// <summary>A texture over one plane of an IOSurface.</summary>

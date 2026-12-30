@@ -18,6 +18,9 @@ namespace Agash.StreamTransport.Codecs.FFmpeg;
 /// </summary>
 public sealed partial class FFmpegVideoEncoderFactory : IVideoEncoderFactory
 {
+    // The other side of a size probe: thin, so a probe at 8192 costs little, and above every encoder's
+    // minimum.
+    private const int Thin = 256;
     private static readonly ConcurrentDictionary<
         (string Encoder, string Adapter),
         Probe?
@@ -33,11 +36,15 @@ public sealed partial class FFmpegVideoEncoderFactory : IVideoEncoderFactory
         PixelFormat.Rgba,
     ];
 
+    // The sides tried, largest first: the 8K and 4K limits encoders have, and 2048, which every one takes.
+    private static readonly int[] s_sides = [8192, 4096, 2048];
+
     private readonly BackendSpec _spec;
     private readonly FFmpegCodecOptions _options;
     private readonly ILoggerFactory _loggerFactory;
     private readonly TimeProvider _time;
     private readonly FFmpegCodecMetrics _metrics;
+    private readonly AlphaLayerCeiling _alphaCeiling;
     private readonly ILogger _logger;
 
     /// <summary>A factory for one backend.</summary>
@@ -56,7 +63,19 @@ public sealed partial class FFmpegVideoEncoderFactory : IVideoEncoderFactory
         IMeterFactory? meterFactory = null,
         TimeProvider? timeProvider = null
     )
+        : this(backend, options, loggerFactory, meterFactory, timeProvider, new AlphaLayerCeiling())
+    { }
+
+    internal FFmpegVideoEncoderFactory(
+        EncoderBackend backend,
+        FFmpegCodecOptions? options,
+        ILoggerFactory? loggerFactory,
+        IMeterFactory? meterFactory,
+        TimeProvider? timeProvider,
+        AlphaLayerCeiling alphaCeiling
+    )
     {
+        _alphaCeiling = alphaCeiling;
         _spec = BackendCatalog.Get(backend);
         _options = options ?? new FFmpegCodecOptions();
         _loggerFactory = loggerFactory ?? NullLoggerFactory.Instance;
@@ -175,9 +194,79 @@ public sealed partial class FFmpegVideoEncoderFactory : IVideoEncoderFactory
             resolved.ForcesKeyframes,
             _loggerFactory.CreateLogger<FFmpegVideoEncoder>(),
             _metrics,
-            _time
+            _time,
+            configuration.Alpha == AlphaLayout.Layer ? _alphaCeiling : null
         );
     }
+
+    private static bool SupportedHere(VideoStorageKind storage) =>
+        storage switch
+        {
+            VideoStorageKind.D3D12 => OperatingSystem.IsWindowsVersionAtLeast(10, 0, 10240),
+            VideoStorageKind.D3D11 => OperatingSystem.IsWindows(),
+            VideoStorageKind.DmaBuf => OperatingSystem.IsLinux(),
+            VideoStorageKind.IOSurface => OperatingSystem.IsMacOS(),
+            _ => true,
+        };
+
+    // The driver's own answer where its API has one, ahead of opening an encoder it cannot run.
+    private static bool DriverEncodes(FF.HardwareDevice device, FF.CodecId codec)
+    {
+        if (device.Type == FF.HardwareDeviceType.Vulkan)
+        {
+            return device.CanVulkanEncode(codec);
+        }
+
+        return device.Type != FF.HardwareDeviceType.D3D12VA
+            || !OperatingSystem.IsWindowsVersionAtLeast(10, 0, 10240)
+            || device.CanD3D12Encode(codec);
+    }
+
+    [LoggerMessage(
+        EventId = 1010,
+        Level = LogLevel.Debug,
+        Message = "{Encoder} works on {Adapter} (a rate change: {RateChange}, forced keyframes: {ForcesKeyframes}, largest picture {Width}x{Height})"
+    )]
+    private static partial void LogProbeSucceeded(
+        ILogger logger,
+        string encoder,
+        string adapter,
+        RateChange rateChange,
+        bool forcesKeyframes,
+        int width,
+        int height
+    );
+
+    [LoggerMessage(
+        EventId = 1012,
+        Level = LogLevel.Debug,
+        Message = "{Encoder} does not encode {Format}: {Reason}"
+    )]
+    private static partial void LogFormatRefused(
+        ILogger logger,
+        string encoder,
+        PixelFormat format,
+        string reason
+    );
+
+    [LoggerMessage(
+        EventId = 1011,
+        Level = LogLevel.Debug,
+        Message = "{Encoder} is unavailable: {Reason}"
+    )]
+    private static partial void LogProbeFailed(
+        ILogger logger,
+        string encoder,
+        string reason,
+        Exception? exception
+    );
+
+    [LoggerMessage(
+        EventId = 1013,
+        Level = LogLevel.Debug,
+        Message = "{Encoder} does not encode H.264 Constrained Baseline: {Reason}"
+    )]
+    private static partial void LogProfileRefused(ILogger logger, string encoder, string reason);
 
     private Resolved? Resolve(VideoCodecFormat format, GpuIdentity? device)
     {
@@ -253,16 +342,6 @@ public sealed partial class FFmpegVideoEncoderFactory : IVideoEncoderFactory
         );
         return new Resolved(codec, adapter, info, probe.ForcesKeyframes, profileOptions);
     }
-
-    private static bool SupportedHere(VideoStorageKind storage) =>
-        storage switch
-        {
-            VideoStorageKind.D3D12 => OperatingSystem.IsWindowsVersionAtLeast(10, 0, 10240),
-            VideoStorageKind.D3D11 => OperatingSystem.IsWindows(),
-            VideoStorageKind.DmaBuf => OperatingSystem.IsLinux(),
-            VideoStorageKind.IOSurface => OperatingSystem.IsMacOS(),
-            _ => true,
-        };
 
     private Probe? CountedProbe(FF.Codec codec, VideoCodecId id, FF.GpuAdapter? adapter)
     {
@@ -517,19 +596,6 @@ public sealed partial class FFmpegVideoEncoderFactory : IVideoEncoderFactory
         return formats.DrainToImmutable();
     }
 
-    // The driver's own answer where its API has one, ahead of opening an encoder it cannot run.
-    private static bool DriverEncodes(FF.HardwareDevice device, FF.CodecId codec)
-    {
-        if (device.Type == FF.HardwareDeviceType.Vulkan)
-        {
-            return device.CanVulkanEncode(codec);
-        }
-
-        return device.Type != FF.HardwareDeviceType.D3D12VA
-            || !OperatingSystem.IsWindowsVersionAtLeast(10, 0, 10240)
-            || device.CanD3D12Encode(codec);
-    }
-
     // The largest picture the encoder takes: what its device's frames allow, narrowed to what the encoder
     // opens at. Hardware encoders stop short of their textures' limits (every H.264 encoder here at 4096
     // columns, against 16384-texel textures), and a packed alpha frame doubles one side, so each side is
@@ -560,13 +626,6 @@ public sealed partial class FFmpegVideoEncoderFactory : IVideoEncoderFactory
             return Math.Min(limit, s_sides[^1]);
         }
     }
-
-    // The sides tried, largest first: the 8K and 4K limits encoders have, and 2048, which every one takes.
-    private static readonly int[] s_sides = [8192, 4096, 2048];
-
-    // The other side of a size probe: thin, so a probe at 8192 costs little, and above every encoder's
-    // minimum.
-    private const int Thin = 256;
 
     private bool Opens(
         FF.Codec codec,
@@ -658,50 +717,4 @@ public sealed partial class FFmpegVideoEncoderFactory : IVideoEncoderFactory
 
         public void OnEncoded(in EncodedVideoFrame frame) => Keyframes.Add(frame.Keyframe);
     }
-
-    [LoggerMessage(
-        EventId = 1010,
-        Level = LogLevel.Debug,
-        Message = "{Encoder} works on {Adapter} (a rate change: {RateChange}, forced keyframes: {ForcesKeyframes}, largest picture {Width}x{Height})"
-    )]
-    private static partial void LogProbeSucceeded(
-        ILogger logger,
-        string encoder,
-        string adapter,
-        RateChange rateChange,
-        bool forcesKeyframes,
-        int width,
-        int height
-    );
-
-    [LoggerMessage(
-        EventId = 1012,
-        Level = LogLevel.Debug,
-        Message = "{Encoder} does not encode {Format}: {Reason}"
-    )]
-    private static partial void LogFormatRefused(
-        ILogger logger,
-        string encoder,
-        PixelFormat format,
-        string reason
-    );
-
-    [LoggerMessage(
-        EventId = 1011,
-        Level = LogLevel.Debug,
-        Message = "{Encoder} is unavailable: {Reason}"
-    )]
-    private static partial void LogProbeFailed(
-        ILogger logger,
-        string encoder,
-        string reason,
-        Exception? exception
-    );
-
-    [LoggerMessage(
-        EventId = 1013,
-        Level = LogLevel.Debug,
-        Message = "{Encoder} does not encode H.264 Constrained Baseline: {Reason}"
-    )]
-    private static partial void LogProfileRefused(ILogger logger, string encoder, string reason);
 }

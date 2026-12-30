@@ -13,6 +13,13 @@ public sealed partial class PeerConnection
 {
     private volatile bool _marksDropped;
 
+    [LoggerMessage(
+        EventId = 1192,
+        Level = LogLevel.Warning,
+        Message = "Media timed out while marked; sending unmarked from now on (RFC 8835 section 4.2)"
+    )]
+    private static partial void LogMarksDropped(ILogger logger);
+
     private IpMarking MarkingFor(TrafficClass traffic, EcnCodepoint ecn) =>
         new(
             _marksDropped
@@ -33,11 +40,4 @@ public sealed partial class PeerConnection
             LogMarksDropped(_logger);
         }
     }
-
-    [LoggerMessage(
-        EventId = 1192,
-        Level = LogLevel.Warning,
-        Message = "Media timed out while marked; sending unmarked from now on (RFC 8835 section 4.2)"
-    )]
-    private static partial void LogMarksDropped(ILogger logger);
 }

@@ -42,54 +42,6 @@ internal sealed partial class HttpMediaResources(ILogger<HttpMediaResources>? lo
         return AnswerCoreAsync(sessions, setup, offer, protocol, id, cancellationToken);
     }
 
-    private async Task<string?> AnswerCoreAsync(
-        IMediaSessionFactory sessions,
-        HttpMediaSetup setup,
-        string offer,
-        string protocol,
-        string id,
-        CancellationToken cancellationToken
-    )
-    {
-        OfferChannel channel = new();
-        IMediaSession session = sessions.Create(
-            channel,
-            MediaSessionRole.Answerer,
-            setup.Endpoints,
-            setup.Options
-        );
-        Resource resource = new(session, channel, offer, id, setup.Ended);
-        try
-        {
-            setup.Started?.Invoke(session);
-            await session.StartAsync(cancellationToken).ConfigureAwait(false);
-            string answer = await channel
-                .AnswerAsync(offer, AnswerLimit, cancellationToken)
-                .ConfigureAwait(false);
-            _resources[id] = resource;
-            session.StateChanged += state =>
-            {
-                if (state is TransportState.Failed or TransportState.Closed)
-                {
-                    _ = EndAsync(id);
-                }
-            };
-            LogCreated(protocol, id);
-            return answer;
-        }
-        catch (Exception exception)
-            when (exception
-                    is TimeoutException
-                        or InvalidOperationException
-                        or OperationCanceledException
-            )
-        {
-            LogAnswerFailed(exception, protocol);
-            await resource.DisposeAsync().ConfigureAwait(false);
-            return null;
-        }
-    }
-
     // A client's PATCH (RFC 9725 section 4.3): trickled candidates for its ICE session, or an ICE restart.
     // The status to answer, and for a restart the new session's tag and the server's fragment.
     public async Task<(int Status, string? Tag, string? Fragment)> TrickleAsync(
@@ -161,6 +113,79 @@ internal sealed partial class HttpMediaResources(ILogger<HttpMediaResources>? lo
         }
     }
 
+    /// <summary>Whether a session resource exists.</summary>
+    /// <param name="id">The resource id.</param>
+    /// <returns>Whether it exists.</returns>
+    public bool Exists(string id) => _resources.ContainsKey(id);
+
+    public async Task<bool> EndAsync(string id)
+    {
+        if (!_resources.TryRemove(id, out Resource? resource))
+        {
+            return false;
+        }
+
+        await resource.DisposeAsync().ConfigureAwait(false);
+        LogEnded(id);
+        return true;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        foreach (string id in _resources.Keys)
+        {
+            _ = await EndAsync(id).ConfigureAwait(false);
+        }
+    }
+
+    private async Task<string?> AnswerCoreAsync(
+        IMediaSessionFactory sessions,
+        HttpMediaSetup setup,
+        string offer,
+        string protocol,
+        string id,
+        CancellationToken cancellationToken
+    )
+    {
+        OfferChannel channel = new();
+        IMediaSession session = sessions.Create(
+            channel,
+            MediaSessionRole.Answerer,
+            setup.Endpoints,
+            setup.Options
+        );
+        Resource resource = new(session, channel, offer, id, setup.Ended);
+        try
+        {
+            setup.Started?.Invoke(session);
+            await session.StartAsync(cancellationToken).ConfigureAwait(false);
+            string answer = await channel
+                .AnswerAsync(offer, AnswerLimit, cancellationToken)
+                .ConfigureAwait(false);
+            _resources[id] = resource;
+            session.StateChanged += state =>
+            {
+                if (state is TransportState.Failed or TransportState.Closed)
+                {
+                    _ = EndAsync(id);
+                }
+            };
+            LogCreated(protocol, id);
+            return answer;
+        }
+        catch (Exception exception)
+            when (exception
+                    is TimeoutException
+                        or InvalidOperationException
+                        or OperationCanceledException
+            )
+        {
+            LogAnswerFailed(exception, protocol);
+            await resource.DisposeAsync().ConfigureAwait(false);
+            return null;
+        }
+    }
+
     // New credentials are an ICE restart (RFC 9725 section 4.3.3): the client's fragment stands in for a
     // new offer, the rest of the first one still applying; the session restarts ICE and answers, and the
     // answer's credentials and candidates go back with a new tag for the new ICE session. A restart that
@@ -191,31 +216,6 @@ internal sealed partial class HttpMediaResources(ILogger<HttpMediaResources>? lo
         var ours = TrickleIceFragment.FromFirstSection(answer);
         LogRestarted(id, fragment.Candidates.Length, ours.Candidates.Length);
         return (StatusCodes.Status200OK, resource.Tag, ours.Format());
-    }
-
-    /// <summary>Whether a session resource exists.</summary>
-    /// <param name="id">The resource id.</param>
-    /// <returns>Whether it exists.</returns>
-    public bool Exists(string id) => _resources.ContainsKey(id);
-
-    public async Task<bool> EndAsync(string id)
-    {
-        if (!_resources.TryRemove(id, out Resource? resource))
-        {
-            return false;
-        }
-
-        await resource.DisposeAsync().ConfigureAwait(false);
-        LogEnded(id);
-        return true;
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        foreach (string id in _resources.Keys)
-        {
-            _ = await EndAsync(id).ConfigureAwait(false);
-        }
     }
 
     [LoggerMessage(2710, LogLevel.Information, "{Protocol} session {Resource} answered.")]
@@ -294,6 +294,12 @@ internal sealed partial class HttpMediaResources(ILogger<HttpMediaResources>? lo
         // The answer to an ICE restart's offer, while one is out.
         private TaskCompletionSource<string>? _restart;
 
+        public event Func<SessionDescription, Task>? DescriptionReceived;
+
+        public event Func<IceCandidateInit, Task>? IceCandidateReceived;
+
+        public bool SupportsTrickle => false;
+
         // Hands the session an ICE restart's offer and waits for its answer.
         public async Task<string> RestartAsync(
             string offer,
@@ -322,12 +328,6 @@ internal sealed partial class HttpMediaResources(ILogger<HttpMediaResources>? lo
                 _restart = null;
             }
         }
-
-        public event Func<SessionDescription, Task>? DescriptionReceived;
-
-        public event Func<IceCandidateInit, Task>? IceCandidateReceived;
-
-        public bool SupportsTrickle => false;
 
         // A candidate the client trickled after its offer.
         public async Task DeliverAsync(string candidate, string? mid)

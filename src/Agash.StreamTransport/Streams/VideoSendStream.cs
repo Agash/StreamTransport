@@ -1,18 +1,9 @@
+using System.Runtime.ExceptionServices;
 using Agash.StreamTransport.Media;
 using Agash.StreamTransport.Threading;
 using Microsoft.Extensions.Logging;
 
 namespace Agash.StreamTransport.Streams;
-
-/// <summary>What a send stream sends: the negotiated format and how fast it starts.</summary>
-/// <param name="Format">The negotiated codec format.</param>
-/// <param name="StartBitsPerSecond">The rate to start at.</param>
-/// <param name="Alpha">How the frames' transparency travels, as negotiated.</param>
-internal sealed record VideoSendSetup(
-    VideoCodecFormat Format,
-    long StartBitsPerSecond,
-    AlphaLayout Alpha = AlphaLayout.None
-);
 
 /// <summary>
 /// Sends one video source to a peer. The source pushes frames; the stream keeps only the latest one not
@@ -43,9 +34,11 @@ internal sealed partial class VideoSendStream : IVideoFrameConsumer, IAsyncDispo
     private readonly CancellationTokenSource _stop = new();
     private readonly EncodedConsumer _encoded;
     private readonly HashSet<string> _refused = new(StringComparer.Ordinal);
-    private VideoConstraints _encoderInput;
     private readonly IDisposable _connection;
     private readonly Task _worker;
+    private readonly FrameRateMeter _rate;
+    private readonly FrameRateCap? _cap;
+    private VideoConstraints _encoderInput;
     private VideoFrameLease? _pending;
     private int _keyframeRequested = 1;
     private long _bitsPerSecond;
@@ -54,10 +47,14 @@ internal sealed partial class VideoSendStream : IVideoFrameConsumer, IAsyncDispo
     private IVideoEncoder? _encoder;
     private VideoSize _encoderSize;
     private bool _encoderDelivered;
+
+    // Every encoder for the format was refused: frames are dropped from then on.
+    private bool _noEncoderLeft;
+
+    // What failed under a processor, which drops a frame its consumer cannot take and carries on.
+    private ExceptionDispatchInfo? _failedInProcessor;
     private int _framesDropped;
     private int _framesSent;
-    private readonly FrameRateMeter _rate;
-    private MediaTime? _lastAccepted;
 
     /// <summary>Connects a source and starts the encode worker.</summary>
     /// <param name="source">The video source.</param>
@@ -100,11 +97,12 @@ internal sealed partial class VideoSendStream : IVideoFrameConsumer, IAsyncDispo
                 options.MaxFrameRate ?? double.MaxValue
             )
         );
+        _cap = options.MaxFrameRate is { } most ? new FrameRateCap(most) : null;
         _wake = new WakeSignal();
         _encoded = new EncodedConsumer(this);
 
-        // The source is asked for what the encoder takes, so it can produce that directly; whatever it
-        // cannot, a processor converts.
+        // The source is asked for what the encoder takes, so it can produce that directly, or for formats
+        // with alpha when a processor packs it; whatever it cannot, a processor converts.
         _encoderInput = EncoderInput(
             registry.QueryVideoEncoder(setup.Format, device: null, alpha: setup.Alpha)
                 ?? throw new InvalidOperationException(
@@ -113,7 +111,15 @@ internal sealed partial class VideoSendStream : IVideoFrameConsumer, IAsyncDispo
                 )
         );
         _worker = Task.Run(() => RunAsync(_stop.Token));
-        _connection = source.Connect(this, _encoderInput);
+        _connection = source.Connect(
+            this,
+            setup.Alpha.IsPacked()
+                ? _encoderInput with
+                {
+                    PixelFormats = [PixelFormat.Bgra, PixelFormat.Rgba, PixelFormat.Yuva420],
+                }
+                : _encoderInput
+        );
     }
 
     /// <summary>Frames the source delivered faster than the encoder took them, dropped unencoded.</summary>
@@ -121,6 +127,18 @@ internal sealed partial class VideoSendStream : IVideoFrameConsumer, IAsyncDispo
 
     /// <summary>Encoded frames handed to the link.</summary>
     public int FramesSent => Volatile.Read(ref _framesSent);
+
+    // The source's rate under the cap, as rate control plans for it.
+    private double FramesPerSecond
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return Math.Min(_rate.FramesPerSecond, _options.MaxFrameRate ?? double.MaxValue);
+            }
+        }
+    }
 
     /// <summary>Makes the next frame a keyframe, as a receiver asked (PLI or FIR).</summary>
     public void RequestKeyframe() => Volatile.Write(ref _keyframeRequested, 1);
@@ -137,17 +155,16 @@ internal sealed partial class VideoSendStream : IVideoFrameConsumer, IAsyncDispo
     public void OnFrame(in VideoFrame frame)
     {
         MediaTime time = frame.Timestamp.Time;
-        if (_options.MaxFrameRate is { } max && _lastAccepted is { } last)
+        if (_cap?.Accepts(time) == false)
         {
-            // Thinning to the cap: a frame sooner than the cap allows, less a little for jitter, waits
-            // its turn as the next frame.
-            if (time - last < TimeSpan.FromSeconds(0.9 / max) && time > last)
-            {
-                return;
-            }
+            _metrics.VideoFramesDropped.Add(
+                1,
+                StreamTransportMetrics.Codec(_setup.Format.Codec),
+                StreamTransportMetrics.Reason("frame_rate_cap")
+            );
+            return;
         }
 
-        _lastAccepted = time;
         lock (_gate)
         {
             _rate.Observe(time);
@@ -257,6 +274,14 @@ internal sealed partial class VideoSendStream : IVideoFrameConsumer, IAsyncDispo
 
     private void Send(in VideoFrame frame)
     {
+        // A processor may hand its frame on after it returned.
+        Interlocked.Exchange(ref _failedInProcessor, null)?.Throw();
+        if (_noEncoderLeft)
+        {
+            Interlocked.Increment(ref _framesDropped);
+            return;
+        }
+
         VideoStreamDescription description = new(
             frame.Storage.Kind,
             frame.Format.PixelFormat,
@@ -273,6 +298,7 @@ internal sealed partial class VideoSendStream : IVideoFrameConsumer, IAsyncDispo
         if (_processor is not null)
         {
             _processor.Process(in frame, _encoded);
+            Interlocked.Exchange(ref _failedInProcessor, null)?.Throw();
         }
         else
         {
@@ -346,22 +372,18 @@ internal sealed partial class VideoSendStream : IVideoFrameConsumer, IAsyncDispo
         }
         else
         {
+            _noEncoderLeft = true;
             LogNoEncoderLeft(implementation, _setup.Format.Codec);
         }
     }
 
-    // What the source is asked for: what the encoder takes, and for an alpha layer only the formats that
+    // What frames are turned into: what the encoder takes, and for an alpha layer only the formats that
     // carry alpha, so the frames keep it on the way in.
     private VideoConstraints EncoderInput(VideoEncoderInfo encoder) =>
         _setup.Alpha == AlphaLayout.Layer
             ? encoder.Input with
             {
-                PixelFormats =
-                [
-                    .. encoder.Input.PixelFormats.Where(static f =>
-                        f is PixelFormat.Bgra or PixelFormat.Rgba or PixelFormat.Yuva420
-                    ),
-                ],
+                PixelFormats = [.. encoder.Input.PixelFormats.Where(static f => f.HasAlpha())],
             }
             : encoder.Input;
 
@@ -433,18 +455,6 @@ internal sealed partial class VideoSendStream : IVideoFrameConsumer, IAsyncDispo
         }
     }
 
-    // The source's rate under the cap, as rate control plans for it.
-    private double FramesPerSecond
-    {
-        get
-        {
-            lock (_gate)
-            {
-                return Math.Min(_rate.FramesPerSecond, _options.MaxFrameRate ?? double.MaxValue);
-            }
-        }
-    }
-
     [LoggerMessage(
         2044,
         LogLevel.Information,
@@ -472,7 +482,7 @@ internal sealed partial class VideoSendStream : IVideoFrameConsumer, IAsyncDispo
     [LoggerMessage(
         2043,
         LogLevel.Error,
-        "{Encoder} failed before encoding a frame, and no other encoder encodes {Codec}."
+        "{Encoder} failed before encoding a frame, and no other encoder encodes {Codec}; no more video is sent."
     )]
     private partial void LogNoEncoderLeft(string encoder, VideoCodecId codec);
 
@@ -520,7 +530,21 @@ internal sealed partial class VideoSendStream : IVideoFrameConsumer, IAsyncDispo
         : IVideoFrameConsumer,
             IEncodedVideoConsumer
     {
-        public void OnFrame(in VideoFrame frame) => stream.Encode(in frame);
+        public void OnFrame(in VideoFrame frame)
+        {
+            try
+            {
+                stream.Encode(in frame);
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                // Deliberately not logged: the worker throws it again, logs it and rebuilds the pipeline.
+                Interlocked.Exchange(
+                    ref stream._failedInProcessor,
+                    ExceptionDispatchInfo.Capture(exception)
+                );
+            }
+        }
 
         public void OnEncoded(in EncodedVideoFrame frame) => stream.Transmit(in frame);
     }

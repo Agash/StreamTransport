@@ -12,6 +12,19 @@ namespace Agash.StreamTransport.WebRtc.Tests;
 [TestClass]
 public sealed class CryptexTests
 {
+    private static readonly RtcCertificate Certificate = RtcCertificate.Generate();
+
+    private static readonly SdpCodec H264 = new(
+        96,
+        "H264",
+        90000,
+        null,
+        "packetization-mode=1",
+        ["nack", "nack pli"]
+    );
+
+    public TestContext TestContext { get; set; } = null!;
+
     [TestMethod]
     [DataRow(
         "A.1.1.",
@@ -114,19 +127,6 @@ public sealed class CryptexTests
 
         CollectionAssert.AreEqual(plain[..20], buffer[..20]);
     }
-
-    private static readonly RtcCertificate Certificate = RtcCertificate.Generate();
-
-    private static readonly SdpCodec H264 = new(
-        96,
-        "H264",
-        90000,
-        null,
-        "packetization-mode=1",
-        ["nack", "nack pli"]
-    );
-
-    public TestContext TestContext { get; set; } = null!;
 
     // Section 4: negotiated both ways, the wire shows a 0xC0DE block and no MID; with either side off, the
     // RFC 8285 block and its MID travel in the clear.

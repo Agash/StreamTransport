@@ -89,9 +89,9 @@ public sealed class CircuitBreakerTests
         Assert.AreEqual(CircuitBreakerState.Reduced, breaker.State);
         Assert.AreEqual(1_000_000, breaker.ReducedBitsPerSecond);
         Assert.AreEqual(
-            15,
+            16,
             reports,
-            "CB_INTERVAL with a 2 s group of pictures is 15 one-second reports"
+            "CB_INTERVAL with a 2 s group of pictures is 15 one-second reports, and more than those must have come"
         );
 
         reports = 0;
@@ -103,6 +103,30 @@ public sealed class CircuitBreakerTests
 
         Assert.AreEqual(CircuitBreakerState.Open, breaker.State);
         Assert.AreEqual(CircuitBreakerReason.Congestion, breaker.Reason);
+    }
+
+    // A wireless link that stalls once: one report with a round trip of 800 ms among those of 15 ms, with a
+    // little loss. TCP would get 1000 B / (0.067 s * sqrt(2 * 0.0013 / 3)) = 4 Mbit/s over those reports; the
+    // round trip of the stalled report alone would make it 340 kbit/s, less than a tenth of the rate.
+    [TestMethod]
+    public void OnReceptionReport_OneStalledReport_StaysClosed()
+    {
+        CircuitBreaker breaker = new();
+        uint highest = 0;
+
+        for (int i = 1; i <= 60; i++)
+        {
+            bool stalled = i == 30;
+            breaker.OnReceptionReport(
+                i * Second,
+                highest += 1000,
+                stalled ? 0.02 : 0,
+                TimeSpan.FromMilliseconds(stalled ? 800 : 15),
+                10_000_000,
+                1000
+            );
+            Assert.AreEqual(CircuitBreakerState.Closed, breaker.State, $"Report {i}.");
+        }
     }
 
     [TestMethod]

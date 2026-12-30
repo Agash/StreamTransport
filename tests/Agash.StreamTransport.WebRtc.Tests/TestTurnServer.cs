@@ -10,35 +10,27 @@ using Agash.StreamTransport.Stun;
 
 namespace Agash.StreamTransport.WebRtc.Tests;
 
-/// <summary>
-/// A small TURN server on loopback for tests: long-term credential challenge, Allocate, Refresh,
-/// CreatePermission, ChannelBind, Send and Data indications and ChannelData, over UDP, TCP and TLS. Each
-/// allocation relays through its own UDP socket and enforces permissions, as a real server does.
-/// </summary>
-/// <summary>The long-term credential variant a <see cref="TestTurnServer"/> challenges with (RFC 8489 section 9.2).</summary>
-public enum TurnSecurity
-{
-    /// <summary>MD5 keys and MESSAGE-INTEGRITY, with no nonce cookie.</summary>
-    Classic,
-
-    /// <summary>A nonce cookie with the password-algorithms bit and the list SHA-256, MD5.</summary>
-    Sha256,
-
-    /// <summary>As <see cref="Sha256"/>, with username anonymity: requests carry USERHASH.</summary>
-    Sha256Anonymous,
-
-    /// <summary>A cookie announcing password algorithms with the list missing, as after a bid-down.</summary>
-    StrippedAlgorithms,
-
-    /// <summary>A list of password algorithms with none the client supports.</summary>
-    UnknownAlgorithm,
-}
-
 internal sealed class TestTurnServer : IAsyncDisposable
 {
     public const string Realm = "streamtransport.test";
     public const string Username = "user";
     public const string Password = "secret";
+
+    public int Allocations;
+    public int AllocateRequests;
+    public int CreatePermissions;
+    public int RefusedSends;
+    public int ChannelBinds;
+    public int Refreshes;
+    public int SendIndications;
+    public int ChannelDataFrames;
+    public int Deallocations;
+
+    /// <summary>Authenticated requests that carried MESSAGE-INTEGRITY-SHA256.</summary>
+    public int Sha256Requests;
+
+    /// <summary>Authenticated requests that carried USERHASH.</summary>
+    public int UserhashRequests;
 
     private readonly byte[] Nonce;
     private readonly byte[] FreshNonce;
@@ -53,10 +45,26 @@ internal sealed class TestTurnServer : IAsyncDisposable
     private readonly ConcurrentDictionary<object, Allocation> _allocations = new();
     private readonly ConcurrentBag<Task> _loops = [];
     private readonly byte[] _key;
-    private int _staleNonces;
-    private int _mismatches;
     private readonly uint _lifetime;
     private readonly IPEndPoint? _alternate;
+
+    private readonly TaskCompletionSource _channelBound = new(
+        TaskCreationOptions.RunContinuationsAsynchronously
+    );
+    private readonly TaskCompletionSource _channelData = new(
+        TaskCreationOptions.RunContinuationsAsynchronously
+    );
+    private readonly TaskCompletionSource _channelRebound = new(
+        TaskCreationOptions.RunContinuationsAsynchronously
+    );
+    private readonly TaskCompletionSource _refreshed = new(
+        TaskCreationOptions.RunContinuationsAsynchronously
+    );
+    private readonly TaskCompletionSource _deallocated = new(
+        TaskCreationOptions.RunContinuationsAsynchronously
+    );
+    private int _staleNonces;
+    private int _mismatches;
 
     /// <param name="address">Where to listen.</param>
     /// <param name="tls">Whether to listen for TLS as well.</param>
@@ -116,37 +124,13 @@ internal sealed class TestTurnServer : IAsyncDisposable
         }
     }
 
+    private delegate void Attributes(ref StunMessageWriter writer);
+
     public IPEndPoint UdpEndPoint => (IPEndPoint)_udp.LocalEndPoint!;
 
     public IPEndPoint TcpEndPoint => (IPEndPoint)_tcp.LocalEndpoint;
 
     public IPEndPoint TlsEndPoint => (IPEndPoint)_tls!.LocalEndpoint;
-
-    public int Allocations;
-    public int AllocateRequests;
-    public int CreatePermissions;
-    public int RefusedSends;
-    public int ChannelBinds;
-    public int Refreshes;
-    public int SendIndications;
-    public int ChannelDataFrames;
-    public int Deallocations;
-
-    private readonly TaskCompletionSource _channelBound = new(
-        TaskCreationOptions.RunContinuationsAsynchronously
-    );
-    private readonly TaskCompletionSource _channelData = new(
-        TaskCreationOptions.RunContinuationsAsynchronously
-    );
-    private readonly TaskCompletionSource _channelRebound = new(
-        TaskCreationOptions.RunContinuationsAsynchronously
-    );
-    private readonly TaskCompletionSource _refreshed = new(
-        TaskCreationOptions.RunContinuationsAsynchronously
-    );
-    private readonly TaskCompletionSource _deallocated = new(
-        TaskCreationOptions.RunContinuationsAsynchronously
-    );
 
     /// <summary>Completes when the server has accepted its first ChannelBind.</summary>
     public Task WhenChannelBound => _channelBound.Task;
@@ -191,6 +175,39 @@ internal sealed class TestTurnServer : IAsyncDisposable
 
         _certificate?.Dispose();
         _stop.Dispose();
+    }
+
+    /// <summary>
+    /// Sends every client a Data indication from <paramref name="peer"/>, permission or not, as a
+    /// misbehaving server or an attacker on the path might.
+    /// </summary>
+    public async Task InjectDataAsync(IPEndPoint peer, byte[] data)
+    {
+        foreach (Allocation allocation in _allocations.Values)
+        {
+            byte[] frame = new byte[data.Length + 64];
+            StunMessageWriter writer = new(
+                frame,
+                StunMessageClass.Indication,
+                StunMethod.Data,
+                RandomNumberGenerator.GetBytes(12)
+            );
+            writer.AddXorAddress(StunAttributeType.XorPeerAddress, peer);
+            writer.AddAttribute(StunAttributeType.Data, data);
+            _ = await allocation.Reply(frame.AsMemory(0, writer.Length));
+        }
+    }
+
+    /// <summary>Forgets every allocation, as a server that restarted or expired them would.</summary>
+    public void ForgetAllocations()
+    {
+        foreach (object key in _allocations.Keys)
+        {
+            if (_allocations.TryRemove(key, out Allocation? allocation))
+            {
+                allocation.Relay.Dispose();
+            }
+        }
     }
 
     private static X509Certificate2 SelfSigned()
@@ -603,14 +620,6 @@ internal sealed class TestTurnServer : IAsyncDisposable
         }
     }
 
-    private delegate void Attributes(ref StunMessageWriter writer);
-
-    /// <summary>Authenticated requests that carried MESSAGE-INTEGRITY-SHA256.</summary>
-    public int Sha256Requests;
-
-    /// <summary>Authenticated requests that carried USERHASH.</summary>
-    public int UserhashRequests;
-
     // RFC 8489 section 9.2.4: the integrity attribute the variant calls for, USERHASH when usernames are
     // anonymous, and the PASSWORD-ALGORITHMS echoed with a PASSWORD-ALGORITHM from it.
     private bool Authenticated(StunMessageReader request)
@@ -706,39 +715,6 @@ internal sealed class TestTurnServer : IAsyncDisposable
         extra?.Invoke(ref writer);
         writer.AddFingerprint();
         return buffer[..writer.Length];
-    }
-
-    /// <summary>
-    /// Sends every client a Data indication from <paramref name="peer"/>, permission or not, as a
-    /// misbehaving server or an attacker on the path might.
-    /// </summary>
-    public async Task InjectDataAsync(IPEndPoint peer, byte[] data)
-    {
-        foreach (Allocation allocation in _allocations.Values)
-        {
-            byte[] frame = new byte[data.Length + 64];
-            StunMessageWriter writer = new(
-                frame,
-                StunMessageClass.Indication,
-                StunMethod.Data,
-                RandomNumberGenerator.GetBytes(12)
-            );
-            writer.AddXorAddress(StunAttributeType.XorPeerAddress, peer);
-            writer.AddAttribute(StunAttributeType.Data, data);
-            _ = await allocation.Reply(frame.AsMemory(0, writer.Length));
-        }
-    }
-
-    /// <summary>Forgets every allocation, as a server that restarted or expired them would.</summary>
-    public void ForgetAllocations()
-    {
-        foreach (object key in _allocations.Keys)
-        {
-            if (_allocations.TryRemove(key, out Allocation? allocation))
-            {
-                allocation.Relay.Dispose();
-            }
-        }
     }
 
     private sealed class Allocation(Socket relay, Func<ReadOnlyMemory<byte>, ValueTask<int>> reply)

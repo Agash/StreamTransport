@@ -29,6 +29,15 @@ public sealed class WhipMobilityTests
     private static readonly IPAddress Cellular = IPAddress.Parse("10.1.0.1");
     private static readonly IPAddress Server = IPAddress.Parse("10.0.0.2");
 
+    // Consent that lapses in a second and a half, so an outage outlasts it quickly.
+    private static readonly IceTimings QuickConsent = IceTimings.Default with
+    {
+        ConsentTimeout = TimeSpan.FromMilliseconds(1500),
+        ConsentInterval = TimeSpan.FromMilliseconds(200),
+        WeakPingInterval = TimeSpan.FromMilliseconds(200),
+        ReceivingTimeout = TimeSpan.FromMilliseconds(500),
+    };
+
     // Wi-Fi goes and a modem comes up in one change, as when a backpack leaves a venue's network: the
     // publisher binds the modem, sends its candidate to the server by PATCH, and media carries on there.
     [TestMethod]
@@ -129,29 +138,6 @@ public sealed class WhipMobilityTests
         }
     }
 
-    private static MediaSessionOptions Options(
-        IIceSocketFactory sockets,
-        IceTimings? timings = null
-    ) =>
-        new()
-        {
-            VideoCodecs = [VideoCodecId.H264],
-            Transport = new WebRtcTransportOptions
-            {
-                SocketFactory = sockets,
-                IceTimings = timings,
-            },
-        };
-
-    // Consent that lapses in a second and a half, so an outage outlasts it quickly.
-    private static readonly IceTimings QuickConsent = IceTimings.Default with
-    {
-        ConsentTimeout = TimeSpan.FromMilliseconds(1500),
-        ConsentInterval = TimeSpan.FromMilliseconds(200),
-        WeakPingInterval = TimeSpan.FromMilliseconds(200),
-        ReceivingTimeout = TimeSpan.FromMilliseconds(500),
-    };
-
     // An outage longer than consent spends the credentials (RFC 7675 section 5.1): the publisher restarts
     // ICE by PATCH, and once the network is back media carries on under the new credentials.
     [TestMethod]
@@ -221,6 +207,20 @@ public sealed class WhipMobilityTests
         }
     }
 
+    private static MediaSessionOptions Options(
+        IIceSocketFactory sockets,
+        IceTimings? timings = null
+    ) =>
+        new()
+        {
+            VideoCodecs = [VideoCodecId.H264],
+            Transport = new WebRtcTransportOptions
+            {
+                SocketFactory = sockets,
+                IceTimings = timings,
+            },
+        };
+
     private static async Task<WebApplication> StartAsync(
         INetworkMonitor monitor,
         Action<WebApplication> map
@@ -251,9 +251,9 @@ public sealed class WhipMobilityTests
     // The host's interfaces as far as mobility is told: a change is whatever the test says it is.
     private sealed class SimulatedNetworkMonitor : INetworkMonitor
     {
-        public ImmutableArray<NetworkPathInfo> Current { get; private set; } = [];
-
         public event Action<ImmutableArray<NetworkPathInfo>>? NetworksChanged;
+
+        public ImmutableArray<NetworkPathInfo> Current { get; private set; } = [];
 
         public void Start() { }
 

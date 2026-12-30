@@ -73,28 +73,6 @@ public sealed class IceFailureTests
         Assert.Contains(late.Endpoint, Checked(machine, TimeSpan.FromSeconds(5)));
     }
 
-    // Where checks went over five seconds from the start.
-    private static List<IPEndPoint> Checked(IceStateMachine machine, TimeSpan start)
-    {
-        List<IPEndPoint> destinations = [];
-        for (
-            TimeSpan now = start;
-            now < start + TimeSpan.FromSeconds(5);
-            now += TimeSpan.FromMilliseconds(50)
-        )
-        {
-            machine.HandleTimeout(now);
-            while (machine.TryPollTransmit(out IceTransmit transmit))
-            {
-                destinations.Add(transmit.Destination);
-            }
-
-            while (machine.TryPollEvent(out _)) { }
-        }
-
-        return destinations;
-    }
-
     // RFC 8489 section 6.2.1: a server-reflexive request with no answer goes again, seven times in all,
     // and is given up after.
     [TestMethod]
@@ -175,6 +153,28 @@ public sealed class IceFailureTests
 
         CollectionAssert.Contains(checkedAddresses.ToList(), fresh.Endpoint);
         CollectionAssert.DoesNotContain(checkedAddresses.ToList(), old.Endpoint);
+    }
+
+    // Where checks went over five seconds from the start.
+    private static List<IPEndPoint> Checked(IceStateMachine machine, TimeSpan start)
+    {
+        List<IPEndPoint> destinations = [];
+        for (
+            TimeSpan now = start;
+            now < start + TimeSpan.FromSeconds(5);
+            now += TimeSpan.FromMilliseconds(50)
+        )
+        {
+            machine.HandleTimeout(now);
+            while (machine.TryPollTransmit(out IceTransmit transmit))
+            {
+                destinations.Add(transmit.Destination);
+            }
+
+            while (machine.TryPollEvent(out _)) { }
+        }
+
+        return destinations;
     }
 
     private static IceStateMachine Machine(out List<IceConnectionState> states)

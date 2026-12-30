@@ -98,6 +98,7 @@ static async Task<int> RunAsync(CommandLine command)
         FFmpeg.Interop.FFmpegLibraries.SearchDirectory = command.FFmpeg;
     }
 
+    using Counters? counters = command.Counters ? new Counters() : null;
     ServiceCollection services = new();
     services.AddSingleton(loggers);
     void AddCommandMedia(IServiceCollection media) => AddMedia(media, command.MaxBitrate);
@@ -105,7 +106,10 @@ static async Task<int> RunAsync(CommandLine command)
 
     // Ctrl+C, and SIGTERM from a service manager or kill, end the command cleanly, so servers it
     // published (a Syphon server, a Spout sender) retire and receivers can find the next one.
-    using CancellationTokenSource stop = new();
+    using CancellationTokenSource stop = new(
+        command.Duration ?? Timeout.InfiniteTimeSpan,
+        TimeProvider.System
+    );
     void Stop(PosixSignalContext context)
     {
         context.Cancel = true;
@@ -309,33 +313,39 @@ static async Task ReportAsync(
     {
         while (await every.WaitForNextTickAsync(stop))
         {
-            foreach (IMediaSession session in sessions())
-            {
-                MediaSessionStatistics counters = session.Statistics;
-                log.LogInformation(
-                    "{State} over {Route}: sent {VideoSent} video, {AudioSent} audio; decoded {VideoDecoded} video, {AudioDecoded} audio; {Bitrate} kbit/s target; lip sync {LipSync}; audio output offset {AudioOffset} ms.",
-                    session.State,
-                    session.Route is { } route ? $"{route.Local} -> {route.Remote}" : "no path yet",
-                    counters.VideoFramesSent,
-                    counters.AudioFramesSent,
-                    counters.VideoFramesDecoded,
-                    counters.AudioFramesDecoded,
-                    session.Transport.Capacity.TargetBitsPerSecond / 1000,
-                    counters.AvSyncOffset is { } offset
-                        ? FormattableString.Invariant($"{offset.TotalMilliseconds:0.0} ms")
-                        : "not measured",
-                    counters.AudioOutputOffset.TotalMilliseconds
-                );
-            }
-
-            if (analyzer is not null)
-            {
-                log.LogInformation("Test signal: {Measurement}.", analyzer.Measure());
-            }
+            Report();
         }
     }
     catch (OperationCanceledException)
     {
         // Deliberately not logged: Ctrl+C is how the command ends.
+        Report();
+    }
+
+    void Report()
+    {
+        foreach (IMediaSession session in sessions())
+        {
+            MediaSessionStatistics statistics = session.Statistics;
+            log.LogInformation(
+                "{State} over {Route}: sent {VideoSent} video, {AudioSent} audio; decoded {VideoDecoded} video, {AudioDecoded} audio; {Bitrate} kbit/s target; lip sync {LipSync}; audio output offset {AudioOffset} ms.",
+                session.State,
+                session.Route is { } route ? $"{route.Local} -> {route.Remote}" : "no path yet",
+                statistics.VideoFramesSent,
+                statistics.AudioFramesSent,
+                statistics.VideoFramesDecoded,
+                statistics.AudioFramesDecoded,
+                session.Transport.Capacity.TargetBitsPerSecond / 1000,
+                statistics.AvSyncOffset is { } offset
+                    ? FormattableString.Invariant($"{offset.TotalMilliseconds:0.0} ms")
+                    : "not measured",
+                statistics.AudioOutputOffset.TotalMilliseconds
+            );
+        }
+
+        if (analyzer is not null)
+        {
+            log.LogInformation("Test signal: {Measurement}.", analyzer.Measure());
+        }
     }
 }

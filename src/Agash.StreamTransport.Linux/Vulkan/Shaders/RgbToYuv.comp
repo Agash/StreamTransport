@@ -27,6 +27,7 @@ layout(push_constant) uniform Parameters
     vec4 rowY;         // Y' = dot(rgb, rowY.xyz) + rowY.w
     vec4 rowCb;
     vec4 rowCr;
+    vec4 visible;      // the picture inside the source image, in texels: left, top, width, height
 } p;
 
 vec3 colourAt(uvec2 at)
@@ -35,8 +36,10 @@ vec3 colourAt(uvec2 at)
     uvec2 inHalf = alpha
         ? (p.pack == 1u ? uvec2(at.x - p.colourWidth, at.y) : uvec2(at.x, at.y - p.colourHeight))
         : at;
-    vec2 uv = (vec2(inHalf) + 0.5) / vec2(p.colourWidth, p.colourHeight);
-    vec4 s = textureLod(source, uv, 0.0);
+    vec2 texel = p.visible.xy + (vec2(inHalf) + 0.5) / vec2(p.colourWidth, p.colourHeight) * p.visible.zw;
+    // Inside the picture's outer texel centres, so filtering takes nothing from beyond its edge.
+    texel = clamp(texel, p.visible.xy + 0.5, p.visible.xy + p.visible.zw - 0.5);
+    vec4 s = textureLod(source, texel / vec2(textureSize(source, 0)), 0.0);
     return alpha ? s.aaa : s.rgb;
 }
 

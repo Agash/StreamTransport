@@ -18,6 +18,7 @@ cbuffer Parameters : register(b0)
     float4 RowY;        // Y' = dot(rgb, RowY.xyz) + RowY.w
     float4 RowCb;
     float4 RowCr;
+    float4 Visible;     // the picture inside the source texture, in texels: left, top, width, height
 };
 
 Texture2DArray<float4> Source : register(t0);
@@ -29,8 +30,12 @@ float3 Colour(uint2 p)
 {
     bool alpha = (Pack == 1 && p.x >= ColourWidth) || (Pack == 2 && p.y >= ColourHeight);
     uint2 at = alpha ? (Pack == 1 ? uint2(p.x - ColourWidth, p.y) : uint2(p.x, p.y - ColourHeight)) : p;
-    float2 uv = (float2(at) + 0.5) / float2(ColourWidth, ColourHeight);
-    float4 s = Source.SampleLevel(Linear, float3(uv, 0), 0);
+    float2 texel = Visible.xy + (float2(at) + 0.5) / float2(ColourWidth, ColourHeight) * Visible.zw;
+    // Inside the picture's outer texel centres, so filtering takes nothing from beyond its edge.
+    texel = clamp(texel, Visible.xy + 0.5, Visible.xy + Visible.zw - 0.5);
+    float width, height, slices;
+    Source.GetDimensions(width, height, slices);
+    float4 s = Source.SampleLevel(Linear, float3(texel / float2(width, height), 0), 0);
     return alpha ? s.aaa : s.rgb;
 }
 

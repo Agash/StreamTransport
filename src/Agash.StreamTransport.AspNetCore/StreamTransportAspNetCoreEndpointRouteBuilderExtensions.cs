@@ -36,6 +36,9 @@ namespace Microsoft.AspNetCore.Builder;
 /// </summary>
 public static class StreamTransportAspNetCoreEndpointRouteBuilderExtensions
 {
+    // An offer larger than this is refused: SDP for one audio and one video section is a few kilobytes.
+    private const int MaxOfferBytes = 64 * 1024;
+
     /// <summary>Maps a WHIP endpoint: publishers (OBS, a browser, another StreamTransport) send media in.</summary>
     /// <param name="endpoints">The host's route builder.</param>
     /// <param name="pattern">The endpoint's route, such as <c>/whip/{room}</c>.</param>
@@ -281,9 +284,6 @@ public static class StreamTransportAspNetCoreEndpointRouteBuilderExtensions
             : accepted == 0 ? "No offered audio or video section has a codec this endpoint takes."
             : null;
     }
-
-    // An offer larger than this is refused: SDP for one audio and one video section is a few kilobytes.
-    private const int MaxOfferBytes = 64 * 1024;
 
     private static async Task<string?> ReadBoundedAsync(
         Stream body,

@@ -1,8 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net11.0</TargetFramework>
-    <AssemblyName>NativeAotSmoke</AssemblyName>
     <IsPackable>false</IsPackable>
     <!-- Proves the first-party WebRTC stack publishes and runs as a NativeAOT single file (no JIT). -->
     <PublishAot>true</PublishAot>
@@ -10,7 +8,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\Agash.StreamTransport.WebRtc\Agash.StreamTransport.WebRtc.csproj" />
-    <ProjectReference Include="..\..\src\Agash.StreamTransport.Adaptation\Agash.StreamTransport.Adaptation.csproj" />
+    <ProjectReference Include="../../src/Agash.StreamTransport.WebRtc/Agash.StreamTransport.WebRtc.csproj" />
+    <ProjectReference Include="../../src/Agash.StreamTransport.Adaptation/Agash.StreamTransport.Adaptation.csproj" />
   </ItemGroup>
 </Project>

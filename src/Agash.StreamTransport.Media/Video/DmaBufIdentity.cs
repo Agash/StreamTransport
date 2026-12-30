@@ -9,7 +9,7 @@ namespace Agash.StreamTransport.Media;
 /// what the descriptors point at, the device and inode of the DMA-BUF.
 /// </summary>
 [SupportedOSPlatform("linux")]
-public static unsafe partial class DmaBufIdentity
+public static partial class DmaBufIdentity
 {
     /// <summary>The DMA-BUF's device and inode.</summary>
     /// <param name="fd">A descriptor of the DMA-BUF.</param>
@@ -18,8 +18,10 @@ public static unsafe partial class DmaBufIdentity
     public static (ulong Device, ulong Inode) Of(int fd)
     {
         // st_dev and st_ino open struct stat on every Linux architecture.
-        ulong* stat = stackalloc ulong[32];
-        if (Fstat(fd, stat) != 0)
+        Span<ulong> stat = stackalloc ulong[32];
+
+        // SAFETY: struct stat is at most 144 bytes on every Linux architecture, and this is 256.
+        if (unsafe(GetStatus(fd, stat)) != 0)
         {
             throw new IOException(
                 $"The DMA-BUF could not be identified (errno {Marshal.GetLastPInvokeError()})."
@@ -29,6 +31,7 @@ public static unsafe partial class DmaBufIdentity
         return (stat[0], stat[1]);
     }
 
+    /// <safety><paramref name="status"/> holds a struct stat.</safety>
     [LibraryImport("libc", EntryPoint = "fstat", SetLastError = true)]
-    private static partial int Fstat(int fd, ulong* stat);
+    private static unsafe partial int GetStatus(int fd, Span<ulong> status);
 }

@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Runtime.InteropServices;
 using Agash.StreamTransport.Media;
 using FF = FFmpeg.Interop;
 
@@ -8,7 +9,7 @@ namespace Agash.StreamTransport.Codecs.FFmpeg;
 internal static class FFmpegFrames
 {
     // A borrowed view of an FFmpeg frame's planes as a CPU frame.
-    public static unsafe VideoFrame View(
+    public static VideoFrame View(
         FF.Frame frame,
         VideoFormat format,
         MediaTimestamp timestamp,
@@ -16,30 +17,38 @@ internal static class FFmpegFrames
         IVideoFrameRetainer? retainer
     )
     {
-        var native = frame.NativePointer;
         int count = PlaneLayout.PlaneCount(format.PixelFormat);
-        ReadOnlySpan<byte> Plane(int index) =>
-            index < count
-                ? new ReadOnlySpan<byte>(
-                    native->data[index],
-                    native->linesize[index]
-                        * PlaneLayout.PlaneRows(format.PixelFormat, index, frame.Height)
-                )
-                : default;
-
         return VideoFrame.FromPlanes(
             format,
             timestamp,
-            Plane(0),
-            native->linesize[0],
-            Plane(1),
-            count > 1 ? native->linesize[1] : 0,
-            Plane(2),
-            count > 2 ? native->linesize[2] : 0,
-            Plane(3),
-            count > 3 ? native->linesize[3] : 0,
+            Plane(frame, format.PixelFormat, 0),
+            Stride(frame, 0),
+            count > 1 ? Plane(frame, format.PixelFormat, 1) : default,
+            count > 1 ? Stride(frame, 1) : 0,
+            count > 2 ? Plane(frame, format.PixelFormat, 2) : default,
+            count > 2 ? Stride(frame, 2) : 0,
+            count > 3 ? Plane(frame, format.PixelFormat, 3) : default,
+            count > 3 ? Stride(frame, 3) : 0,
             color,
             retainer: retainer
+        );
+    }
+
+    // A plane's rows with the space between them, as long as the frame holds its buffers.
+    public static ReadOnlySpan<byte> Plane(FF.Frame frame, PixelFormat format, int plane)
+    {
+        FF.ReadOnlyImagePlane view = frame.GetPlane(plane);
+        if (view.Stride < 0)
+        {
+            throw new NotSupportedException("Pictures stored bottom row first are not supported.");
+        }
+
+        // SAFETY: a plane is a whole number of rows of its stride, from its first byte.
+        return unsafe(
+            MemoryMarshal.CreateReadOnlySpan(
+                in MemoryMarshal.GetReference(view.GetRow(0)),
+                view.Stride * PlaneLayout.PlaneRows(format, plane, frame.Height)
+            )
         );
     }
 
@@ -54,7 +63,7 @@ internal static class FFmpegFrames
         }
 
         VideoSize size = new(frame.Format.VisibleRect.Width, frame.Format.VisibleRect.Height);
-        pool.Allocate(
+        pool.RentTo(
             destination,
             size.Width,
             size.Height,
@@ -66,8 +75,11 @@ internal static class FFmpegFrames
             int stride = image.Planes[plane].Stride;
             FF.ImagePlane target = destination.GetWritablePlane(plane);
             int rowLength = target.RowLength;
-            int top = RowOffset(frame.Format.PixelFormat, plane, frame.Format.VisibleRect.Y);
-            int left = ByteOffset(frame.Format.PixelFormat, plane, frame.Format.VisibleRect.X);
+            (int left, int top) = PlaneLayout.Origin(
+                frame.Format.PixelFormat,
+                plane,
+                frame.Format.VisibleRect
+            );
             for (int row = 0; row < target.Height; row++)
             {
                 source.Slice(((top + row) * stride) + left, rowLength).CopyTo(target.GetRow(row));
@@ -75,76 +87,5 @@ internal static class FFmpegFrames
         }
     }
 
-    // The first row of a plane for a visible rectangle starting at luma row y.
-    private static int RowOffset(PixelFormat format, int plane, int y) =>
-        PlaneLayout.IsChroma(format, plane) ? y / 2 : y;
-
-    // The first byte of a row for a visible rectangle starting at luma column x.
-    private static int ByteOffset(PixelFormat format, int plane, int x) =>
-        format switch
-        {
-            PixelFormat.Nv12 => x,
-            PixelFormat.P010 or PixelFormat.Yuy2 or PixelFormat.Uyvy => 2 * x,
-            PixelFormat.I420 or PixelFormat.Yuva420 => PlaneLayout.IsChroma(format, plane)
-                ? x / 2
-                : x,
-            _ => 4 * x,
-        };
-}
-
-// A frame kept by reference: the lease's own FFmpeg frame refers to the buffers or surface, which stay
-// alive until the lease is disposed. The frame is emptied on release and the lease pooled, so keeping a
-// frame allocates nothing once warm, managed or native.
-internal sealed class FFmpegFrameLease : VideoFrameLease, IVideoFrameRetainer
-{
-    // Released leases, for the next frame kept.
-    private static readonly ConcurrentBag<FFmpegFrameLease> Spare = [];
-
-    private readonly FF.Frame _frame = new();
-
-    private FFmpegFrameLease(in VideoFrame frame)
-        : base(
-            frame.Storage,
-            frame.Format,
-            frame.Timestamp,
-            frame.Color,
-            frame.Orientation,
-            frame.Duration
-        ) { }
-
-    // A lease on a frame, holding another reference to the source's buffers.
-    public static FFmpegFrameLease Of(in VideoFrame frame, FF.Frame source)
-    {
-        if (Spare.TryTake(out FFmpegFrameLease? lease))
-        {
-            lease.Reuse(in frame);
-        }
-        else
-        {
-            lease = new FFmpegFrameLease(in frame);
-        }
-
-        lease._frame.Reference(source);
-        return lease;
-    }
-
-    protected override IVideoFrameRetainer KeepAgain => this;
-
-    public VideoFrameLease Retain(in VideoFrame frame) => Of(in frame, _frame);
-
-    protected override unsafe ReadOnlySpan<byte> GetPlane(int index)
-    {
-        var native = _frame.NativePointer;
-        return new ReadOnlySpan<byte>(
-            native->data[index],
-            native->linesize[index]
-                * PlaneLayout.PlaneRows(Format.PixelFormat, index, _frame.Height)
-        );
-    }
-
-    protected override void Release()
-    {
-        _frame.Reset();
-        Spare.Add(this);
-    }
+    private static int Stride(FF.Frame frame, int plane) => frame.GetPlane(plane).Stride;
 }

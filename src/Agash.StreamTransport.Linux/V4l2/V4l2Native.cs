@@ -4,8 +4,9 @@ using System.Text;
 
 namespace Agash.StreamTransport.Linux.V4l2;
 
-// The V4L2 uAPI (linux/videodev2.h) as the 64-bit kernel lays it out.
-internal static unsafe partial class V4l2Native
+// The V4L2 uAPI (linux/videodev2.h) as the 64-bit kernel lays it out. Every field that shares its bytes with another
+// is a plain number or pointer, of which any bits are a value.
+internal static partial class V4l2Native
 {
     public const uint BufTypeVideoCapture = 1;
     public const uint BufTypeVideoCaptureMplane = 9;
@@ -17,6 +18,8 @@ internal static unsafe partial class V4l2Native
     public const uint CapVideoOutput = 0x0000_0002;
     public const uint CapStreaming = 0x0400_0000;
     public const uint CapDeviceCaps = 0x8000_0000;
+
+    public const uint FieldNone = 1;
 
     public const uint FmtFlagCompressed = 0x1;
     public const uint FrmSizeDiscrete = 1;
@@ -34,6 +37,9 @@ internal static unsafe partial class V4l2Native
     public const int EAgain = 11;
     public const int EInvalid = 22;
 
+    // VIDEO_MAX_PLANES.
+    public const int MaxPlanes = 8;
+
     public static readonly nuint QueryCap = Ior(0, sizeof(Capability));
     public static readonly nuint EnumFmt = Iowr(2, sizeof(FmtDesc));
     public static readonly nuint GetFmt = Iowr(4, sizeof(Format));
@@ -50,6 +56,24 @@ internal static unsafe partial class V4l2Native
     public static readonly nuint EnumFrameSizes = Iowr(74, sizeof(FrmSizeEnum));
     public static readonly nuint EnumFrameIntervals = Iowr(75, sizeof(FrmIvalEnum));
 
+    // The layouts the kernel expects, checked by the tests.
+    internal static ReadOnlySpan<(string Name, int Size, int Expected)> Layouts =>
+        new (string, int, int)[]
+        {
+            (nameof(Capability), Unsafe.SizeOf<Capability>(), 104),
+            (nameof(FmtDesc), Unsafe.SizeOf<FmtDesc>(), 64),
+            (nameof(PixFormat), Unsafe.SizeOf<PixFormat>(), 48),
+            (nameof(PixFormatMplane), Unsafe.SizeOf<PixFormatMplane>(), 192),
+            (nameof(Format), Unsafe.SizeOf<Format>(), 208),
+            (nameof(RequestBuffers), Unsafe.SizeOf<RequestBuffers>(), 20),
+            (nameof(Plane), Unsafe.SizeOf<Plane>(), 64),
+            (nameof(V4l2Buffer), Unsafe.SizeOf<V4l2Buffer>(), 88),
+            (nameof(ExportBuffer), Unsafe.SizeOf<ExportBuffer>(), 64),
+            (nameof(StreamParm), Unsafe.SizeOf<StreamParm>(), 204),
+            (nameof(FrmSizeEnum), Unsafe.SizeOf<FrmSizeEnum>(), 44),
+            (nameof(FrmIvalEnum), Unsafe.SizeOf<FrmIvalEnum>(), 52),
+        };
+
     public static uint FourCc(string code) =>
         (uint)(code[0] | (code[1] << 8) | (code[2] << 16) | (code[3] << 24));
 
@@ -61,12 +85,6 @@ internal static unsafe partial class V4l2Native
             }
         });
 
-    public static string Text(ReadOnlySpan<byte> bytes)
-    {
-        int end = bytes.IndexOf((byte)0);
-        return Encoding.UTF8.GetString(end < 0 ? bytes : bytes[..end]);
-    }
-
     // An ioctl that retries when a signal interrupts it.
     public static int Control<T>(int fd, nuint request, ref T argument)
         where T : unmanaged
@@ -76,7 +94,8 @@ internal static unsafe partial class V4l2Native
         {
             do
             {
-                result = Libc.Ioctl(fd, request, pointer);
+                // SAFETY: the argument is pinned, and each request here is made for the size of its structure.
+                result = unsafe(Libc.Ioctl(fd, request, pointer));
             } while (result < 0 && Marshal.GetLastPInvokeError() == Libc.EIntr);
         }
 
@@ -96,7 +115,7 @@ internal static unsafe partial class V4l2Native
     public struct Capability
     {
         public fixed byte Driver[16];
-        public fixed byte Card[32];
+        public CardName Card;
         public fixed byte BusInfo[32];
         public uint Version;
         public uint Capabilities;
@@ -105,6 +124,20 @@ internal static unsafe partial class V4l2Native
 
         public readonly uint Effective =>
             (Capabilities & CapDeviceCaps) != 0 ? DeviceCaps : Capabilities;
+    }
+
+    // char card[32]: UTF-8, ended by a zero.
+    [InlineArray(32)]
+    public struct CardName
+    {
+        private byte _first;
+
+        public override readonly string ToString()
+        {
+            ReadOnlySpan<byte> bytes = this;
+            int end = bytes.IndexOf((byte)0);
+            return Encoding.UTF8.GetString(end < 0 ? bytes : bytes[..end]);
+        }
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -144,6 +177,12 @@ internal static unsafe partial class V4l2Native
         public fixed ushort Reserved[6];
     }
 
+    [InlineArray(MaxPlanes)]
+    public struct PlanePixFormats
+    {
+        private PlanePixFormat _first;
+    }
+
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
     public struct PixFormatMplane
     {
@@ -152,14 +191,7 @@ internal static unsafe partial class V4l2Native
         public uint PixelFormat;
         public uint Field;
         public uint Colorspace;
-        public PlanePixFormat Plane0;
-        public PlanePixFormat Plane1;
-        public PlanePixFormat Plane2;
-        public PlanePixFormat Plane3;
-        public PlanePixFormat Plane4;
-        public PlanePixFormat Plane5;
-        public PlanePixFormat Plane6;
-        public PlanePixFormat Plane7;
+        public PlanePixFormats Planes;
         public byte PlaneCount;
         public byte Flags;
         public byte YcbcrEncoding;
@@ -172,13 +204,13 @@ internal static unsafe partial class V4l2Native
     public struct Format
     {
         [FieldOffset(0)]
-        public uint Type;
+        public safe uint Type;
 
         [FieldOffset(8)]
-        public PixFormat Pix;
+        public safe PixFormat Pix;
 
         [FieldOffset(8)]
-        public PixFormatMplane PixMp;
+        public safe PixFormatMplane PixMp;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -196,56 +228,56 @@ internal static unsafe partial class V4l2Native
     public struct Plane
     {
         [FieldOffset(0)]
-        public uint BytesUsed;
+        public safe uint BytesUsed;
 
         [FieldOffset(4)]
-        public uint Length;
+        public safe uint Length;
 
         [FieldOffset(8)]
-        public uint MemOffset;
+        public safe uint MemOffset;
 
         [FieldOffset(16)]
-        public uint DataOffset;
+        public safe uint DataOffset;
     }
 
     [StructLayout(LayoutKind.Explicit, Size = 88)]
     public struct V4l2Buffer
     {
         [FieldOffset(0)]
-        public uint Index;
+        public safe uint Index;
 
         [FieldOffset(4)]
-        public uint Type;
+        public safe uint Type;
 
         [FieldOffset(8)]
-        public uint BytesUsed;
+        public safe uint BytesUsed;
 
         [FieldOffset(12)]
-        public uint Flags;
+        public safe uint Flags;
 
         [FieldOffset(16)]
-        public uint Field;
+        public safe uint Field;
 
         [FieldOffset(24)]
-        public long TimestampSeconds;
+        public safe long TimestampSeconds;
 
         [FieldOffset(32)]
-        public long TimestampMicroseconds;
+        public safe long TimestampMicroseconds;
 
         [FieldOffset(56)]
-        public uint Sequence;
+        public safe uint Sequence;
 
         [FieldOffset(60)]
-        public uint Memory;
+        public safe uint Memory;
 
         [FieldOffset(64)]
-        public uint Offset;
+        public safe uint Offset;
 
         [FieldOffset(64)]
-        public Plane* Planes;
+        public safe Plane* Planes;
 
         [FieldOffset(72)]
-        public uint Length;
+        public safe uint Length;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -263,87 +295,69 @@ internal static unsafe partial class V4l2Native
     public struct StreamParm
     {
         [FieldOffset(0)]
-        public uint Type;
+        public safe uint Type;
 
         [FieldOffset(4)]
-        public uint Capability;
+        public safe uint Capability;
 
         [FieldOffset(8)]
-        public uint CaptureMode;
+        public safe uint CaptureMode;
 
         [FieldOffset(12)]
-        public uint TimePerFrameNumerator;
+        public safe uint TimePerFrameNumerator;
 
         [FieldOffset(16)]
-        public uint TimePerFrameDenominator;
+        public safe uint TimePerFrameDenominator;
     }
 
     [StructLayout(LayoutKind.Explicit, Size = 44)]
     public struct FrmSizeEnum
     {
         [FieldOffset(0)]
-        public uint Index;
+        public safe uint Index;
 
         [FieldOffset(4)]
-        public uint PixelFormat;
+        public safe uint PixelFormat;
 
         [FieldOffset(8)]
-        public uint Type;
+        public safe uint Type;
 
         [FieldOffset(12)]
-        public uint Width;
+        public safe uint Width;
 
         [FieldOffset(16)]
-        public uint Height;
+        public safe uint Height;
 
         // Stepwise: min width at 12, max width 16, step width 20, min height 24, max height 28, step 32.
         [FieldOffset(16)]
-        public uint MaxWidth;
+        public safe uint MaxWidth;
 
         [FieldOffset(28)]
-        public uint MaxHeight;
+        public safe uint MaxHeight;
     }
 
     [StructLayout(LayoutKind.Explicit, Size = 52)]
     public struct FrmIvalEnum
     {
         [FieldOffset(0)]
-        public uint Index;
+        public safe uint Index;
 
         [FieldOffset(4)]
-        public uint PixelFormat;
+        public safe uint PixelFormat;
 
         [FieldOffset(8)]
-        public uint Width;
+        public safe uint Width;
 
         [FieldOffset(12)]
-        public uint Height;
+        public safe uint Height;
 
         [FieldOffset(16)]
-        public uint Type;
+        public safe uint Type;
 
         [FieldOffset(20)]
-        public uint Numerator;
+        public safe uint Numerator;
 
         [FieldOffset(24)]
-        public uint Denominator;
+        public safe uint Denominator;
     }
-
-    // The layouts the kernel expects, checked by the tests.
-    internal static ReadOnlySpan<(string Name, int Size, int Expected)> Layouts =>
-        new (string, int, int)[]
-        {
-            (nameof(Capability), Unsafe.SizeOf<Capability>(), 104),
-            (nameof(FmtDesc), Unsafe.SizeOf<FmtDesc>(), 64),
-            (nameof(PixFormat), Unsafe.SizeOf<PixFormat>(), 48),
-            (nameof(PixFormatMplane), Unsafe.SizeOf<PixFormatMplane>(), 192),
-            (nameof(Format), Unsafe.SizeOf<Format>(), 208),
-            (nameof(RequestBuffers), Unsafe.SizeOf<RequestBuffers>(), 20),
-            (nameof(Plane), Unsafe.SizeOf<Plane>(), 64),
-            (nameof(V4l2Buffer), Unsafe.SizeOf<V4l2Buffer>(), 88),
-            (nameof(ExportBuffer), Unsafe.SizeOf<ExportBuffer>(), 64),
-            (nameof(StreamParm), Unsafe.SizeOf<StreamParm>(), 204),
-            (nameof(FrmSizeEnum), Unsafe.SizeOf<FrmSizeEnum>(), 44),
-            (nameof(FrmIvalEnum), Unsafe.SizeOf<FrmIvalEnum>(), 52),
-        };
 }

@@ -75,27 +75,6 @@ public sealed class TurnAllocationTests
         Assert.IsGreaterThan(0, server.ChannelDataFrames, "traffic moved to the channel");
     }
 
-    // The next datagram that is not a ping; pings delayed past their retry arrive late and are skipped.
-    private static async Task<byte[]> ReceiveSkippingPingsAsync(Socket socket)
-    {
-        byte[] buffer = new byte[64];
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-        while (true)
-        {
-            SocketReceiveFromResult result = await socket.ReceiveFromAsync(
-                buffer,
-                SocketFlags.None,
-                new IPEndPoint(IPAddress.Any, 0),
-                timeout.Token
-            );
-            byte[] payload = buffer[..result.ReceivedBytes];
-            if (!payload.AsSpan().SequenceEqual("ping"u8))
-            {
-                return payload;
-            }
-        }
-    }
-
     [TestMethod]
     [Timeout(10_000)]
     public async Task AllocateAsync_WrongPassword_IsRefused()
@@ -211,22 +190,6 @@ public sealed class TurnAllocationTests
 
         Assert.DoesNotContain((byte)0, framings, "the frame was written in the headroom");
         Assert.Contains((byte)1, framings, "ChannelData once the channel is bound");
-    }
-
-    private async Task<byte[]> ReceiveAsync(Socket peer)
-    {
-        byte[] buffer = new byte[64];
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(
-            TestContext.CancellationToken
-        );
-        timeout.CancelAfter(TimeSpan.FromSeconds(5));
-        SocketReceiveFromResult arrived = await peer.ReceiveFromAsync(
-            buffer,
-            SocketFlags.None,
-            new IPEndPoint(IPAddress.Any, 0),
-            timeout.Token
-        );
-        return buffer[..arrived.ReceivedBytes];
     }
 
     // RFC 8656 section 11.4: a Data indication from an address with no active permission is dropped.
@@ -711,6 +674,27 @@ public sealed class TurnAllocationTests
         Assert.AreEqual(1, server.AllocateRequests, "no retry with credentials");
     }
 
+    // The next datagram that is not a ping; pings delayed past their retry arrive late and are skipped.
+    private static async Task<byte[]> ReceiveSkippingPingsAsync(Socket socket)
+    {
+        byte[] buffer = new byte[64];
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        while (true)
+        {
+            SocketReceiveFromResult result = await socket.ReceiveFromAsync(
+                buffer,
+                SocketFlags.None,
+                new IPEndPoint(IPAddress.Any, 0),
+                timeout.Token
+            );
+            byte[] payload = buffer[..result.ReceivedBytes];
+            if (!payload.AsSpan().SequenceEqual("ping"u8))
+            {
+                return payload;
+            }
+        }
+    }
+
     private static Task<TurnAllocation> Allocate(
         TestTurnServer server,
         TurnTransport transport,
@@ -772,5 +756,21 @@ public sealed class TurnAllocationTests
             }
         });
         return received;
+    }
+
+    private async Task<byte[]> ReceiveAsync(Socket peer)
+    {
+        byte[] buffer = new byte[64];
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(
+            TestContext.CancellationToken
+        );
+        timeout.CancelAfter(TimeSpan.FromSeconds(5));
+        SocketReceiveFromResult arrived = await peer.ReceiveFromAsync(
+            buffer,
+            SocketFlags.None,
+            new IPEndPoint(IPAddress.Any, 0),
+            timeout.Token
+        );
+        return buffer[..arrived.ReceivedBytes];
     }
 }

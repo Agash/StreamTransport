@@ -13,6 +13,10 @@ internal static partial class DrmSync
 {
     private const uint WaitForSubmit = 1 << 1;
 
+    private const int ETIME = 62;
+    private const int ReadWrite = 2;
+    private const int CloseOnExec = 0x80000;
+
     private static readonly ConcurrentDictionary<ulong, int> Devices = new();
 
     /// <summary>Waits until the producer has signalled the picture's acquire point.</summary>
@@ -77,23 +81,19 @@ internal static partial class DrmSync
         }
     }
 
-    private const int ETIME = 62;
-    private const int ReadWrite = 2;
-    private const int CloseOnExec = 0x80000;
-
     [LibraryImport(
         "libc",
         EntryPoint = "open",
         StringMarshalling = StringMarshalling.Utf8,
         SetLastError = true
     )]
-    private static partial int Open(string path, int flags);
+    private static safe partial int Open(string path, int flags);
 
     [LibraryImport("libdrm.so.2", SetLastError = true)]
-    private static partial int drmSyncobjFDToHandle(int fd, int objectFd, out uint handle);
+    private static safe partial int drmSyncobjFDToHandle(int fd, int objectFd, out uint handle);
 
     [LibraryImport("libdrm.so.2", SetLastError = true)]
-    private static partial int drmSyncobjTimelineWait(
+    private static safe partial int drmSyncobjTimelineWait(
         int fd,
         ref uint handles,
         ref ulong points,
@@ -104,5 +104,5 @@ internal static partial class DrmSync
     );
 
     [LibraryImport("libdrm.so.2")]
-    private static partial int drmSyncobjDestroy(int fd, uint handle);
+    private static safe partial int drmSyncobjDestroy(int fd, uint handle);
 }

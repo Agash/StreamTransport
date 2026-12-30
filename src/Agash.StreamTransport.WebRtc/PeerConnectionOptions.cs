@@ -8,76 +8,6 @@ using Agash.StreamTransport.WebRtc.Turn;
 
 namespace Agash.StreamTransport.WebRtc;
 
-/// <summary>A media line a <see cref="PeerConnection"/> offers: its BUNDLE mid, kind, local SSRC, and codecs.</summary>
-/// <param name="Mid">The media identification tag.</param>
-/// <param name="Kind">Audio or video.</param>
-/// <param name="LocalSsrc">The SSRC this endpoint sends with on this line.</param>
-/// <param name="Codecs">The codecs to offer, in preference order.</param>
-public sealed record MediaLine(
-    string Mid,
-    SdpMediaKind Kind,
-    uint LocalSsrc,
-    ImmutableArray<SdpCodec> Codecs
-)
-{
-    /// <summary>
-    /// The SSRC this endpoint retransmits the line's media on (RFC 4588). SRTP forbids nonce reuse, so a
-    /// lost packet travels again on a distinct SSRC with a fresh sequence number, never as the original.
-    /// Retransmission is offered with an <c>rtx</c> codec per media codec in <see cref="Codecs"/>
-    /// (<c>apt=</c> its payload type); null offers none.
-    /// </summary>
-    public uint? RtxSsrc { get; init; }
-
-    /// <summary>
-    /// The SSRC this endpoint sends FlexFEC repairs of the line's media on (RFC 8627), when the peer takes
-    /// them: <see cref="Codecs"/> lists the <c>flexfec</c> codec for that, and for receiving the peer's
-    /// repairs. Null sends none.
-    /// </summary>
-    public uint? FecSsrc { get; init; }
-
-    /// <summary>Whether this endpoint sends, receives or both on the line.</summary>
-    public SdpDirection Direction { get; init; } = SdpDirection.SendRecv;
-
-    /// <summary>
-    /// The most the peer may send on the line, in bits per second of RTP: written as <c>b=TIAS</c>
-    /// (RFC 3890) and the <c>b=AS</c> that JSEP derives the same limit from (RFC 8829 section 5.10), on a
-    /// line this endpoint receives. Null for no limit.
-    /// </summary>
-    public long? MaximumReceiveBitsPerSecond { get; init; }
-}
-
-/// <summary>
-/// The outcome of offer/answer for one media section: the codecs both peers agreed on, most preferred
-/// first and in the offerer's payload types, and the SSRC this endpoint sends with. Each side describes
-/// the codecs itself (RFC 3264): <see cref="Codecs"/> holds this endpoint's format parameters, which
-/// describe what it sends, and <see cref="RemoteCodecs"/> the peer's, which describe what it sends.
-/// </summary>
-/// <param name="Kind">Audio or video.</param>
-/// <param name="Mid">The media identification tag.</param>
-/// <param name="LocalSsrc">The SSRC this endpoint sends with.</param>
-/// <param name="Codecs">The agreed codecs as this endpoint described them.</param>
-/// <param name="RemoteCodecs">The same codecs, in the same order, as the peer described them.</param>
-public sealed record NegotiatedMediaInfo(
-    SdpMediaKind Kind,
-    string Mid,
-    uint LocalSsrc,
-    ImmutableArray<SdpCodec> Codecs,
-    ImmutableArray<SdpCodec> RemoteCodecs
-)
-{
-    /// <summary>
-    /// The most RTP this endpoint may send on the section, in bits per second, as the peer's
-    /// <c>b=TIAS</c> or <c>b=AS</c> sets it (RFC 8829 section 5.10); null for no limit.
-    /// </summary>
-    public long? SendLimitBitsPerSecond { get; init; }
-
-    /// <summary>The track the peer sends on the section (<c>a=msid</c>); null when it names none.</summary>
-    public MediaTrackIdentity? RemoteTrack { get; init; }
-
-    /// <summary>The peer's RTCP CNAME for the section's source (RFC 3550 section 6.5.1); null when unsaid.</summary>
-    public string? RemoteCname { get; init; }
-}
-
 /// <summary>Configuration for a <see cref="PeerConnection"/>.</summary>
 public sealed class PeerConnectionOptions
 {
@@ -193,26 +123,4 @@ public sealed class PeerConnectionOptions
     /// retransmitting on a round trip too long to make it in time and repairs with FEC instead.
     /// </summary>
     public TimeSpan? PlayoutBudget { get; init; }
-}
-
-/// <summary>The aggregate connection state of a <see cref="PeerConnection"/> (ICE + DTLS).</summary>
-public enum PeerConnectionState
-{
-    /// <summary>Created, not yet negotiating.</summary>
-    New,
-
-    /// <summary>ICE and/or DTLS in progress.</summary>
-    Connecting,
-
-    /// <summary>ICE connected and DTLS-SRTP established; media can flow.</summary>
-    Connected,
-
-    /// <summary>Connectivity or the DTLS handshake failed.</summary>
-    Failed,
-
-    /// <summary>Closed.</summary>
-    Closed,
-
-    /// <summary>Established, but the selected path stopped receiving; connectivity may come back.</summary>
-    Disconnected,
 }

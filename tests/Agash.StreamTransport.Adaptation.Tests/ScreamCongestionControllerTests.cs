@@ -237,6 +237,53 @@ public sealed class ScreamCongestionControllerTests
         }
     }
 
+    // Section 4.2.1: the window is reduced at most once a smoothed round trip. One overflowing queue loses
+    // packets that several reports name; they are one event.
+    [TestMethod]
+    public void LossesWithinARoundTrip_ReduceTheWindowOnce()
+    {
+        ScreamCongestionController controller = new(Options);
+        var roundTrip = TimeSpan.FromMilliseconds(100);
+        List<TimeSpan> reductions = [];
+        long id = 0;
+        for (
+            var now = TimeSpan.FromSeconds(1);
+            now < TimeSpan.FromSeconds(1.5);
+            now += TimeSpan.FromMilliseconds(10)
+        )
+        {
+            SentPacket lost = new(++id, 1200, now - roundTrip, TrafficClass.Video);
+            SentPacket delivered = new(++id, 1200, now - roundTrip, TrafficClass.Video);
+            controller.OnPacketSent(in lost);
+            controller.OnPacketSent(in delivered);
+            double before = controller.ReferenceWindow;
+
+            _ = controller.OnFeedback(
+                [
+                    new PacketObservation(lost, PacketOutcome.Lost, null, EcnCodepoint.NotEct),
+                    new PacketObservation(
+                        delivered,
+                        PacketOutcome.Delivered,
+                        now - (roundTrip / 2),
+                        EcnCodepoint.NotEct
+                    ),
+                ],
+                roundTrip,
+                now
+            );
+            if (controller.ReferenceWindow < before * 0.8)
+            {
+                reductions.Add(now);
+            }
+        }
+
+        Assert.IsGreaterThan(1, reductions.Count);
+        for (int i = 1; i < reductions.Count; i++)
+        {
+            Assert.IsGreaterThanOrEqualTo(roundTrip, reductions[i] - reductions[i - 1]);
+        }
+    }
+
     // An idle source, everything it sent acknowledged, keeps its window when it sends again.
     [TestMethod]
     public void IdleWithNothingInFlight_KeepsTheReferenceWindow()

@@ -22,6 +22,60 @@ public sealed partial class PeerConnection
     private readonly ConcurrentDictionary<uint, byte> _midAcknowledged = new();
     private SectionTables _sections = SectionTables.Empty;
 
+    // Section 9.2: the section a received packet's stream belongs to, or null when it fits none.
+    internal string? AssociateSection(in RtpHeader header)
+    {
+        SectionTables tables = Volatile.Read(ref _sections);
+        lock (_sectionGate)
+        {
+            _ = _streamSections.TryGetValue(header.Ssrc, out SectionBinding? known);
+            if (header.Extensions.Mid is { } carried)
+            {
+                if (!tables.Mids.TryGetValue(carried, out string? named))
+                {
+                    NoteUndecodable(header.Ssrc, "its MID names no section");
+                    return null;
+                }
+
+                // A MID updates the stream's section only from a packet newer than the last update
+                // (RFC 7941 section 4.2.6).
+                if (
+                    known is null
+                    || known.Sequence is not { } last
+                    || (short)(header.SequenceNumber - last) > 0
+                )
+                {
+                    known = new SectionBinding(named, header.SequenceNumber);
+                    _streamSections[header.Ssrc] = known;
+                }
+            }
+
+            if (known is not null)
+            {
+                return
+                    tables.PayloadTypes.TryGetValue(known.Mid, out FrozenSet<byte>? types)
+                    && types.Contains(header.PayloadType)
+                    ? known.Mid
+                    : NoteUndecodable(header.Ssrc, "its payload type is not its section's");
+            }
+
+            if (tables.ByPayloadType.TryGetValue(header.PayloadType, out string? section))
+            {
+                _streamSections[header.Ssrc] = new SectionBinding(section, null);
+                return section;
+            }
+
+            return NoteUndecodable(header.Ssrc, "no MID, SSRC or payload type places it");
+        }
+    }
+
+    [LoggerMessage(
+        EventId = 1189,
+        Level = LogLevel.Information,
+        Message = "RTP stream {Ssrc} is not decoded: {Reason} (RFC 9143 section 9.2)"
+    )]
+    private static partial void LogStreamNotDecoded(ILogger logger, uint ssrc, string reason);
+
     // The tables the negotiated sections give: MID, local SSRC, payload type and remote SSRC to section.
     private void BuildSectionTables()
     {
@@ -113,53 +167,6 @@ public sealed partial class PeerConnection
             Volatile.Read(ref _sections).LocalMids.TryGetValue(ssrc, out RtpMid mid) ? mid : default
         );
 
-    // Section 9.2: the section a received packet's stream belongs to, or null when it fits none.
-    internal string? AssociateSection(in RtpHeader header)
-    {
-        SectionTables tables = Volatile.Read(ref _sections);
-        lock (_sectionGate)
-        {
-            _ = _streamSections.TryGetValue(header.Ssrc, out SectionBinding? known);
-            if (header.Extensions.Mid is { } carried)
-            {
-                if (!tables.Mids.TryGetValue(carried, out string? named))
-                {
-                    NoteUndecodable(header.Ssrc, "its MID names no section");
-                    return null;
-                }
-
-                // A MID updates the stream's section only from a packet newer than the last update
-                // (RFC 7941 section 4.2.6).
-                if (
-                    known is null
-                    || known.Sequence is not { } last
-                    || (short)(header.SequenceNumber - last) > 0
-                )
-                {
-                    known = new SectionBinding(named, header.SequenceNumber);
-                    _streamSections[header.Ssrc] = known;
-                }
-            }
-
-            if (known is not null)
-            {
-                return
-                    tables.PayloadTypes.TryGetValue(known.Mid, out FrozenSet<byte>? types)
-                    && types.Contains(header.PayloadType)
-                    ? known.Mid
-                    : NoteUndecodable(header.Ssrc, "its payload type is not its section's");
-            }
-
-            if (tables.ByPayloadType.TryGetValue(header.PayloadType, out string? section))
-            {
-                _streamSections[header.Ssrc] = new SectionBinding(section, null);
-                return section;
-            }
-
-            return NoteUndecodable(header.Ssrc, "no MID, SSRC or payload type places it");
-        }
-    }
-
     // The section a remote stream was associated with, when it has been.
     private string? SectionOf(uint ssrc)
     {
@@ -180,13 +187,6 @@ public sealed partial class PeerConnection
 
         return null;
     }
-
-    [LoggerMessage(
-        EventId = 1189,
-        Level = LogLevel.Information,
-        Message = "RTP stream {Ssrc} is not decoded: {Reason} (RFC 9143 section 9.2)"
-    )]
-    private static partial void LogStreamNotDecoded(ILogger logger, uint ssrc, string reason);
 
     // A stream's section, and the sequence number of the packet whose MID set it (null when the SSRC
     // or a payload type set it).

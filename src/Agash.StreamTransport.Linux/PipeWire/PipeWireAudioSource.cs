@@ -1,4 +1,3 @@
-using System.Collections.Immutable;
 using Agash.StreamTransport.Media;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -22,8 +21,7 @@ public sealed partial class PipeWireAudioSource : IAudioSource, IDisposable
     private readonly PipeWireContext _context;
     private readonly PipeWireAudioOptions _options;
     private readonly ILogger _logger;
-    private readonly Lock _gate = new();
-    private ImmutableArray<IAudioFrameConsumer> _consumers = [];
+    private readonly AudioConsumers _consumers;
     private PipeWireAudioCapture? _capture;
 
     /// <summary>A source on a PipeWire node.</summary>
@@ -40,6 +38,7 @@ public sealed partial class PipeWireAudioSource : IAudioSource, IDisposable
         _context = context;
         _options = options ?? new PipeWireAudioOptions();
         _logger = (loggerFactory ?? NullLoggerFactory.Instance).CreateLogger<PipeWireAudioSource>();
+        _consumers = new AudioConsumers(Run, LogConsumerFailed);
     }
 
     /// <summary>The format every source and sink here uses.</summary>
@@ -52,30 +51,22 @@ public sealed partial class PipeWireAudioSource : IAudioSource, IDisposable
     public uint? NodeId => _capture?.NodeId;
 
     /// <inheritdoc/>
-    public IDisposable Connect(IAudioFrameConsumer consumer)
-    {
-        ArgumentNullException.ThrowIfNull(consumer);
-        lock (_gate)
-        {
-            _capture ??= Start();
-            _consumers = _consumers.Add(consumer);
-        }
-
-        return new Connection(this, consumer);
-    }
+    public IDisposable Connect(IAudioFrameConsumer consumer) => _consumers.Connect(consumer);
 
     /// <summary>Stops capturing and disconnects every consumer.</summary>
-    public void Dispose()
-    {
-        PipeWireAudioCapture? capture;
-        lock (_gate)
-        {
-            capture = _capture;
-            _capture = null;
-            _consumers = [];
-        }
+    public void Dispose() => _consumers.Dispose();
 
-        capture?.Dispose();
+    private void Run(bool connected)
+    {
+        if (connected)
+        {
+            _capture ??= Start();
+        }
+        else
+        {
+            _capture?.Dispose();
+            _capture = null;
+        }
     }
 
     private PipeWireAudioCapture Start()
@@ -112,22 +103,6 @@ public sealed partial class PipeWireAudioSource : IAudioSource, IDisposable
         return capture;
     }
 
-    private void Disconnect(IAudioFrameConsumer consumer)
-    {
-        PipeWireAudioCapture? stopped = null;
-        lock (_gate)
-        {
-            _consumers = _consumers.Remove(consumer);
-            if (_consumers.IsEmpty)
-            {
-                stopped = _capture;
-                _capture = null;
-            }
-        }
-
-        stopped?.Dispose();
-    }
-
     // Runs on the PipeWire loop thread; the samples are the daemon's buffer, read in place.
     private void Deliver(PipeWireAudioCapture sender, PipeWireAudioFrame frame)
     {
@@ -145,18 +120,7 @@ public sealed partial class PipeWireAudioSource : IAudioSource, IDisposable
             ? new MediaTime(queued - frame.DelayNs)
             : MediaClock.System.Now;
         AudioFrame audio = new(frame.Samples, Transport, MediaTimestamp.Captured(captured));
-        foreach (IAudioFrameConsumer consumer in _consumers)
-        {
-            try
-            {
-                consumer.OnFrame(in audio);
-            }
-            catch (Exception exception) when (exception is not OutOfMemoryException)
-            {
-                // One consumer's failure does not stop the others or the stream.
-                LogConsumerFailed(exception);
-            }
-        }
+        _consumers.OnFrame(in audio);
     }
 
     [LoggerMessage(
@@ -168,18 +132,4 @@ public sealed partial class PipeWireAudioSource : IAudioSource, IDisposable
 
     [LoggerMessage(2521, LogLevel.Warning, "A consumer failed to take PipeWire audio.")]
     private partial void LogConsumerFailed(Exception exception);
-
-    private sealed class Connection(PipeWireAudioSource source, IAudioFrameConsumer consumer)
-        : IDisposable
-    {
-        private int _disposed;
-
-        public void Dispose()
-        {
-            if (Interlocked.Exchange(ref _disposed, 1) == 0)
-            {
-                source.Disconnect(consumer);
-            }
-        }
-    }
 }

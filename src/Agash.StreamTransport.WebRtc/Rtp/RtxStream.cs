@@ -3,17 +3,24 @@ using System.Buffers.Binary;
 namespace Agash.StreamTransport.WebRtc.Rtp;
 
 /// <summary>
-/// RTP retransmission (RTX) repacketization (RFC 4588): a retransmitted packet is sent on a separate RTX
-/// SSRC and payload type, with its own monotonic sequence number, and its payload is the original
-/// sequence number (OSN, 2 octets) followed by the original RTP payload. The receiver reverses this to
-/// recover the original packet for the depacketizer.
+/// RTP retransmission (RFC 4588): a retransmitted packet goes out on a stream of its own, with its own SSRC,
+/// payload type and sequence numbers. Its payload is the original sequence number (OSN, 2 octets) and the
+/// original payload; everything else in the header, CSRC list and extensions included, is the original's
+/// (section 4). The receiver turns it back into the original packet.
 /// </summary>
 public static class RtxStream
 {
-    /// <summary>
-    /// Wraps an original RTP packet as an RTX packet into <paramref name="destination"/>, preserving the
-    /// original timestamp and marker. Returns the bytes written.
-    /// </summary>
+    // The original sequence number, the retransmission payload header.
+    private const int OriginalSequenceLength = 2;
+
+    /// <summary>Wraps an RTP packet as its retransmission, without the padding it may have.</summary>
+    /// <param name="originalRtp">The original packet.</param>
+    /// <param name="destination">Where the retransmission goes: 2 octets longer than the original.</param>
+    /// <param name="rtxPayloadType">The payload type paired with the original's.</param>
+    /// <param name="rtxSsrc">The retransmission stream's SSRC.</param>
+    /// <param name="rtxSequence">Its next sequence number.</param>
+    /// <param name="length">The retransmission's length.</param>
+    /// <returns>False when the original is not a well-formed RTP packet.</returns>
     public static bool TryWrap(
         ReadOnlySpan<byte> originalRtp,
         Span<byte> destination,
@@ -27,7 +34,7 @@ public static class RtxStream
         if (
             !RtpPacket.TryParse(
                 originalRtp,
-                out RtpHeader header,
+                out RtpHeader original,
                 out ReadOnlySpan<byte> originalPayload
             )
         )
@@ -35,27 +42,21 @@ public static class RtxStream
             return false;
         }
 
-        // RTX payload = OSN (original sequence number) || original payload, written in place after the
-        // header.
-        int at = RtpPacket.Write(
-            destination,
-            header.Marker,
-            rtxPayloadType,
-            rtxSequence,
-            header.Timestamp,
-            rtxSsrc,
-            []
-        );
-        BinaryPrimitives.WriteUInt16BigEndian(destination[at..], header.SequenceNumber);
-        originalPayload.CopyTo(destination[(at + 2)..]);
-        length = at + 2 + originalPayload.Length;
+        int at = WriteHeader(originalRtp, destination, rtxPayloadType, rtxSequence, rtxSsrc);
+        BinaryPrimitives.WriteUInt16BigEndian(destination[at..], original.SequenceNumber);
+        at += OriginalSequenceLength;
+        originalPayload.CopyTo(destination[at..]);
+        length = at + originalPayload.Length;
         return true;
     }
 
-    /// <summary>
-    /// Reverses <see cref="TryWrap"/>: recovers the original RTP packet from an RTX packet into
-    /// <paramref name="destination"/>, restoring the original payload type and SSRC.
-    /// </summary>
+    /// <summary>Turns a retransmission back into the original packet.</summary>
+    /// <param name="rtxRtp">The retransmission.</param>
+    /// <param name="destination">Where the original goes; it is shorter than the retransmission.</param>
+    /// <param name="originalPayloadType">The payload type paired with the retransmission's.</param>
+    /// <param name="originalSsrc">The SSRC of the stream it repairs.</param>
+    /// <param name="length">The original's length.</param>
+    /// <returns>False when it is not a well-formed retransmission, or one of padding alone.</returns>
     public static bool TryUnwrap(
         ReadOnlySpan<byte> rtxRtp,
         Span<byte> destination,
@@ -66,23 +67,41 @@ public static class RtxStream
     {
         length = 0;
         if (
-            !RtpPacket.TryParse(rtxRtp, out RtpHeader header, out ReadOnlySpan<byte> rtxPayload)
-            || rtxPayload.Length < 2
+            !RtpPacket.TryParse(rtxRtp, out _, out ReadOnlySpan<byte> rtxPayload)
+            || rtxPayload.Length < OriginalSequenceLength
         )
         {
             return false;
         }
 
         ushort originalSequence = BinaryPrimitives.ReadUInt16BigEndian(rtxPayload);
-        length = RtpPacket.Write(
+        int at = WriteHeader(
+            rtxRtp,
             destination,
-            header.Marker,
             originalPayloadType,
             originalSequence,
-            header.Timestamp,
-            originalSsrc,
-            rtxPayload[2..]
+            originalSsrc
         );
+        rtxPayload[OriginalSequenceLength..].CopyTo(destination[at..]);
+        length = at + rtxPayload.Length - OriginalSequenceLength;
         return true;
+    }
+
+    // The packet's whole header under another payload type, sequence number and SSRC, and without its padding.
+    private static int WriteHeader(
+        ReadOnlySpan<byte> packet,
+        Span<byte> destination,
+        byte payloadType,
+        ushort sequence,
+        uint ssrc
+    )
+    {
+        int length = RtpPacket.HeaderLength(packet);
+        packet[..length].CopyTo(destination);
+        destination[0] &= 0xDF; // P = 0
+        destination[1] = (byte)((packet[1] & 0x80) | (payloadType & 0x7F));
+        BinaryPrimitives.WriteUInt16BigEndian(destination[2..], sequence);
+        BinaryPrimitives.WriteUInt32BigEndian(destination[8..], ssrc);
+        return length;
     }
 }

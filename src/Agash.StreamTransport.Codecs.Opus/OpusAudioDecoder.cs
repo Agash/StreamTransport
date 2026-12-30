@@ -52,11 +52,12 @@ public sealed class OpusAudioDecoder : IAudioDecoder, IAudioLossRecovery
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
 
-            // Opus conceals in whole 2.5 ms steps, at most 120 ms per call.
+            // Opus conceals in whole 2.5 ms steps.
             int step = SampleRate / 400;
             int wanted = (int)
                 Math.Clamp(new ClockRate(SampleRate).ToTicks(duration), step, MaxSamples);
-            int samples = _decoder.Decode([], _pcm.AsSpan(0, wanted / step * step * Channels));
+            int samples = wanted / step * step;
+            _decoder.ConcealLoss(_pcm.AsSpan(0, samples * Channels));
             Deliver(samples, timestamp, consumer);
         }
     }
@@ -107,7 +108,13 @@ public sealed class OpusAudioDecoder : IAudioDecoder, IAudioLossRecovery
             return;
         }
 
-        ReadOnlySpan<byte> bytes = MemoryMarshal.AsBytes(_pcm.AsSpan(0, samples * Channels));
-        consumer.OnFrame(new AudioFrame(bytes, Output, timestamp));
+        consumer.OnFrame(
+            new AudioFrame(
+                _pcm.AsSpan(0, samples * Channels),
+                Output.SampleRate,
+                Output.Channels,
+                timestamp
+            )
+        );
     }
 }

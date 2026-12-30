@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
 using Agash.StreamTransport.WebRtc.Ice;
+using Agash.StreamTransport.WebRtc.Ice.Sockets;
 
 namespace Agash.StreamTransport.WebRtc.Tests;
 
@@ -51,10 +52,12 @@ public sealed class EcnLoopbackTests
         using var tx = new Socket(loopback.AddressFamily, SocketType.Dgram, ProtocolType.Udp);
         tx.Bind(new IPEndPoint(loopback, 0));
 
+        using NativeDatagrams sender = NativeDatagrams.Of(tx);
+
         byte[] marks = [0x01, 0x00, 0x02, 0x00, 0x01];
         for (int i = 0; i < marks.Length; i++)
         {
-            EcnInterop.Send(tx, [(byte)i], rx.LocalEndPoint, marks[i]);
+            sender.Send([(byte)i], rx.LocalEndPoint, marks[i]);
         }
 
         byte[] buffer = new byte[2048];
@@ -67,10 +70,9 @@ public sealed class EcnLoopbackTests
         }
     }
 
-    // RFC 8837: Linux and macOS mark each datagram with its whole traffic class, the DSCP beside the ECN
-    // bits, and read it back the same way; a DSCP alone goes out through the native call too.
+    // RFC 8837: each datagram carries its whole traffic class, the DSCP beside the ECN bits, and is read back
+    // the same way; a DSCP alone goes out through the native call too.
     [TestMethod]
-    [OSCondition(OperatingSystems.Linux | OperatingSystems.OSX)]
     [DataRow(false, (byte)((46 << 2) | 0x01), DisplayName = "IPv4 EF with ECT(1)")]
     [DataRow(false, (byte)((34 << 2) | 0x02), DisplayName = "IPv4 AF41 with ECT(0)")]
     [DataRow(false, (byte)(38 << 2), DisplayName = "IPv4 AF43 alone")]
@@ -85,18 +87,67 @@ public sealed class EcnLoopbackTests
             Assert.Inconclusive("IPv6 is not available on this host.");
         }
 
+        if (OperatingSystem.IsWindows() && !WindowsDatagrams.MarksDatagrams)
+        {
+            Assert.Inconclusive("This Windows takes no DSCP with a datagram.");
+        }
+
         using var rxRaw = new Socket(loopback.AddressFamily, SocketType.Dgram, ProtocolType.Udp);
         rxRaw.Bind(new IPEndPoint(loopback, 0));
         using var rx = new EcnUdpSocket(rxRaw);
         using var tx = new Socket(loopback.AddressFamily, SocketType.Dgram, ProtocolType.Udp);
         tx.Bind(new IPEndPoint(loopback, 0));
 
-        EcnInterop.Send(tx, [1, 2, 3], rx.LocalEndPoint, trafficClass);
+        using NativeDatagrams sender = NativeDatagrams.Of(tx);
+        sender.Send([1, 2, 3], rx.LocalEndPoint, trafficClass);
 
         IceReceiveResult result = await rx.ReceiveAsync(new byte[2048], CancellationToken.None)
             .AsTask()
             .WaitAsync(TimeSpan.FromSeconds(5));
         Assert.AreEqual(trafficClass, result.TrafficClass);
+    }
+
+    // The receive blocks in the system's own call, which closing the socket has to end.
+    [TestMethod]
+    [DataRow(false, DisplayName = "IPv4")]
+    [DataRow(true, DisplayName = "IPv6")]
+    [Timeout(10_000)]
+    public async Task Dispose_WhileReceiving_EndsTheReceive(bool ipv6)
+    {
+        IPAddress loopback = ipv6 ? IPAddress.IPv6Loopback : IPAddress.Loopback;
+        using var raw = new Socket(loopback.AddressFamily, SocketType.Dgram, ProtocolType.Udp);
+        raw.Bind(new IPEndPoint(loopback, 0));
+        var socket = new EcnUdpSocket(raw);
+        using NativeDatagrams sender = NativeDatagrams.Of(raw);
+        sender.Send([1], socket.LocalEndPoint, 0x01);
+        _ = await socket.ReceiveAsync(new byte[16], CancellationToken.None);
+        Task<IceReceiveResult> waiting = socket
+            .ReceiveAsync(new byte[16], CancellationToken.None)
+            .AsTask();
+
+        socket.Dispose();
+
+        await Assert.ThrowsExactlyAsync<ObjectDisposedException>(() => waiting);
+    }
+
+    [TestMethod]
+    [Timeout(10_000)]
+    public async Task Receive_LargerThanTheBuffer_IsDropped()
+    {
+        using var raw = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+        raw.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+        using var socket = new EcnUdpSocket(raw);
+        using var sender = new Socket(
+            AddressFamily.InterNetwork,
+            SocketType.Dgram,
+            ProtocolType.Udp
+        );
+        _ = sender.SendTo(new byte[9000], socket.LocalEndPoint);
+        _ = sender.SendTo([7], socket.LocalEndPoint);
+
+        IceReceiveResult result = await socket.ReceiveAsync(new byte[16], CancellationToken.None);
+
+        Assert.AreEqual(1, result.Length);
     }
 
     private static async Task SendAndReadBackAsync(bool ipv6, byte codepoint)
@@ -115,7 +166,8 @@ public sealed class EcnLoopbackTests
         tx.Bind(new IPEndPoint(loopback, 0));
 
         byte[] payload = [0x10, 0x20, 0x30, 0x40];
-        EcnInterop.Send(tx, payload, rx.LocalEndPoint, codepoint);
+        using NativeDatagrams sender = NativeDatagrams.Of(tx);
+        sender.Send(payload, rx.LocalEndPoint, codepoint);
 
         byte[] buffer = new byte[2048];
         IceReceiveResult result = await rx.ReceiveAsync(buffer, CancellationToken.None)

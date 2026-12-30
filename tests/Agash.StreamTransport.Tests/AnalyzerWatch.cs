@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using Agash.StreamTransport.Media;
 using Agash.StreamTransport.TestSignal;
 
@@ -137,7 +136,7 @@ internal sealed class AnalyzerWatch(TestSignalAnalyzer analyzer)
         {
             AudioFormat format = frame.Format;
             watch.Analyzer.ObserveAudio(
-                MemoryMarshal.Cast<byte, float>(frame.Samples),
+                frame.Floats,
                 format.Channels,
                 format.SampleRate,
                 frame.Timestamp.Time

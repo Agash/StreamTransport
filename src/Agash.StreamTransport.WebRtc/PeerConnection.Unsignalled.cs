@@ -13,6 +13,18 @@ public sealed partial class PeerConnection
 {
     private readonly Lock _unsignalledGate = new();
 
+    [LoggerMessage(
+        EventId = 1177,
+        Level = LogLevel.Information,
+        Message = "Learned SSRC {Ssrc} as the {Stream} stream of section {Mid}, which the peer did not name"
+    )]
+    private static partial void LogLearnedSsrc(
+        ILogger logger,
+        uint ssrc,
+        string mid,
+        string stream
+    );
+
     // Learns an unsignalled stream's SSRC from a packet of one of its payload types; true when it did.
     private bool LearnUnsignalled(uint ssrc, byte payloadType)
     {
@@ -86,6 +98,13 @@ public sealed partial class PeerConnection
         return false;
     }
 
+    [LoggerMessage(
+        EventId = 1178,
+        Level = LogLevel.Information,
+        Message = "Ignored remote {Candidate}: not a UDP address this stack can check (an mDNS name or TCP); a peer behind it is learned from its checks"
+    )]
+    private partial void LogIgnoredCandidate(string candidate);
+
     // A section whose peer named no SSRCs: its media payload types, and each RTX type with its original.
     private sealed record UnsignalledRepair(
         string Mid,
@@ -94,24 +113,5 @@ public sealed partial class PeerConnection
         uint? MediaSsrc = null,
         bool RtxBound = false,
         bool Nack = false
-    );
-
-    [LoggerMessage(
-        EventId = 1178,
-        Level = LogLevel.Information,
-        Message = "Ignored remote {Candidate}: not a UDP address this stack can check (an mDNS name or TCP); a peer behind it is learned from its checks"
-    )]
-    private partial void LogIgnoredCandidate(string candidate);
-
-    [LoggerMessage(
-        EventId = 1177,
-        Level = LogLevel.Information,
-        Message = "Learned SSRC {Ssrc} as the {Stream} stream of section {Mid}, which the peer did not name"
-    )]
-    private static partial void LogLearnedSsrc(
-        ILogger logger,
-        uint ssrc,
-        string mid,
-        string stream
     );
 }

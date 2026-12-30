@@ -11,11 +11,6 @@ namespace Agash.StreamTransport.WebRtc.Tests;
 [TestClass]
 public sealed class RtpFrameBufferTests
 {
-    // A single-NAL H.265 RTP payload of the given NAL type (RFC 7798): 2-byte NAL header (F=0, type, layer 0,
-    // tid 1) followed by a little dummy payload.
-    private static byte[] SingleNal(int type) =>
-        [(byte)((type << 1) & 0x7E), 0x01, 0xAA, 0xBB, 0xCC];
-
     private const int Vps = 32,
         Sps = 33,
         Pps = 34,
@@ -193,6 +188,11 @@ public sealed class RtpFrameBufferTests
         Assert.IsEmpty(late.Frames, "a frame behind a sequence gap is held for retransmission");
         Assert.IsTrue(buffer.HasUnresolvedGap);
     }
+
+    // A single-NAL H.265 RTP payload of the given NAL type (RFC 7798): 2-byte NAL header (F=0, type, layer 0,
+    // tid 1) followed by a little dummy payload.
+    private static byte[] SingleNal(int type) =>
+        [(byte)((type << 1) & 0x7E), 0x01, 0xAA, 0xBB, 0xCC];
 
     private static List<byte[]> Packets(RtpPayloadFormat format, byte[] frame, int maxPayloadSize)
     {

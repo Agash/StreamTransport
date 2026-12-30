@@ -97,6 +97,21 @@ public sealed class DtlsReassociationTests
         Assert.IsFalse(renewed);
     }
 
+    private static PeerConnection Peer(
+        InMemoryIceNetwork network,
+        string address,
+        uint ssrc,
+        RtcCertificate certificate
+    ) =>
+        new(
+            new PeerConnectionOptions
+            {
+                Media = [new MediaLine("0", SdpMediaKind.Video, ssrc, [H264])],
+                SocketFactory = network.Factory(IPAddress.Parse(address)),
+            },
+            certificate
+        );
+
     // RTP sent from one side arrives at the other.
     private async Task FlowsAsync(PeerConnection from, PeerConnection to, uint ssrc)
     {
@@ -145,19 +160,4 @@ public sealed class DtlsReassociationTests
         b.StateChanged -= OnState;
         return answer;
     }
-
-    private static PeerConnection Peer(
-        InMemoryIceNetwork network,
-        string address,
-        uint ssrc,
-        RtcCertificate certificate
-    ) =>
-        new(
-            new PeerConnectionOptions
-            {
-                Media = [new MediaLine("0", SdpMediaKind.Video, ssrc, [H264])],
-                SocketFactory = network.Factory(IPAddress.Parse(address)),
-            },
-            certificate
-        );
 }

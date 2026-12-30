@@ -14,34 +14,6 @@ using VideoFrame = Agash.StreamTransport.Media.VideoFrame;
 
 namespace Agash.StreamTransport.Linux.PipeWire;
 
-/// <summary>What a <see cref="PipeWireVideoSource"/> captures.</summary>
-public sealed record PipeWireVideoSourceOptions
-{
-    /// <summary>The node to capture, by id; null lets the session manager choose.</summary>
-    public uint? TargetNodeId { get; init; }
-
-    /// <summary>The node to capture, by name or serial; null lets the session manager choose.</summary>
-    public string? TargetObject { get; init; }
-
-    /// <summary>
-    /// End the stream when its node goes away, rather than letting the daemon attach it to another:
-    /// frames from somewhere else are worse than none for a source that names what it reads.
-    /// </summary>
-    public bool StayWithTheSource { get; init; } = true;
-
-    /// <summary>The size to ask for; producers of other sizes still connect.</summary>
-    public VideoSize PreferredSize { get; init; } = new(1920, 1080);
-
-    /// <summary>The frame rate to ask for.</summary>
-    public int PreferredFrameRate { get; init; } = 30;
-
-    /// <summary>The GPU to share buffers on; null for the first that can.</summary>
-    public GpuIdentity? Device { get; init; }
-
-    /// <summary>The name the capture has in the graph.</summary>
-    public string NodeName { get; init; } = "StreamTransport video capture";
-}
-
 /// <summary>
 /// Frames of a PipeWire video node: another application's output (OBS, VTube Studio, a compositor's
 /// screen capture), or a camera, which PipeWire serves as a node. A GPU producer's frames stay on the
@@ -66,8 +38,7 @@ public sealed partial class PipeWireVideoSource : IVideoSource, IDisposable
     private readonly PipeWireContext _context;
     private readonly PipeWireVideoSourceOptions _options;
     private readonly ILogger _logger;
-    private readonly Lock _gate = new();
-    private ImmutableArray<IVideoFrameConsumer> _consumers = [];
+    private readonly VideoConsumers _consumers;
     private PipeWireVideoCapture? _capture;
     private VulkanEngine? _engine;
     private PipeWireFormat? _refused;
@@ -87,6 +58,7 @@ public sealed partial class PipeWireVideoSource : IVideoSource, IDisposable
         _context = context;
         _options = options ?? new PipeWireVideoSourceOptions();
         _logger = (loggerFactory ?? NullLoggerFactory.Instance).CreateLogger<PipeWireVideoSource>();
+        _consumers = new VideoConsumers(Run, LogConsumerFailed);
     }
 
     /// <summary>The capture's node id once the daemon has assigned one.</summary>
@@ -97,31 +69,31 @@ public sealed partial class PipeWireVideoSource : IVideoSource, IDisposable
     /// A consumer that takes DMA-BUFs is offered the producer's shared buffers; the formats it
     /// accepts are asked for first in memory, then the rest this source reads: BGRA, RGBA, NV12 and I420.
     /// </remarks>
-    public IDisposable Connect(IVideoFrameConsumer consumer, VideoConstraints constraints)
-    {
-        ArgumentNullException.ThrowIfNull(consumer);
-        ArgumentNullException.ThrowIfNull(constraints);
-        lock (_gate)
-        {
-            _capture ??= Start(constraints);
-            _consumers = _consumers.Add(consumer);
-        }
-
-        return new Connection(this, consumer);
-    }
+    public IDisposable Connect(IVideoFrameConsumer consumer, VideoConstraints constraints) =>
+        _consumers.Connect(consumer, constraints);
 
     /// <summary>Stops capturing and disconnects every consumer.</summary>
-    public void Dispose()
-    {
-        PipeWireVideoCapture? capture;
-        lock (_gate)
-        {
-            capture = _capture;
-            _capture = null;
-            _consumers = [];
-        }
+    public void Dispose() => _consumers.Dispose();
 
-        capture?.Dispose();
+    private static MediaTimestamp Timestamp(in PipeWireFrame frame) =>
+        PipeWireMapping.Timestamp(
+            frame.PresentationTimestampNs,
+            frame.QueuedTimeNs,
+            MediaClock.System.Now
+        );
+
+    // The stream is negotiated for the first consumer and serves those that join it.
+    private void Run(ImmutableArray<VideoConstraints> connected)
+    {
+        if (!connected.IsEmpty)
+        {
+            _capture ??= Start(connected[0]);
+        }
+        else
+        {
+            _capture?.Dispose();
+            _capture = null;
+        }
     }
 
     private PipeWireVideoCapture Start(VideoConstraints constraints)
@@ -196,12 +168,12 @@ public sealed partial class PipeWireVideoSource : IVideoSource, IDisposable
 
         const VkFormatFeatureFlags Needed =
             VkFormatFeatureFlags.SampledImage | VkFormatFeatureFlags.TransferSrc;
-        ulong[] bgra = _engine.Modifiers(VkFormat.B8G8R8A8Unorm, Needed);
+        ulong[] bgra = _engine.Gpu.Modifiers(VkFormat.B8G8R8A8Unorm, Needed);
         ulong[] nv12 =
         [
             .. _engine
-                .Modifiers(VkFormat.R8Unorm, Needed)
-                .Intersect(_engine.Modifiers(VkFormat.R8G8Unorm, Needed)),
+                .Gpu.Modifiers(VkFormat.R8Unorm, Needed)
+                .Intersect(_engine.Gpu.Modifiers(VkFormat.R8G8Unorm, Needed)),
         ];
         List<DmaBufFormatModifiers> formats = [];
         if (bgra.Length > 0)
@@ -223,26 +195,7 @@ public sealed partial class PipeWireVideoSource : IVideoSource, IDisposable
             return null;
         }
 
-        ulong dev = _engine.Identity.Value;
-        uint major = (uint)(((dev >> 32) & 0xfffff000) | ((dev >> 8) & 0xfff));
-        uint minor = (uint)(((dev >> 12) & 0xffffff00) | (dev & 0xff));
-        return new DmaBufDeviceOffer(DrmDevice.FromNumbers(major, minor), [.. formats]);
-    }
-
-    private void Disconnect(IVideoFrameConsumer consumer)
-    {
-        PipeWireVideoCapture? stopped = null;
-        lock (_gate)
-        {
-            _consumers = _consumers.Remove(consumer);
-            if (_consumers.IsEmpty)
-            {
-                stopped = _capture;
-                _capture = null;
-            }
-        }
-
-        stopped?.Dispose();
+        return new DmaBufDeviceOffer(PipeWireMapping.ToPipeWire(_engine.Identity), [.. formats]);
     }
 
     // Runs on the PipeWire loop thread; the frame is the producer's buffer, read in place.
@@ -294,7 +247,7 @@ public sealed partial class PipeWireVideoSource : IVideoSource, IDisposable
             color: PipeWireMapping.ToMedia(frame.Color, format),
             retainer: _retainer
         );
-        Hand(in video);
+        _consumers.Deliver(in video);
     }
 
     private void DeliverMapped(in PipeWireFrame frame, PixelFormat format)
@@ -311,31 +264,8 @@ public sealed partial class PipeWireVideoSource : IVideoSource, IDisposable
             count > 2 ? frame.GetHostStride(2) : 0,
             color: PipeWireMapping.ToMedia(frame.Color, format)
         );
-        Hand(in video);
+        _consumers.Deliver(in video);
     }
-
-    private void Hand(in VideoFrame video)
-    {
-        foreach (IVideoFrameConsumer consumer in _consumers)
-        {
-            try
-            {
-                consumer.OnFrame(in video);
-            }
-            catch (Exception exception) when (exception is not OutOfMemoryException)
-            {
-                // One consumer's failure does not stop the others or the stream.
-                LogConsumerFailed(exception);
-            }
-        }
-    }
-
-    private static MediaTimestamp Timestamp(in PipeWireFrame frame) =>
-        PipeWireMapping.Timestamp(
-            frame.PresentationTimestampNs,
-            frame.QueuedTimeNs,
-            MediaClock.System.Now
-        );
 
     [LoggerMessage(
         2500,
@@ -360,20 +290,6 @@ public sealed partial class PipeWireVideoSource : IVideoSource, IDisposable
         "No GPU here shares DMA-BUFs; PipeWire video is read from memory."
     )]
     private partial void LogNoGpu(Exception exception);
-
-    private sealed class Connection(PipeWireVideoSource source, IVideoFrameConsumer consumer)
-        : IDisposable
-    {
-        private int _disposed;
-
-        public void Dispose()
-        {
-            if (Interlocked.Exchange(ref _disposed, 1) == 0)
-            {
-                source.Disconnect(consumer);
-            }
-        }
-    }
 
     // A kept shared-buffer frame holds the producer's buffer, so the frame stays the producer's memory,
     // read in place, until its lease is released. Retaining works from the consumer's call, inside the

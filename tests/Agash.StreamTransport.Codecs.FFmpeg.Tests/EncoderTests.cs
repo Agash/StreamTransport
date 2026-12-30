@@ -14,6 +14,13 @@ public sealed class EncoderTests
         from row in Backends.EncoderCodecs
         select new object[] { row.Backend, row.Codec };
 
+    public static IEnumerable<object[]> ProfileCases =>
+        from row in Backends.EncoderCodecs
+        where row.Codec == VideoCodecId.H264
+        let backend = row.Backend
+        from profile in new[] { "42e01f", "640c1f" }
+        select new object[] { backend, profile };
+
     [TestMethod]
     [DynamicData(nameof(Cases))]
     public void Encode_SystemMemory_DecodesToThePicturesSent(
@@ -423,13 +430,6 @@ public sealed class EncoderTests
             FFmpegVideoEncoderFactory.CreateAll()[0].Backend
         );
 
-    public static IEnumerable<object[]> ProfileCases =>
-        from row in Backends.EncoderCodecs
-        where row.Codec == VideoCodecId.H264
-        let backend = row.Backend
-        from profile in new[] { "42e01f", "640c1f" }
-        select new object[] { backend, profile };
-
     // A receiver's declared H.264 profile bounds what the encoder writes: the SPS of its first keyframe
     // names that profile or one the receiver's includes. An encoder that cannot keep to it is not offered.
     [TestMethod]
@@ -532,30 +532,6 @@ public sealed class EncoderTests
         );
     }
 
-    private sealed class MeanLumas : IVideoFrameConsumer
-    {
-        public List<double> Values { get; } = [];
-
-        public void OnFrame(in VideoFrame frame)
-        {
-            _ = frame.Storage.TryGetValue(out CpuImage image);
-            int stride = image.Planes[0].Stride;
-            ReadOnlySpan<byte> luma = frame.GetPlane(0);
-            long sum = 0;
-            int width = frame.Format.VisibleRect.Width;
-            int height = frame.Format.VisibleRect.Height;
-            for (int y = 0; y < height; y++)
-            {
-                foreach (byte value in luma.Slice(y * stride, width))
-                {
-                    sum += value;
-                }
-            }
-
-            Values.Add(sum / (double)(width * height));
-        }
-    }
-
     // The profile an Annex B access unit's SPS names.
     private static H264Profile SpsProfile(byte[] unit)
     {
@@ -591,5 +567,29 @@ public sealed class EncoderTests
     {
         Assert.Inconclusive(reason);
         return default!;
+    }
+
+    private sealed class MeanLumas : IVideoFrameConsumer
+    {
+        public List<double> Values { get; } = [];
+
+        public void OnFrame(in VideoFrame frame)
+        {
+            _ = frame.Storage.TryGetValue(out CpuImage image);
+            int stride = image.Planes[0].Stride;
+            ReadOnlySpan<byte> luma = frame.GetPlane(0);
+            long sum = 0;
+            int width = frame.Format.VisibleRect.Width;
+            int height = frame.Format.VisibleRect.Height;
+            for (int y = 0; y < height; y++)
+            {
+                foreach (byte value in luma.Slice(y * stride, width))
+                {
+                    sum += value;
+                }
+            }
+
+            Values.Add(sum / (double)(width * height));
+        }
     }
 }

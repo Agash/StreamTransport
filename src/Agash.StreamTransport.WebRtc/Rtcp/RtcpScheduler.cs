@@ -1,45 +1,6 @@
 namespace Agash.StreamTransport.WebRtc.Rtcp;
 
 /// <summary>
-/// RTCP's share of the session (RFC 3550 section 6.2, RFC 3556): bytes per second for every participant's
-/// RTCP together, and the fraction of it kept for active senders.
-/// </summary>
-/// <param name="BytesPerSecond">The RTCP bandwidth.</param>
-/// <param name="SenderFraction">The senders' share, 0 to 1.</param>
-internal readonly record struct RtcpBandwidth(double BytesPerSecond, double SenderFraction)
-{
-    // RFC 3550 section 6.2 and RFC 3556 section 3: RTCP is 5% of the session, a quarter of it the senders'.
-    private const double RtcpFraction = 0.05;
-    private const double DefaultSenderFraction = 0.25;
-
-    /// <summary>
-    /// The RTCP bandwidth of a session (RFC 3556 sections 2 and 3): RS plus RR when both are given;
-    /// otherwise 5% of the session bandwidth, a missing RS or RR being the rest of it, and RS a quarter
-    /// when neither is given.
-    /// </summary>
-    /// <param name="sessionBitsPerSecond">The session bandwidth.</param>
-    /// <param name="senders">RS, in bits per second, when signalled.</param>
-    /// <param name="receivers">RR, in bits per second, when signalled.</param>
-    /// <returns>The bandwidth.</returns>
-    public static RtcpBandwidth From(long sessionBitsPerSecond, long? senders, long? receivers)
-    {
-        double total =
-            senders is { } s && receivers is { } r ? s + r : sessionBitsPerSecond * RtcpFraction;
-        double rs = senders
-            ?? (
-                receivers is { } given ? Math.Max(0, total - given) : total * DefaultSenderFraction
-            );
-        return total <= 0 ? new(0, 0) : new(total / 8, Math.Clamp(rs / total, 0, 1));
-    }
-}
-
-/// <summary>How many take part in the session as the scheduler counts them (RFC 3550 section 6.3).</summary>
-/// <param name="Members">Every source heard or sent from, this side's included.</param>
-/// <param name="Senders">The sources that sent RTP within the last two intervals.</param>
-/// <param name="WeSent">Whether this side is among the senders.</param>
-internal readonly record struct RtcpMembership(int Members, int Senders, bool WeSent);
-
-/// <summary>
 /// When this endpoint sends its regular RTCP report (RFC 3550 sections 6.2 and 6.3, appendix A.7, with the
 /// RTP/AVPF changes of RFC 4585 sections 3.4, 3.5.1 and 3.5.3). The interval scales with the members and
 /// the average packet size against RTCP's bandwidth, is randomized and compensated, and is reconsidered
@@ -86,6 +47,8 @@ internal sealed class RtcpScheduler
 
     /// <summary>When the next report is due, in microseconds on the connection clock; -1 before the first.</summary>
     public long Next { get; private set; } = -1;
+
+    private long RegularIntervalMicros => RegularInterval.Ticks / TimeSpan.TicksPerMicrosecond;
 
     /// <summary>Counts a sent or received RTCP packet into the average size.</summary>
     /// <param name="bytes">Its size, with UDP and IP headers.</param>
@@ -200,8 +163,6 @@ internal sealed class RtcpScheduler
     /// <returns>The timeout in microseconds.</returns>
     public long SenderTimeout(RtcpMembership membership, RtcpBandwidth bandwidth) =>
         Math.Max(2 * Deterministic(membership, bandwidth, minimumMicros: 0), FixedMinimumMicros);
-
-    private long RegularIntervalMicros => RegularInterval.Ticks / TimeSpan.TicksPerMicrosecond;
 
     // RFC 4585 section 3.5.1: 0 between two peers, 1 s before the first report in a larger session.
     private static long InitialMinimum(RtcpMembership membership) =>

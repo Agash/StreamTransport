@@ -1,49 +1,5 @@
 namespace Agash.StreamTransport.Adaptation;
 
-/// <summary>The Differentiated Services codepoints WebRTC uses (RFC 8837 section 5, after RFC 4594).</summary>
-public enum DiffServCodepoint : byte
-{
-    /// <summary>Default forwarding, best effort (RFC 2474).</summary>
-    Default = 0,
-
-    /// <summary>Lower effort, less than best effort (RFC 8622).</summary>
-    LowerEffort = 1,
-
-    /// <summary>Assured forwarding class 1, low drop precedence: high-priority data.</summary>
-    Af11 = 10,
-
-    /// <summary>Assured forwarding class 2, low drop precedence: high-priority data.</summary>
-    Af21 = 18,
-
-    /// <summary>Assured forwarding class 4, low drop precedence: high-priority interactive video.</summary>
-    Af41 = 34,
-
-    /// <summary>Assured forwarding class 4, medium drop precedence.</summary>
-    Af42 = 36,
-
-    /// <summary>Assured forwarding class 4, high drop precedence: dropped first within the class.</summary>
-    Af43 = 38,
-
-    /// <summary>Expedited forwarding (RFC 3246): audio.</summary>
-    Expedited = 46,
-}
-
-/// <summary>How important an application's media is relative to its other traffic (RFC 8837 section 5).</summary>
-public enum NetworkPriority
-{
-    /// <summary>Less than best effort.</summary>
-    VeryLow,
-
-    /// <summary>Best effort: no marking.</summary>
-    Low,
-
-    /// <summary>Audio expedited, video assured with medium drop precedence.</summary>
-    Medium,
-
-    /// <summary>Audio expedited, video assured with low drop precedence.</summary>
-    High,
-}
-
 /// <summary>
 /// The IP traffic class byte of a datagram (the IPv4 TOS or IPv6 Traffic Class field): its Differentiated
 /// Services codepoint in the upper six bits and its ECN codepoint in the lower two (RFC 2474, RFC 3168).

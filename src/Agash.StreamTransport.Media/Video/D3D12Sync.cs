@@ -1,0 +1,45 @@
+namespace Agash.StreamTransport.Media;
+
+/// <summary>
+/// When a Direct3D 12 resource is ready: after the work already submitted to <see cref="ProducerQueue"/>, or when
+/// <see cref="Fence"/> reaches <see cref="Value"/>. Both zero means it is ready when the frame is delivered.
+/// </summary>
+public readonly record struct D3D12Sync
+{
+    /// <summary>A resource's synchronisation.</summary>
+    /// <param name="producerQueue">The ID3D12CommandQueue the resource was written on, or zero.</param>
+    /// <param name="fence">An ID3D12Fence to wait on, or zero.</param>
+    /// <param name="value">The value <paramref name="fence"/> reaches when the resource is ready.</param>
+    /// <param name="releaseQueue">
+    /// An ID3D12CommandQueue the producer finishes before it writes the resource again, or zero.
+    /// </param>
+    /// <safety>Each address is zero or of the named object, which lives as long as the frame that carries it.</safety>
+    public unsafe D3D12Sync(
+        nint producerQueue = 0,
+        nint fence = 0,
+        ulong value = 0,
+        nint releaseQueue = 0
+    )
+    {
+        ProducerQueue = producerQueue;
+        Fence = fence;
+        Value = value;
+        ReleaseQueue = releaseQueue;
+    }
+
+    /// <summary>The ID3D12CommandQueue the resource was written on, or zero.</summary>
+    public nint ProducerQueue { get; }
+
+    /// <summary>An ID3D12Fence to wait on, or zero.</summary>
+    public nint Fence { get; }
+
+    /// <summary>The value <see cref="Fence"/> reaches when the resource is ready.</summary>
+    public ulong Value { get; }
+
+    /// <summary>
+    /// An ID3D12CommandQueue the producer finishes before it writes the resource again, or zero. A consumer whose GPU
+    /// reads run after the call returns makes this queue wait for them (on a fence of its own) before returning, and
+    /// reads the resource in place instead of keeping the frame.
+    /// </summary>
+    public nint ReleaseQueue { get; }
+}

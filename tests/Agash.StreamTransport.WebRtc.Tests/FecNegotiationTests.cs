@@ -1,7 +1,9 @@
 using System.Buffers.Binary;
 using System.Collections.Concurrent;
+using System.Collections.Immutable;
 using System.Net;
 using Agash.StreamTransport.Adaptation;
+using Agash.StreamTransport.Tests;
 using Agash.StreamTransport.WebRtc.Rtp;
 using Agash.StreamTransport.WebRtc.Sdp;
 
@@ -14,6 +16,7 @@ namespace Agash.StreamTransport.WebRtc.Tests;
 public sealed class FecNegotiationTests
 {
     private const uint SenderVideo = 0xAAAA_0001;
+    private const uint SenderRtx = 0xAAAA_0002;
     private const uint SenderFec = 0xAAAA_0003;
     private static readonly RtcCertificate Certificate = RtcCertificate.Generate();
 
@@ -61,25 +64,48 @@ public sealed class FecNegotiationTests
         Assert.IsTrue(FlexFec.IsFlexFec(read.Media[0].Codecs[1]));
     }
 
-    // The receiver sends no video and announces no FEC SSRC, as a WHIP server does. Loss turns the
-    // sender's FEC on through its recovery policy, and dropped packets come back from the repairs alone,
-    // with no retransmission negotiated.
+    // The receiver sends no video and announces no FEC SSRC, as a WHIP server does. Loss turns the sender's
+    // FEC on through its recovery policy, and dropped packets come back from the repairs whole: the parity is
+    // of the packets as they left, with the pacer's stamp and the transport-wide sequence number in them, and
+    // a packet that came back by retransmission, which has other header extensions, is no part of it.
     [TestMethod]
     [Timeout(60_000)]
-    public async Task ReceiveOnlyPeer_RecoversLostPacketsFromTheNegotiatedRepairs()
+    [DataRow(false, false)]
+    [DataRow(true, false)]
+    [DataRow(false, true)]
+    [DataRow(true, true)]
+    public async Task ReceiveOnlyPeer_RecoversLostPacketsWhole(
+        bool transportFeedback,
+        bool retransmits
+    )
     {
+        const int frames = 120;
+        const int packets = 4;
         int mediaSeen = 0;
+        int retransmissionsSeen = 0;
         ConcurrentDictionary<ushort, byte> dropped = new();
         InMemoryIceNetwork network = new()
         {
             Drop = (_, _, data) =>
             {
+                if (data.Length < 12 || (data[0] & 0xC0) != 0x80)
+                {
+                    return false;
+                }
+
+                // Every second retransmission is lost too, which leaves those packets to the repairs.
+                uint ssrc = BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(8));
+                if (ssrc == SenderRtx)
+                {
+                    return Interlocked.Increment(ref retransmissionsSeen) % 2 == 0;
+                }
+
+                // Pairs of neighbours, which one repair cannot bring back alone. They come an odd number of
+                // packets apart, so wherever the groups of four begin, some pairs fall into two of them.
                 if (
-                    data.Length < 12
-                    || (data[0] & 0xC0) != 0x80
-                    || (data[1] & 0x7F) != 96
-                    || BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(8)) != SenderVideo
-                    || Interlocked.Increment(ref mediaSeen) % 30 != 0
+                    (data[1] & 0x7F) != 96
+                    || ssrc != SenderVideo
+                    || Interlocked.Increment(ref mediaSeen) % 31 >= (retransmits ? 2 : 1)
                 )
                 {
                     return false;
@@ -89,13 +115,17 @@ public sealed class FecNegotiationTests
                 return true;
             },
         };
+        ImmutableArray<SdpCodec> codecs = retransmits
+            ? [H264, Rtx.For(97, 96), FlexFec.Codec(100)]
+            : [H264, FlexFec.Codec(100)];
         await using PeerConnection sender = new(
             new PeerConnectionOptions
             {
                 Media =
                 [
-                    new MediaLine("0", SdpMediaKind.Video, SenderVideo, [H264, FlexFec.Codec(100)])
+                    new MediaLine("0", SdpMediaKind.Video, SenderVideo, codecs)
                     {
+                        RtxSsrc = retransmits ? SenderRtx : null,
                         FecSsrc = SenderFec,
                         Direction = SdpDirection.SendOnly,
                     },
@@ -103,9 +133,10 @@ public sealed class FecNegotiationTests
                 SocketFactory = network.Factory(IPAddress.Parse("10.0.0.1")),
 
                 // The in-memory network has next to no round trip, where the policy repairs by
-                // retransmission alone; this test is about the FEC wiring.
+                // retransmission alone; this test is about the FEC wiring. One repair covers a frame.
                 Recovery = new RecoveryPolicyOptions
                 {
+                    TargetUnrecoverable = 1,
                     RetransmitOnlyRoundTrip = TimeSpan.Zero,
                     SmallFrameRoundTrip = TimeSpan.Zero,
                 },
@@ -113,12 +144,13 @@ public sealed class FecNegotiationTests
             Certificate,
             controller: new ScreamCongestionController()
         );
+        using MeterRecorder meters = new();
         await using PeerConnection receiver = new(
             new PeerConnectionOptions
             {
                 Media =
                 [
-                    new MediaLine("0", SdpMediaKind.Video, 0xBBBB_0001, [H264, FlexFec.Codec(100)])
+                    new MediaLine("0", SdpMediaKind.Video, 0xBBBB_0001, codecs)
                     {
                         Direction = SdpDirection.RecvOnly,
                     },
@@ -126,34 +158,85 @@ public sealed class FecNegotiationTests
                 SocketFactory = network.Factory(IPAddress.Parse("10.0.0.2")),
             },
             Certificate,
-            controller: new ScreamCongestionController()
+            controller: new ScreamCongestionController(),
+            meterFactory: meters
         );
         ConcurrentDictionary<ushort, byte> arrived = new();
-        receiver.RtpReceived += (header, _) => arrived.TryAdd(header.SequenceNumber, 0);
-        await ConnectAsync(sender, receiver);
-
-        // Four packets a frame at 30 fps for six seconds; the first loss turns FEC on.
-        byte[] payload = new byte[1000];
-        payload[0] = 0x65;
-        for (uint frame = 0; frame < 180; frame++)
+        ConcurrentQueue<string> wrong = new();
+        receiver.RtpReceived += (header, payload) =>
         {
-            for (int packet = 0; packet < 4; packet++)
+            arrived.TryAdd(header.SequenceNumber, 0);
+            int index = BinaryPrimitives.ReadInt32BigEndian(payload.Span);
+            if (
+                header.Timestamp != (uint)(index / packets) * 3000
+                || !payload.Span.SequenceEqual(Payload(index))
+                || header.Extensions.VideoTiming is null != (index % packets != packets - 1)
+            )
             {
-                _ = sender.TrySendRtp(96, SenderVideo, frame * 3000, packet == 3, payload);
+                wrong.Enqueue(
+                    $"packet {header.SequenceNumber}, lost on the way: {dropped.ContainsKey(header.SequenceNumber)}"
+                );
             }
+        };
+        SdpDescription offer = sender.CreateOffer();
+        if (transportFeedback)
+        {
+            // As a browser offers it: transport-wide feedback alone.
+            offer = offer with
+            {
+                Media =
+                [
+                    .. offer.Media.Select(static m => m with { CongestionControlFeedback = false }),
+                ],
+            };
+        }
 
-            // Deliberate: paces the sender at 30 fps.
-            await Task.Delay(33, TestContext.CancellationToken);
+        await ConnectAsync(sender, receiver, offer);
+
+        // The first loss turns FEC on. The last packet of a frame carries its timing, which the pacer
+        // completes.
+        for (int index = 0; index < frames * packets; index++)
+        {
+            bool last = index % packets == packets - 1;
+            _ = sender.TrySendRtp(
+                96,
+                SenderVideo,
+                (uint)(index / packets) * 3000,
+                last,
+                Payload(index),
+                last
+                    ? new RtpExtensionValues(
+                        AbsoluteCaptureTimeNtp: sender.NtpNow,
+                        VideoTiming: new VideoTiming()
+                    )
+                    : default
+            );
+
+            // Deliberate: spaces the packets of a frame, so a retransmission arrives before the repair.
+            await Task.Delay(8, TestContext.CancellationToken);
         }
 
         // Deliberate: a drain window; nothing signals that the last repairs have arrived.
         await Task.Delay(500, TestContext.CancellationToken);
-        int recovered = dropped.Keys.Count(arrived.ContainsKey);
-        TestContext.WriteLine($"dropped {dropped.Count}, recovered {recovered}");
+        double recovered = meters.Sum("streamtransport.webrtc.fec.packets", "recovered");
+        TestContext.WriteLine(
+            $"dropped {dropped.Count}, arrived after all {dropped.Keys.Count(arrived.ContainsKey)}, recovered from repairs {recovered}, retransmissions {retransmissionsSeen}"
+        );
+        Assert.IsEmpty(wrong, string.Join("; ", wrong.Take(5)));
+        Assert.AreEqual(retransmits, retransmissionsSeen > 0);
         Assert.IsGreaterThan(0, recovered, "repairs recover dropped packets.");
     }
 
-    private static async Task ConnectAsync(PeerConnection a, PeerConnection b)
+    // A packet's payload: its index, then bytes that follow from it.
+    private static byte[] Payload(int index)
+    {
+        byte[] payload = new byte[700 + (index % 5 * 60)];
+        new Random(index).NextBytes(payload);
+        BinaryPrimitives.WriteInt32BigEndian(payload, index);
+        return payload;
+    }
+
+    private static async Task ConnectAsync(PeerConnection a, PeerConnection b, SdpDescription offer)
     {
         a.LocalIceCandidate += b.AddRemoteIceCandidate;
         b.LocalIceCandidate += a.AddRemoteIceCandidate;
@@ -169,7 +252,7 @@ public sealed class FecNegotiationTests
 
         a.StateChanged += OnState;
         b.StateChanged += OnState;
-        b.SetRemoteDescription(a.CreateOffer(), SdpType.Offer);
+        b.SetRemoteDescription(offer, SdpType.Offer);
         a.SetRemoteDescription(b.CreateAnswer(), SdpType.Answer);
         await connected.Task.WaitAsync(TimeSpan.FromSeconds(30));
     }

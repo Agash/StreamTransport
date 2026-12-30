@@ -32,6 +32,10 @@ public sealed partial class FFmpegVideoDecoderFactory : IVideoDecoderFactory
         PixelFormat.Yuva420,
     ];
 
+    // A few frames of the codec, shared by every probe of the codec.
+    private static readonly ConcurrentDictionary<VideoCodecId, ImmutableArray<byte[]>> s_samples =
+        new();
+
     private readonly DecoderSpec _spec;
     private readonly FFmpegCodecOptions _options;
     private readonly ILoggerFactory _loggerFactory;
@@ -158,6 +162,92 @@ public sealed partial class FFmpegVideoDecoderFactory : IVideoDecoderFactory
         }
     }
 
+    private static bool SupportedHere(VideoStorageKind storage) =>
+        storage switch
+        {
+            VideoStorageKind.D3D12 => OperatingSystem.IsWindowsVersionAtLeast(10, 0, 10240),
+            VideoStorageKind.D3D11 => OperatingSystem.IsWindows(),
+            VideoStorageKind.DmaBuf => OperatingSystem.IsLinux(),
+            VideoStorageKind.IOSurface => OperatingSystem.IsMacOS(),
+            _ => true,
+        };
+
+    private static ImmutableArray<byte[]> SampleStream(VideoCodecId id) =>
+        s_samples.GetOrAdd(id, static codec =>
+        {
+            VideoSize size = new(256, 256);
+            using IVideoEncoder encoder = AnyEncoder(codec, size);
+            PixelFormat format = encoder.Info.Input.PixelFormats.First(static f =>
+                f is PixelFormat.Nv12 or PixelFormat.I420
+            );
+            byte[] pixels = new byte[PlaneLayout.PackedSize(format, size)];
+            pixels.AsSpan().Fill(96);
+            SampleCollector collector = new();
+            for (int i = 0; i < 3; i++)
+            {
+                VideoFrame frame = new(
+                    new CpuImage(PlaneLayout.Packed(format, size)),
+                    new VideoFormat(format, size.Width, size.Height),
+                    MediaTimestamp.Observed(new MediaTime(i * 33_333_333L)),
+                    pixels
+                );
+                encoder.Encode(in frame, new EncodeRequest(Keyframe: i == 0), collector);
+            }
+
+            encoder.Flush(collector);
+            return [.. collector.Units];
+        });
+
+    // An encoder for the codec to make probe streams with: software first, since it depends on no GPU,
+    // then whatever hardware this machine has (macOS FFmpeg builds carry no software H.264 or H.265).
+    private static IVideoEncoder AnyEncoder(VideoCodecId codec, VideoSize size)
+    {
+        VideoEncoderConfiguration configuration = new(
+            new VideoCodecFormat(codec),
+            size,
+            new RateTarget(500_000, 30)
+        );
+        foreach (
+            FFmpegVideoEncoderFactory factory in FFmpegVideoEncoderFactory
+                .CreateAll()
+                .OrderBy(static f => f.IsHardwareAccelerated)
+        )
+        {
+            if (
+                factory.QueryCapabilities(configuration.Format, device: null) is { } info
+                && info.Input.PixelFormats.Any(static f =>
+                    f is PixelFormat.Nv12 or PixelFormat.I420
+                )
+            )
+            {
+                return factory.Create(configuration, device: null);
+            }
+        }
+
+        throw new NotSupportedException(
+            $"No encoder on this machine makes {codec} to probe decoders with."
+        );
+    }
+
+    [LoggerMessage(
+        EventId = 1020,
+        Level = LogLevel.Debug,
+        Message = "{Decoder} works on {Adapter}"
+    )]
+    private static partial void LogProbeSucceeded(ILogger logger, string decoder, string adapter);
+
+    [LoggerMessage(
+        EventId = 1021,
+        Level = LogLevel.Debug,
+        Message = "{Decoder} is unavailable: {Reason}"
+    )]
+    private static partial void LogProbeFailed(
+        ILogger logger,
+        string decoder,
+        string reason,
+        Exception? exception
+    );
+
     private Resolved? Resolve(VideoCodecFormat format, VideoConstraints output)
     {
         if (
@@ -246,16 +336,6 @@ public sealed partial class FFmpegVideoDecoderFactory : IVideoDecoderFactory
                 : output.DrmModifiers
             : [];
 
-    private static bool SupportedHere(VideoStorageKind storage) =>
-        storage switch
-        {
-            VideoStorageKind.D3D12 => OperatingSystem.IsWindowsVersionAtLeast(10, 0, 10240),
-            VideoStorageKind.D3D11 => OperatingSystem.IsWindows(),
-            VideoStorageKind.DmaBuf => OperatingSystem.IsLinux(),
-            VideoStorageKind.IOSurface => OperatingSystem.IsMacOS(),
-            _ => true,
-        };
-
     private FF.HardwareDevice? OpenDevice(FF.GpuAdapter? adapter) =>
         _spec.DeviceType is { } type ? SharedDevices.Open(type, adapter) : null;
 
@@ -300,20 +380,19 @@ public sealed partial class FFmpegVideoDecoderFactory : IVideoDecoderFactory
                 new FF.DecoderOptions { HardwareDevice = device, LowDelay = true }
             );
             using FF.Packet packet = new();
-            using FF.Frame frame = new();
             int frames = 0;
             bool hardware = true;
             foreach (byte[] unit in stream)
             {
                 packet.CopyFrom(unit);
-                foreach (FF.Frame decoded in decoder.Decode(packet, frame))
+                foreach (FF.Frame decoded in decoder.Decode(packet))
                 {
                     frames++;
                     hardware &= decoded.IsHardwareFrame;
                 }
             }
 
-            foreach (FF.Frame decoded in decoder.Decode(null, frame))
+            foreach (FF.Frame decoded in decoder.Drain())
             {
                 frames++;
                 hardware &= decoded.IsHardwareFrame;
@@ -349,67 +428,6 @@ public sealed partial class FFmpegVideoDecoderFactory : IVideoDecoderFactory
         }
     }
 
-    // A few frames of the codec, shared by every probe of the codec.
-    private static readonly ConcurrentDictionary<VideoCodecId, ImmutableArray<byte[]>> s_samples =
-        new();
-
-    private static ImmutableArray<byte[]> SampleStream(VideoCodecId id) =>
-        s_samples.GetOrAdd(id, static codec =>
-        {
-            VideoSize size = new(256, 256);
-            using IVideoEncoder encoder = AnyEncoder(codec, size);
-            PixelFormat format = encoder.Info.Input.PixelFormats.First(static f =>
-                f is PixelFormat.Nv12 or PixelFormat.I420
-            );
-            byte[] pixels = new byte[PlaneLayout.PackedSize(format, size)];
-            pixels.AsSpan().Fill(96);
-            SampleCollector collector = new();
-            for (int i = 0; i < 3; i++)
-            {
-                VideoFrame frame = new(
-                    new CpuImage(PlaneLayout.Packed(format, size)),
-                    new VideoFormat(format, size.Width, size.Height),
-                    MediaTimestamp.Observed(new MediaTime(i * 33_333_333L)),
-                    pixels
-                );
-                encoder.Encode(in frame, new EncodeRequest(Keyframe: i == 0), collector);
-            }
-
-            encoder.Flush(collector);
-            return [.. collector.Units];
-        });
-
-    // An encoder for the codec to make probe streams with: software first, since it depends on no GPU,
-    // then whatever hardware this machine has (macOS FFmpeg builds carry no software H.264 or H.265).
-    private static IVideoEncoder AnyEncoder(VideoCodecId codec, VideoSize size)
-    {
-        VideoEncoderConfiguration configuration = new(
-            new VideoCodecFormat(codec),
-            size,
-            new RateTarget(500_000, 30)
-        );
-        foreach (
-            FFmpegVideoEncoderFactory factory in FFmpegVideoEncoderFactory
-                .CreateAll()
-                .OrderBy(static f => f.IsHardwareAccelerated)
-        )
-        {
-            if (
-                factory.QueryCapabilities(configuration.Format, device: null) is { } info
-                && info.Input.PixelFormats.Any(static f =>
-                    f is PixelFormat.Nv12 or PixelFormat.I420
-                )
-            )
-            {
-                return factory.Create(configuration, device: null);
-            }
-        }
-
-        throw new NotSupportedException(
-            $"No encoder on this machine makes {codec} to probe decoders with."
-        );
-    }
-
     private sealed record Resolved(
         FF.Codec Codec,
         FF.GpuAdapter? Adapter,
@@ -425,23 +443,4 @@ public sealed partial class FFmpegVideoDecoderFactory : IVideoDecoderFactory
 
         public void OnEncoded(in EncodedVideoFrame frame) => Units.Add(frame.Data.ToArray());
     }
-
-    [LoggerMessage(
-        EventId = 1020,
-        Level = LogLevel.Debug,
-        Message = "{Decoder} works on {Adapter}"
-    )]
-    private static partial void LogProbeSucceeded(ILogger logger, string decoder, string adapter);
-
-    [LoggerMessage(
-        EventId = 1021,
-        Level = LogLevel.Debug,
-        Message = "{Decoder} is unavailable: {Reason}"
-    )]
-    private static partial void LogProbeFailed(
-        ILogger logger,
-        string decoder,
-        string reason,
-        Exception? exception
-    );
 }

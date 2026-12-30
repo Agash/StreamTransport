@@ -16,6 +16,13 @@ public readonly record struct NtpTime(ulong Value)
         (long)(Value >> 32) * NanosecondsPerSecond
         + (long)(((Value & 0xFFFF_FFFF) * NanosecondsPerSecond) >> 32);
 
+    /// <summary>A later instant.</summary>
+    /// <param name="time">The instant.</param>
+    /// <param name="duration">How much later.</param>
+    /// <returns>The sum.</returns>
+    public static NtpTime operator +(NtpTime time, TimeSpan duration) =>
+        FromNanoseconds(time.Nanoseconds + (duration.Ticks * 100));
+
     /// <summary>A wall-clock instant as NTP time.</summary>
     /// <param name="time">The instant, after 1900.</param>
     /// <returns>The NTP time.</returns>
@@ -30,11 +37,4 @@ public readonly record struct NtpTime(ulong Value)
         ulong remainder = (ulong)(nanoseconds % NanosecondsPerSecond);
         return new NtpTime((seconds << 32) | ((remainder << 32) / NanosecondsPerSecond));
     }
-
-    /// <summary>A later instant.</summary>
-    /// <param name="time">The instant.</param>
-    /// <param name="duration">How much later.</param>
-    /// <returns>The sum.</returns>
-    public static NtpTime operator +(NtpTime time, TimeSpan duration) =>
-        FromNanoseconds(time.Nanoseconds + (duration.Ticks * 100));
 }

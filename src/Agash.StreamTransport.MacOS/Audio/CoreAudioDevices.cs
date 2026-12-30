@@ -8,7 +8,7 @@ namespace Agash.StreamTransport.MacOS.Audio;
 /// The Core Audio hardware's output devices, read through the HAL's property API: each by its UID, which
 /// stays the same across reboots, where the numeric device ID does not.
 /// </summary>
-internal static unsafe partial class CoreAudioDevices
+internal static partial class CoreAudioDevices
 {
     private const string CoreAudio = "/System/Library/Frameworks/CoreAudio.framework/CoreAudio";
 
@@ -31,25 +31,13 @@ internal static unsafe partial class CoreAudioDevices
         _ = TryGetUInt32(SystemObject, DefaultOutputDevice, ScopeGlobal, out uint defaultDevice);
 
         PropertyAddress address = new(Devices, ScopeGlobal, ElementMain);
-        uint size;
-        if (
-            AudioObjectGetPropertyDataSize(SystemObject, &address, 0, null, &size) != 0
-            || size == 0
-        )
+        uint[] ids = new uint[SizeOf(SystemObject, in address) / sizeof(uint)];
+        if (ids.Length == 0 || !TryRead(SystemObject, in address, 0, ids, out int read))
         {
             return outputs;
         }
 
-        uint[] ids = new uint[size / sizeof(uint)];
-        fixed (uint* buffer = ids)
-        {
-            if (AudioObjectGetPropertyData(SystemObject, &address, 0, null, &size, buffer) != 0)
-            {
-                return outputs;
-            }
-        }
-
-        foreach (uint id in ids)
+        foreach (uint id in ids.AsSpan(0, read))
         {
             if (!HasOutputStreams(id) || GetString(id, DeviceUid) is not { } uid)
             {
@@ -69,47 +57,30 @@ internal static unsafe partial class CoreAudioDevices
     public static uint? DeviceFor(string uid)
     {
         using CFString text = new(uid);
-        IntPtr handle = text.Handle;
-        uint device = 0;
-        uint size = sizeof(uint);
         PropertyAddress address = new(TranslateUidToDevice, ScopeGlobal, ElementMain);
-        int status = AudioObjectGetPropertyData(
-            SystemObject,
-            &address,
-            (uint)sizeof(IntPtr),
-            &handle,
-            &size,
-            &device
-        );
-        return status == 0 && device != 0 ? device : null;
+        uint device = 0;
+        return
+            TryRead(SystemObject, in address, text.Handle, new Span<uint>(ref device), out _)
+            && device != 0
+            ? device
+            : null;
     }
 
-    private static bool HasOutputStreams(uint device)
-    {
-        PropertyAddress address = new(Streams, ScopeOutput, ElementMain);
-        uint size;
-        return AudioObjectGetPropertyDataSize(device, &address, 0, null, &size) == 0 && size > 0;
-    }
+    private static bool HasOutputStreams(uint device) =>
+        SizeOf(device, new PropertyAddress(Streams, ScopeOutput, ElementMain)) > 0;
 
     private static bool TryGetUInt32(uint target, uint selector, uint scope, out uint value)
     {
+        value = 0;
         PropertyAddress address = new(selector, scope, ElementMain);
-        uint result = 0;
-        uint size = sizeof(uint);
-        int status = AudioObjectGetPropertyData(target, &address, 0, null, &size, &result);
-        value = result;
-        return status == 0;
+        return TryRead(target, in address, 0, new Span<uint>(ref value), out _);
     }
 
     private static string? GetString(uint device, uint selector)
     {
+        nint text = 0;
         PropertyAddress address = new(selector, ScopeGlobal, ElementMain);
-        IntPtr text = IntPtr.Zero;
-        uint size = (uint)sizeof(IntPtr);
-        if (
-            AudioObjectGetPropertyData(device, &address, 0, null, &size, &text) != 0
-            || text == IntPtr.Zero
-        )
+        if (!TryRead(device, in address, 0, new Span<nint>(ref text), out _) || text == 0)
         {
             return null;
         }
@@ -119,6 +90,65 @@ internal static unsafe partial class CoreAudioDevices
         return owned.ToString();
     }
 
+    // The bytes a property takes; none when the object does not have it.
+    private static uint SizeOf(uint target, in PropertyAddress address) =>
+        // SAFETY: without a qualifier the call reads the address and writes the size.
+        unsafe(AudioObjectGetPropertyDataSize(target, in address, 0, null, out uint size))
+        == 0
+            ? size
+            : 0;
+
+    // Reads a property's values, with a Core Foundation object as the qualifier when it takes one.
+    private static bool TryRead<T>(
+        uint target,
+        in PropertyAddress address,
+        nint qualifier,
+        Span<T> values,
+        out int read
+    )
+        where T : unmanaged
+    {
+        uint size = (uint)(values.Length * sizeof(T));
+        fixed (T* data = values)
+        {
+            // SAFETY: the qualifier and the values are as long as the sizes given with them.
+            int status =
+                unsafe(
+                AudioObjectGetPropertyData(
+                    target,
+                    in address,
+                    qualifier == 0 ? 0 : (uint)sizeof(nint),
+                    qualifier == 0 ? null : &qualifier,
+                    ref size,
+                    data
+                )
+            );
+            read = status == 0 ? (int)size / sizeof(T) : 0;
+            return status == 0;
+        }
+    }
+
+    /// <safety>The qualifier is null, or as long as its size says.</safety>
+    [LibraryImport(CoreAudio)]
+    private static unsafe partial int AudioObjectGetPropertyDataSize(
+        uint objectId,
+        in PropertyAddress address,
+        uint qualifierSize,
+        void* qualifier,
+        out uint dataSize
+    );
+
+    /// <safety>The qualifier is null or as long as its size says, and so is the data.</safety>
+    [LibraryImport(CoreAudio)]
+    private static unsafe partial int AudioObjectGetPropertyData(
+        uint objectId,
+        in PropertyAddress address,
+        uint qualifierSize,
+        void* qualifier,
+        ref uint dataSize,
+        void* data
+    );
+
     [StructLayout(LayoutKind.Sequential)]
     private readonly struct PropertyAddress(uint selector, uint scope, uint element)
     {
@@ -126,23 +156,4 @@ internal static unsafe partial class CoreAudioDevices
         public readonly uint Scope = scope;
         public readonly uint Element = element;
     }
-
-    [LibraryImport(CoreAudio)]
-    private static partial int AudioObjectGetPropertyDataSize(
-        uint objectId,
-        PropertyAddress* address,
-        uint qualifierSize,
-        void* qualifier,
-        uint* dataSize
-    );
-
-    [LibraryImport(CoreAudio)]
-    private static partial int AudioObjectGetPropertyData(
-        uint objectId,
-        PropertyAddress* address,
-        uint qualifierSize,
-        void* qualifier,
-        uint* dataSize,
-        void* data
-    );
 }

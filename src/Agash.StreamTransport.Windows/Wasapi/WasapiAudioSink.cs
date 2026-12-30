@@ -1,9 +1,7 @@
-using System.Runtime.InteropServices;
 using Agash.StreamTransport.Audio;
 using Agash.StreamTransport.Media;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using Windows.Win32.Media.Audio;
 
 namespace Agash.StreamTransport.Windows.Wasapi;
 
@@ -62,7 +60,7 @@ public sealed partial class WasapiAudioSink : IAudioSink, IDisposable
             );
         }
 
-        _ring.Write(MemoryMarshal.Cast<byte, float>(frame.Samples));
+        _ring.Write(frame.Floats);
     }
 
     /// <summary>Stops playing and releases the device.</summary>
@@ -76,27 +74,21 @@ public sealed partial class WasapiAudioSink : IAudioSink, IDisposable
         }
     }
 
-    private unsafe void Run()
+    private void Run()
     {
         try
         {
-            using WasapiClient client = new(WasapiEndpoint.DefaultOutput, _deviceId);
-            IAudioRenderClient* render = client.Service<IAudioRenderClient>();
-            try
+            using var priority = ProAudioThread.Enter();
+            using WasapiRenderer renderer = new(_deviceId);
+            renderer.Fill(Next);
+            renderer.Start();
+            TimeSpan latency = renderer.Latency;
+            OutputLatency = latency;
+            _ = _started.TrySetResult(latency);
+            WaitHandle[] waits = [renderer.Ready, _stop];
+            while (WaitHandle.WaitAny(waits) == 0)
             {
-                Fill(client, render);
-                client.Start();
-                OutputLatency = client.Latency;
-                _ = _started.TrySetResult(client.Latency);
-                WaitHandle[] waits = [client.Ready, _stop];
-                while (WaitHandle.WaitAny(waits) == 0)
-                {
-                    Fill(client, render);
-                }
-            }
-            finally
-            {
-                _ = render->Release();
+                renderer.Fill(Next);
             }
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
@@ -107,22 +99,8 @@ public sealed partial class WasapiAudioSink : IAudioSink, IDisposable
         }
     }
 
-    // Fills the room in the device buffer: queued audio first, then silence.
-    private unsafe void Fill(WasapiClient client, IAudioRenderClient* render)
-    {
-        uint frames = client.BufferFrames - client.Padding;
-        if (frames == 0)
-        {
-            return;
-        }
-
-        byte* data;
-        render->GetBuffer(frames, &data);
-        Span<float> samples = new(data, (int)frames * 2);
-        int read = _ring.Read(samples);
-        samples[read..].Clear();
-        render->ReleaseBuffer(frames, 0);
-    }
+    // Queued audio first, then silence.
+    private void Next(Span<float> samples) => samples[_ring.Read(samples)..].Clear();
 
     [LoggerMessage(2330, LogLevel.Error, "Playing audio stopped with an error.")]
     private partial void LogRenderFailed(Exception exception);

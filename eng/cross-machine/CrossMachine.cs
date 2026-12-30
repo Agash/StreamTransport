@@ -1,0 +1,97 @@
+#!/usr/bin/env dotnet
+#:include Machine.cs
+#:include Scenario.cs
+#:include Scenarios.cs
+#:include PeerLog.cs
+#:include PacketCapture.cs
+#:package System.IO.Hashing
+#:property PublishAot=false
+#:property GenerateDocumentationFile=false
+
+using System.Diagnostics;
+
+// Runs StreamTransport between real machines and checks the outcome: one machine publishes the test signal,
+// the others receive and measure it, once for every scenario (codecs, profiles, and each transport switch).
+// A machine that can capture packets also checks what is on the wire against the RFCs.
+//
+//   dotnet run eng/cross-machine/CrossMachine.cs -- <machines.json> [--only <text>] [--from <machine>] [--seconds <n>]
+//
+// machines.json names a running relay and the machines, each with the command line tool built there:
+//
+//   {
+//     "relay": "ws://relay.example:8080/ws",
+//     "turn": { "url": "turn:turn.example:3478", "user": "user", "password": "password" },
+//     "machines": {
+//       "desk": { "tool": "C:/src/StreamTransport/samples/.../streamtransport.exe" },
+//       "box":  { "tool": "/home/me/.../streamtransport", "ssh": "me@box", "capture": "sudo -n timeout {seconds} tcpdump -i any -U -w - udp" },
+//       "mac":  { "tool": "/Users/me/.../streamtransport", "ssh": "me@mac", "prefix": "caffeinate -i" }
+//     }
+//   }
+//
+// "unsteadyNetwork": true on a machine whose link stalls by itself turns late frames into notes, and has it
+// receive its own stream as well.
+//
+// Every run's logs and captures are in artifacts/cross-machine/<scenario>-<publisher>/.
+
+string? only = Option("--only");
+string? from = Option("--from");
+int seconds = int.Parse(
+    Option("--seconds") ?? "20",
+    System.Globalization.CultureInfo.InvariantCulture
+);
+if (args.Length == 0 || !File.Exists(args[0]))
+{
+    Console.Error.WriteLine("Name the file that describes the machines.");
+    return 2;
+}
+
+Fleet fleet = Fleet.Read(args[0]);
+string results = Path.Combine("artifacts", "cross-machine");
+int failed = 0;
+int ran = 0;
+var watch = Stopwatch.StartNew();
+foreach (Scenario scenario in Scenarios.All(fleet))
+{
+    if (only is not null && !scenario.Name.Contains(only, StringComparison.OrdinalIgnoreCase))
+    {
+        continue;
+    }
+
+    foreach (string publisher in fleet.Machines.Keys)
+    {
+        if (from is not null && !string.Equals(from, publisher, StringComparison.Ordinal))
+        {
+            continue;
+        }
+
+        ran++;
+        (IReadOnlyList<string> problems, IReadOnlyList<string> notes) = await scenario.RunAsync(
+            fleet,
+            publisher,
+            seconds,
+            Path.Combine(results, $"{scenario.Name}-{publisher}")
+        );
+        failed += problems.Count > 0 ? 1 : 0;
+        Console.WriteLine(
+            $"{(problems.Count == 0 ? "pass" : "FAIL")}  {scenario.Name} from {publisher}"
+        );
+        foreach (string problem in problems)
+        {
+            Console.WriteLine($"      {problem}");
+        }
+
+        foreach (string note in notes)
+        {
+            Console.WriteLine($"      unsteady network: {note}");
+        }
+    }
+}
+
+Console.WriteLine($"{ran} runs, {failed} failed, {watch.Elapsed:mm\\:ss}");
+return failed == 0 && ran > 0 ? 0 : 1;
+
+string? Option(string name)
+{
+    int at = Array.IndexOf(args, name);
+    return at >= 0 && at + 1 < args.Length ? args[at + 1] : null;
+}

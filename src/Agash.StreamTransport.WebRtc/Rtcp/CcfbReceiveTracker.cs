@@ -14,14 +14,14 @@ namespace Agash.StreamTransport.WebRtc.Rtcp;
 /// <remarks>The receive-side shape matches libwebrtc's, so reports read the same to a browser.</remarks>
 internal sealed class CcfbReceiveTracker
 {
+    /// <summary>The fewest latest packets a report covers.</summary>
+    public const int MinimumSpan = 32;
+
     // A report block covers at most a quarter of the sequence space (section 3.1).
     private const int MaxPacketsPerSsrc = 16384;
 
     // How far back a late packet can still move a report's start.
     private const int KeepForReordering = 64;
-
-    /// <summary>The fewest latest packets a report covers.</summary>
-    public const int MinimumSpan = 32;
 
     private readonly List<Entry> _packets = [];
     private long _first;
@@ -182,10 +182,10 @@ internal sealed class CcfbReceiveTracker
         return extended;
     }
 
-    private readonly record struct Entry(bool Received, long ArrivalMicros, byte Ecn);
-
     private static class Ecn
     {
         public const byte Ce = 0x03;
     }
+
+    private readonly record struct Entry(bool Received, long ArrivalMicros, byte Ecn);
 }

@@ -147,75 +147,6 @@ public static class RtcpFeedback
         List<TmmbEntry> entries
     ) => TryReadTmmb(element, FmtTmmbn, out senderSsrc, entries);
 
-    // RFC 5104 section 4.2.1.1: SSRC, then MxTBR Exp (6), Mantissa (17), Measured Overhead (9).
-    private static int BuildTmmb(
-        Span<byte> destination,
-        int fmt,
-        uint senderSsrc,
-        ReadOnlySpan<TmmbEntry> entries
-    )
-    {
-        int at = 12;
-        foreach (TmmbEntry entry in entries)
-        {
-            long rate = Math.Max(0, entry.BitsPerSecond);
-            int exponent = 0;
-            while ((rate >> exponent) > MantissaMax && exponent < 63)
-            {
-                exponent++;
-            }
-
-            uint mantissa = (uint)Math.Min(rate >> exponent, MantissaMax);
-            BinaryPrimitives.WriteUInt32BigEndian(destination[at..], entry.Ssrc);
-            BinaryPrimitives.WriteUInt32BigEndian(
-                destination[(at + 4)..],
-                ((uint)exponent << 26) | (mantissa << 9) | (uint)Math.Clamp(entry.Overhead, 0, 511)
-            );
-            at += 8;
-        }
-
-        // Section 4.2.1: the media source field is 0; the entries name the streams.
-        WriteFeedbackHeader(destination, RtcpPacketType.TransportFeedback, fmt, senderSsrc, 0, at);
-        return at;
-    }
-
-    private static bool TryReadTmmb(
-        in RtcpElement element,
-        int fmt,
-        out uint senderSsrc,
-        List<TmmbEntry> entries
-    )
-    {
-        ArgumentNullException.ThrowIfNull(entries);
-        senderSsrc = 0;
-        if (
-            element.PacketType != RtcpPacketType.TransportFeedback
-            || element.ReportCount != fmt
-            || element.Body.Length < 8
-        )
-        {
-            return false;
-        }
-
-        senderSsrc = BinaryPrimitives.ReadUInt32BigEndian(element.Body);
-        for (int o = 8; o + 8 <= element.Body.Length; o += 8)
-        {
-            uint word = BinaryPrimitives.ReadUInt32BigEndian(element.Body[(o + 4)..]);
-            int exponent = (int)(word >> 26);
-            long mantissa = (word >> 9) & MantissaMax;
-            long rate = exponent >= 46 && mantissa > 0 ? long.MaxValue : mantissa << exponent;
-            entries.Add(
-                new TmmbEntry(
-                    BinaryPrimitives.ReadUInt32BigEndian(element.Body[o..]),
-                    rate,
-                    (int)(word & 0x1FF)
-                )
-            );
-        }
-
-        return true;
-    }
-
     /// <summary>
     /// Reads one Generic NACK element (RTPFB, FMT 1), appending the lost sequence numbers it requests to
     /// <paramref name="lost"/>. A compound packet may carry several, for different SSRCs (RFC 8108).
@@ -350,6 +281,75 @@ public static class RtcpFeedback
         return 20;
     }
 
+    // RFC 5104 section 4.2.1.1: SSRC, then MxTBR Exp (6), Mantissa (17), Measured Overhead (9).
+    private static int BuildTmmb(
+        Span<byte> destination,
+        int fmt,
+        uint senderSsrc,
+        ReadOnlySpan<TmmbEntry> entries
+    )
+    {
+        int at = 12;
+        foreach (TmmbEntry entry in entries)
+        {
+            long rate = Math.Max(0, entry.BitsPerSecond);
+            int exponent = 0;
+            while ((rate >> exponent) > MantissaMax && exponent < 63)
+            {
+                exponent++;
+            }
+
+            uint mantissa = (uint)Math.Min(rate >> exponent, MantissaMax);
+            BinaryPrimitives.WriteUInt32BigEndian(destination[at..], entry.Ssrc);
+            BinaryPrimitives.WriteUInt32BigEndian(
+                destination[(at + 4)..],
+                ((uint)exponent << 26) | (mantissa << 9) | (uint)Math.Clamp(entry.Overhead, 0, 511)
+            );
+            at += 8;
+        }
+
+        // Section 4.2.1: the media source field is 0; the entries name the streams.
+        WriteFeedbackHeader(destination, RtcpPacketType.TransportFeedback, fmt, senderSsrc, 0, at);
+        return at;
+    }
+
+    private static bool TryReadTmmb(
+        in RtcpElement element,
+        int fmt,
+        out uint senderSsrc,
+        List<TmmbEntry> entries
+    )
+    {
+        ArgumentNullException.ThrowIfNull(entries);
+        senderSsrc = 0;
+        if (
+            element.PacketType != RtcpPacketType.TransportFeedback
+            || element.ReportCount != fmt
+            || element.Body.Length < 8
+        )
+        {
+            return false;
+        }
+
+        senderSsrc = BinaryPrimitives.ReadUInt32BigEndian(element.Body);
+        for (int o = 8; o + 8 <= element.Body.Length; o += 8)
+        {
+            uint word = BinaryPrimitives.ReadUInt32BigEndian(element.Body[(o + 4)..]);
+            int exponent = (int)(word >> 26);
+            long mantissa = (word >> 9) & MantissaMax;
+            long rate = exponent >= 46 && mantissa > 0 ? long.MaxValue : mantissa << exponent;
+            entries.Add(
+                new TmmbEntry(
+                    BinaryPrimitives.ReadUInt32BigEndian(element.Body[o..]),
+                    rate,
+                    (int)(word & 0x1FF)
+                )
+            );
+        }
+
+        return true;
+    }
+
     private static void WriteFeedbackHeader(
         Span<byte> destination,
         RtcpPacketType type,
@@ -366,9 +366,3 @@ public static class RtcpFeedback
         BinaryPrimitives.WriteUInt32BigEndian(destination[8..], mediaSsrc);
     }
 }
-
-/// <summary>One TMMBR or TMMBN entry (RFC 5104 section 4.2.1.1).</summary>
-/// <param name="Ssrc">The stream a request limits, or the owner of a bounding-set entry.</param>
-/// <param name="BitsPerSecond">The maximum bit rate.</param>
-/// <param name="Overhead">The per-packet overhead counted in it, in bytes.</param>
-public readonly record struct TmmbEntry(uint Ssrc, long BitsPerSecond, int Overhead);

@@ -52,10 +52,11 @@ public sealed class MobilityEngineTests
 
     private sealed class FakeNetworkMonitor : INetworkMonitor
     {
-        public ImmutableArray<NetworkPathInfo> Current { get; private set; } = [];
-        public bool Started { get; private set; }
-
         public event Action<ImmutableArray<NetworkPathInfo>>? NetworksChanged;
+
+        public ImmutableArray<NetworkPathInfo> Current { get; private set; } = [];
+
+        public bool Started { get; private set; }
 
         public void Start() => Started = true;
 

@@ -62,12 +62,12 @@ public readonly record struct AudioLevel
     {
         if (frame.Format.SampleFormat == SampleFormat.F32)
         {
-            ReadOnlySpan<float> samples = MemoryMarshal.Cast<byte, float>(frame.Samples);
+            ReadOnlySpan<float> samples = frame.Floats;
             return (TensorPrimitives.SumOfSquares(samples), samples.Length);
         }
 
         // 16-bit samples convert exactly to float a stack chunk at a time, then sum like floats.
-        ReadOnlySpan<short> pcm = MemoryMarshal.Cast<byte, short>(frame.Samples);
+        ReadOnlySpan<short> pcm = frame.Shorts;
         Span<float> chunk = stackalloc float[512];
         double sum = 0;
         for (int at = 0; at < pcm.Length; at += chunk.Length)

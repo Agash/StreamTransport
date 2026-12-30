@@ -336,6 +336,14 @@ public sealed class TrickleIceTests
         }
     }
 
+    private static HttpSdpChannel Channel(RecordingHandler server) =>
+        new(
+            new Uri("https://whip.example/whip/live"),
+            new HttpSignalingOptions { HttpClient = new HttpClient(server) },
+            Agash.StreamTransport.WebRtc.Transport.WebRtcSessionDescriptionFormat.Instance,
+            NullLogger.Instance
+        );
+
     private sealed class RedirectingHandler(string target = "https://origin.example/whip/live")
         : HttpMessageHandler
     {
@@ -367,14 +375,6 @@ public sealed class TrickleIceTests
             return Task.FromResult(created);
         }
     }
-
-    private static HttpSdpChannel Channel(RecordingHandler server) =>
-        new(
-            new Uri("https://whip.example/whip/live"),
-            new HttpSignalingOptions { HttpClient = new HttpClient(server) },
-            Agash.StreamTransport.WebRtc.Transport.WebRtcSessionDescriptionFormat.Instance,
-            NullLogger.Instance
-        );
 
     // A WHIP server that answers the offer with a resource and an ETag, and records each PATCH.
     private sealed class RecordingHandler(HttpStatusCode patchStatus) : HttpMessageHandler

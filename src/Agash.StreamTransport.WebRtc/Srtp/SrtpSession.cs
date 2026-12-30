@@ -22,15 +22,6 @@ public sealed class SrtpSession : IDisposable
     /// <summary>The receive replay window in packets per SSRC (libwebrtc uses the same width).</summary>
     public const int ReplayWindowSize = 1024;
 
-    private readonly ISrtpTransform _send;
-    private readonly ISrtpTransform _receive;
-    private readonly ConcurrentDictionary<uint, SendIndex> _sendIndex = new();
-    private readonly ConcurrentDictionary<uint, ReceiveIndex> _receiveIndex = new();
-    private readonly ConcurrentDictionary<uint, ReplayWindow> _receiveRtcp = new();
-
-    // RFC 3711 section 3.4: the first SRTCP packet carries index 0.
-    private int _srtcpSendIndex = -1;
-
     // The profiles this session implements, most preferred first. AES-GCM authenticates and encrypts in
     // one pass with a 16-octet tag; 128-bit keys come first because every peer that offers GCM offers
     // them. AES-CM with HMAC-SHA1-80 is the fallback for peers that offer no GCM profile.
@@ -40,6 +31,15 @@ public sealed class SrtpSession : IDisposable
         SrtpProtectionProfile.AeadAes256Gcm,
         SrtpProtectionProfile.Aes128CmHmacSha180,
     ];
+
+    private readonly ISrtpTransform _send;
+    private readonly ISrtpTransform _receive;
+    private readonly ConcurrentDictionary<uint, SendIndex> _sendIndex = new();
+    private readonly ConcurrentDictionary<uint, ReceiveIndex> _receiveIndex = new();
+    private readonly ConcurrentDictionary<uint, ReplayWindow> _receiveRtcp = new();
+
+    // RFC 3711 section 3.4: the first SRTCP packet carries index 0.
+    private int _srtcpSendIndex = -1;
 
     /// <summary>
     /// Builds the session from exported keying material. <paramref name="isDtlsClient"/> selects which
@@ -82,6 +82,9 @@ public sealed class SrtpSession : IDisposable
     /// sides mapped them with <c>urn:ietf:params:rtp-hdrext:encrypt</c>; both directions share the map.
     /// </summary>
     public RtpExtensionIdSet EncryptedExtensions { get; set; }
+
+    // The streams whose packets have authenticated, for tests.
+    internal int KnownReceiveStreams => _receiveIndex.Count + _receiveRtcp.Count;
 
     /// <summary>
     /// Protects an RTP packet in place, returning the protected length. <paramref name="packet"/> needs
@@ -165,9 +168,6 @@ public sealed class SrtpSession : IDisposable
 
         return true;
     }
-
-    // The streams whose packets have authenticated, for tests.
-    internal int KnownReceiveStreams => _receiveIndex.Count + _receiveRtcp.Count;
 
     /// <summary>Protects an RTCP packet in place (SRTCP), assigning the next outbound SRTCP index.</summary>
     /// <exception cref="InvalidOperationException">The 31-bit SRTCP index is exhausted.</exception>

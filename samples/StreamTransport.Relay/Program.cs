@@ -13,7 +13,7 @@ using Agash.StreamTransport.Stun;
 // handshake and provisions ICE servers. Configuration is via environment variables (sensible local-dev
 // defaults), mirroring how a small relay is run in a container or systemd unit.
 //
-//   STREAMTRANSPORT_RELAY_URLS       Kestrel bind URL(s).        default http://0.0.0.0:8080
+//   STREAMTRANSPORT_RELAY_URLS       Kestrel bind URL(s).        default http://[::]:8080
 //   STREAMTRANSPORT_STUN_PORT        Embedded STUN UDP port.     default 3478
 //   STREAMTRANSPORT_ADVERTISED_HOST  Host peers reach STUN/TURN. default localhost
 //   STREAMTRANSPORT_TURN_URLS        Optional external coturn TURN URLs (comma-separated).

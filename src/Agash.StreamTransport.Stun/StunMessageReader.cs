@@ -13,6 +13,10 @@ namespace Agash.StreamTransport.Stun;
 /// </summary>
 public readonly ref struct StunMessageReader
 {
+    // RFC 8489 section 14.7's CRC-32 (IEEE 802.3), hardware-accelerated; one per thread, reset per message.
+    [ThreadStatic]
+    private static Crc32? t_crc;
+
     private StunMessageReader(ReadOnlySpan<byte> message)
     {
         Raw = message;
@@ -434,10 +438,6 @@ public readonly ref struct StunMessageReader
         crc.Append(precedingMessage[StunHeader.Length..]);
         return crc.GetCurrentHashAsUInt32() ^ StunHeader.FingerprintXor;
     }
-
-    // RFC 8489 section 14.7's CRC-32 (IEEE 802.3), hardware-accelerated; one per thread, reset per message.
-    [ThreadStatic]
-    private static Crc32? t_crc;
 
     /// <summary>
     /// Computes MESSAGE-INTEGRITY (HMAC-SHA1) for the message whose MESSAGE-INTEGRITY attribute begins at

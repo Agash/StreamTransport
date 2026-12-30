@@ -15,6 +15,7 @@ internal sealed class IOSurfacePool : IDisposable
     {
         Format = format;
         Size = size;
+        Range = range;
         CVPixelBufferPoolSettings settings = new() { MinimumBufferCount = 3 };
         CVPixelBufferAttributes attributes = new()
         {
@@ -31,6 +32,9 @@ internal sealed class IOSurfacePool : IDisposable
 
     public VideoSize Size { get; }
 
+    /// <summary>The range the surfaces say their Y'CbCr is in, which VideoToolbox reads them by.</summary>
+    public ColorRange Range { get; }
+
     /// <summary>A surface, held once; release it when done.</summary>
     /// <returns>The surface.</returns>
     public PooledSurface Rent()
@@ -44,11 +48,15 @@ internal sealed class IOSurfacePool : IDisposable
 
     public void Dispose() => _pool.Dispose();
 
-    /// <summary>Whether this pool makes surfaces of a format and size.</summary>
+    /// <summary>Whether this pool makes surfaces of a format, size and range.</summary>
     /// <param name="format">The format.</param>
     /// <param name="size">The size.</param>
+    /// <param name="range">The range.</param>
     /// <returns>Whether it does.</returns>
-    public bool Makes(PixelFormat format, VideoSize size) => Format == format && Size == size;
+    public bool Makes(PixelFormat format, VideoSize size, ColorRange range = ColorRange.Limited) =>
+        Format == format
+        && Size == size
+        && (Range == ColorRange.Full) == (range == ColorRange.Full);
 
     private static CVPixelFormatType PixelFormatType(PixelFormat format, ColorRange range) =>
         format switch
@@ -59,57 +67,4 @@ internal sealed class IOSurfacePool : IDisposable
             PixelFormat.Bgra => CVPixelFormatType.CV32BGRA,
             _ => throw new ArgumentOutOfRangeException(nameof(format), format, null),
         };
-}
-
-/// <summary>
-/// A pooled IOSurface, counted: the processor holds it while it delivers the surface, and each kept
-/// frame holds it again. It returns to the pool when the last holder releases it.
-/// </summary>
-internal sealed class PooledSurface(CVPixelBuffer buffer, IOSurface.IOSurface surface)
-{
-    private int _holds = 1;
-
-    public IOSurface.IOSurface Surface { get; } = surface;
-
-    public nint Handle => Surface.Handle;
-
-    public void Hold() => Interlocked.Increment(ref _holds);
-
-    public void Release()
-    {
-        if (Interlocked.Decrement(ref _holds) == 0)
-        {
-            Surface.Dispose();
-            buffer.Dispose();
-        }
-    }
-}
-
-/// <summary>A frame on a pooled surface, kept by a consumer; the surface returns to its pool on release.</summary>
-internal sealed class IOSurfaceFrameLease : VideoFrameLease, IVideoFrameRetainer
-{
-    private readonly PooledSurface _surface;
-
-    public IOSurfaceFrameLease(in VideoFrame frame, PooledSurface surface)
-        : base(
-            frame.Storage,
-            frame.Format,
-            frame.Timestamp,
-            frame.Color,
-            frame.Orientation,
-            frame.Duration
-        )
-    {
-        _surface = surface;
-    }
-
-    protected override IVideoFrameRetainer KeepAgain => this;
-
-    public VideoFrameLease Retain(in VideoFrame frame)
-    {
-        _surface.Hold();
-        return new IOSurfaceFrameLease(in frame, _surface);
-    }
-
-    protected override void Release() => _surface.Release();
 }

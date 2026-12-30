@@ -7,7 +7,9 @@ cbuffer Parameters : register(b0)
     uint OutWidth;
     uint OutHeight;
     uint Unpack;        // 1: alpha comes from the right half's luma; 2: from the bottom half's
-    uint Padding;
+    uint SwapRedBlue;   // unused here: Direct3D writes either order as it is
+    uint2 Origin;       // where the picture starts in the source planes, in luma samples; even both ways
+    uint2 Padding;
     float4 LumaScale;   // x: offset subtracted from Y', y: scale after it, z: neutral chroma
     float4 RowR;        // R = dot(float3(Y, Cb, Cr), RowR.xyz) + RowR.w, on normalised Y, Cb, Cr
     float4 RowG;
@@ -26,8 +28,8 @@ RWTexture2D<float4> Output : register(u0);
 float2 ChromaRow(uint x, uint r, uint last)
 {
     uint c = x / 2;
-    float2 here = Chroma.Load(int4(c, r, 0, 0));
-    return (x & 1) == 0 ? here : (here + Chroma.Load(int4(min(c + 1, last), r, 0, 0))) * 0.5;
+    float2 here = Chroma.Load(int4(uint2(c, r) + Origin / 2, 0, 0));
+    return (x & 1) == 0 ? here : (here + Chroma.Load(int4(uint2(min(c + 1, last), r) + Origin / 2, 0, 0))) * 0.5;
 }
 
 [numthreads(8, 8, 1)]
@@ -39,7 +41,7 @@ void Main(uint3 id : SV_DispatchThreadID)
         return;
     }
 
-    float y = (Luma.Load(int4(p, 0, 0)) - LumaScale.x) * LumaScale.y;
+    float y = (Luma.Load(int4(p + Origin, 0, 0)) - LumaScale.x) * LumaScale.y;
     uint lastColumn = (OutWidth + 1) / 2 - 1;
     uint row = p.y / 2;
     uint other = (p.y & 1) == 0 ? max(row, 1u) - 1 : min(row + 1, (OutHeight + 1) / 2 - 1);
@@ -55,7 +57,7 @@ void Main(uint3 id : SV_DispatchThreadID)
     if (Unpack != 0)
     {
         int2 at = Unpack == 1 ? int2(p.x + OutWidth, p.y) : int2(p.x, p.y + OutHeight);
-        alpha = saturate((Luma.Load(int4(at, 0, 0)) - LumaScale.x) * LumaScale.y);
+        alpha = saturate((Luma.Load(int4(at + int2(Origin), 0, 0)) - LumaScale.x) * LumaScale.y);
     }
 
     Output[p] = float4(rgb, alpha);

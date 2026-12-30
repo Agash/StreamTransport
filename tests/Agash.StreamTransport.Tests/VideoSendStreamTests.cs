@@ -10,6 +10,8 @@ public sealed class VideoSendStreamTests
 {
     private static readonly VideoCodecFormat H264 = new(VideoCodecId.H264);
 
+    public TestContext TestContext { get; set; } = null!;
+
     [TestMethod]
     public async Task EncoderFailingBeforeItsFirstFrame_IsReplacedByTheNextBest()
     {
@@ -33,15 +35,140 @@ public sealed class VideoSendStreamTests
         Assert.IsGreaterThan(0, stream.FramesSent);
     }
 
-    public TestContext TestContext { get; set; } = null!;
+    // A processor drops a frame its consumer cannot take and carries on, so the failure reaches the stream
+    // some other way than by its call.
+    [TestMethod]
+    public async Task EncoderFailingBehindAProcessor_IsReplacedByTheNextBest()
+    {
+        Encoders broken = new(rank: 9, "broken", failsOnEncode: true, PixelFormat.Bgra);
+        Encoders working = new(rank: 1, "working", input: PixelFormat.Bgra);
+        TaskCompletionSource sent = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using VideoSendStream stream = new(
+            new GradientSource(TimeSpan.FromMilliseconds(10)),
+            new VideoSendSetup(H264, 1_000_000),
+            new MediaCodecRegistry([broken, working], [], [new Processors()], [], []),
+            new MediaSessionOptions(),
+            (in EncodedVideoFrame _, FrameSendTiming? _) => sent.TrySetResult(),
+            MediaClock.System,
+            new StreamTransportMetrics(meterFactory: null),
+            NullLogger.Instance
+        );
+        await sent.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.CancellationToken);
 
-    private sealed class Encoders(int rank, string name, bool failsOnEncode = false)
-        : IVideoEncoderFactory
+        Assert.AreEqual(1, broken.Created, "the broken encoder is not tried again");
+    }
+
+    // A source with several formats to offer gives the one asked for first, and only these keep the alpha
+    // that is packed beside the colour.
+    [TestMethod]
+    [DataRow(AlphaLayout.PackStacked, PixelFormat.Nv12)]
+    [DataRow(AlphaLayout.PackSideBySide, PixelFormat.Nv12)]
+    public async Task AlphaIsSent_SourceIsAskedOnlyForFormatsWithAlpha(
+        AlphaLayout alpha,
+        PixelFormat encoderInput
+    )
+    {
+        AskedSource source = new();
+        await using VideoSendStream stream = new(
+            source,
+            new VideoSendSetup(H264, 1_000_000, alpha),
+            new MediaCodecRegistry(
+                [new Encoders(rank: 1, "encoder", input: encoderInput)],
+                [],
+                [],
+                [],
+                []
+            ),
+            new MediaSessionOptions(),
+            static (in EncodedVideoFrame _, FrameSendTiming? _) => { },
+            MediaClock.System,
+            new StreamTransportMetrics(meterFactory: null),
+            NullLogger.Instance
+        );
+
+        Assert.IsNotNull(source.Asked);
+        Assert.IsNotEmpty(source.Asked.PixelFormats);
+        Assert.IsTrue(source.Asked.PixelFormats.All(static f => f.HasAlpha()));
+    }
+
+    [TestMethod]
+    public async Task NoEncoderLeft_StopsTrying()
+    {
+        Encoders broken = new(rank: 9, "broken", failsOnEncode: true);
+        await using VideoSendStream stream = new(
+            new GradientSource(TimeSpan.FromMilliseconds(10)),
+            new VideoSendSetup(H264, 1_000_000),
+            new MediaCodecRegistry([broken], [], [], [], []),
+            new MediaSessionOptions(),
+            static (in EncodedVideoFrame _, FrameSendTiming? _) => { },
+            MediaClock.System,
+            new StreamTransportMetrics(meterFactory: null),
+            NullLogger.Instance
+        );
+        using PeriodicTimer frames = new(TimeSpan.FromMilliseconds(10));
+        while (stream.FramesDropped < 5)
+        {
+            _ = await frames.WaitForNextTickAsync(TestContext.CancellationToken);
+        }
+
+        Assert.AreEqual(1, broken.Created);
+        Assert.AreEqual(0, stream.FramesSent);
+    }
+
+    private sealed class AskedSource : IVideoSource
+    {
+        public VideoConstraints? Asked { get; private set; }
+
+        public IDisposable Connect(IVideoFrameConsumer consumer, VideoConstraints constraints)
+        {
+            Asked = constraints;
+            return new CancellationTokenSource();
+        }
+    }
+
+    private sealed class Processors : IVideoProcessorFactory
+    {
+        public int Rank => 1;
+
+        public VideoProcessorInfo? QueryCapabilities(
+            VideoStreamDescription input,
+            VideoProcessing processing
+        ) => new("passing", false, input);
+
+        public IVideoProcessor Create(VideoStreamDescription input, VideoProcessing processing) =>
+            new Processor(new VideoProcessorInfo("passing", false, input));
+    }
+
+    private sealed class Processor(VideoProcessorInfo info) : IVideoProcessor
+    {
+        public VideoProcessorInfo Info => info;
+
+        public void Process(in VideoFrame frame, IVideoFrameConsumer consumer)
+        {
+            try
+            {
+                consumer.OnFrame(in frame);
+            }
+            catch (NotSupportedException)
+            {
+                // Deliberately ignored: this is how the platforms' processors treat their consumer.
+            }
+        }
+
+        public void Dispose() { }
+    }
+
+    private sealed class Encoders(
+        int rank,
+        string name,
+        bool failsOnEncode = false,
+        PixelFormat input = PixelFormat.I420
+    ) : IVideoEncoderFactory
     {
         private readonly VideoEncoderInfo _info = new(
             name,
             false,
-            VideoConstraints.Cpu(PixelFormat.I420),
+            VideoConstraints.Cpu(input),
             2,
             2,
             new VideoSize(4096, 4096),

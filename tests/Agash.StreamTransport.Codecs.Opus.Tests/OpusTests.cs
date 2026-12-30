@@ -8,6 +8,10 @@ public sealed class OpusTests
 {
     private static readonly AudioFormat Stereo = new(SampleFormat.F32, 48_000, 2);
 
+    private static readonly MediaTime Start = new(5_000_000_000);
+    private static readonly AudioCodecFormat Format = new(AudioCodecId.Opus);
+    private static readonly OpusAudioDecoderFactory Decoders = new();
+
     [TestMethod]
     public void Encode_TenMillisecondChunks_GivesTwentyMillisecondPacketsAtTheirCaptureTimes()
     {
@@ -158,9 +162,36 @@ public sealed class OpusTests
         Assert.IsGreaterThan(2.5, high / low, $"{high:F0} bytes before, {low:F0} after.");
     }
 
-    private static readonly MediaTime Start = new(5_000_000_000);
-    private static readonly AudioCodecFormat Format = new(AudioCodecId.Opus);
-    private static readonly OpusAudioDecoderFactory Decoders = new();
+    [TestMethod]
+    public void Factories_AnswerForOpusOnly()
+    {
+        OpusAudioEncoderFactory encoders = new();
+        AudioCodecFormat other = new(new AudioCodecId("G722"));
+
+        Assert.IsNotNull(encoders.QueryCapabilities(Format));
+        Assert.IsNull(encoders.QueryCapabilities(other));
+        Assert.IsNull(Decoders.QueryCapabilities(other));
+        Assert.IsTrue(encoders.QueryCapabilities(Format)!.Input.Accepts(Stereo));
+        Assert.IsFalse(
+            encoders
+                .QueryCapabilities(Format)!
+                .Input.Accepts(new AudioFormat(SampleFormat.F32, 44_100, 2))
+        );
+        Assert.ThrowsExactly<ArgumentException>(() => Decoders.Create(other));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() =>
+            encoders.Create(
+                new AudioEncoderConfiguration(
+                    Format,
+                    new AudioFormat(SampleFormat.F32, 44_100, 2),
+                    64_000
+                )
+            )
+        );
+    }
+
+    [TestMethod]
+    public void Decoder_RecoversThroughTheLossRecoveryContract() =>
+        Assert.IsInstanceOfType<IAudioLossRecovery>(Decoders.Create(Format));
 
     // Encoders come from the factory, as a pipeline makes them.
     private static IAudioEncoder Encoder(
@@ -203,10 +234,12 @@ public sealed class OpusTests
 
         byte[] bytes =
             format.SampleFormat == SampleFormat.F32
-                ? MemoryMarshal.AsBytes(values.AsSpan()).ToArray()
-                : MemoryMarshal
-                    .AsBytes(values.Select(static v => (short)(v * 32767)).ToArray().AsSpan())
-                    .ToArray();
+                ? unsafe(MemoryMarshal.AsBytes(values.AsSpan()).ToArray())
+                : unsafe(
+                    MemoryMarshal
+                        .AsBytes(values.Select(static v => (short)(v * 32767)).ToArray().AsSpan())
+                        .ToArray()
+                );
         MediaTime at = Start + new ClockRate(format.SampleRate).ToTimeSpan((long)chunk * samples);
         encoder.Encode(new AudioFrame(bytes, format, MediaTimestamp.Captured(at)), packets);
     }
@@ -230,7 +263,7 @@ public sealed class OpusTests
         public void OnFrame(in AudioFrame frame)
         {
             Assert.AreEqual(new AudioFormat(SampleFormat.F32, 48_000, 2), frame.Format);
-            Samples.AddRange(MemoryMarshal.Cast<byte, float>(frame.Samples).ToArray());
+            Samples.AddRange(frame.Floats.ToArray());
             FirstTimestamp ??= frame.Timestamp;
             LastTimestamp = frame.Timestamp;
         }
@@ -249,35 +282,4 @@ public sealed class OpusTests
             return (Math.Sqrt(left / count), Math.Sqrt(right / count));
         }
     }
-
-    [TestMethod]
-    public void Factories_AnswerForOpusOnly()
-    {
-        OpusAudioEncoderFactory encoders = new();
-        AudioCodecFormat other = new(new AudioCodecId("G722"));
-
-        Assert.IsNotNull(encoders.QueryCapabilities(Format));
-        Assert.IsNull(encoders.QueryCapabilities(other));
-        Assert.IsNull(Decoders.QueryCapabilities(other));
-        Assert.IsTrue(encoders.QueryCapabilities(Format)!.Input.Accepts(Stereo));
-        Assert.IsFalse(
-            encoders
-                .QueryCapabilities(Format)!
-                .Input.Accepts(new AudioFormat(SampleFormat.F32, 44_100, 2))
-        );
-        Assert.ThrowsExactly<ArgumentException>(() => Decoders.Create(other));
-        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() =>
-            encoders.Create(
-                new AudioEncoderConfiguration(
-                    Format,
-                    new AudioFormat(SampleFormat.F32, 44_100, 2),
-                    64_000
-                )
-            )
-        );
-    }
-
-    [TestMethod]
-    public void Decoder_RecoversThroughTheLossRecoveryContract() =>
-        Assert.IsInstanceOfType<IAudioLossRecovery>(Decoders.Create(Format));
 }

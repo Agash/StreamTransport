@@ -17,7 +17,7 @@ namespace Agash.StreamTransport.Adaptation;
 /// </remarks>
 public sealed partial class Pacer : IAsyncDisposable
 {
-    private readonly Func<PacedPacket, CancellationToken, ValueTask> _send;
+    private readonly Func<PacedPacket, CancellationToken, ValueTask<bool>> _send;
     private readonly TimeProvider _time;
     private readonly long _origin;
     private readonly ILogger _logger;
@@ -29,7 +29,10 @@ public sealed partial class Pacer : IAsyncDisposable
     private readonly Task _loop;
 
     /// <summary>A pacer sending through a callback.</summary>
-    /// <param name="send">Sends one packet; the pacer returns its buffer afterwards.</param>
+    /// <param name="send">
+    /// Sends one packet and returns whether it went out; one that did not costs no budget and is not counted.
+    /// The pacer returns its buffer afterwards.
+    /// </param>
     /// <param name="packetOverhead">
     /// Bytes each packet costs beyond its own length on the wire (for example UDP, IP and the SRTP tag),
     /// which the budget counts.
@@ -37,7 +40,7 @@ public sealed partial class Pacer : IAsyncDisposable
     /// <param name="timeProvider">The clock pacing runs on; the system's when null.</param>
     /// <param name="logger">Where failed sends are logged.</param>
     public Pacer(
-        Func<PacedPacket, CancellationToken, ValueTask> send,
+        Func<PacedPacket, CancellationToken, ValueTask<bool>> send,
         int packetOverhead = 0,
         TimeProvider? timeProvider = null,
         ILogger<Pacer>? logger = null
@@ -98,6 +101,20 @@ public sealed partial class Pacer : IAsyncDisposable
         }
     }
 
+    /// <summary>How long the oldest video packet has waited.</summary>
+    public TimeSpan VideoQueueDelay
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _queue.QueueDelay(TrafficClass.Video, Now);
+            }
+        }
+    }
+
+    private TimeSpan Now => _time.GetElapsedTime(_origin);
+
     /// <summary>Looks at the queue again now, after something that may let a waiting packet go.</summary>
     public void Wake() => _wake.Signal();
 
@@ -111,6 +128,32 @@ public sealed partial class Pacer : IAsyncDisposable
         }
 
         _wake.Signal();
+    }
+
+    /// <summary>
+    /// Drops the video that waits, with its retransmissions and repairs, so a keyframe queued next goes out
+    /// without them.
+    /// </summary>
+    /// <returns>How many packets were dropped.</returns>
+    public int DiscardVideo()
+    {
+        int dropped = 0;
+        lock (_gate)
+        {
+            foreach (
+                TrafficClass trafficClass in (ReadOnlySpan<TrafficClass>)
+                    [TrafficClass.Retransmission, TrafficClass.Video, TrafficClass.Repair]
+            )
+            {
+                foreach (PacedPacket packet in _queue.Take(trafficClass))
+                {
+                    ArrayPool<byte>.Shared.Return(packet.Buffer);
+                    dropped++;
+                }
+            }
+        }
+
+        return dropped;
     }
 
     /// <summary>
@@ -142,8 +185,6 @@ public sealed partial class Pacer : IAsyncDisposable
 
         _stop.Dispose();
     }
-
-    private TimeSpan Now => _time.GetElapsedTime(_origin);
 
     private async Task SendLoopAsync(CancellationToken cancellationToken)
     {
@@ -183,13 +224,20 @@ public sealed partial class Pacer : IAsyncDisposable
 
     private async ValueTask SendAsync(PacedPacket packet, CancellationToken cancellationToken)
     {
-        // Counted as it is handed over, so whatever sees the packet sent sees it counted; a send that
-        // fails takes it back.
+        // Counted as it is handed over, so whatever sees the packet sent sees it counted; one that does not
+        // go out is taken back, or repairs that were never sent would shrink the video's share.
         int bytes = packet.Length + _queue.PacketOverhead;
         _ = Interlocked.Add(ref _sentBytes[(int)packet.Class], bytes);
         try
         {
-            await _send(packet, cancellationToken).ConfigureAwait(false);
+            if (!await _send(packet, cancellationToken).ConfigureAwait(false))
+            {
+                _ = Interlocked.Add(ref _sentBytes[(int)packet.Class], -bytes);
+                lock (_gate)
+                {
+                    _queue.Refund(packet);
+                }
+            }
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {

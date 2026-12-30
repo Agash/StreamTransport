@@ -8,6 +8,8 @@ namespace Agash.StreamTransport.Tests;
 [TestClass]
 public sealed class StunBindingServerTests
 {
+    public TestContext TestContext { get; set; } = null!;
+
     [TestMethod]
     [DataRow("::1")]
     [DataRow("127.0.0.1")]
@@ -80,6 +82,4 @@ public sealed class StunBindingServerTests
         );
         Assert.AreEqual(0x7F01, (types[0] << 8) | types[1]);
     }
-
-    public TestContext TestContext { get; set; } = null!;
 }

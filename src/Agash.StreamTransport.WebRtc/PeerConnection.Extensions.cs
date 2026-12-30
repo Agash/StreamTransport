@@ -13,52 +13,23 @@ namespace Agash.StreamTransport.WebRtc;
 /// </summary>
 public sealed partial class PeerConnection
 {
+    // RFC 6464 section 4: this endpoint runs no voice activity detector, so it says the V bit is unused.
+    private const string NoVoiceActivity = "vad=off";
+
+    // An encrypted form's identifier is its plain one's plus this: the same in every section, as BUNDLE requires
+    // (RFC 8843 section 9.1), clear of the plain ones 1 to 7 and still in the one-byte range.
+    private const int EncryptedIdOffset = 7;
     private RtpExtensionMap _extensions = RtpExtensionMap.None;
     private bool _sendCryptex;
 
     /// <summary>The header extensions the two sides agreed, empty before negotiation completes.</summary>
     public RtpExtensionMap NegotiatedExtensions => Volatile.Read(ref _extensions);
 
-    // RFC 6464 section 4: this endpoint runs no voice activity detector, so it says the V bit is unused.
-    private const string NoVoiceActivity = "vad=off";
-
-    // What an offer maps for a section: capture times for both kinds (lip sync), the transport-wide
-    // sequence number transport feedback needs and the MID every bundled section maps (RFC 9143 section
-    // 9.1); for audio the audio level (RFC 8834 section 5.2.2), and for video the orientation (section
-    // 5.2.5), the per-frame timing and the playout delay the sender asks for.
-    private ImmutableArray<SdpExtension> OfferedExtensions(SdpMediaKind kind)
-    {
-        ImmutableArray<SdpExtension> plain = PlainExtensions(kind);
-        if (!_options.EncryptHeaderExtensions)
-        {
-            return plain;
-        }
-
-        // RFC 6904 section 4: the encrypted forms of the extensions that tell about the media, under
-        // identifiers of their own beside the plain ones; the answer keeps one of each.
-        int next = EncryptedIdBase;
-        ImmutableArray<SdpExtension>.Builder offered = ImmutableArray.CreateBuilder<SdpExtension>(
-            plain.Length * 2
-        );
-        offered.AddRange(plain);
-        foreach (SdpExtension extension in plain)
-        {
-            if (
-                extension.Uri
-                is RtpExtensionUris.AudioLevel
-                    or RtpExtensionUris.AbsoluteCaptureTime
-                    or RtpExtensionUris.VideoTiming
-            )
-            {
-                offered.Add(Encrypt(extension, next++));
-            }
-        }
-
-        return offered.DrainToImmutable();
-    }
-
-    // Encrypted forms take identifiers after the plain ones, still in the one-byte range.
-    private const int EncryptedIdBase = 8;
+    /// <summary>
+    /// Whether the peer sets the audio level's V bit: its mapping does not say <c>vad=off</c>, the default
+    /// being on (RFC 6464 section 4). False before a description arrives.
+    /// </summary>
+    internal bool PeerSignalsVoiceActivity { get; private set; }
 
     private static SdpExtension Encrypt(SdpExtension extension, int id) =>
         new(
@@ -94,11 +65,50 @@ public sealed partial class PeerConnection
             ];
     }
 
-    /// <summary>
-    /// Whether the peer sets the audio level's V bit: its mapping does not say <c>vad=off</c>, the default
-    /// being on (RFC 6464 section 4). False before a description arrives.
-    /// </summary>
-    internal bool PeerSignalsVoiceActivity { get; private set; }
+    // Transport feedback is answered only where the offer did not also offer RFC 8888, which is preferred.
+    private static bool AnswersTransportFeedback(SdpMediaDescription offer) =>
+        offer.TransportWideFeedback && !offer.CongestionControlFeedback;
+
+    [LoggerMessage(
+        EventId = 1193,
+        Level = LogLevel.Warning,
+        Message = "The offer maps header extension id {Id} to more than one extension; {Uri} is not used (RFC 8285 section 5)"
+    )]
+    private static partial void LogConflictingExtension(ILogger logger, int id, string uri);
+
+    // What an offer maps for a section: capture times for both kinds (lip sync), the transport-wide
+    // sequence number transport feedback needs and the MID every bundled section maps (RFC 9143 section
+    // 9.1); for audio the audio level (RFC 8834 section 5.2.2), and for video the orientation (section
+    // 5.2.5), the per-frame timing and the playout delay the sender asks for.
+    private ImmutableArray<SdpExtension> OfferedExtensions(SdpMediaKind kind)
+    {
+        ImmutableArray<SdpExtension> plain = PlainExtensions(kind);
+        if (!_options.EncryptHeaderExtensions)
+        {
+            return plain;
+        }
+
+        // RFC 6904 section 4: the encrypted forms of the extensions that tell about the media, under
+        // identifiers of their own beside the plain ones; the answer keeps one of each.
+        ImmutableArray<SdpExtension>.Builder offered = ImmutableArray.CreateBuilder<SdpExtension>(
+            plain.Length * 2
+        );
+        offered.AddRange(plain);
+        foreach (SdpExtension extension in plain)
+        {
+            if (
+                extension.Uri
+                is RtpExtensionUris.AudioLevel
+                    or RtpExtensionUris.AbsoluteCaptureTime
+                    or RtpExtensionUris.VideoTiming
+            )
+            {
+                offered.Add(Encrypt(extension, extension.Id + EncryptedIdOffset));
+            }
+        }
+
+        return offered.DrainToImmutable();
+    }
 
     // RFC 9335 section 4: Cryptex goes out only when the peer receives it in every RTP section, which BUNDLE
     // requires of it anyway; packets this side reads carry their own marking.
@@ -136,10 +146,6 @@ public sealed partial class PeerConnection
                 )
             )
         );
-
-    // Transport feedback is answered only where the offer did not also offer RFC 8888, which is preferred.
-    private static bool AnswersTransportFeedback(SdpMediaDescription offer) =>
-        offer.TransportWideFeedback && !offer.CongestionControlFeedback;
 
     // The answer's mappings: each offered extension this endpoint offers for the kind too, under the
     // offerer's identifier, with the direction mirrored (RFC 8285 section 7). An extension offered both in
@@ -218,13 +224,6 @@ public sealed partial class PeerConnection
 
         return answered.DrainToImmutable();
     }
-
-    [LoggerMessage(
-        EventId = 1193,
-        Level = LogLevel.Warning,
-        Message = "The offer maps header extension id {Id} to more than one extension; {Uri} is not used (RFC 8285 section 5)"
-    )]
-    private static partial void LogConflictingExtension(ILogger logger, int id, string uri);
 
     // The agreed map: the extensions the answer kept, across every section it accepted.
     private void AgreeExtensions(SdpDescription answer)

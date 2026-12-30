@@ -45,14 +45,6 @@ public sealed class MobilityEngine : IDisposable
         return registration;
     }
 
-    private void OnNetworksChanged(ImmutableArray<NetworkPathInfo> paths)
-    {
-        foreach (Registration registration in _recoverers.Keys)
-        {
-            registration.InvokeSafely();
-        }
-    }
-
     /// <inheritdoc/>
     public void Dispose()
     {
@@ -66,6 +58,14 @@ public sealed class MobilityEngine : IDisposable
         }
 
         _recoverers.Clear();
+    }
+
+    private void OnNetworksChanged(ImmutableArray<NetworkPathInfo> paths)
+    {
+        foreach (Registration registration in _recoverers.Keys)
+        {
+            registration.InvokeSafely();
+        }
     }
 
     private sealed class Registration(MobilityEngine owner, Action callback) : IDisposable

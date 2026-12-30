@@ -112,7 +112,7 @@ public sealed partial class CoreAudioSink : IAudioSink, IDisposable
             );
         }
 
-        _ring.Write(MemoryMarshal.Cast<byte, float>(frame.Samples));
+        _ring.Write(frame.Floats);
     }
 
     /// <summary>Stops playing and releases the device.</summary>
@@ -170,12 +170,20 @@ public sealed partial class CoreAudioSink : IAudioSink, IDisposable
     // The render thread's pull: queued audio first, then silence, split into the left and right
     // buffers. It must not block or allocate, so it reads the AudioBufferList itself: a buffer count,
     // then pointer-aligned buffers.
-    private unsafe int Render(nint isSilence, nint timestamp, uint frameCount, nint bufferList)
+    private int Render(nint isSilence, nint timestamp, uint frameCount, nint bufferList)
     {
-        uint count = *(uint*)bufferList;
-        var buffers = (ChannelBuffer*)(bufferList + sizeof(nint));
-        float* left = (float*)buffers[0].Data;
-        float* right = count > 1 ? (float*)buffers[1].Data : left;
+        Span<float> left;
+        Span<float> right;
+
+        // SAFETY: Core Audio's list and the buffers in it are its own, each of frameCount samples, for this call.
+        unsafe
+        {
+            uint count = *(uint*)bufferList;
+            var buffers = (ChannelBuffer*)(bufferList + sizeof(nint));
+            left = new Span<float>(buffers[0].Data, (int)frameCount);
+            right = count > 1 ? new Span<float>(buffers[1].Data, (int)frameCount) : left;
+        }
+
         bool heard = false;
         for (int done = 0; done < frameCount; )
         {
@@ -193,17 +201,13 @@ public sealed partial class CoreAudioSink : IAudioSink, IDisposable
             done += frames;
         }
 
-        *(byte*)isSilence = heard ? (byte)0 : (byte)1;
-        return 0;
-    }
+        // SAFETY: Core Audio's flag, a byte, for this call.
+        unsafe
+        {
+            *(byte*)isSilence = heard ? (byte)0 : (byte)1;
+        }
 
-    // A Core Audio AudioBuffer: one channel's samples here.
-    [StructLayout(LayoutKind.Sequential)]
-    private unsafe struct ChannelBuffer
-    {
-        public uint NumberChannels;
-        public uint DataByteSize;
-        public void* Data;
+        return 0;
     }
 
     [LoggerMessage(2410, LogLevel.Information, "Playing audio, {Latency} to the speaker.")]
@@ -215,4 +219,13 @@ public sealed partial class CoreAudioSink : IAudioSink, IDisposable
         "The output device changed and playing did not start again on the new one."
     )]
     private partial void LogRestartFailed(Exception exception);
+
+    // A Core Audio AudioBuffer: one channel's samples here.
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ChannelBuffer
+    {
+        public uint NumberChannels;
+        public uint DataByteSize;
+        public void* Data;
+    }
 }

@@ -135,9 +135,6 @@ public sealed class PlayoutSchedulerTests
         Assert.IsLessThan(high, timeline.CurrentDelay.TotalMilliseconds);
     }
 
-    private static PlayoutTimeline Adaptive() =>
-        new(TimeSpan.Zero, TimeSpan.FromMilliseconds(500), TimeSpan.FromMilliseconds(20));
-
     [TestMethod]
     public async Task Scheduler_ReleasesInCaptureOrderWhenDue()
     {
@@ -352,6 +349,9 @@ public sealed class PlayoutSchedulerTests
         Assert.AreEqual(3_999_758_400UL, ntp.Value >> 32, "seconds since 1900");
         Assert.AreEqual(250_000_000, ntp.Nanoseconds % 1_000_000_000, 1);
     }
+
+    private static PlayoutTimeline Adaptive() =>
+        new(TimeSpan.Zero, TimeSpan.FromMilliseconds(500), TimeSpan.FromMilliseconds(20));
 
     private static NtpTime Sender(long milliseconds) =>
         NtpTime.FromNanoseconds(milliseconds * 1_000_000);

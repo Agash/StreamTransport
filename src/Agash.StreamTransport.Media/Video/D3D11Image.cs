@@ -1,0 +1,38 @@
+namespace Agash.StreamTransport.Media;
+
+/// <summary>A Direct3D 11 texture (Windows).</summary>
+public readonly record struct D3D11Image
+{
+    /// <summary>A Direct3D 11 texture.</summary>
+    /// <param name="texture">The ID3D11Texture2D, borrowed.</param>
+    /// <param name="subresource">The array slice or subresource the frame is in.</param>
+    /// <param name="adapter">The adapter the texture lives on.</param>
+    /// <param name="sync">How to wait for the producer.</param>
+    /// <safety>
+    /// <paramref name="texture"/> is an ID3D11Texture2D, alive as long as the frame that carries it.
+    /// </safety>
+    public unsafe D3D11Image(
+        nint texture,
+        int subresource,
+        GpuIdentity adapter,
+        D3D11Sync sync = default
+    )
+    {
+        Texture = texture;
+        Subresource = subresource;
+        Adapter = adapter;
+        Sync = sync;
+    }
+
+    /// <summary>The ID3D11Texture2D, borrowed.</summary>
+    public nint Texture { get; }
+
+    /// <summary>The array slice or subresource the frame is in.</summary>
+    public int Subresource { get; }
+
+    /// <summary>The adapter the texture lives on.</summary>
+    public GpuIdentity Adapter { get; }
+
+    /// <summary>How to wait for the producer.</summary>
+    public D3D11Sync Sync { get; }
+}

@@ -1,38 +1,10 @@
 using System.Buffers.Binary;
 using System.Collections.Immutable;
+using System.Globalization;
 using Agash.StreamTransport.WebRtc.Sdp;
+using Agash.StreamTransport.WebRtc.Transport;
 
 namespace Agash.StreamTransport.WebRtc.Rtp;
-
-/// <summary>A source RTP packet a FEC repair packet protects: the recovery-relevant header fields + the bytes after the fixed 12-byte header.</summary>
-/// <param name="SequenceNumber">RTP sequence number.</param>
-/// <param name="HeaderBits">The P, X and CC fields: the low six bits of the RTP header's first octet.</param>
-/// <param name="MarkerAndPayloadType">The RTP header's second octet: the marker bit and the payload type.</param>
-/// <param name="Timestamp">RTP timestamp.</param>
-/// <param name="BodyAfterHeader">Everything after the fixed 12-byte RTP header (CSRC/extensions/payload).</param>
-public readonly record struct FecSourcePacket(
-    ushort SequenceNumber,
-    byte HeaderBits,
-    byte MarkerAndPayloadType,
-    uint Timestamp,
-    ReadOnlyMemory<byte> BodyAfterHeader
-);
-
-/// <summary>A FlexFEC-recovered source packet.</summary>
-/// <param name="SequenceNumber">Recovered RTP sequence number (SN base + mask position).</param>
-/// <param name="HeaderBits">Recovered P, X and CC fields.</param>
-/// <param name="MarkerAndPayloadType">Recovered marker bit and payload type, as the RTP header's second octet.</param>
-/// <param name="Timestamp">Recovered RTP timestamp.</param>
-/// <param name="BodyLength">
-/// The length of the recovered bytes after the fixed 12-byte RTP header, written where the caller asked.
-/// </param>
-public readonly record struct FecRecoveredPacket(
-    ushort SequenceNumber,
-    byte HeaderBits,
-    byte MarkerAndPayloadType,
-    uint Timestamp,
-    int BodyLength
-);
 
 /// <summary>
 /// FlexFEC (RFC 8627) over a single source SSRC with the flexible mask (R=0, F=0): a repair packet
@@ -79,6 +51,24 @@ public static class FlexFec
     public static bool IsFlexFec(SdpCodec codec) =>
         string.Equals(codec.EncodingName, EncodingName, StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>The repair window a side agreed to: its <c>repair-window</c>, and never more than the one offered here.</summary>
+    /// <param name="codec">The codec as that side described it.</param>
+    /// <returns>The longest time from the oldest packet a repair protects to the repair.</returns>
+    public static TimeSpan RepairWindow(SdpCodec codec) =>
+        TimeSpan.FromMicroseconds(
+            FormatParameters
+                .Parse(codec.FormatParameters)
+                .TryGetValue("repair-window", out string? value)
+            && long.TryParse(
+                value,
+                NumberStyles.None,
+                CultureInfo.InvariantCulture,
+                out long micros
+            )
+                ? Math.Min(micros, RepairWindowMicros)
+                : RepairWindowMicros
+        );
+
     /// <summary>The FlexFEC codec for a video section.</summary>
     /// <param name="payloadType">Its payload type.</param>
     /// <param name="clockRate">The protected stream's clock rate, as RFC 8627 recommends.</param>
@@ -105,12 +95,133 @@ public static class FlexFec
             _ => FixedHeaderLength + 14,
         };
 
+    /// <summary>
+    /// Writes a repair RTP packet: the RTP header with the protected SSRC as its one CSRC, then the FEC
+    /// header and parity (RFC 8627 section 4.2.1).
+    /// </summary>
+    /// <param name="destination">Where it goes: at least 16 octets more than <paramref name="repair"/>.</param>
+    /// <param name="payloadType">The negotiated FlexFEC payload type.</param>
+    /// <param name="sequenceNumber">The repair stream's next sequence number.</param>
+    /// <param name="timestamp">The repair's send time on the protected stream's clock.</param>
+    /// <param name="fecSsrc">The repair stream's SSRC.</param>
+    /// <param name="protectedSsrc">The protected media's SSRC.</param>
+    /// <param name="repair">The FEC header and parity.</param>
+    /// <returns>The packet's length.</returns>
+    public static int WriteRepairPacket(
+        Span<byte> destination,
+        byte payloadType,
+        ushort sequenceNumber,
+        uint timestamp,
+        uint fecSsrc,
+        uint protectedSsrc,
+        ReadOnlySpan<byte> repair
+    )
+    {
+        destination[0] = 0x80 | 1; // Version 2, one CSRC.
+        destination[1] = (byte)(payloadType & 0x7F); // The marker is unused and 0.
+        BinaryPrimitives.WriteUInt16BigEndian(destination[2..], sequenceNumber);
+        BinaryPrimitives.WriteUInt32BigEndian(destination[4..], timestamp);
+        BinaryPrimitives.WriteUInt32BigEndian(destination[8..], fecSsrc);
+        BinaryPrimitives.WriteUInt32BigEndian(destination[12..], protectedSsrc);
+        repair.CopyTo(destination[(RtpPacket.FixedHeaderLength + CsrcLength)..]);
+        return RtpPacket.FixedHeaderLength + CsrcLength + repair.Length;
+    }
+
+    /// <summary>
+    /// Recovers the one lost packet a repair protects, writing the bytes after its fixed header into
+    /// <paramref name="body"/>, typically right after the 12 bytes where the caller rebuilds the header, so
+    /// the packet is whole without a copy. <paramref name="lookup"/> returns a protected packet by sequence
+    /// number, or null if it was lost. False when none is missing, or two or more are, which one repair
+    /// cannot recover, or the body does not fit.
+    /// </summary>
+    /// <param name="fecBody">The repair packet's payload.</param>
+    /// <param name="lookup">The protected packets received.</param>
+    /// <param name="body">Where the recovered bytes after the fixed header go.</param>
+    /// <param name="recovered">The recovered packet's header fields and body length.</param>
+    /// <returns>Whether a packet was recovered.</returns>
+    public static bool TryRecover(
+        ReadOnlySpan<byte> fecBody,
+        Func<ushort, FecSourcePacket?> lookup,
+        Span<byte> body,
+        out FecRecoveredPacket recovered
+    )
+    {
+        ArgumentNullException.ThrowIfNull(lookup);
+        recovered = default;
+        if (!TryReadHeader(fecBody, out RepairHeader header))
+        {
+            return false;
+        }
+
+        // First which one is missing, so a repair with nothing to recover costs no parity work.
+        ushort? missing = null;
+        for (UInt128 rest = header.Mask; rest != 0; rest = WithoutFirst(rest))
+        {
+            ushort sequence = (ushort)(header.SequenceBase + (int)UInt128.LeadingZeroCount(rest));
+            if (lookup(sequence) is not null)
+            {
+                continue;
+            }
+
+            if (missing is not null)
+            {
+                return false;
+            }
+
+            missing = sequence;
+        }
+
+        if (missing is not { } recoveredSequence)
+        {
+            return false;
+        }
+
+        byte headerBits = header.HeaderBits;
+        byte second = header.MarkerAndPayloadType;
+        uint timestamp = header.Timestamp;
+        ushort length = header.Length;
+        ReadOnlySpan<byte> parity = fecBody[header.HeaderLength..];
+        for (UInt128 rest = header.Mask; rest != 0; rest = WithoutFirst(rest))
+        {
+            ushort sequence = (ushort)(header.SequenceBase + (int)UInt128.LeadingZeroCount(rest));
+            if (sequence != recoveredSequence && lookup(sequence) is { } s)
+            {
+                headerBits ^= s.HeaderBits;
+                second ^= s.MarkerAndPayloadType;
+                timestamp ^= s.Timestamp;
+                length ^= (ushort)s.BodyAfterHeader.Length;
+            }
+        }
+
+        if (length > parity.Length || length > body.Length)
+        {
+            return false; // Inconsistent with what was received, or no room.
+        }
+
+        Span<byte> recoveredBody = body[..length];
+        parity[..length].CopyTo(recoveredBody);
+        for (UInt128 rest = header.Mask; rest != 0; rest = WithoutFirst(rest))
+        {
+            ushort sequence = (ushort)(header.SequenceBase + (int)UInt128.LeadingZeroCount(rest));
+            if (sequence != recoveredSequence && lookup(sequence) is { } s)
+            {
+                ReadOnlySpan<byte> other = s.BodyAfterHeader.Span;
+                Parity.Xor(recoveredBody, other[..Math.Min(length, other.Length)]);
+            }
+        }
+
+        recovered = new FecRecoveredPacket(
+            recoveredSequence,
+            (byte)(headerBits & 0x3F),
+            second,
+            timestamp,
+            length
+        );
+        return true;
+    }
+
     /// <summary>The mask bit for the packet <paramref name="offset"/> past the base; bit 0 is the most significant.</summary>
     internal static UInt128 MaskBit(int offset) => UInt128.One << (127 - offset);
-
-    // The mask with its first protected packet, the most significant bit set, cleared.
-    private static UInt128 WithoutFirst(UInt128 mask) =>
-        mask ^ MaskBit((int)UInt128.LeadingZeroCount(mask));
 
     /// <summary>
     /// Writes the FEC header for a repair protecting the packets in <paramref name="mask"/>, ending at the end of
@@ -163,38 +274,6 @@ public static class FlexFec
                 (ulong)(mask >> 18)
             );
         }
-    }
-
-    /// <summary>
-    /// Writes a repair RTP packet: the RTP header with the protected SSRC as its one CSRC, then the FEC
-    /// header and parity (RFC 8627 section 4.2.1).
-    /// </summary>
-    /// <param name="destination">Where it goes: at least 16 octets more than <paramref name="repair"/>.</param>
-    /// <param name="payloadType">The negotiated FlexFEC payload type.</param>
-    /// <param name="sequenceNumber">The repair stream's next sequence number.</param>
-    /// <param name="timestamp">The repair's send time on the protected stream's clock.</param>
-    /// <param name="fecSsrc">The repair stream's SSRC.</param>
-    /// <param name="protectedSsrc">The protected media's SSRC.</param>
-    /// <param name="repair">The FEC header and parity.</param>
-    /// <returns>The packet's length.</returns>
-    public static int WriteRepairPacket(
-        Span<byte> destination,
-        byte payloadType,
-        ushort sequenceNumber,
-        uint timestamp,
-        uint fecSsrc,
-        uint protectedSsrc,
-        ReadOnlySpan<byte> repair
-    )
-    {
-        destination[0] = 0x80 | 1; // Version 2, one CSRC.
-        destination[1] = (byte)(payloadType & 0x7F); // The marker is unused and 0.
-        BinaryPrimitives.WriteUInt16BigEndian(destination[2..], sequenceNumber);
-        BinaryPrimitives.WriteUInt32BigEndian(destination[4..], timestamp);
-        BinaryPrimitives.WriteUInt32BigEndian(destination[8..], fecSsrc);
-        BinaryPrimitives.WriteUInt32BigEndian(destination[12..], protectedSsrc);
-        repair.CopyTo(destination[(RtpPacket.FixedHeaderLength + CsrcLength)..]);
-        return RtpPacket.FixedHeaderLength + CsrcLength + repair.Length;
     }
 
     /// <summary>
@@ -309,114 +388,7 @@ public static class FlexFec
         return true;
     }
 
-    /// <summary>
-    /// Recovers the one lost packet a repair protects, writing the bytes after its fixed header into
-    /// <paramref name="body"/>, typically right after the 12 bytes where the caller rebuilds the header, so
-    /// the packet is whole without a copy. <paramref name="lookup"/> returns a protected packet by sequence
-    /// number, or null if it was lost. False when none is missing, or two or more are, which one repair
-    /// cannot recover, or the body does not fit.
-    /// </summary>
-    /// <param name="fecBody">The repair packet's payload.</param>
-    /// <param name="lookup">The protected packets received.</param>
-    /// <param name="body">Where the recovered bytes after the fixed header go.</param>
-    /// <param name="recovered">The recovered packet's header fields and body length.</param>
-    /// <returns>Whether a packet was recovered.</returns>
-    public static bool TryRecover(
-        ReadOnlySpan<byte> fecBody,
-        Func<ushort, FecSourcePacket?> lookup,
-        Span<byte> body,
-        out FecRecoveredPacket recovered
-    )
-    {
-        ArgumentNullException.ThrowIfNull(lookup);
-        recovered = default;
-        if (!TryReadHeader(fecBody, out RepairHeader header))
-        {
-            return false;
-        }
-
-        // First which one is missing, so a repair with nothing to recover costs no parity work.
-        ushort? missing = null;
-        for (UInt128 rest = header.Mask; rest != 0; rest = WithoutFirst(rest))
-        {
-            ushort sequence = (ushort)(header.SequenceBase + (int)UInt128.LeadingZeroCount(rest));
-            if (lookup(sequence) is not null)
-            {
-                continue;
-            }
-
-            if (missing is not null)
-            {
-                return false;
-            }
-
-            missing = sequence;
-        }
-
-        if (missing is not { } recoveredSequence)
-        {
-            return false;
-        }
-
-        byte headerBits = header.HeaderBits;
-        byte second = header.MarkerAndPayloadType;
-        uint timestamp = header.Timestamp;
-        ushort length = header.Length;
-        ReadOnlySpan<byte> parity = fecBody[header.HeaderLength..];
-        for (UInt128 rest = header.Mask; rest != 0; rest = WithoutFirst(rest))
-        {
-            ushort sequence = (ushort)(header.SequenceBase + (int)UInt128.LeadingZeroCount(rest));
-            if (sequence != recoveredSequence && lookup(sequence) is { } s)
-            {
-                headerBits ^= s.HeaderBits;
-                second ^= s.MarkerAndPayloadType;
-                timestamp ^= s.Timestamp;
-                length ^= (ushort)s.BodyAfterHeader.Length;
-            }
-        }
-
-        if (length > parity.Length || length > body.Length)
-        {
-            return false; // Inconsistent with what was received, or no room.
-        }
-
-        Span<byte> recoveredBody = body[..length];
-        parity[..length].CopyTo(recoveredBody);
-        for (UInt128 rest = header.Mask; rest != 0; rest = WithoutFirst(rest))
-        {
-            ushort sequence = (ushort)(header.SequenceBase + (int)UInt128.LeadingZeroCount(rest));
-            if (sequence != recoveredSequence && lookup(sequence) is { } s)
-            {
-                ReadOnlySpan<byte> other = s.BodyAfterHeader.Span;
-                Parity.Xor(recoveredBody, other[..Math.Min(length, other.Length)]);
-            }
-        }
-
-        recovered = new FecRecoveredPacket(
-            recoveredSequence,
-            (byte)(headerBits & 0x3F),
-            second,
-            timestamp,
-            length
-        );
-        return true;
-    }
+    // The mask with its first protected packet, the most significant bit set, cleared.
+    private static UInt128 WithoutFirst(UInt128 mask) =>
+        mask ^ MaskBit((int)UInt128.LeadingZeroCount(mask));
 }
-
-/// <summary>A repair's FEC header, read.</summary>
-/// <param name="HeaderBits">P, X and CC recovery.</param>
-/// <param name="MarkerAndPayloadType">M and PT recovery.</param>
-/// <param name="Length">Length recovery.</param>
-/// <param name="Timestamp">TS recovery.</param>
-/// <param name="SequenceBase">The lowest protected sequence number.</param>
-/// <param name="Mask">The protected offsets, bit 127 for offset 0.</param>
-/// <param name="HeaderLength">Where the parity starts.</param>
-internal readonly record struct RepairHeader(
-    byte HeaderBits,
-    byte MarkerAndPayloadType,
-    ushort Length,
-    uint Timestamp,
-    ushort SequenceBase,
-    UInt128 Mask,
-    int HeaderLength
-);

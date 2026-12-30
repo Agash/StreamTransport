@@ -293,12 +293,6 @@ public sealed class IceAgentTests
         await ReadTaggedAsync(agents.ReceivedByA, 3);
     }
 
-    // Reads until the datagram carrying the tag arrives.
-    private static async Task ReadTaggedAsync(ChannelReader<byte[]> reader, byte tag)
-    {
-        while ((await reader.ReadAsync().AsTask().WaitAsync(Patience))[1] != tag) { }
-    }
-
     [TestMethod]
     public async Task Send_BeforeAPairIsSelected_IsDropped()
     {
@@ -311,6 +305,12 @@ public sealed class IceAgentTests
         await agent.SendAsync(new byte[] { 0x10 });
         Assert.IsNull(agent.SelectedPath);
         Assert.AreEqual(IceConnectionState.New, agent.State);
+    }
+
+    // Reads until the datagram carrying the tag arrives.
+    private static async Task ReadTaggedAsync(ChannelReader<byte[]> reader, byte tag)
+    {
+        while ((await reader.ReadAsync().AsTask().WaitAsync(Patience))[1] != tag) { }
     }
 
     // A controlling agent A and a controlled agent B trickling to each other, recording what they report.

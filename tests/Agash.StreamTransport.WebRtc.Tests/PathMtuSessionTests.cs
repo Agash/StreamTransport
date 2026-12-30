@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Net;
 using Agash.StreamTransport.Adaptation;
 using Agash.StreamTransport.WebRtc.Rtp;
@@ -102,11 +103,166 @@ public sealed class PathMtuSessionTests
         Assert.IsLessThanOrEqualTo(1250, session.Sender.MaximumDatagramSize);
     }
 
+    // Retransmissions and probes share the RTX stream and wait in different queues. RFC 4588 section 4
+    // has each sequence number one higher than that of the packet sent before it, whichever goes first.
+    [TestMethod]
+    [Timeout(60_000)]
+    public async Task ProbesAndRetransmissions_AreNumberedInTheOrderTheyLeave()
+    {
+        List<ushort> sent = [];
+        int video = 0;
+        await using Session session = await Session.ConnectAsync(
+            data =>
+            {
+                if (data.Length < 12 || data[0] >> 6 != 2)
+                {
+                    return false;
+                }
+
+                uint ssrc = BinaryPrimitives.ReadUInt32BigEndian(data[8..]);
+                if (ssrc == Session.RtxSsrc)
+                {
+                    lock (sent)
+                    {
+                        sent.Add(BinaryPrimitives.ReadUInt16BigEndian(data[2..]));
+                    }
+                }
+
+                // Every fifth video packet is lost and asked for again; larger probes are lost, so more follow.
+                return data.Length > 1250
+                    || (ssrc == Session.VideoSsrc && Interlocked.Increment(ref video) % 5 == 0);
+            },
+            controller: new StoppingController()
+        );
+
+        await session.SendForAsync(TimeSpan.FromSeconds(4), TestContext.CancellationToken);
+
+        ushort[] numbers;
+        lock (sent)
+        {
+            numbers = [.. sent];
+        }
+
+        Assert.IsGreaterThan(20, numbers.Length);
+        for (int i = 1; i < numbers.Length; i++)
+        {
+            Assert.AreEqual((ushort)(numbers[i - 1] + 1), numbers[i], $"packet {i}");
+        }
+    }
+
+    // Repairs of packets made for the larger path cannot go out any more. Counted as sent, they would take
+    // the video's share of the rate for as long as they are asked for.
+    [TestMethod]
+    [Timeout(60_000)]
+    public async Task PathShrinks_RepairsTooLargeForIt_AreNotCountedAsSent()
+    {
+        int limit = 1452;
+        await using Session session = await Session.ConnectAsync(() => Volatile.Read(ref limit));
+        await session.SendUntilAsync(
+            () => session.Sender.MaximumDatagramSize >= 1400,
+            TestContext.CancellationToken
+        );
+        Volatile.Write(ref limit, 1250);
+        await session.SendUntilAsync(
+            () => session.Sender.MaximumDatagramSize <= 1250,
+            TestContext.CancellationToken
+        );
+
+        await session.SendForAsync(TimeSpan.FromSeconds(2), TestContext.CancellationToken);
+
+        Assert.IsLessThanOrEqualTo(
+            (session.Sender.CurrentLossStats.RtxPacketsSent + 1) * 1500,
+            session.Sender.SentBytes(TrafficClass.Retransmission)
+        );
+    }
+
+    // RFC 3550 section 5.1: the number increments by one for each packet sent, so video dropped before it
+    // was sent leaves no gap, which would count as loss.
+    [TestMethod]
+    [Timeout(60_000)]
+    public async Task DiscardedVideo_LeavesNoGapInTheNumbers()
+    {
+        List<ushort> sent = [];
+        await using Session session = await Session.ConnectAsync(
+            data =>
+            {
+                if (
+                    data.Length >= 12
+                    && data[0] >> 6 == 2
+                    && BinaryPrimitives.ReadUInt32BigEndian(data[8..]) == Session.VideoSsrc
+                )
+                {
+                    lock (sent)
+                    {
+                        sent.Add(BinaryPrimitives.ReadUInt16BigEndian(data[2..]));
+                    }
+                }
+
+                return false;
+            },
+            controller: new StoppingController()
+        );
+
+        int discarded = 0;
+        await session.SendUntilAsync(
+            () => (discarded += session.Sender.DiscardQueuedVideo()) > 50,
+            TestContext.CancellationToken
+        );
+        await session.SendForAsync(TimeSpan.FromSeconds(1), TestContext.CancellationToken);
+
+        Assert.IsGreaterThan(50, discarded);
+        ushort[] numbers;
+        lock (sent)
+        {
+            numbers = [.. sent];
+        }
+
+        Assert.IsGreaterThan(20, numbers.Length);
+        for (int i = 1; i < numbers.Length; i++)
+        {
+            Assert.AreEqual((ushort)(numbers[i - 1] + 1), numbers[i], $"packet {i}");
+        }
+    }
+
+    // A send window that closes for half of every fifth of a second, so what is sent meanwhile waits.
+    private sealed class StoppingController : ICongestionController
+    {
+        private readonly ScreamCongestionController _inner = new();
+
+        public CapacityEstimate Current => _inner.Current;
+
+        public EcnCodepoint Ecn => _inner.Ecn;
+
+        public void UseEcn(EcnCodepoint codepoint) => _inner.UseEcn(codepoint);
+
+        public void OnPacketSent(in SentPacket packet) => _inner.OnPacketSent(in packet);
+
+        public bool CanTransmit(int size, TimeSpan now) =>
+            now.Milliseconds % 200 < 100 && _inner.CanTransmit(size, now);
+
+        public void OnMediaFrame(int bytes, TimeSpan queueDelay, TimeSpan now) =>
+            _inner.OnMediaFrame(bytes, queueDelay, now);
+
+        public CapacityEstimate OnFeedback(
+            ReadOnlySpan<PacketObservation> observations,
+            TimeSpan? roundTrip,
+            TimeSpan now
+        ) => _inner.OnFeedback(observations, roundTrip, now);
+
+        public void OnPathChanged(TimeSpan? roundTrip, TimeSpan now) =>
+            _inner.OnPathChanged(roundTrip, now);
+
+        public CapacityEstimate OnTick(TimeSpan now) => _inner.OnTick(now);
+    }
+
+    private delegate bool Loss(ReadOnlySpan<byte> datagram);
+
     // A sender and a receiver with RTX and congestion-control feedback, on a network that drops datagrams
     // above the limit.
     private sealed class Session : IAsyncDisposable
     {
-        private const uint VideoSsrc = 0xAAAA_0001;
+        public const uint VideoSsrc = 0xAAAA_0001;
+        public const uint RtxSsrc = 0xAAAA_0002;
 
         private Session(PeerConnection sender, PeerConnection receiver)
         {
@@ -118,13 +274,20 @@ public sealed class PathMtuSessionTests
 
         public PeerConnection Receiver { get; }
 
-        public static async Task<Session> ConnectAsync(Func<int> limit, bool rtx = true)
+        public static Task<Session> ConnectAsync(Func<int> limit, bool rtx = true) =>
+            ConnectAsync(data => data.Length > limit(), rtx);
+
+        public static async Task<Session> ConnectAsync(
+            Loss lost,
+            bool rtx = true,
+            ICongestionController? controller = null
+        )
         {
-            InMemoryIceNetwork network = new() { Drop = (_, _, data) => data.Length > limit() };
+            InMemoryIceNetwork network = new() { Drop = (_, _, data) => lost(data) };
             PeerConnection sender = new(
-                Options(network, "10.0.0.1", VideoSsrc, rtx ? 0xAAAA_0002 : null),
+                Options(network, "10.0.0.1", VideoSsrc, rtx ? RtxSsrc : null),
                 Certificate,
-                controller: new ScreamCongestionController()
+                controller: controller ?? new ScreamCongestionController()
             );
             PeerConnection receiver = new(
                 Options(network, "10.0.0.2", 0xBBBB_0001, rtx ? 0xBBBB_0002 : null),
@@ -175,27 +338,6 @@ public sealed class PathMtuSessionTests
             await Receiver.DisposeAsync();
         }
 
-        private async Task SendAsync(Func<bool> condition, CancellationToken cancellationToken)
-        {
-            using PeriodicTimer frames = new(TimeSpan.FromMilliseconds(10));
-            uint timestamp = 0;
-            try
-            {
-                while (!condition() && await frames.WaitForNextTickAsync(cancellationToken))
-                {
-                    byte[] full = new byte[Sender.MaximumRtpPayloadSize];
-                    full[0] = 0x65;
-                    timestamp += 900;
-                    _ = Sender.TrySendRtp(96, VideoSsrc, timestamp, false, full);
-                    _ = Sender.TrySendRtp(96, VideoSsrc, timestamp, true, [0x65, 1, 2, 3]);
-                }
-            }
-            catch (OperationCanceledException)
-            {
-                // The guard ran out; the caller asserts on the outcome.
-            }
-        }
-
         private static PeerConnectionOptions Options(
             InMemoryIceNetwork network,
             string address,
@@ -218,5 +360,26 @@ public sealed class PathMtuSessionTests
                 ],
                 SocketFactory = network.Factory(IPAddress.Parse(address)),
             };
+
+        private async Task SendAsync(Func<bool> condition, CancellationToken cancellationToken)
+        {
+            using PeriodicTimer frames = new(TimeSpan.FromMilliseconds(10));
+            uint timestamp = 0;
+            try
+            {
+                while (!condition() && await frames.WaitForNextTickAsync(cancellationToken))
+                {
+                    byte[] full = new byte[Sender.MaximumRtpPayloadSize];
+                    full[0] = 0x65;
+                    timestamp += 900;
+                    _ = Sender.TrySendRtp(96, VideoSsrc, timestamp, false, full);
+                    _ = Sender.TrySendRtp(96, VideoSsrc, timestamp, true, [0x65, 1, 2, 3]);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // The guard ran out; the caller asserts on the outcome.
+            }
+        }
     }
 }

@@ -31,6 +31,20 @@ public readonly struct EncodedFrameBuffer : IDisposable, IEquatable<EncodedFrame
     /// <summary>The frame's length in bytes.</summary>
     public int Length { get; }
 
+    /// <summary>Whether two values hold the same buffer and length.</summary>
+    /// <param name="left">The first value.</param>
+    /// <param name="right">The second value.</param>
+    /// <returns>True when they are equal.</returns>
+    public static bool operator ==(EncodedFrameBuffer left, EncodedFrameBuffer right) =>
+        left.Equals(right);
+
+    /// <summary>Whether two values hold different buffers or lengths.</summary>
+    /// <param name="left">The first value.</param>
+    /// <param name="right">The second value.</param>
+    /// <returns>True when they differ.</returns>
+    public static bool operator !=(EncodedFrameBuffer left, EncodedFrameBuffer right) =>
+        !left.Equals(right);
+
     /// <summary>Returns the buffer to the pool.</summary>
     public void Dispose()
     {
@@ -49,18 +63,4 @@ public readonly struct EncodedFrameBuffer : IDisposable, IEquatable<EncodedFrame
 
     /// <inheritdoc/>
     public override int GetHashCode() => HashCode.Combine(_array, Length);
-
-    /// <summary>Whether two values hold the same buffer and length.</summary>
-    /// <param name="left">The first value.</param>
-    /// <param name="right">The second value.</param>
-    /// <returns>True when they are equal.</returns>
-    public static bool operator ==(EncodedFrameBuffer left, EncodedFrameBuffer right) =>
-        left.Equals(right);
-
-    /// <summary>Whether two values hold different buffers or lengths.</summary>
-    /// <param name="left">The first value.</param>
-    /// <param name="right">The second value.</param>
-    /// <returns>True when they differ.</returns>
-    public static bool operator !=(EncodedFrameBuffer left, EncodedFrameBuffer right) =>
-        !left.Equals(right);
 }

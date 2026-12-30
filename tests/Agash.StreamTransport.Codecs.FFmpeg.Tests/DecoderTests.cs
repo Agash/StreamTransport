@@ -157,6 +157,9 @@ public sealed class DecoderTests
 
         encoder.Flush(collector);
         Assert.AreEqual(storage, relay.Storage);
+
+        // What does not know its GPU says so: a processor would look for one that is made up.
+        Assert.AreEqual(decoderInfo.Output.Device, relay.Device);
         var decoded = Reference.Decode(codec, collector.Units.Select(static u => u.Data));
         Assert.HasCount(FrameCount, decoded);
         for (int i = 0; i < FrameCount; i++)
@@ -217,9 +220,6 @@ public sealed class DecoderTests
             double MeanLuma
         )> Frames { get; } = [];
 
-        public void OnFrame(in VideoFrame frame) =>
-            Frames.Add((frame.Timestamp, frame.Storage.Kind, MeanLuma(frame)));
-
         public static double MeanLuma(in VideoFrame frame)
         {
             _ = frame.Storage.TryGetValue(out CpuImage image);
@@ -236,6 +236,9 @@ public sealed class DecoderTests
 
             return sum / (double)(frame.Format.VisibleRect.Width * frame.Format.VisibleRect.Height);
         }
+
+        public void OnFrame(in VideoFrame frame) =>
+            Frames.Add((frame.Timestamp, frame.Storage.Kind, MeanLuma(frame)));
     }
 
     private sealed class Keeper : IVideoFrameConsumer
@@ -249,9 +252,12 @@ public sealed class DecoderTests
     {
         public VideoStorageKind Storage { get; private set; }
 
+        public GpuIdentity? Device { get; private set; }
+
         public void OnFrame(in VideoFrame frame)
         {
             Storage = frame.Storage.Kind;
+            Device = frame.Storage.Device;
             encoder.Encode(in frame, default, collector);
         }
     }

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Runtime.InteropServices;
 using Agash.StreamTransport;
+using Agash.StreamTransport.Adaptation;
 using Agash.StreamTransport.Media;
 using Agash.StreamTransport.WebRtc.Ice;
 using Agash.StreamTransport.WebRtc.Transport;
@@ -21,7 +22,6 @@ namespace StreamTransport.Cli;
 /// <param name="Measure">Whether a subscriber measures a received test signal.</param>
 /// <param name="FeedOutput">For <c>feed</c>, the output the input's video goes to.</param>
 /// <param name="Serve">Serve WHIP and WHEP at <paramref name="Relay"/>, which is the URL to listen on.</param>
-/// <param name="Insecure">Allows a plain ws relay on another host, for a test network.</param>
 internal sealed record CommandLine(
     bool List,
     bool Publish,
@@ -38,20 +38,6 @@ internal sealed record CommandLine(
     bool Serve = false
 )
 {
-    public bool Insecure { get; init; }
-
-    /// <summary>A WHIP endpoint to publish to or a WHEP endpoint to play, in place of a relay room.</summary>
-    public Uri? HttpEndpoint { get; init; }
-
-    /// <summary>The bearer token for <see cref="HttpEndpoint"/>, or null.</summary>
-    public string? Token { get; init; }
-
-    /// <summary>The most the congestion controller may send, in bits per second; its default when null.</summary>
-    public long? MaxBitrate { get; init; }
-
-    /// <summary>Where the encoded video sent or received is recorded, or null for nowhere.</summary>
-    public string? Record { get; init; }
-
     public const string Usage = """
         streamtransport list
         streamtransport serve --urls <url> [--video <input>] [--audio <input>] [--measure]
@@ -69,6 +55,7 @@ internal sealed record CommandLine(
 
           --video <spec>     an input when publishing, an output when subscribing:
                              provider[:name]  such as spout, syphon, pipewire, v4l2, test
+                                              (test:grain fills the bitrate, as a game or a camera does)
                              name             an input by its name, or camera for the first camera
                              none
           --audio <spec>     default          the default input when publishing, output when subscribing
@@ -78,17 +65,28 @@ internal sealed record CommandLine(
           --size <WxH>       the capture size asked of a camera
           --fps <rate>       the capture rate asked of a camera
           --pixel-format <f> the pixel format asked of the input, such as nv12 or bgra
+                             (the test signal's bgra carries alpha, which --measure then checks)
           --max-fps <n|none> the highest frame rate sent (60 by default; none sends the source's)
           --max-bitrate <k>  the most the congestion controller sends, in kbit/s (10000 by default)
           --record <file>    the encoded video sent or received, as the codec's elementary stream
                              (.h264, .h265 or .obu), which ffprobe, ffplay and FFmpeg read
-                             (the test signal's bgra carries alpha)
           --measure          subscribe to a test signal and report A/V offset and latency;
-                             with --video the output still shows it (GPU frames unmeasured)
+                             with --video the output still shows it
           --profile <name>   interactive | screen | irl | avatar
           --codec <name>     h264 | h265 | av1   the one video codec to offer
           --turn <url>       a turn: or turns: URL, used with --turn-user and --turn-password
           --ice-policy <p>   all | relay   relay sends only through TURN
+          --address <list>   only these local addresses: NIC names, addresses, ipv4 or ipv6
+          --fec <on|off>     protect sent video with FlexFEC (on for irl)
+          --second-path <on|off>   send repairs over a second interface (on for irl)
+          --failover <ms>    how long a path may be silent before media moves
+          --playout-delay <min-max>   the delay in ms asked of the receiver
+          --cryptex <on|off> encrypt RTP header extensions (on)
+          --extension-encryption <on|off>   offer RFC 6904 encryption of single extensions (off)
+          --priority <p>     verylow | low | medium | high   the DSCP marking (medium)
+          --path-mtu <on|off>      search the path MTU (on)
+          --duration <s>     end after this many seconds, as Ctrl+C would
+          --counters         print the session's metrics when it ends
           --ffmpeg <dir>     FFmpeg's shared libraries in place of the packaged ones; defaults to
                      native/ffmpeg/<rid> when eng/fetch-ffmpeg.ps1 put a build there
           --insecure         allow a plain ws:// relay on another host (a test network only)
@@ -97,6 +95,27 @@ internal sealed record CommandLine(
         Published video stays on the GPU from a Spout, Syphon or PipeWire source to the encoder,
         and received video from the decoder to the sink.
         """;
+
+    /// <summary>Allows a plain ws relay on another host, for a test network.</summary>
+    public bool Insecure { get; init; }
+
+    /// <summary>A WHIP endpoint to publish to or a WHEP endpoint to play, in place of a relay room.</summary>
+    public Uri? HttpEndpoint { get; init; }
+
+    /// <summary>The bearer token for <see cref="HttpEndpoint"/>, or null.</summary>
+    public string? Token { get; init; }
+
+    /// <summary>The most the congestion controller may send, in bits per second; its default when null.</summary>
+    public long? MaxBitrate { get; init; }
+
+    /// <summary>How long the command runs, or null until it is stopped.</summary>
+    public TimeSpan? Duration { get; init; }
+
+    /// <summary>Whether the metrics are printed at the end.</summary>
+    public bool Counters { get; init; }
+
+    /// <summary>Where the encoded video sent or received is recorded, or null for nowhere.</summary>
+    public string? Record { get; init; }
 
     public static CommandLine Parse(string[] args)
     {
@@ -174,9 +193,27 @@ internal sealed record CommandLine(
             string other => throw new FormatException($"No profile '{other}'."),
         };
         var session = MediaSessionOptions.For(profile);
-        WebRtcTransportOptions transport = new()
+        WebRtcTransportOptions transport = new(session.Transport)
         {
-            ForwardErrorCorrection = session.Transport.ForwardErrorCorrection,
+            ForwardErrorCorrection = Switch(named, "fec")
+                ?? session.Transport.ForwardErrorCorrection,
+            RepairOverSecondPath = Switch(named, "second-path")
+                ?? session.Transport.RepairOverSecondPath,
+            PathFailover = Value(named, "failover") is { } failover
+                ? TimeSpan.FromMilliseconds(double.Parse(failover, CultureInfo.InvariantCulture))
+                : session.Transport.PathFailover,
+            RequestedPlayoutDelay = Value(named, "playout-delay") is { } delay
+                ? PlayoutDelay(delay)
+                : session.Transport.RequestedPlayoutDelay,
+            LocalAddressPreferences = Value(named, "address") is { } addresses
+                ? [.. addresses.Split(',')]
+                : [],
+            Cryptex = Switch(named, "cryptex") ?? true,
+            EncryptHeaderExtensions = Switch(named, "extension-encryption") ?? false,
+            NetworkPriority = Value(named, "priority") is { } priority
+                ? Enum.Parse<NetworkPriority>(priority, ignoreCase: true)
+                : NetworkPriority.Medium,
+            PathMtu = Switch(named, "path-mtu") ?? true ? new PathMtuOptions() : null,
         };
         if (Choice(named, "codec") is { } codec)
         {
@@ -271,6 +308,10 @@ internal sealed record CommandLine(
                 ? long.Parse(kbps, CultureInfo.InvariantCulture) * 1000
                 : null,
             Record = Value(named, "record"),
+            Counters = named.ContainsKey("counters"),
+            Duration = Value(named, "duration") is { } duration
+                ? TimeSpan.FromSeconds(double.Parse(duration, CultureInfo.InvariantCulture))
+                : null,
         };
     }
 
@@ -316,7 +357,7 @@ internal sealed record CommandLine(
                 throw new FormatException($"Unexpected '{key}'.");
             }
 
-            bool flag = key is "--verbose" or "--measure" or "--insecure";
+            bool flag = key is "--verbose" or "--measure" or "--insecure" or "--counters";
             named[key[2..]] =
                 flag ? null
                 : i + 1 < options.Length ? options[++i]
@@ -344,6 +385,26 @@ internal sealed record CommandLine(
 
     private static string? Value(Dictionary<string, string?> named, string key) =>
         named.TryGetValue(key, out string? value) ? value : null;
+
+    private static bool? Switch(Dictionary<string, string?> named, string key) =>
+        Choice(named, key) switch
+        {
+            null => null,
+            "on" => true,
+            "off" => false,
+            string other => throw new FormatException($"--{key} is on or off, not '{other}'."),
+        };
+
+    private static PlayoutDelayRange PlayoutDelay(string range)
+    {
+        string[] ends = range.Split('-');
+        return ends.Length == 2
+            ? new PlayoutDelayRange(
+                TimeSpan.FromMilliseconds(double.Parse(ends[0], CultureInfo.InvariantCulture)),
+                TimeSpan.FromMilliseconds(double.Parse(ends[1], CultureInfo.InvariantCulture))
+            )
+            : throw new FormatException("--playout-delay takes two times, such as 0-100.");
+    }
 
     // A value that names one of a fixed set, in any case.
     private static string? Choice(Dictionary<string, string?> named, string key) =>

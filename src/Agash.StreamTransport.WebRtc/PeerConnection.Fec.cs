@@ -15,18 +15,17 @@ namespace Agash.StreamTransport.WebRtc;
 /// </summary>
 public sealed partial class PeerConnection
 {
-    private readonly FlexFecAccumulator _fecAccumulator = new();
-    private readonly Lock _fecGate = new();
-
     // The peer's last 256 protected packets for recovery, a slot per sequence number modulo 256, each
     // slot's buffer reused: no allocation per packet.
     private const int ReceiveSlots = 256;
     private const int SlotBytes = 1500;
+
+    private static readonly TimeSpan ReplanInterval = TimeSpan.FromMilliseconds(500);
+    private readonly FlexFecAccumulator _fecAccumulator = new();
+    private readonly Lock _fecGate = new();
     private readonly byte[][] _fecRecvBodies = new byte[ReceiveSlots][];
     private readonly FecSourcePacket?[] _fecRecvPackets = new FecSourcePacket?[ReceiveSlots];
     private FecConfiguration _fec = FecConfiguration.None;
-
-    private static readonly TimeSpan ReplanInterval = TimeSpan.FromMilliseconds(500);
 
     // The FEC group size the recovery policy set: 0 sends no repairs. Off until loss is seen.
     private int _fecGroupSize;
@@ -49,6 +48,24 @@ public sealed partial class PeerConnection
             Math.Clamp(_options.Recovery.MaximumGroupSize, 1, FlexFec.MaxProtected)
         );
 
+    private static bool NamesProtectedSsrc(ReadOnlySpan<byte> repairRtp, uint protectedSsrc)
+    {
+        int count = repairRtp[0] & 0x0F;
+        for (int i = 0; i < count; i++)
+        {
+            int at = RtpPacket.FixedHeaderLength + (i * 4);
+            if (
+                at + 4 <= repairRtp.Length
+                && BinaryPrimitives.ReadUInt32BigEndian(repairRtp[at..]) == protectedSsrc
+            )
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     // What FlexFEC the negotiation agreed: this endpoint protects its media on its FEC SSRC when both
     // sides list the flexfec codec and it announced an FEC SSRC; it recovers the peer's media from the
     // repairs on the SSRC the peer's FEC-FR group names. RFC 8627 section 1.1.7 has an answer to an offer
@@ -67,15 +84,19 @@ public sealed partial class PeerConnection
                 continue;
             }
 
+            SdpMediaDescription? theirs = remote.Media.FirstOrDefault(m => m.Mid == media.Mid);
             if (LocalFecSsrcFor(media.Mid, media.Kind) is { } local && media.LocalSsrc != 0)
             {
-                send = new FecSender(media.LocalSsrc, local, (byte)fec.PayloadType);
+                SdpCodec agreed = theirs?.Codecs.FirstOrDefault(FlexFec.IsFlexFec) ?? default;
+                send = new FecSender(
+                    media.LocalSsrc,
+                    local,
+                    (byte)fec.PayloadType,
+                    FlexFec.RepairWindow(agreed.EncodingName is null ? fec : agreed)
+                );
             }
 
-            if (
-                remote.Media.FirstOrDefault(m => m.Mid == media.Mid) is
-                { Ssrc: { } remoteMedia, FecSsrc: { } remoteFec }
-            )
+            if (theirs is { Ssrc: { } remoteMedia, FecSsrc: { } remoteFec })
             {
                 receive = new FecReceiver(remoteMedia, remoteFec);
             }
@@ -86,9 +107,9 @@ public sealed partial class PeerConnection
         UpdateDatagramLimit();
     }
 
-    // Send side: fold the protected media packet into the group's parity, in place; once the group is
-    // complete, the repair RTP packet, written straight from the parity into a pooled buffer, for the
-    // caller to queue after the media packet. Every protected packet counts toward the frame statistics
+    // Send side: fold a protected media packet, as it leaves, into the group's parity, in place; once the
+    // group is complete, the repair RTP packet, written straight from the parity into a pooled buffer, for
+    // the caller to queue. Every protected packet counts toward the frame statistics
     // the policy plans from.
     private PacedPacket? AccumulateFec(ReadOnlySpan<byte> cleartextRtp, FecSender sender)
     {
@@ -107,7 +128,7 @@ public sealed partial class PeerConnection
                 return null;
             }
 
-            _fecAccumulator.Add(cleartextRtp);
+            _fecAccumulator.Add(cleartextRtp, Now, sender.Window);
             if (
                 !_fecAccumulator.TryComplete(
                     Math.Min(
@@ -133,12 +154,13 @@ public sealed partial class PeerConnection
             int length = FlexFec.WriteRepairPacket(
                 repair.AsSpan(Ice.IceAgent.SendHeadroom),
                 sender.PayloadType,
-                NextSequence(sender.FecSsrc),
+                0, // given as it leaves
                 _fecAccumulator.LatestTimestamp,
                 sender.FecSsrc,
-                sender.ProtectedSsrc,
+                WireSsrc(sender.ProtectedSsrc),
                 body
             );
+            _metrics.FecPackets.Add(1, WebRtcMetrics.Direction("sent"));
             return new PacedPacket(repair, length, TrafficClass.Repair)
             {
                 Offset = Ice.IceAgent.SendHeadroom,
@@ -259,11 +281,13 @@ public sealed partial class PeerConnection
             if (
                 RtpPacket.TryParse(
                     rtp.AsSpan(0, length),
+                    Volatile.Read(ref _extensions),
                     out RtpHeader header,
                     out ReadOnlySpan<byte> payload
                 )
             )
             {
+                _metrics.FecPackets.Add(1, WebRtcMetrics.Direction("recovered"));
                 if (Volatile.Read(ref _rtx).Repairable.Contains(header.Ssrc))
                 {
                     OnMediaSequence(header.Ssrc, header.SequenceNumber);
@@ -278,23 +302,5 @@ public sealed partial class PeerConnection
         {
             ArrayPool<byte>.Shared.Return(rtp);
         }
-    }
-
-    private static bool NamesProtectedSsrc(ReadOnlySpan<byte> repairRtp, uint protectedSsrc)
-    {
-        int count = repairRtp[0] & 0x0F;
-        for (int i = 0; i < count; i++)
-        {
-            int at = RtpPacket.FixedHeaderLength + (i * 4);
-            if (
-                at + 4 <= repairRtp.Length
-                && BinaryPrimitives.ReadUInt32BigEndian(repairRtp[at..]) == protectedSsrc
-            )
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 }

@@ -1,250 +1,50 @@
-using System.Runtime.InteropServices;
 using Agash.StreamTransport.Media;
-using Windows.Win32;
-using Windows.Win32.Foundation;
-using Windows.Win32.Media.Audio;
-using Windows.Win32.System.Com;
-using Windows.Win32.System.Com.StructuredStorage;
-using Windows.Win32.System.Variant;
-using Windows.Win32.UI.Shell.PropertiesSystem;
+using Agash.StreamTransport.Windows.Native;
 
 namespace Agash.StreamTransport.Windows.Wasapi;
 
-/// <summary>Which audio endpoint a WASAPI stream opens.</summary>
-public enum WasapiEndpoint
-{
-    /// <summary>The default capture device, such as a microphone.</summary>
-    DefaultCapture,
-
-    /// <summary>What the default output device plays, captured as it leaves (loopback).</summary>
-    DefaultOutputLoopback,
-
-    /// <summary>The default output device, for rendering.</summary>
-    DefaultOutput,
-}
-
 /// <summary>
 /// One shared-mode WASAPI stream in the format StreamTransport's audio uses: 48 kHz, stereo, 32-bit
-/// float, which WASAPI converts to and from the device's own mix format. It wakes a thread of its own
-/// through an event. Create, use and dispose it on that thread, which it initialises for COM.
+/// float, which WASAPI converts to and from the device's own mix format. It signals an event each period.
 /// </summary>
-internal sealed unsafe class WasapiClient : IDisposable
+internal sealed class WasapiClient : IDisposable
 {
     public static readonly AudioFormat Format = new(SampleFormat.F32, 48_000, 2);
 
     // Twenty milliseconds of buffer: the device period of most shared-mode endpoints, twice over.
     private const long BufferDuration = 200_000;
 
-    private readonly IAudioClient* _client;
+    // SPEAKER_FRONT_LEFT and SPEAKER_FRONT_RIGHT.
+    private const uint Stereo = 0x3;
 
     // KSDATAFORMAT_SUBTYPE_IEEE_FLOAT, from ksmedia.h.
     private static readonly Guid FloatSubFormat = new("00000003-0000-0010-8000-00aa00389b71");
 
+    private readonly ComPtr<IAudioClient> _client;
     private readonly AutoResetEvent _ready = new(false);
-    private readonly SafeHandle _mmcss;
 
+    /// <summary>A stream on a device.</summary>
+    /// <param name="endpoint">Which device.</param>
+    /// <param name="deviceId">A device of its own instead of the default; null for the default.</param>
     public WasapiClient(WasapiEndpoint endpoint, string? deviceId = null)
     {
-        Win32.CoInitializeEx(null, COINIT.COINIT_MULTITHREADED).ThrowOnFailure();
-        uint task = 0;
-        _mmcss = Win32.AvSetMmThreadCharacteristics("Pro Audio", ref task);
-
-        Guid enumeratorClass = typeof(MMDeviceEnumerator).GUID;
-        Guid enumeratorId = typeof(IMMDeviceEnumerator).GUID;
-        void* enumerator;
-        Win32
-            .CoCreateInstance(&enumeratorClass, null, CLSCTX.CLSCTX_ALL, &enumeratorId, &enumerator)
-            .ThrowOnFailure();
-        IMMDevice* device;
+        _client = WasapiDevices.Activate<IAudioClient>(endpoint, deviceId);
         try
         {
-            if (deviceId is not null)
-            {
-                fixed (char* id = deviceId)
-                {
-                    ((IMMDeviceEnumerator*)enumerator)->GetDevice(id, &device);
-                }
-            }
-            else
-            {
-                ((IMMDeviceEnumerator*)enumerator)->GetDefaultAudioEndpoint(
-                    endpoint == WasapiEndpoint.DefaultCapture
-                        ? EDataFlow.eCapture
-                        : EDataFlow.eRender,
-                    ERole.eMultimedia,
-                    &device
-                );
-            }
+            BufferFrames = Initialize(endpoint == WasapiEndpoint.DefaultOutputLoopback);
         }
-        finally
+        catch
         {
-            _ = ((IUnknown*)enumerator)->Release();
-        }
-
-        try
-        {
-            Guid clientId = typeof(IAudioClient).GUID;
-            void* client;
-            device->Activate(&clientId, CLSCTX.CLSCTX_ALL, null, &client);
-            _client = (IAudioClient*)client;
-        }
-        finally
-        {
-            _ = device->Release();
-        }
-
-        WAVEFORMATEXTENSIBLE format = new()
-        {
-            Format = new WAVEFORMATEX
-            {
-                wFormatTag = (ushort)Win32.WAVE_FORMAT_EXTENSIBLE,
-                nChannels = 2,
-                nSamplesPerSec = 48_000,
-                wBitsPerSample = 32,
-                nBlockAlign = 8,
-                nAvgBytesPerSec = 48_000 * 8,
-                cbSize = (ushort)(sizeof(WAVEFORMATEXTENSIBLE) - sizeof(WAVEFORMATEX)),
-            },
-            dwChannelMask = Win32.SPEAKER_FRONT_LEFT | Win32.SPEAKER_FRONT_RIGHT,
-            SubFormat = FloatSubFormat,
-        };
-        format.Samples.wValidBitsPerSample = 32;
-        uint flags =
-            Win32.AUDCLNT_STREAMFLAGS_EVENTCALLBACK
-            | Win32.AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM
-            | Win32.AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY
-            | (
-                endpoint == WasapiEndpoint.DefaultOutputLoopback
-                    ? Win32.AUDCLNT_STREAMFLAGS_LOOPBACK
-                    : 0
-            );
-        _client->Initialize(
-            AUDCLNT_SHAREMODE.AUDCLNT_SHAREMODE_SHARED,
-            flags,
-            BufferDuration,
-            0,
-            (WAVEFORMATEX*)&format,
-            null
-        );
-        uint frames;
-        _client->GetBufferSize(&frames);
-        BufferFrames = frames;
-        _client->SetEventHandle(new HANDLE(_ready.SafeWaitHandle.DangerousGetHandle()));
-    }
-
-    /// <summary>The active output devices: each one's ID, which the constructor opens, and its name.</summary>
-    /// <returns>The devices; the default one is flagged.</returns>
-    public static List<(string Id, string Name, bool IsDefault)> ListOutputs()
-    {
-        // COM on this thread, which the caller does not own: a pool thread is in the multithreaded apartment.
-        HRESULT initialized = Win32.CoInitializeEx(null, COINIT.COINIT_MULTITHREADED);
-        Guid enumeratorClass = typeof(MMDeviceEnumerator).GUID;
-        Guid enumeratorId = typeof(IMMDeviceEnumerator).GUID;
-        void* enumerator;
-        Win32
-            .CoCreateInstance(&enumeratorClass, null, CLSCTX.CLSCTX_ALL, &enumeratorId, &enumerator)
-            .ThrowOnFailure();
-        List<(string, string, bool)> outputs = [];
-        try
-        {
-            var devices = (IMMDeviceEnumerator*)enumerator;
-            string? defaultId = null;
-            try
-            {
-                IMMDevice* fallback;
-                devices->GetDefaultAudioEndpoint(EDataFlow.eRender, ERole.eMultimedia, &fallback);
-                defaultId = DeviceId(fallback);
-                _ = fallback->Release();
-            }
-            catch (COMException)
-            {
-                // Deliberately not logged: with no output device there is no default to flag.
-            }
-
-            IMMDeviceCollection* collection;
-            devices->EnumAudioEndpoints(
-                EDataFlow.eRender,
-                DEVICE_STATE.DEVICE_STATE_ACTIVE,
-                &collection
-            );
-            try
-            {
-                uint count;
-                collection->GetCount(&count);
-                for (uint index = 0; index < count; index++)
-                {
-                    IMMDevice* device;
-                    collection->Item(index, &device);
-                    try
-                    {
-                        string id = DeviceId(device);
-                        outputs.Add((id, FriendlyName(device) ?? id, id == defaultId));
-                    }
-                    finally
-                    {
-                        _ = device->Release();
-                    }
-                }
-            }
-            finally
-            {
-                _ = collection->Release();
-            }
-        }
-        finally
-        {
-            _ = ((IUnknown*)enumerator)->Release();
-            if (initialized.Succeeded)
-            {
-                Win32.CoUninitialize();
-            }
-        }
-
-        return outputs;
-    }
-
-    private static string DeviceId(IMMDevice* device)
-    {
-        PWSTR id;
-        device->GetId(&id);
-        try
-        {
-            return id.ToString();
-        }
-        finally
-        {
-            Win32.CoTaskMemFree(id);
-        }
-    }
-
-    private static string? FriendlyName(IMMDevice* device)
-    {
-        IPropertyStore* store;
-        device->OpenPropertyStore(STGM.STGM_READ, &store);
-        try
-        {
-            PROPVARIANT value;
-            PROPERTYKEY key = Win32.PKEY_Device_FriendlyName;
-            store->GetValue(&key, &value);
-            try
-            {
-                return value.Anonymous.Anonymous.vt == VARENUM.VT_LPWSTR
-                    ? value.Anonymous.Anonymous.Anonymous.pwszVal.ToString()
-                    : null;
-            }
-            finally
-            {
-                _ = Win32.PropVariantClear(&value);
-            }
-        }
-        finally
-        {
-            _ = store->Release();
+            Dispose();
+            throw;
         }
     }
 
     /// <summary>The endpoint buffer's size in frames.</summary>
     public uint BufferFrames { get; }
+
+    /// <summary>Set by the device each period: data to take, or room to fill.</summary>
+    public WaitHandle Ready => _ready;
 
     /// <summary>How long audio takes through the stream: its latency and its buffer.</summary>
     public TimeSpan Latency
@@ -252,44 +52,107 @@ internal sealed unsafe class WasapiClient : IDisposable
         get
         {
             long latency;
-            _client->GetStreamLatency(&latency);
+
+            // SAFETY: the call fills in the number.
+            unsafe
+            {
+                _client.Object.GetStreamLatency(&latency);
+            }
+
             return TimeSpan.FromTicks(latency + BufferDuration);
         }
     }
 
-    public void Start() => _client->Start();
-
-    /// <summary>Set by the device each period: data to take, or room to fill.</summary>
-    public WaitHandle Ready => _ready;
-
-    /// <summary>A service of the stream, such as its capture or render client.</summary>
-    public T* Service<T>()
-        where T : unmanaged
-    {
-        Guid id = typeof(T).GUID;
-        void* service;
-        _client->GetService(&id, &service);
-        return (T*)service;
-    }
-
-    /// <summary>Frames queued in the endpoint buffer and not yet played.</summary>
-    public uint Padding
+    /// <summary>The frames there is room for in the endpoint buffer.</summary>
+    public uint Room
     {
         get
         {
-            uint padding;
-            _client->GetCurrentPadding(&padding);
-            return padding;
+            uint queued;
+
+            // SAFETY: the call fills in the number.
+            unsafe
+            {
+                _client.Object.GetCurrentPadding(&queued);
+            }
+
+            return BufferFrames - queued;
+        }
+    }
+
+    /// <summary>Starts the stream.</summary>
+    public void Start()
+    {
+        // SAFETY: the method takes no pointer.
+        unsafe
+        {
+            _client.Object.Start();
+        }
+    }
+
+    /// <summary>A service of the stream: its capture or render client.</summary>
+    /// <typeparam name="T">The service's interface.</typeparam>
+    /// <returns>The service, owned by the caller.</returns>
+    public ComPtr<T> Service<T>()
+        where T : unmanaged
+    {
+        T* service;
+
+        // SAFETY: the call returns the service with a reference.
+        unsafe
+        {
+            _client.Object.GetService(ComPtr<T>.Id, (void**)&service);
+            return new ComPtr<T>(service);
         }
     }
 
     public void Dispose()
     {
-        _client->Stop();
-        _ = _client->Release();
+        // SAFETY: the method takes no pointer. A device that went away has stopped already.
+        _ = unsafe(_client.Object.Stop());
+        _client.Dispose();
         _ready.Dispose();
-        _mmcss.Dispose();
+    }
 
-        Win32.CoUninitialize();
+    private uint Initialize(bool loopback)
+    {
+        WAVEFORMATEXTENSIBLE format = new()
+        {
+            Format = new WAVEFORMATEX
+            {
+                wFormatTag = NativeMethods.WAVE_FORMAT_EXTENSIBLE,
+                nChannels = (ushort)Format.Channels,
+                nSamplesPerSec = (uint)Format.SampleRate,
+                wBitsPerSample = 32,
+                nBlockAlign = (ushort)Format.BytesPerFrame,
+                nAvgBytesPerSec = (uint)(Format.SampleRate * Format.BytesPerFrame),
+                cbSize = (ushort)(sizeof(WAVEFORMATEXTENSIBLE) - sizeof(WAVEFORMATEX)),
+            },
+            dwChannelMask = Stereo,
+            SubFormat = FloatSubFormat,
+        };
+        format.Samples.wValidBitsPerSample = 32;
+        const uint Converted =
+            NativeMethods.AUDCLNT_STREAMFLAGS_EVENTCALLBACK
+            | NativeMethods.AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM
+            | NativeMethods.AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY;
+        uint frames;
+
+        // SAFETY: the format is read during the call; the event lives until the stream has been released.
+        unsafe
+        {
+            _client.Object.Initialize(
+                AUDCLNT_SHAREMODE.AUDCLNT_SHAREMODE_SHARED,
+                loopback ? Converted | NativeMethods.AUDCLNT_STREAMFLAGS_LOOPBACK : Converted,
+                BufferDuration,
+                0,
+                &format.Format,
+                null
+            );
+            _client.Object.GetBufferSize(&frames);
+            _client.Object.SetEventHandle(_ready.SafeWaitHandle.DangerousGetHandle());
+        }
+
+        return frames;
     }
 }

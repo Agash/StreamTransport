@@ -298,6 +298,63 @@ public static class SdpReader
         return true;
     }
 
+    // "<id>[/<direction>] <uri> [<attributes>]" (RFC 8285 section 8); malformed mappings are ignored.
+    internal static SdpExtension? ParseExtmap(string value)
+    {
+        string[] parts = value.Split(' ', 3, StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length < 2)
+        {
+            return null;
+        }
+
+        string[] idAndDirection = parts[0].Split('/');
+        if (
+            !int.TryParse(
+                idAndDirection[0],
+                NumberStyles.None,
+                CultureInfo.InvariantCulture,
+                out int id
+            )
+        )
+        {
+            return null;
+        }
+
+        SdpDirection? direction =
+            idAndDirection.Length > 1
+                ? idAndDirection[1] switch
+                {
+                    "sendonly" => SdpDirection.SendOnly,
+                    "recvonly" => SdpDirection.RecvOnly,
+                    "inactive" => SdpDirection.Inactive,
+                    _ => SdpDirection.SendRecv,
+                }
+                : null;
+        return new SdpExtension(id, parts[1], direction, parts.Length > 2 ? parts[2].Trim() : null);
+    }
+
+    internal static bool TryValue(string line, string prefix, out string value)
+    {
+        if (line.StartsWith(prefix, StringComparison.Ordinal))
+        {
+            value = line[prefix.Length..].Trim();
+            return true;
+        }
+
+        value = "";
+        return false;
+    }
+
+    // A fingerprint with a hash function this reader cannot verify (MD5, MD2, an unknown token) is
+    // left out; one of the others has to match (RFC 8122 section 5).
+    internal static DtlsFingerprint? ParseFingerprint(string value) =>
+        DtlsFingerprint.TryParse(value, out DtlsFingerprint fingerprint) ? fingerprint : null;
+
+    // RFC 8842 section 4: tls-id-value = 20*255(ALPHA / DIGIT / "+" / "/" / "-" / "_").
+    internal static bool IsTlsId(string value) =>
+        value.Length is >= 20 and <= 255
+        && value.All(static c => char.IsAsciiLetterOrDigit(c) || c is '+' or '/' or '-' or '_');
+
     // The section a BUNDLE group's attributes come from: the first of its list with a port, so neither
     // rejected nor bundle-only (RFC 9143 sections 7.2.1 and 7.3.1).
     private static MediaBuilder? TaggedSection(
@@ -384,58 +441,6 @@ public static class SdpReader
         }
     }
 
-    // "<id>[/<direction>] <uri> [<attributes>]" (RFC 8285 section 8); malformed mappings are ignored.
-    internal static SdpExtension? ParseExtmap(string value)
-    {
-        string[] parts = value.Split(' ', 3, StringSplitOptions.RemoveEmptyEntries);
-        if (parts.Length < 2)
-        {
-            return null;
-        }
-
-        string[] idAndDirection = parts[0].Split('/');
-        if (
-            !int.TryParse(
-                idAndDirection[0],
-                NumberStyles.None,
-                CultureInfo.InvariantCulture,
-                out int id
-            )
-        )
-        {
-            return null;
-        }
-
-        SdpDirection? direction =
-            idAndDirection.Length > 1
-                ? idAndDirection[1] switch
-                {
-                    "sendonly" => SdpDirection.SendOnly,
-                    "recvonly" => SdpDirection.RecvOnly,
-                    "inactive" => SdpDirection.Inactive,
-                    _ => SdpDirection.SendRecv,
-                }
-                : null;
-        return new SdpExtension(id, parts[1], direction, parts.Length > 2 ? parts[2].Trim() : null);
-    }
-
-    internal static bool TryValue(string line, string prefix, out string value)
-    {
-        if (line.StartsWith(prefix, StringComparison.Ordinal))
-        {
-            value = line[prefix.Length..].Trim();
-            return true;
-        }
-
-        value = "";
-        return false;
-    }
-
-    // A fingerprint with a hash function this reader cannot verify (MD5, MD2, an unknown token) is
-    // left out; one of the others has to match (RFC 8122 section 5).
-    internal static DtlsFingerprint? ParseFingerprint(string value) =>
-        DtlsFingerprint.TryParse(value, out DtlsFingerprint fingerprint) ? fingerprint : null;
-
     // RFC 4145's values less holdconn, which RFC 8842 section 5.1 forbids for DTLS; null for anything else.
     private static SdpSetup? ParseSetup(string value) =>
         value switch
@@ -446,51 +451,60 @@ public static class SdpReader
             _ => null,
         };
 
-    // RFC 8842 section 4: tls-id-value = 20*255(ALPHA / DIGIT / "+" / "/" / "-" / "_").
-    internal static bool IsTlsId(string value) =>
-        value.Length is >= 20 and <= 255
-        && value.All(static c => char.IsAsciiLetterOrDigit(c) || c is '+' or '/' or '-' or '_');
-
     private sealed class MediaBuilder
     {
-        private readonly List<int> _payloadOrder = [];
-        private readonly Dictionary<int, (string Name, int Clock, int? Channels)> _rtpmap = [];
-        private readonly Dictionary<int, string> _fmtp = [];
-        private readonly Dictionary<int, List<string>> _feedback = [];
-
-        public SdpMediaKind Kind { get; private init; }
-        public string? Mid { get; private set; }
-
-        public string? MediaStreamId { get; private set; }
-
-        // RFC 8830 section 2 and RFC 8866 section 9: 1*64 token-char.
-        private static bool IsMsidId(string id) =>
-            id.Length is > 0 and <= 64 && !id.AsSpan().ContainsAnyExcept(TokenChars);
-
         private static readonly System.Buffers.SearchValues<char> TokenChars =
             System.Buffers.SearchValues.Create(
                 "!#$%&'*+-.0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxyz{|}~"
             );
 
+        // RFC 3551 section 6: payload types a description may list without an a=rtpmap.
+        private static readonly Dictionary<
+            int,
+            (string Name, int Clock, int? Channels)
+        > StaticPayloadTypes = new()
+        {
+            [0] = ("PCMU", 8000, 1),
+            [3] = ("GSM", 8000, 1),
+            [4] = ("G723", 8000, 1),
+            [8] = ("PCMA", 8000, 1),
+            [9] = ("G722", 8000, 1),
+            [13] = ("CN", 8000, 1),
+            [18] = ("G729", 8000, 1),
+        };
+        private readonly List<int> _payloadOrder = [];
+        private readonly Dictionary<int, (string Name, int Clock, int? Channels)> _rtpmap = [];
+        private readonly Dictionary<int, string> _fmtp = [];
+        private readonly Dictionary<int, List<string>> _feedback = [];
+
+        private readonly List<string> _wildcardFeedback = [];
+
+        public SdpMediaKind Kind { get; private init; }
+
+        public string? Mid { get; private set; }
+
+        public string? MediaStreamId { get; private set; }
+
         public string? TrackId { get; private set; }
+
         public SdpDirection Direction { get; private set; } = SdpDirection.SendRecv;
+
         public string? IceUfrag { get; private set; }
+
         public string? IcePwd { get; private set; }
+
         public ImmutableArray<DtlsFingerprint>.Builder Fingerprints { get; } =
             ImmutableArray.CreateBuilder<DtlsFingerprint>();
-        public SdpSetup? Setup { get; private set; }
-        public bool SetupSeen { get; private set; }
-        public string? TlsId { get; private set; }
-        public bool InvalidTlsId { get; private set; }
-        public SdpBandwidth Bandwidth { get; private set; }
 
-        public bool ApplyBandwidth(string line)
-        {
-            SdpBandwidth bandwidth = Bandwidth;
-            bool read = TryApplyBandwidth(line, ref bandwidth, session: false);
-            Bandwidth = bandwidth;
-            return read;
-        }
+        public SdpSetup? Setup { get; private set; }
+
+        public bool SetupSeen { get; private set; }
+
+        public string? TlsId { get; private set; }
+
+        public bool InvalidTlsId { get; private set; }
+
+        public SdpBandwidth Bandwidth { get; private set; }
 
         public bool RtcpMux { get; private set; }
 
@@ -507,67 +521,35 @@ public static class SdpReader
 
         public bool ExtmapAllowMixed { get; private set; }
 
-        // "rtp,ice mode=setread; ect=1": the initiation methods, then parameters (RFC 6679 section 6.1);
-        // unknown methods and parameters are ignored.
-        private static SdpEcnCapability? ParseEcn(string value)
-        {
-            string trimmed = value.Trim();
-            int space = trimmed.IndexOf(' ', StringComparison.Ordinal);
-            string methods = space < 0 ? trimmed : trimmed[..space];
-            string? mode = null;
-            string? ect = null;
-            if (space > 0)
-            {
-                foreach (
-                    string parameter in trimmed[(space + 1)..]
-                        .Split(
-                            ';',
-                            StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries
-                        )
-                )
-                {
-                    if (parameter.StartsWith("mode=", StringComparison.Ordinal))
-                    {
-                        mode = parameter[5..];
-                    }
-                    else if (parameter.StartsWith("ect=", StringComparison.Ordinal))
-                    {
-                        ect = parameter[4..];
-                    }
-                }
-            }
-
-            System.Collections.Immutable.ImmutableArray<string> list =
-            [
-                .. methods.Split(
-                    ',',
-                    StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries
-                ),
-            ];
-            return list.IsEmpty ? null : new SdpEcnCapability(list, mode, ect);
-        }
-
-        private readonly List<string> _wildcardFeedback = [];
         public uint? Ssrc { get; private set; }
+
         public string? Cname { get; private set; }
+
         public uint? RtxSsrc { get; private set; }
 
         public uint? FecSsrc { get; private set; }
 
         public ImmutableArray<uint>.Builder PreviousSsrcs { get; } =
             ImmutableArray.CreateBuilder<uint>();
+
         public bool PortZero { get; init; }
+
         public bool BundleOnly { get; private set; }
+
         public bool RtcpMuxOnly { get; private set; }
 
         public bool Cryptex { get; set; }
+
         public string Protocol { get; init; } = "";
+
         public ImmutableArray<string> Formats { get; init; } = [];
+
         public List<IceCandidate> Candidates { get; } = [];
 
         public List<string> IgnoredCandidates { get; } = [];
 
         public IceOptions? IceOptions { get; set; }
+
         public bool EndOfCandidates { get; private set; }
 
         public static MediaBuilder? FromMLine(string line)
@@ -612,6 +594,14 @@ public static class SdpReader
             }
 
             return builder;
+        }
+
+        public bool ApplyBandwidth(string line)
+        {
+            SdpBandwidth bandwidth = Bandwidth;
+            bool read = TryApplyBandwidth(line, ref bandwidth, session: false);
+            Bandwidth = bandwidth;
+            return read;
         }
 
         public void Apply(string line)
@@ -768,20 +758,49 @@ public static class SdpReader
             return codecs.DrainToImmutable();
         }
 
-        // RFC 3551 section 6: payload types a description may list without an a=rtpmap.
-        private static readonly Dictionary<
-            int,
-            (string Name, int Clock, int? Channels)
-        > StaticPayloadTypes = new()
+        // RFC 8830 section 2 and RFC 8866 section 9: 1*64 token-char.
+        private static bool IsMsidId(string id) =>
+            id.Length is > 0 and <= 64 && !id.AsSpan().ContainsAnyExcept(TokenChars);
+
+        // "rtp,ice mode=setread; ect=1": the initiation methods, then parameters (RFC 6679 section 6.1);
+        // unknown methods and parameters are ignored.
+        private static SdpEcnCapability? ParseEcn(string value)
         {
-            [0] = ("PCMU", 8000, 1),
-            [3] = ("GSM", 8000, 1),
-            [4] = ("G723", 8000, 1),
-            [8] = ("PCMA", 8000, 1),
-            [9] = ("G722", 8000, 1),
-            [13] = ("CN", 8000, 1),
-            [18] = ("G729", 8000, 1),
-        };
+            string trimmed = value.Trim();
+            int space = trimmed.IndexOf(' ', StringComparison.Ordinal);
+            string methods = space < 0 ? trimmed : trimmed[..space];
+            string? mode = null;
+            string? ect = null;
+            if (space > 0)
+            {
+                foreach (
+                    string parameter in trimmed[(space + 1)..]
+                        .Split(
+                            ';',
+                            StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries
+                        )
+                )
+                {
+                    if (parameter.StartsWith("mode=", StringComparison.Ordinal))
+                    {
+                        mode = parameter[5..];
+                    }
+                    else if (parameter.StartsWith("ect=", StringComparison.Ordinal))
+                    {
+                        ect = parameter[4..];
+                    }
+                }
+            }
+
+            System.Collections.Immutable.ImmutableArray<string> list =
+            [
+                .. methods.Split(
+                    ',',
+                    StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries
+                ),
+            ];
+            return list.IsEmpty ? null : new SdpEcnCapability(list, mode, ect);
+        }
 
         private void ParseRtpmap(string value)
         {

@@ -14,6 +14,7 @@
 # sudo -n for the namespaces and tc, and runs the processes themselves as the calling user. IPv6 only, as
 # the deployments are. Results go to artifacts/netem/<profile>/; with RIG_CAPTURE=1 the subscriber side's
 # traffic is captured there too (capture.pcap, needs tcpdump), STUN in the clear for reading ICE.
+# RIG_PUBLISH_ARGS are further options of the publisher, such as --verbose.
 set -euo pipefail
 
 seconds=60
@@ -41,8 +42,8 @@ dotnet="$(command -v dotnet)"
 sudo -n true 2>/dev/null || { echo "needs passwordless sudo for ip netns and tc" >&2; exit 2; }
 
 echo "building the CLI and the relay"
-"$dotnet" publish "$repo/samples/StreamTransport.Cli" -c Release -o "$bin/cli" -v q -nologo >/dev/null
-"$dotnet" publish "$repo/samples/StreamTransport.Relay" -c Release -o "$bin/relay" -v q -nologo >/dev/null
+"$dotnet" publish "$repo/samples/StreamTransport.Cli" -c Release -o "$bin/cli" -v q -nologo >&2
+"$dotnet" publish "$repo/samples/StreamTransport.Relay" -c Release -o "$bin/relay" -v q -nologo >&2
 
 teardown() {
   sudo -n ip netns pids "$ns_a" 2>/dev/null | xargs -r sudo -n kill 2>/dev/null || true
@@ -128,7 +129,7 @@ run_profile() {
   local relay="ws://[$addr_b]:8080/ws"
   # The publisher's hello creates the room, so it goes first.
   as_user "$ns_a" "$dotnet" "$bin/cli/streamtransport.dll" publish --relay "$relay" --insecure --room rig \
-    --video test --audio test >"$dir/publisher.log" 2>&1 &
+    --video test:grain --audio test ${RIG_PUBLISH_ARGS:-} >"$dir/publisher.log" 2>&1 &
   sleep 3
   as_user "$ns_b" "$dotnet" "$bin/cli/streamtransport.dll" subscribe --relay "$relay" --insecure --room rig \
     --video none --audio none --measure >"$dir/subscriber.log" 2>&1 &

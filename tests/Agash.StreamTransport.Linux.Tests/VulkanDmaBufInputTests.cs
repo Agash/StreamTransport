@@ -1,6 +1,7 @@
 using Agash.StreamTransport.Codecs.FFmpeg;
 using Agash.StreamTransport.Linux.Vulkan;
 using Agash.StreamTransport.Media;
+using static FFmpeg.Interop.HardwareFrameExtensions;
 using FF = FFmpeg.Interop;
 
 namespace Agash.StreamTransport.Linux.Tests;

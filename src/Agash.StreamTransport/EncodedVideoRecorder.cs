@@ -53,6 +53,12 @@ public sealed partial class EncodedVideoRecorder : IEncodedVideoTransform, IAsyn
         _writer = WriteAsync();
     }
 
+    /// <summary>Frames written so far.</summary>
+    public long FramesRecorded => Interlocked.Read(ref _recorded);
+
+    /// <summary>Frames left out because the writer was behind.</summary>
+    public long FramesDropped => Interlocked.Read(ref _dropped);
+
     /// <summary>A recorder writing to a new file.</summary>
     /// <param name="path">The file; an existing one is replaced.</param>
     /// <param name="logger">Logging; none when null.</param>
@@ -73,12 +79,6 @@ public sealed partial class EncodedVideoRecorder : IEncodedVideoTransform, IAsyn
             ownsOutput: true,
             logger: logger
         );
-
-    /// <summary>Frames written so far.</summary>
-    public long FramesRecorded => Interlocked.Read(ref _recorded);
-
-    /// <summary>Frames left out because the writer was behind.</summary>
-    public long FramesDropped => Interlocked.Read(ref _dropped);
 
     /// <inheritdoc/>
     public void Transform(in EncodedVideoFrame frame, IEncodedVideoConsumer next)

@@ -10,12 +10,12 @@ internal sealed class AudioSendStream : IAudioFrameConsumer, IEncodedAudioConsum
 {
     private readonly IAudioEncoder _encoder;
     private readonly IAudioFrameConsumer _input;
-    private int _framesSent;
     private readonly EncodedAudioSink _send;
     private readonly StreamTransportMetrics _metrics;
     private readonly AudioCodecId _codec;
     private readonly Lock _gate = new();
     private readonly IDisposable _connection;
+    private int _framesSent;
     private bool _disposed;
 
     // The audio taken by the encoder and not yet in a packet: its squared samples, sample count and length.
@@ -80,6 +80,9 @@ internal sealed class AudioSendStream : IAudioFrameConsumer, IEncodedAudioConsum
         }
     }
 
+    /// <summary>Encoded frames handed to the link.</summary>
+    public int FramesSent => Volatile.Read(ref _framesSent);
+
     /// <inheritdoc/>
     public void OnFrame(in AudioFrame frame)
     {
@@ -91,9 +94,6 @@ internal sealed class AudioSendStream : IAudioFrameConsumer, IEncodedAudioConsum
             }
         }
     }
-
-    /// <summary>Encoded frames handed to the link.</summary>
-    public int FramesSent => Volatile.Read(ref _framesSent);
 
     /// <inheritdoc/>
     public void OnEncoded(in EncodedAudioFrame frame)
@@ -107,6 +107,20 @@ internal sealed class AudioSendStream : IAudioFrameConsumer, IEncodedAudioConsum
             }
         );
         _metrics.AudioFramesSent.Add(1, StreamTransportMetrics.Codec(_codec));
+    }
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        _connection.Dispose();
+        lock (_gate)
+        {
+            if (!_disposed)
+            {
+                _disposed = true;
+                _encoder.Dispose();
+            }
+        }
     }
 
     // RFC 6464 section 3: the RMS of the samples the packet encodes. The encoder takes audio in its own
@@ -137,20 +151,6 @@ internal sealed class AudioSendStream : IAudioFrameConsumer, IEncodedAudioConsum
             stream._pendingSamples += samples;
             stream._pendingDuration += frame.Duration;
             stream._encoder.Encode(in frame, stream);
-        }
-    }
-
-    /// <inheritdoc/>
-    public void Dispose()
-    {
-        _connection.Dispose();
-        lock (_gate)
-        {
-            if (!_disposed)
-            {
-                _disposed = true;
-                _encoder.Dispose();
-            }
         }
     }
 }

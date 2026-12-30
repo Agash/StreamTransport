@@ -66,7 +66,7 @@ public sealed class VulkanCostTests
         try
         {
             TestContext.WriteLine(
-                $"host memory import: {(TestDmaBufs.Engine.HostImportAlignment is { } a ? $"aligned to {a}" : "not available")}"
+                $"host memory import: {(TestDmaBufs.Engine.Gpu.HostImportAlignment is { } a ? $"aligned to {a}" : "not available")}"
             );
             using ReadBack read = new((nint)memory, size);
             (double ms, long bytes) = Measure(input, read);
@@ -87,7 +87,7 @@ public sealed class VulkanCostTests
         try
         {
             byte[] destination = new byte[(Width * Height) + (Width * Height / 2)];
-            using VulkanTransfer.Readback readback = new();
+            using VulkanReadback readback = new();
             VideoFrame frame = TestDmaBufs.Frame(
                 input,
                 PixelFormat.Nv12,
@@ -98,13 +98,10 @@ public sealed class VulkanCostTests
             Assert.IsTrue(frame.Storage.TryGetValue(out DmaBufImage image));
             for (int i = 0; i < Warmup; i++)
             {
-                VulkanTransfer.Read(
+                readback.Read(
                     TestDmaBufs.Engine,
-                    readback,
                     in image,
-                    PixelFormat.Nv12,
-                    Width,
-                    Height,
+                    new VideoFormat(PixelFormat.Nv12, Width, Height),
                     destination,
                     Width
                 );
@@ -114,13 +111,10 @@ public sealed class VulkanCostTests
             long started = Stopwatch.GetTimestamp();
             for (int i = 0; i < Frames; i++)
             {
-                VulkanTransfer.Read(
+                readback.Read(
                     TestDmaBufs.Engine,
-                    readback,
                     in image,
-                    PixelFormat.Nv12,
-                    Width,
-                    Height,
+                    new VideoFormat(PixelFormat.Nv12, Width, Height),
                     destination,
                     Width
                 );
@@ -135,6 +129,44 @@ public sealed class VulkanCostTests
         {
             input.Release();
         }
+    }
+
+    // What allocates on a path: the runtime's allocation samples (about one per 100 KB) by type, over
+    // enough frames for a few hundred bytes a frame to show.
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void Nv12ToRgba_AllocatingTypes(bool readBack)
+    {
+        PooledDmaBuf input = Nv12();
+        try
+        {
+            using ReadBack read = new(new byte[Width * Height * 4]);
+            using AllocationSampler sampler = new();
+            _ = Measure(input, readBack ? read : new Discard(), frames: 20_000);
+            foreach ((string type, int samples) in sampler.Top(12))
+            {
+                TestContext.WriteLine($"allocates {type}: {samples} samples");
+            }
+        }
+        finally
+        {
+            input.Release();
+        }
+    }
+
+    // A 1080p NV12 picture: a luma ramp, neutral chroma.
+    private static PooledDmaBuf Nv12()
+    {
+        byte[] luma = new byte[Width * Height];
+        for (int i = 0; i < luma.Length; i++)
+        {
+            luma[i] = (byte)(16 + (i % Width * 219 / Width));
+        }
+
+        byte[] chroma = new byte[Width * Height / 2];
+        Array.Fill(chroma, (byte)128);
+        return TestDmaBufs.Upload(PixelFormat.Nv12, Width, Height, luma, chroma);
     }
 
     private (double Ms, long Bytes) Measure(
@@ -185,34 +217,31 @@ public sealed class VulkanCostTests
         return (ms, GC.GetAllocatedBytesForCurrentThread() - allocated);
     }
 
-    // What allocates on a path: the runtime's allocation samples (about one per 100 KB) by type, over
-    // enough frames for a few hundred bytes a frame to show.
-    [TestMethod]
-    [DataRow(false)]
-    [DataRow(true)]
-    public void Nv12ToRgba_AllocatingTypes(bool readBack)
-    {
-        PooledDmaBuf input = Nv12();
-        try
-        {
-            using ReadBack read = new(new byte[Width * Height * 4]);
-            using AllocationSampler sampler = new();
-            _ = Measure(input, readBack ? read : new Discard(), frames: 20_000);
-            foreach ((string type, int samples) in sampler.Top(12))
-            {
-                TestContext.WriteLine($"allocates {type}: {samples} samples");
-            }
-        }
-        finally
-        {
-            input.Release();
-        }
-    }
+    private void Report(string what, double ms, long bytes) =>
+        TestContext.WriteLine(
+            FormattableString.Invariant(
+                $"{what}: {ms:0.000} ms a frame ({1000 / ms:0} fps), {bytes / (double)Frames:0} bytes allocated a frame"
+            )
+        );
 
     private sealed class AllocationSampler : System.Diagnostics.Tracing.EventListener
     {
         private readonly Dictionary<string, int> _types = [];
         private readonly Lock _gate = new();
+
+        public IEnumerable<(string Type, int Samples)> Top(int count)
+        {
+            lock (_gate)
+            {
+                return
+                [
+                    .. _types
+                        .OrderByDescending(t => t.Value)
+                        .Take(count)
+                        .Select(t => (t.Key, t.Value)),
+                ];
+            }
+        }
 
         protected override void OnEventSourceCreated(System.Diagnostics.Tracing.EventSource source)
         {
@@ -247,41 +276,6 @@ public sealed class VulkanCostTests
                 }
             }
         }
-
-        public IEnumerable<(string Type, int Samples)> Top(int count)
-        {
-            lock (_gate)
-            {
-                return
-                [
-                    .. _types
-                        .OrderByDescending(t => t.Value)
-                        .Take(count)
-                        .Select(t => (t.Key, t.Value)),
-                ];
-            }
-        }
-    }
-
-    private void Report(string what, double ms, long bytes) =>
-        TestContext.WriteLine(
-            FormattableString.Invariant(
-                $"{what}: {ms:0.000} ms a frame ({1000 / ms:0} fps), {bytes / (double)Frames:0} bytes allocated a frame"
-            )
-        );
-
-    // A 1080p NV12 picture: a luma ramp, neutral chroma.
-    private static PooledDmaBuf Nv12()
-    {
-        byte[] luma = new byte[Width * Height];
-        for (int i = 0; i < luma.Length; i++)
-        {
-            luma[i] = (byte)(16 + (i % Width * 219 / Width));
-        }
-
-        byte[] chroma = new byte[Width * Height / 2];
-        Array.Fill(chroma, (byte)128);
-        return TestDmaBufs.Upload(PixelFormat.Nv12, Width, Height, luma, chroma);
     }
 
     private sealed class Discard : IVideoFrameConsumer
@@ -291,9 +285,9 @@ public sealed class VulkanCostTests
 
     // Reads each converted frame back into memory, as a sink does for a consumer reading memory: an array,
     // or native memory at an address.
-    private sealed unsafe class ReadBack : IVideoFrameConsumer, IDisposable
+    private sealed class ReadBack : IVideoFrameConsumer, IDisposable
     {
-        private readonly VulkanTransfer.Readback _readback = new();
+        private readonly VulkanReadback _readback = new();
         private readonly byte[]? _array;
         private readonly nint _address;
         private readonly int _length;
@@ -309,14 +303,11 @@ public sealed class VulkanCostTests
         public void OnFrame(in VideoFrame frame)
         {
             _ = frame.Storage.TryGetValue(out DmaBufImage image);
-            Span<byte> destination = _array ?? new Span<byte>((void*)_address, _length);
-            VulkanTransfer.Read(
+            Span<byte> destination = _array ?? unsafe(new Span<byte>((void*)_address, _length));
+            _readback.Read(
                 TestDmaBufs.Engine,
-                _readback,
                 in image,
-                PixelFormat.Rgba,
-                Width,
-                Height,
+                new VideoFormat(PixelFormat.Rgba, Width, Height),
                 destination,
                 Width * 4
             );

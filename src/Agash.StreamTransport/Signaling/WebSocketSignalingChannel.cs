@@ -82,6 +82,13 @@ public sealed class WebSocketSignalingChannel : ISignalingChannel
         }
     }
 
+    /// <inheritdoc/>
+    public ValueTask DisposeAsync()
+    {
+        _sendLock.Dispose();
+        return ValueTask.CompletedTask;
+    }
+
     private async Task DispatchAsync(SignalEnvelope envelope)
     {
         switch (envelope.Type)
@@ -130,25 +137,4 @@ public sealed class WebSocketSignalingChannel : ISignalingChannel
             _sendLock.Release();
         }
     }
-
-    /// <inheritdoc/>
-    public ValueTask DisposeAsync()
-    {
-        _sendLock.Dispose();
-        return ValueTask.CompletedTask;
-    }
 }
-
-/// <summary>JSON envelope for a signaling message on the wire.</summary>
-internal sealed class SignalEnvelope
-{
-    public string Type { get; set; } = string.Empty;
-    public string? Sdp { get; set; }
-    public string? Candidate { get; set; }
-    public string? SdpMid { get; set; }
-    public int? SdpMLineIndex { get; set; }
-}
-
-[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
-[JsonSerializable(typeof(SignalEnvelope))]
-internal sealed partial class SignalEnvelopeContext : JsonSerializerContext;

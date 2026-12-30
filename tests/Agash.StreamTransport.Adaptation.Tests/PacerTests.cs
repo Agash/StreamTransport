@@ -214,6 +214,57 @@ public sealed class PacerTests
         Assert.AreEqual(0, pacer.SentBytes(TrafficClass.Video));
     }
 
+    // A repair too large for the path never goes out. Counted, a hundred requests for it a second would take
+    // the whole video rate.
+    [TestMethod]
+    public async Task Pacer_PacketNotSent_IsNotCounted()
+    {
+        FakeTimeProvider time = new();
+        Sends sends = new(time, unsent: TrafficClass.Retransmission);
+        await using Pacer pacer = new(sends.Send, packetOverhead: 40, timeProvider: time);
+
+        pacer.Enqueue(Packet(TrafficClass.Retransmission, 1400));
+        pacer.Enqueue(Packet(TrafficClass.Video, 1000));
+        await sends.WaitForAsync(2);
+
+        Assert.AreEqual(0, pacer.SentBytes(TrafficClass.Retransmission));
+        Assert.AreEqual(1040, pacer.SentBytes(TrafficClass.Video));
+    }
+
+    [TestMethod]
+    public void Queue_RefundedPacket_CostsNoTime()
+    {
+        PacingQueue queue = new() { BitsPerSecond = 800_000 };
+        queue.Enqueue(Packet(TrafficClass.Retransmission, 1000), TimeSpan.Zero);
+        queue.Enqueue(Packet(TrafficClass.Video, 1000), TimeSpan.Zero);
+        TimeSpan turn = TimeSpan.FromMilliseconds(10);
+        _ = queue.Next(TimeSpan.Zero);
+
+        PacedPacket unsent = queue.Next(turn).Packet!.Value;
+        queue.Refund(unsent);
+
+        Assert.AreEqual(TrafficClass.Video, queue.Next(turn).Packet?.Class);
+    }
+
+    [TestMethod]
+    public async Task DiscardVideo_DropsVideoAndItsRepairsAndKeepsTheRest()
+    {
+        FakeTimeProvider time = new();
+        Sends sends = new(time);
+        await using Pacer pacer = new(sends.Send, timeProvider: time) { Gate = static _ => false };
+        pacer.Enqueue(Packet(TrafficClass.Video, 1000));
+        pacer.Enqueue(Packet(TrafficClass.Retransmission, 1000));
+        pacer.Enqueue(Packet(TrafficClass.Repair, 1000));
+        pacer.Enqueue(Packet(TrafficClass.Probe, 1000));
+        time.Advance(TimeSpan.FromSeconds(1));
+        Assert.AreEqual(TimeSpan.FromSeconds(1), pacer.VideoQueueDelay);
+
+        Assert.AreEqual(3, pacer.DiscardVideo());
+
+        Assert.AreEqual(TimeSpan.Zero, pacer.VideoQueueDelay);
+        Assert.AreEqual(TimeSpan.FromSeconds(1), pacer.QueueDelay, "the probe still waits");
+    }
+
     // Steps the queue as the pacer's loop does, jumping to each wait's end.
     private static List<(TrafficClass Class, TimeSpan At)> Run(PacingQueue queue, TimeSpan now)
     {
@@ -241,7 +292,11 @@ public sealed class PacerTests
         new(ArrayPool<byte>.Shared.Rent(length), length, trafficClass);
 
     // Records when each packet went, on the fake clock, and signals as the count grows.
-    private sealed class Sends(FakeTimeProvider time, bool failFirst = false)
+    private sealed class Sends(
+        FakeTimeProvider time,
+        bool failFirst = false,
+        TrafficClass? unsent = null
+    )
     {
         private readonly DateTimeOffset _start = time.GetUtcNow();
         private readonly Lock _gate = new();
@@ -262,7 +317,7 @@ public sealed class PacerTests
             }
         }
 
-        public ValueTask Send(PacedPacket packet, CancellationToken cancellationToken)
+        public ValueTask<bool> Send(PacedPacket packet, CancellationToken cancellationToken)
         {
             if (Interlocked.Increment(ref _attempts) == 1 && failFirst)
             {
@@ -281,7 +336,7 @@ public sealed class PacerTests
                 }
             }
 
-            return ValueTask.CompletedTask;
+            return ValueTask.FromResult(packet.Class != unsent);
         }
 
         public Task WaitForAsync(int count)

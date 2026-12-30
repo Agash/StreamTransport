@@ -6,24 +6,6 @@ using System.Text;
 
 namespace Agash.StreamTransport.Stun;
 
-/// <summary>The password algorithms a long-term key comes from (RFC 8489 section 18.5).</summary>
-public enum StunPasswordAlgorithm : ushort
-{
-    /// <summary>MD5, for servers that list no algorithms (section 18.5.1.1).</summary>
-    Md5 = 0x0001,
-
-    /// <summary>SHA-256 (section 18.5.1.2).</summary>
-    Sha256 = 0x0002,
-}
-
-/// <summary>
-/// The security features a server announces in its nonce cookie (RFC 8489 sections 9.2 and 18.1), which a
-/// client checks so they cannot be stripped on the way (section 9.2.1).
-/// </summary>
-/// <param name="PasswordAlgorithms">Bit 0: the server lists the password algorithms it takes.</param>
-/// <param name="UsernameAnonymity">Bit 1: the request carries USERHASH in place of USERNAME.</param>
-public readonly record struct StunSecurityFeatures(bool PasswordAlgorithms, bool UsernameAnonymity);
-
 /// <summary>
 /// The long-term credential mechanism's pieces (RFC 8489 section 9.2): the nonce cookie, the keys of the
 /// password algorithms, USERHASH, and the PASSWORD-ALGORITHM(S) values.

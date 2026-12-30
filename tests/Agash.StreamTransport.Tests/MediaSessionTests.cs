@@ -260,15 +260,6 @@ public sealed class MediaSessionTests
         }
     }
 
-    // A source on a machine with no microphone: it refuses every consumer.
-    private sealed class MissingAudioDevice : IAudioSource
-    {
-        public AudioFormat Format { get; } = new(SampleFormat.F32, 48_000, 2);
-
-        public IDisposable Connect(IAudioFrameConsumer consumer) =>
-            throw new InvalidOperationException("The system has no audio input device.");
-    }
-
     [TestMethod]
     [Timeout(60_000)]
     public async Task Session_SyncedPlayout_HoldsBothStreamsInItsBuffer()
@@ -383,5 +374,14 @@ public sealed class MediaSessionTests
                 new MediaSessionOptions()
             )
         );
+    }
+
+    // A source on a machine with no microphone: it refuses every consumer.
+    private sealed class MissingAudioDevice : IAudioSource
+    {
+        public AudioFormat Format { get; } = new(SampleFormat.F32, 48_000, 2);
+
+        public IDisposable Connect(IAudioFrameConsumer consumer) =>
+            throw new InvalidOperationException("The system has no audio input device.");
     }
 }

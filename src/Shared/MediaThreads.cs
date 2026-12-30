@@ -25,12 +25,12 @@ internal static partial class MediaThreads
         if (OperatingSystem.IsMacOS())
         {
             // Alone: a thread whose priority was set any other way can no longer take a QoS class.
-            _ = pthread_set_qos_class_self_np(QosUserInteractive, 0);
+            _ = SetQosClass(QosUserInteractive, 0);
         }
         else if (OperatingSystem.IsLinux())
         {
             // With no target, setpriority takes the calling thread on Linux, not its process.
-            _ = setpriority(PriorityProcess, 0, RaisedNice);
+            _ = SetPriority(PriorityProcess, 0, RaisedNice);
         }
         else
         {
@@ -40,9 +40,9 @@ internal static partial class MediaThreads
 
     [LibraryImport("libSystem", EntryPoint = "pthread_set_qos_class_self_np")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
-    private static partial int pthread_set_qos_class_self_np(uint qos, int relativePriority);
+    private static safe partial int SetQosClass(uint qos, int relativePriority);
 
     [LibraryImport("libc", EntryPoint = "setpriority")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
-    private static partial int setpriority(int which, uint who, int priority);
+    private static safe partial int SetPriority(int which, uint who, int priority);
 }

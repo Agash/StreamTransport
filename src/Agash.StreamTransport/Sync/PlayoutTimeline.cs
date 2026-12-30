@@ -2,13 +2,6 @@ using Agash.StreamTransport.Media;
 
 namespace Agash.StreamTransport.Sync;
 
-/// <summary>Which of a session's streams a frame belongs to, for playout.</summary>
-internal enum PlayoutStream
-{
-    Audio,
-    Video,
-}
-
 /// <summary>
 /// The scheduling arithmetic of synced playout, apart from threading so tests drive it directly. A frame
 /// captured at a sender instant is released at <c>capture + offset + delay</c> on the local media clock.
@@ -42,9 +35,9 @@ internal sealed class PlayoutTimeline
     private readonly long _ownMinDelay;
     private readonly long _ownMaxDelay;
     private readonly long _margin;
+    private readonly StreamState[] _streams = [new(), new()];
     private long _minDelay;
     private long _maxDelay;
-    private readonly StreamState[] _streams = [new(), new()];
     private long _delay;
     private bool _delaySet;
     private MediaTime _lastUpdate;
@@ -64,6 +57,15 @@ internal sealed class PlayoutTimeline
     public (TimeSpan Minimum, TimeSpan Maximum) Bounds =>
         (new MediaTime(_minDelay).ToTimeSpan(), new MediaTime(_maxDelay).ToTimeSpan());
 
+    /// <summary>Whether a frame has set the estimates.</summary>
+    public bool IsAnchored => _streams[0].Seen || _streams[1].Seen;
+
+    /// <summary>The playout buffer depth now.</summary>
+    public TimeSpan CurrentDelay => new MediaTime(_delay).ToTimeSpan();
+
+    /// <summary>The delay the buffer is moving toward.</summary>
+    public TimeSpan TargetDelay => new MediaTime(Target()).ToTimeSpan();
+
     /// <summary>
     /// Takes a sender's bounds for the buffer (the playout-delay extension), never past this side's own
     /// maximum, which bounds the latency it accepts.
@@ -76,15 +78,6 @@ internal sealed class PlayoutTimeline
         _minDelay = min;
         _maxDelay = Math.Clamp(MediaTime.FromTimeSpan(maximum).Nanoseconds, min, _ownMaxDelay);
     }
-
-    /// <summary>Whether a frame has set the estimates.</summary>
-    public bool IsAnchored => _streams[0].Seen || _streams[1].Seen;
-
-    /// <summary>The playout buffer depth now.</summary>
-    public TimeSpan CurrentDelay => new MediaTime(_delay).ToTimeSpan();
-
-    /// <summary>The delay the buffer is moving toward.</summary>
-    public TimeSpan TargetDelay => new MediaTime(Target()).ToTimeSpan();
 
     /// <summary>
     /// When to release a frame captured at a sender instant, given the local time it is scheduled, updating

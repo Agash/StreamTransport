@@ -21,6 +21,9 @@ public sealed partial class PeerConnection
 {
     private readonly Lock _ssrcGate = new();
     private readonly HashSet<uint> _retiredSsrcs = [];
+
+    // Each retired SSRC, with the SSRC its stream set up with.
+    private readonly Dictionary<uint, uint> _retiredFrom = [];
     private FrozenDictionary<uint, uint> _wireSsrcs = [];
     private FrozenDictionary<uint, uint> _setupSsrcs = [];
 
@@ -34,6 +37,25 @@ public sealed partial class PeerConnection
     // The SSRC a stream set up with goes out as, and back.
     internal uint WireSsrc(uint setup) =>
         _wireSsrcs.TryGetValue(setup, out uint wire) ? wire : setup;
+
+    [LoggerMessage(
+        EventId = 1196,
+        Level = LogLevel.Warning,
+        Message = "SSRC {Ssrc} collided ({Reason}); sending from {Replacement} (RFC 3550 section 8.2)"
+    )]
+    private static partial void LogSsrcCollision(
+        ILogger logger,
+        uint ssrc,
+        uint replacement,
+        string reason
+    );
+
+    [LoggerMessage(
+        EventId = 1197,
+        Level = LogLevel.Debug,
+        Message = "The BYE for retired SSRC {Ssrc} could not be sent"
+    )]
+    private static partial void LogGoodbyeFailed(ILogger logger, Exception exception, uint ssrc);
 
     private uint SetupSsrc(uint wire) =>
         _setupSsrcs.TryGetValue(wire, out uint setup) ? setup : wire;
@@ -83,9 +105,6 @@ public sealed partial class PeerConnection
             return previous.DrainToImmutable();
         }
     }
-
-    // Each retired SSRC, with the SSRC its stream set up with.
-    private readonly Dictionary<uint, uint> _retiredFrom = [];
 
     // Section 8.2: a packet from the peer carrying one of this side's SSRCs.
     private void CheckCollision(uint ssrc)
@@ -238,23 +257,4 @@ public sealed partial class PeerConnection
             BinaryPrimitives.WriteUInt32BigEndian(rtp[8..], wire);
         }
     }
-
-    [LoggerMessage(
-        EventId = 1196,
-        Level = LogLevel.Warning,
-        Message = "SSRC {Ssrc} collided ({Reason}); sending from {Replacement} (RFC 3550 section 8.2)"
-    )]
-    private static partial void LogSsrcCollision(
-        ILogger logger,
-        uint ssrc,
-        uint replacement,
-        string reason
-    );
-
-    [LoggerMessage(
-        EventId = 1197,
-        Level = LogLevel.Debug,
-        Message = "The BYE for retired SSRC {Ssrc} could not be sent"
-    )]
-    private static partial void LogGoodbyeFailed(ILogger logger, Exception exception, uint ssrc);
 }

@@ -22,6 +22,14 @@ public sealed class EcnSessionTests
         ["nack", "nack pli"]
     );
 
+    private enum Kind
+    {
+        Stun,
+        Dtls,
+        Rtp,
+        Rtcp,
+    }
+
     public TestContext TestContext { get; set; } = null!;
 
     [TestMethod]
@@ -116,14 +124,6 @@ public sealed class EcnSessionTests
 
         Assert.Contains(EcnCodepoint.Ect0, seen.Of(Kind.Rtp));
         Assert.DoesNotContain(EcnCodepoint.Ect1, seen.Of(Kind.Rtp));
-    }
-
-    private enum Kind
-    {
-        Stun,
-        Dtls,
-        Rtp,
-        Rtcp,
     }
 
     // Every datagram's kind (RFC 7983 demultiplexing, RFC 5761 for RTCP) and the codepoint it was sent with.

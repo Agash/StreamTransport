@@ -1,5 +1,3 @@
-using System.Runtime.InteropServices;
-
 namespace Agash.StreamTransport.Threading;
 
 /// <summary>
@@ -9,19 +7,15 @@ namespace Agash.StreamTransport.Threading;
 /// of the system tick, and on an event elsewhere. A clock of another kind (a test's) keeps its own time and
 /// wakes the thread through its timers.
 /// </summary>
-internal sealed partial class DeadlineSignal : IDisposable
+internal sealed class DeadlineSignal : IDisposable
 {
-    private const uint CreateHighResolution = 2;
-    private const uint TimerAllAccess = 0x1F0003;
-    private const uint Infinite = 0xFFFFFFFF;
-
     // How long a wait with no deadline sleeps on a waitable timer, which always has a due time.
     private static readonly TimeSpan Idle = TimeSpan.FromHours(1);
 
     private readonly TimeProvider _time;
     private readonly Func<TimeSpan> _now;
     private readonly ManualResetEventSlim _event = new();
-    private readonly nint _waitable;
+    private readonly WaitableTimer? _waitable;
     private ITimer? _timer;
     private int _signalled;
 
@@ -34,7 +28,7 @@ internal sealed partial class DeadlineSignal : IDisposable
         _now = now;
         if (OperatingSystem.IsWindows() && time == TimeProvider.System)
         {
-            _waitable = CreateWaitableTimerExW(0, 0, CreateHighResolution, TimerAllAccess);
+            _waitable = WaitableTimer.TryCreate();
         }
     }
 
@@ -42,10 +36,9 @@ internal sealed partial class DeadlineSignal : IDisposable
     public void Signal()
     {
         Volatile.Write(ref _signalled, 1);
-        if (_waitable != 0)
+        if (OperatingSystem.IsWindows() && _waitable is { } waitable)
         {
-            long immediately = -1;
-            _ = SetWaitableTimer(_waitable, in immediately, 0, 0, 0, false);
+            waitable.Set(TimeSpan.FromTicks(1));
         }
         else
         {
@@ -68,15 +61,14 @@ internal sealed partial class DeadlineSignal : IDisposable
             return;
         }
 
-        if (_waitable != 0)
+        if (OperatingSystem.IsWindows() && _waitable is { } waitable)
         {
-            long due = -(remaining ?? Idle).Ticks;
-            _ = SetWaitableTimer(_waitable, in due, 0, 0, 0, false);
+            waitable.Set(remaining ?? Idle);
 
             // A signal before the timer was armed above was overwritten by it, and left its flag.
             if (Volatile.Read(ref _signalled) == 0)
             {
-                _ = WaitForSingleObject(_waitable, Infinite);
+                _ = waitable.WaitOne();
             }
 
             return;
@@ -126,39 +118,6 @@ internal sealed partial class DeadlineSignal : IDisposable
     {
         _timer?.Dispose();
         _event.Dispose();
-        if (_waitable != 0)
-        {
-            _ = CloseHandle(_waitable);
-        }
+        _waitable?.Dispose();
     }
-
-    [LibraryImport("kernel32", EntryPoint = "CreateWaitableTimerExW")]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    private static partial nint CreateWaitableTimerExW(
-        nint attributes,
-        nint name,
-        uint flags,
-        uint access
-    );
-
-    [LibraryImport("kernel32", EntryPoint = "SetWaitableTimer")]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool SetWaitableTimer(
-        nint timer,
-        in long due,
-        int period,
-        nint completion,
-        nint argument,
-        [MarshalAs(UnmanagedType.Bool)] bool resume
-    );
-
-    [LibraryImport("kernel32", EntryPoint = "WaitForSingleObject")]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    private static partial uint WaitForSingleObject(nint handle, uint milliseconds);
-
-    [LibraryImport("kernel32", EntryPoint = "CloseHandle")]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool CloseHandle(nint handle);
 }

@@ -4,67 +4,6 @@ using System.Runtime.InteropServices;
 
 namespace Agash.StreamTransport.WebRtc.Rtcp;
 
-/// <summary>Per-packet arrival metric in an RFC 8888 feedback report (R bit, 2-bit ECN, 13-bit arrival-time offset).</summary>
-/// <param name="Received">Whether the packet was received.</param>
-/// <param name="Ecn">The echoed 2-bit ECN mark.</param>
-/// <param name="ArrivalTimeOffset">Arrival time before the Report Timestamp, in units of 1/1024 s (13 bits); 0x1FFF = unknown.</param>
-public readonly record struct CcfbMetric(bool Received, byte Ecn, ushort ArrivalTimeOffset);
-
-/// <summary>An RFC 8888 per-SSRC report block: the metrics for a run of sequence numbers from <see cref="BeginSequence"/>.</summary>
-/// <remarks>
-/// <see cref="Metrics"/> is a slice of the <see cref="CcfbMetricStore"/> the block was built or parsed into,
-/// valid until that store is cleared.
-/// </remarks>
-public readonly record struct CcfbStreamReport(
-    uint Ssrc,
-    ushort BeginSequence,
-    ReadOnlyMemory<CcfbMetric> Metrics
-);
-
-/// <summary>
-/// The metrics of the report blocks being built or parsed, kept from one report to the next so that
-/// reporting, once warm, allocates nothing. A block's metrics stay where they are until
-/// <see cref="Clear"/>.
-/// </summary>
-public sealed class CcfbMetricStore
-{
-    private const int ChunkSize = 1024;
-
-    private readonly List<CcfbMetric[]> _chunks = [];
-    private int _chunk;
-    private int _used;
-
-    /// <summary>Room for a block's metrics, after those already handed out.</summary>
-    /// <param name="count">How many.</param>
-    /// <returns>The room.</returns>
-    public Memory<CcfbMetric> Rent(int count)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegative(count);
-        while (_chunk < _chunks.Count && _chunks[_chunk].Length - _used < count)
-        {
-            _chunk++;
-            _used = 0;
-        }
-
-        if (_chunk == _chunks.Count)
-        {
-            _chunks.Add(new CcfbMetric[Math.Max(ChunkSize, count)]);
-            _used = 0;
-        }
-
-        Memory<CcfbMetric> room = _chunks[_chunk].AsMemory(_used, count);
-        _used += count;
-        return room;
-    }
-
-    /// <summary>Takes back every block's metrics, for the next report.</summary>
-    public void Clear()
-    {
-        _chunk = 0;
-        _used = 0;
-    }
-}
-
 /// <summary>
 /// Builds and parses the RFC 8888 RTCP Congestion Control Feedback packet (PT 205, FMT 11), the standard
 /// transport feedback and the one this stack prefers; with a peer that offers only transport-wide-cc, as
@@ -73,8 +12,6 @@ public sealed class CcfbMetricStore
 /// </summary>
 public static class Ccfb
 {
-    private const int Fmt = 11;
-
     /// <summary>
     /// The ATO for a packet received but whose arrival time is unavailable or after the report time
     /// (RFC 8888 section 3.1).
@@ -83,6 +20,8 @@ public static class Ccfb
 
     /// <summary>The ATO for a packet that arrived more than 8189/1024 s before the report (section 3.1).</summary>
     public const ushort ArrivalTimeOverRange = 0x1FFE;
+
+    private const int Fmt = 11;
 
     /// <summary>Encodes how long before the report a packet arrived, in 1/1024 s, with the sentinels.</summary>
     /// <param name="ageMicros">The report time less the arrival time, in microseconds.</param>

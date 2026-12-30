@@ -62,16 +62,6 @@ public sealed class TmmbrTests
         Assert.IsGreaterThan(1_234_567 - 16, entries[0].BitsPerSecond);
     }
 
-    private static RtcpElement FirstElement(ReadOnlySpan<byte> rtcp)
-    {
-        foreach (RtcpElement element in RtcpCompound.Enumerate(rtcp))
-        {
-            return element;
-        }
-
-        throw new AssertFailedException("no RTCP element");
-    }
-
     // The receiver asks the sender to keep under 300 kbit/s: the sender's capacity follows, and taking
     // the request back lifts it.
     [TestMethod]
@@ -154,5 +144,15 @@ public sealed class TmmbrTests
             sender.PeerRequestedLimitBitsPerSecond,
             "taking the request back lifts the cap"
         );
+    }
+
+    private static RtcpElement FirstElement(ReadOnlySpan<byte> rtcp)
+    {
+        foreach (RtcpElement element in RtcpCompound.Enumerate(rtcp))
+        {
+            return element;
+        }
+
+        throw new AssertFailedException("no RTCP element");
     }
 }

@@ -9,60 +9,6 @@ namespace Agash.StreamTransport.WebRtc.Tests;
 [TestClass]
 public sealed class SdpTests
 {
-    private static SdpDescription SampleOffer()
-    {
-        var fingerprint = new DtlsFingerprint(
-            HashAlgorithmName.SHA256,
-            [.. SHA256.HashData([0x01, 0x02, 0x03, 0x04])]
-        );
-        return new SdpDescription
-        {
-            BundleGroup = ["0", "1"],
-            Media =
-            [
-                new SdpMediaDescription
-                {
-                    Kind = SdpMediaKind.Audio,
-                    Mid = "0",
-                    RtcpMuxOnly = true,
-                    Codecs =
-                    [
-                        new SdpCodec(111, "opus", 48000, 2, "minptime=10;useinbandfec=1", []),
-                    ],
-                    IceUfrag = "abcd",
-                    IcePwd = "0123456789abcdef0123456789",
-                    Fingerprints = [fingerprint],
-                    Setup = SdpSetup.ActPass,
-                    Ssrc = 0x11223344,
-                    Cname = "st",
-                },
-                new SdpMediaDescription
-                {
-                    Kind = SdpMediaKind.Video,
-                    Mid = "1",
-                    RtcpMuxOnly = true,
-                    Codecs =
-                    [
-                        new SdpCodec(
-                            96,
-                            "H264",
-                            90000,
-                            null,
-                            "profile-level-id=42e01f;packetization-mode=1",
-                            ["nack", "nack pli", "goog-remb"]
-                        ),
-                    ],
-                    IceUfrag = "abcd",
-                    IcePwd = "0123456789abcdef0123456789",
-                    Fingerprints = [fingerprint],
-                    Setup = SdpSetup.ActPass,
-                    Ssrc = 0x55667788,
-                    Cname = "st",
-                },
-            ],
-        };
-    }
-
     [TestMethod]
     public void Write_ProducesRequiredWebRtcAttributes()
     {
@@ -286,5 +232,59 @@ public sealed class SdpTests
             + "a=rtpmap:111 opus/48000/2\r\n";
 
         Assert.IsFalse(SdpReader.TryParse(sdp, out _));
+    }
+
+    private static SdpDescription SampleOffer()
+    {
+        var fingerprint = new DtlsFingerprint(
+            HashAlgorithmName.SHA256,
+            [.. SHA256.HashData([0x01, 0x02, 0x03, 0x04])]
+        );
+        return new SdpDescription
+        {
+            BundleGroup = ["0", "1"],
+            Media =
+            [
+                new SdpMediaDescription
+                {
+                    Kind = SdpMediaKind.Audio,
+                    Mid = "0",
+                    RtcpMuxOnly = true,
+                    Codecs =
+                    [
+                        new SdpCodec(111, "opus", 48000, 2, "minptime=10;useinbandfec=1", []),
+                    ],
+                    IceUfrag = "abcd",
+                    IcePwd = "0123456789abcdef0123456789",
+                    Fingerprints = [fingerprint],
+                    Setup = SdpSetup.ActPass,
+                    Ssrc = 0x11223344,
+                    Cname = "st",
+                },
+                new SdpMediaDescription
+                {
+                    Kind = SdpMediaKind.Video,
+                    Mid = "1",
+                    RtcpMuxOnly = true,
+                    Codecs =
+                    [
+                        new SdpCodec(
+                            96,
+                            "H264",
+                            90000,
+                            null,
+                            "profile-level-id=42e01f;packetization-mode=1",
+                            ["nack", "nack pli", "goog-remb"]
+                        ),
+                    ],
+                    IceUfrag = "abcd",
+                    IcePwd = "0123456789abcdef0123456789",
+                    Fingerprints = [fingerprint],
+                    Setup = SdpSetup.ActPass,
+                    Ssrc = 0x55667788,
+                    Cname = "st",
+                },
+            ],
+        };
     }
 }

@@ -73,6 +73,45 @@ public sealed partial class PeerConnection
     private static string NewTlsId() =>
         Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(18));
 
+    [LoggerMessage(
+        EventId = 1106,
+        Level = LogLevel.Information,
+        Message = "Offering a new DTLS association with an ICE restart (RFC 8842 section 5.5)"
+    )]
+    private static partial void LogRenewalOffered(ILogger logger);
+
+    [LoggerMessage(
+        EventId = 1107,
+        Level = LogLevel.Information,
+        Message = "The {Type} asks for a new DTLS association as {Role}; it is made on the restarted ICE session"
+    )]
+    private static partial void LogNewAssociationTaken(ILogger logger, SdpType type, DtlsRole role);
+
+    [LoggerMessage(
+        EventId = 1108,
+        Level = LogLevel.Information,
+        Message = "The peer kept the DTLS association this side offered to replace (RFC 8842 section 5.5)"
+    )]
+    private static partial void LogRenewalDeclined(ILogger logger);
+
+    [LoggerMessage(
+        EventId = 1109,
+        Level = LogLevel.Information,
+        Message = "New DTLS association ({Protocol}, {Profile}); media moved to its keys"
+    )]
+    private static partial void LogAssociationRenewed(
+        ILogger logger,
+        DtlsProtocols protocol,
+        SrtpProtectionProfile profile
+    );
+
+    [LoggerMessage(
+        EventId = 1143,
+        Level = LogLevel.Warning,
+        Message = "The new DTLS association failed; media stays on the old one"
+    )]
+    private static partial void LogReassociationFailed(ILogger logger, Exception exception);
+
     // A description asked for a new association. Returns whether it is taken: with an ICE restart
     // (an offer with new credentials, or the answer to this side's renewal), it is; without one it is
     // refused, as section 5.3 allows.
@@ -291,43 +330,4 @@ public sealed partial class PeerConnection
 
         public bool TryStart() => Interlocked.Exchange(ref _started, 1) == 0;
     }
-
-    [LoggerMessage(
-        EventId = 1106,
-        Level = LogLevel.Information,
-        Message = "Offering a new DTLS association with an ICE restart (RFC 8842 section 5.5)"
-    )]
-    private static partial void LogRenewalOffered(ILogger logger);
-
-    [LoggerMessage(
-        EventId = 1107,
-        Level = LogLevel.Information,
-        Message = "The {Type} asks for a new DTLS association as {Role}; it is made on the restarted ICE session"
-    )]
-    private static partial void LogNewAssociationTaken(ILogger logger, SdpType type, DtlsRole role);
-
-    [LoggerMessage(
-        EventId = 1108,
-        Level = LogLevel.Information,
-        Message = "The peer kept the DTLS association this side offered to replace (RFC 8842 section 5.5)"
-    )]
-    private static partial void LogRenewalDeclined(ILogger logger);
-
-    [LoggerMessage(
-        EventId = 1109,
-        Level = LogLevel.Information,
-        Message = "New DTLS association ({Protocol}, {Profile}); media moved to its keys"
-    )]
-    private static partial void LogAssociationRenewed(
-        ILogger logger,
-        DtlsProtocols protocol,
-        SrtpProtectionProfile profile
-    );
-
-    [LoggerMessage(
-        EventId = 1143,
-        Level = LogLevel.Warning,
-        Message = "The new DTLS association failed; media stays on the old one"
-    )]
-    private static partial void LogReassociationFailed(ILogger logger, Exception exception);
 }
