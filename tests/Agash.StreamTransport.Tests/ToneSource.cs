@@ -19,13 +19,14 @@ internal sealed class ToneSource(int rate = 48_000, int channels = 2, bool obser
         private readonly DeliveryGate _gate = new();
 
         public Pusher(IAudioFrameConsumer consumer, AudioFormat format, bool observed) =>
-            _ = Task.Run(() => RunAsync(consumer, format, observed, _gate, _stop));
+            _ = Task.Run(() => RunAsync(consumer, format, observed, _gate, _stop.Token));
 
         // The gate closes before this returns; the loop ends on the cancellation by itself.
         public void Dispose()
         {
             _gate.Close();
             _stop.Cancel();
+            _stop.Dispose();
         }
 
         private static async Task RunAsync(
@@ -33,11 +34,9 @@ internal sealed class ToneSource(int rate = 48_000, int channels = 2, bool obser
             AudioFormat format,
             bool observed,
             DeliveryGate gate,
-            CancellationTokenSource stop
+            CancellationToken cancellationToken
         )
         {
-            using CancellationTokenSource owned = stop;
-            CancellationToken cancellationToken = stop.Token;
             int samples = format.SampleRate / 100;
             using PeriodicTimer timer = new(TimeSpan.FromMilliseconds(10), TimeProvider.System);
             float[] values = new float[samples * format.Channels];

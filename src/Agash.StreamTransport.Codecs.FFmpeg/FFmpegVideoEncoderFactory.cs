@@ -78,9 +78,7 @@ public sealed partial class FFmpegVideoEncoderFactory : IVideoEncoderFactory
         _options = options ?? new FFmpegCodecOptions();
         _loggerFactory = loggerFactory ?? NullLoggerFactory.Instance;
         _time = timeProvider ?? TimeProvider.System;
-        _metrics = meterFactory is { } meters
-            ? new FFmpegCodecMetrics(meters)
-            : FFmpegCodecMetrics.Shared;
+        _metrics = FFmpegCodecMetrics.For(meterFactory);
         _logger = _loggerFactory.CreateLogger<FFmpegVideoEncoderFactory>();
     }
 
@@ -421,12 +419,14 @@ public sealed partial class FFmpegVideoEncoderFactory : IVideoEncoderFactory
         // can lack it (Vulkan Video on NVIDIA) while encoding its default profile.
         bool constrainedBaseline =
             id != VideoCodecId.H264
-            || EncoderSettings.H264ProfileOptions(codec.Name, H264Profile.ConstrainedBaseline)
-                is { } baselineOptions
+            || (
+                EncoderSettings.H264ProfileOptions(codec.Name, H264Profile.ConstrainedBaseline)
+                    is { } baselineOptions
                 && (
                     baselineOptions.IsEmpty
                     || TryExercise(codec, id, adapter, working[0], baselineOptions)
-                );
+                )
+            );
         VideoSize largest = MaximumSize(codec, id, adapter, working[0]);
         LogProbeSucceeded(
             _logger,
@@ -540,13 +540,15 @@ public sealed partial class FFmpegVideoEncoderFactory : IVideoEncoderFactory
         }
 
         encoder.Flush(consumer);
-        return (
-            consumer.Keyframes is [true, false, true, ..],
-            !retargeted ? RateChange.Reopen
-            : consumer.Keyframes is [_, _, _, true, ..] or [_, _, _, _, true, ..]
-                ? RateChange.Keyframe
-            : RateChange.InPlace
-        );
+        bool keyframes = consumer.Keyframes is [true, false, true, ..];
+        if (!retargeted)
+        {
+            return (keyframes, RateChange.Reopen);
+        }
+
+        return consumer.Keyframes is [_, _, _, true, ..] or [_, _, _, _, true, ..]
+            ? (keyframes, RateChange.Keyframe)
+            : (keyframes, RateChange.InPlace);
     }
 
     // The Media formats the encoder takes: its own software formats, or for an encoder that takes

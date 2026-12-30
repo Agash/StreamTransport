@@ -1,8 +1,8 @@
 <Project>
   <PropertyGroup>
-    <!-- Reproducibility is delegated to DotNet.ReproducibleBuilds rather than restated here: it
-         embeds the portable PDB with its Source Link map, sets ContinuousIntegrationBuild on CI,
-         and publishes the repository URL, branch and commit into the nuspec. -->
+    <!-- DotNet.ReproducibleBuilds embeds the portable PDB with its Source Link map and writes the repository URL,
+         branch and commit into the nuspec. -->
+    <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
     <TargetFramework>net11.0</TargetFramework>
     <!-- C# 15 with its memory safety rules, which are a preview feature: every unsafe operation is marked where it
          happens. -->
@@ -36,9 +36,9 @@
     <MinVerTagPrefix>v</MinVerTagPrefix>
   </PropertyGroup>
   <!-- Owned libraries build from a sibling checkout (StreamWeaver keeps every owned library as a
-       submodule next to this one under external/), or from where <Library>Project points (CI clones
+       submodule next to this one under external/), or from the project its property names (CI clones
        each library's main and sets those), so a change to one of them is exercised here before it is
-       released; elsewhere the published package is used. Set UseLocal<Library>=false to build
+       released; elsewhere the published package is used. Set its UseLocal property to false to build
        against the package. -->
   <PropertyGroup>
     <DtlsCoreProject Condition="'$(DtlsCoreProject)' == ''"

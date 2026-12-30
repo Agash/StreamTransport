@@ -48,5 +48,6 @@ internal sealed class IOSurfaceInput(FF.HardwareDevice device, PixelFormat forma
     {
         _pool.Dispose();
         _device.Dispose();
+        base.Dispose();
     }
 }

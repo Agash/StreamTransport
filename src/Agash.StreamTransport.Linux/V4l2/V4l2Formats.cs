@@ -14,14 +14,35 @@ internal static class V4l2Formats
     public static readonly uint Abgr32 = FourCc("AR24");
     public static readonly uint Rgba32 = FourCc("AB24");
 
-    public static PixelFormat? ToMedia(uint fourcc) =>
-        fourcc == Yuyv ? PixelFormat.Yuy2
-        : fourcc == Uyvy ? PixelFormat.Uyvy
-        : fourcc == Nv12 || fourcc == Nv12M ? PixelFormat.Nv12
-        : fourcc == Yu12 ? PixelFormat.I420
-        : fourcc == Abgr32 ? PixelFormat.Bgra
-        : fourcc == Rgba32 ? PixelFormat.Rgba
-        : null;
+    public static PixelFormat? ToMedia(uint fourcc)
+    {
+        if (fourcc == Yuyv)
+        {
+            return PixelFormat.Yuy2;
+        }
+
+        if (fourcc == Uyvy)
+        {
+            return PixelFormat.Uyvy;
+        }
+
+        if (fourcc == Nv12 || fourcc == Nv12M)
+        {
+            return PixelFormat.Nv12;
+        }
+
+        if (fourcc == Yu12)
+        {
+            return PixelFormat.I420;
+        }
+
+        if (fourcc == Abgr32)
+        {
+            return PixelFormat.Bgra;
+        }
+
+        return fourcc == Rgba32 ? PixelFormat.Rgba : null;
+    }
 
     // The fourccs a media format is captured in, single-buffer layouts first.
     public static uint[] FromMedia(PixelFormat format) =>

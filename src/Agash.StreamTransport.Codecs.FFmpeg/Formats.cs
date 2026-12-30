@@ -28,15 +28,29 @@ internal static class Formats
         };
 
     // FFmpeg's id for a codec this package implements.
-    public static FF.CodecId ToCodecId(VideoCodecId codec) =>
-        codec == VideoCodecId.H264 ? FF.CodecId.H264
-        : codec == VideoCodecId.H265 ? FF.CodecId.Hevc
-        : codec == VideoCodecId.AV1 ? FF.CodecId.Av1
-        : throw new ArgumentOutOfRangeException(
+    public static FF.CodecId ToCodecId(VideoCodecId codec)
+    {
+        if (codec == VideoCodecId.H264)
+        {
+            return FF.CodecId.H264;
+        }
+
+        if (codec == VideoCodecId.H265)
+        {
+            return FF.CodecId.Hevc;
+        }
+
+        if (codec == VideoCodecId.AV1)
+        {
+            return FF.CodecId.Av1;
+        }
+
+        throw new ArgumentOutOfRangeException(
             nameof(codec),
             codec,
             "FFmpeg codecs here are H.264, H.265 and AV1."
         );
+    }
 
     public static FF.PixelFormat ToFFmpeg(PixelFormat format) =>
         format switch
@@ -54,22 +68,56 @@ internal static class Formats
 
     // The Media format FFmpeg's format is, if the Media model has it. BGR0 and RGB0 are BGRA and RGBA
     // with the fourth byte ignored, which is how encoders that take no alpha list them.
-    public static PixelFormat? FromFFmpeg(FF.PixelFormat format) =>
-        format == FF.PixelFormat.Nv12 ? PixelFormat.Nv12
-        : format == FF.PixelFormat.P010 ? PixelFormat.P010
-        : format == FF.PixelFormat.Yuv420P ? PixelFormat.I420
-        : format == FF.PixelFormat.Bgra || format == Bgr0 ? PixelFormat.Bgra
-        : format == FF.PixelFormat.Rgba || format == Rgb0 ? PixelFormat.Rgba
-        : format == Yuva420P ? PixelFormat.Yuva420
-        : format == Yuyv422 ? PixelFormat.Yuy2
-        : format == Uyvy422 ? PixelFormat.Uyvy
-        : null;
+    public static PixelFormat? FromFFmpeg(FF.PixelFormat format)
+    {
+        if (format == FF.PixelFormat.Nv12)
+        {
+            return PixelFormat.Nv12;
+        }
+
+        if (format == FF.PixelFormat.P010)
+        {
+            return PixelFormat.P010;
+        }
+
+        if (format == FF.PixelFormat.Yuv420P)
+        {
+            return PixelFormat.I420;
+        }
+
+        if (format == FF.PixelFormat.Bgra || format == Bgr0)
+        {
+            return PixelFormat.Bgra;
+        }
+
+        if (format == FF.PixelFormat.Rgba || format == Rgb0)
+        {
+            return PixelFormat.Rgba;
+        }
+
+        if (format == Yuva420P)
+        {
+            return PixelFormat.Yuva420;
+        }
+
+        if (format == Yuyv422)
+        {
+            return PixelFormat.Yuy2;
+        }
+
+        return format == Uyvy422 ? PixelFormat.Uyvy : null;
+    }
 
     // The DXGI format a Direct3D surface pool holds for a Media format.
-    public static FF.PixelFormat SurfaceSoftwareFormat(PixelFormat format) =>
-        format is PixelFormat.Bgra or PixelFormat.Rgba ? FF.PixelFormat.Bgra
-        : format == PixelFormat.P010 ? FF.PixelFormat.P010
-        : FF.PixelFormat.Nv12;
+    public static FF.PixelFormat SurfaceSoftwareFormat(PixelFormat format)
+    {
+        if (format is PixelFormat.Bgra or PixelFormat.Rgba)
+        {
+            return FF.PixelFormat.Bgra;
+        }
+
+        return format == PixelFormat.P010 ? FF.PixelFormat.P010 : FF.PixelFormat.Nv12;
+    }
 
     public static FF.ColorRange ToFFmpeg(ColorRange range) =>
         range switch

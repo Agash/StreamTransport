@@ -92,6 +92,7 @@ internal sealed class WakeSignal : IValueTaskSource<bool>, IThreadPoolWorkItem
             throw new InvalidOperationException("This wake-up has no clock for deadlines.");
         }
 
+        // ! A deadline is only taken with a clock.
         TimeSpan remaining = deadline - _now!();
         return remaining <= TimeSpan.Zero
             ? new ValueTask<bool>(TakePending())
@@ -130,6 +131,7 @@ internal sealed class WakeSignal : IValueTaskSource<bool>, IThreadPoolWorkItem
         {
             _registration.Dispose();
             _registeredFor = cancellationToken;
+            // ! The state is the object the callback was registered with.
             _registration = cancellationToken.UnsafeRegister(
                 static (state, token) => ((WakeSignal)state!).Cancel(token),
                 this
@@ -154,6 +156,7 @@ internal sealed class WakeSignal : IValueTaskSource<bool>, IThreadPoolWorkItem
 
         if (remaining != Timeout.InfiniteTimeSpan)
         {
+            // ! A deadline is only taken with a clock.
             _timer ??= _time!.CreateTimer(
                 static state => ((WakeSignal)state!).Expire(),
                 this,
@@ -164,6 +167,7 @@ internal sealed class WakeSignal : IValueTaskSource<bool>, IThreadPoolWorkItem
             _ = _timer.Change(remaining, Timeout.InfiniteTimeSpan);
 
             // Time that passed while the timer was being armed is not in its due time; the clock says.
+            // ! A deadline is only taken with a clock.
             if (
                 _now!() >= deadline
                 && Interlocked.CompareExchange(ref _state, Idle, Waiting) == Waiting

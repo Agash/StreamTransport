@@ -39,10 +39,9 @@ public sealed class GpuAlphaSessionTests
             Height,
             pixels
         );
+        using ConsoleLogs logs = new(Microsoft.Extensions.Logging.LogLevel.Warning);
         ServiceCollection services = new();
-        services.AddSingleton<Microsoft.Extensions.Logging.ILoggerFactory>(
-            new ConsoleLogs(Microsoft.Extensions.Logging.LogLevel.Warning)
-        );
+        services.AddSingleton<Microsoft.Extensions.Logging.ILoggerFactory>(logs);
         services.AddStreamTransport().AddStreamTransportWebRtc().AddFFmpegCodecs();
         services.AddWindowsMedia();
         await using ServiceProvider provider = services.BuildServiceProvider();
@@ -90,6 +89,7 @@ public sealed class GpuAlphaSessionTests
             );
         }
 
+        // ! The test fails here when there is none.
         using VideoFrameLease last = sink.Last!;
         Assert.IsTrue(
             last.Frame.Storage.TryGetValue(out D3D12Image image),

@@ -111,7 +111,9 @@ public sealed class SignalingRouterTests
             new HelloMessage(SignalingProtocol.Version, PeerRole.Subscriber, _room),
             TestContext.CancellationToken
         );
+        // ! The test fails here when there is none.
         PeerId subId = subscriber.PeerId!.Value;
+        // ! The test fails here when there is none.
         PeerId pubId = publisher.PeerId!.Value;
 
         await publisher.ReceiveAsync(
@@ -146,7 +148,9 @@ public sealed class SignalingRouterTests
             new HelloMessage(SignalingProtocol.Version, PeerRole.Subscriber, _room),
             TestContext.CancellationToken
         );
+        // ! The test fails here when there is none.
         PeerId subId = subscriber.PeerId!.Value;
+        // ! The test fails here when there is none.
         PeerId pubId = publisher.PeerId!.Value;
 
         await publisher.ReceiveAsync(
@@ -182,6 +186,7 @@ public sealed class SignalingRouterTests
             new HelloMessage(SignalingProtocol.Version, PeerRole.Subscriber, _room),
             TestContext.CancellationToken
         );
+        // ! The test fails here when there is none.
         PeerId pubId = publisher.PeerId!.Value;
 
         await publisher.ReceiveAsync(
@@ -215,6 +220,7 @@ public sealed class SignalingRouterTests
             new HelloMessage(SignalingProtocol.Version, PeerRole.Subscriber, _room),
             TestContext.CancellationToken
         );
+        // ! The test fails here when there is none.
         PeerId pubId = publisher.PeerId!.Value;
 
         await publisher.DisposeAsync();

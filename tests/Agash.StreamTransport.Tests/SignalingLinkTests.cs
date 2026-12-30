@@ -2,7 +2,6 @@ using System.Net;
 using System.Net.Sockets;
 using System.Net.WebSockets;
 using System.Threading.Channels;
-using Agash.StreamTransport.Signaling;
 
 namespace Agash.StreamTransport.Tests;
 
@@ -70,19 +69,14 @@ public sealed class SignalingLinkTests(TestContext context)
         );
 
         Assert.AreSequenceEqual(
-            new object[]
-            {
+            [
                 new SessionDescription(SdpKind.Offer, "offer"),
                 new IceCandidateInit("candidate", "0", 0),
-            },
+            ],
             receiver.Received
         );
         Assert.AreSequenceEqual(
-            new SignalingMessage[]
-            {
-                new SdpMessage(SdpKind.Answer, "answer"),
-                new IceMessage("mine", "0", 0),
-            },
+            [new SdpMessage(SdpKind.Answer, "answer"), new IceMessage("mine", "0", 0)],
             link.Sent
         );
     }
@@ -107,7 +101,7 @@ public sealed class SignalingLinkTests(TestContext context)
         await using WebSocketSignalingTransport link = new(receiving);
 
         // The start of a message that never ends: the limit applies before the end is seen.
-        Task flood = Task.Run(
+        var flood = Task.Run(
             async () =>
             {
                 byte[] part = new byte[64 * 1024];

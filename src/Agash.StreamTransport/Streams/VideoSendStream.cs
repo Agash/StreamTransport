@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.ExceptionServices;
 using Agash.StreamTransport.Media;
 using Agash.StreamTransport.Threading;
@@ -44,6 +45,12 @@ internal sealed partial class VideoSendStream : IVideoFrameConsumer, IAsyncDispo
     private long _bitsPerSecond;
     private VideoStreamDescription? _described;
     private IVideoProcessor? _processor;
+
+    [SuppressMessage(
+        "Usage",
+        "CA2213",
+        Justification = "EndEncoder disposes it, which every ending goes through."
+    )]
     private IVideoEncoder? _encoder;
     private VideoSize _encoderSize;
     private bool _encoderDelivered;

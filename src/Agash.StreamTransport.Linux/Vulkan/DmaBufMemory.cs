@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 using Vortice.Vulkan;
@@ -27,7 +28,10 @@ internal static class DmaBufMemory
         if (fd < 0)
         {
             throw new IOException(
-                $"The DMA-BUF could not be duplicated (errno {Marshal.GetLastPInvokeError()})."
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The DMA-BUF could not be duplicated (errno {Marshal.GetLastPInvokeError()})."
+                )
             );
         }
 

@@ -86,7 +86,7 @@ public sealed class SdpTests
             .Write(SampleOffer())
             .Replace("a=mid:0\r\n", $"a=mid:0\r\na={Mdns}\r\n", StringComparison.Ordinal);
 
-        Assert.IsTrue(SdpReader.TryParse(sdp, out SdpDescription read));
+        Assert.IsTrue(SdpReader.TryParse(sdp, out SdpDescription? read));
         Assert.AreSequenceEqual([Mdns], [.. read.Media[0].IgnoredCandidates]);
         Assert.IsFalse(read.Media[0].Candidates.Any(static c => c.Endpoint.Port == 54321));
     }
@@ -106,7 +106,7 @@ public sealed class SdpTests
         string sessionLevel = written
             .Replace("a=ice-options:trickle ice2 renomination\r\n", "", StringComparison.Ordinal)
             .Replace("m=", "a=ice-options:ice2 renomination\r\nm=", StringComparison.Ordinal);
-        Assert.IsTrue(SdpReader.TryParse(sessionLevel, out SdpDescription read));
+        Assert.IsTrue(SdpReader.TryParse(sessionLevel, out SdpDescription? read));
         Assert.AreEqual(IceOptions.Ice2 | IceOptions.Renomination, read.Media[0].IceOptions);
     }
 
@@ -122,7 +122,7 @@ public sealed class SdpTests
                 StringComparison.Ordinal
             );
 
-        Assert.IsTrue(SdpReader.TryParse(sdp, out SdpDescription read));
+        Assert.IsTrue(SdpReader.TryParse(sdp, out SdpDescription? read));
         SdpCodec pcmu = read.Media[0].Codecs.Single(static c => c.PayloadType == 0);
         Assert.AreEqual("PCMU", pcmu.EncodingName);
         Assert.AreEqual(8000, pcmu.ClockRate);
@@ -134,7 +134,7 @@ public sealed class SdpTests
         SdpDescription original = SampleOffer();
         string text = SdpWriter.Write(original);
 
-        Assert.IsTrue(SdpReader.TryParse(text, out SdpDescription parsed));
+        Assert.IsTrue(SdpReader.TryParse(text, out SdpDescription? parsed));
         Assert.HasCount(2, parsed.Media);
 
         SdpMediaDescription audio = parsed.Media[0];
@@ -168,7 +168,7 @@ public sealed class SdpTests
             + "a=rtcp-mux\r\na=setup:active\r\na=mid:0\r\na=sendrecv\r\n"
             + "a=rtpmap:111 opus/48000/2\r\n";
 
-        Assert.IsTrue(SdpReader.TryParse(Sdp, out SdpDescription parsed));
+        Assert.IsTrue(SdpReader.TryParse(Sdp, out SdpDescription? parsed));
         SdpMediaDescription audio = parsed.Media[0];
         Assert.AreEqual("sess", audio.IceUfrag);
         Assert.AreEqual("sesspasswordsesspassword00", audio.IcePwd);
@@ -233,7 +233,7 @@ public sealed class SdpTests
         string text = SdpWriter.Write(offer);
         Assert.Contains("m=video 9 UDP/TLS/RTP/SAVPF 96 98 100", text);
 
-        Assert.IsTrue(SdpReader.TryParse(text, out SdpDescription parsed));
+        Assert.IsTrue(SdpReader.TryParse(text, out SdpDescription? parsed));
         IReadOnlyList<SdpCodec> codecs = parsed.Media[0].Codecs;
         Assert.HasCount(3, codecs);
         Assert.AreEqual((96, "H265"), (codecs[0].PayloadType, codecs[0].EncodingName));

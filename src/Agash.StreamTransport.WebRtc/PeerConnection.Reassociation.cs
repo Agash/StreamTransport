@@ -1,6 +1,5 @@
 using System.Buffers;
 using System.Buffers.Text;
-using System.Net.Security;
 using System.Security.Cryptography;
 using Agash.StreamTransport.WebRtc.Ice;
 using Agash.StreamTransport.WebRtc.Sdp;
@@ -17,6 +16,9 @@ namespace Agash.StreamTransport.WebRtc;
 // For a while after the switch the old keys still open what was sent under them.
 public sealed partial class PeerConnection
 {
+    // The largest plaintext of a record (RFC 9147 section 4, as RFC 9846 section 5.1).
+    private const int MaximumDtlsPlaintext = 16 * 1024;
+
     // The association a description asked for, whose handshake runs once the restarted ICE session has a
     // pair; null when none is pending.
     private PendingAssociation? _pendingAssociation;
@@ -35,6 +37,9 @@ public sealed partial class PeerConnection
     private bool _renewing;
     private RtcCertificate? _renewedFrom;
 
+    // The association the peer closed last, which may be one already replaced.
+    private DtlsConnection? _closedByPeer;
+
     /// <summary>
     /// Raised when a new DTLS association has replaced the old one and media runs on its keys
     /// (RFC 8842 section 5).
@@ -49,8 +54,10 @@ public sealed partial class PeerConnection
     /// </summary>
     /// <param name="certificate">The certificate for the new association; the current one when null.</param>
     /// <returns>The offer to send.</returns>
+    /// <exception cref="ObjectDisposedException">The connection is closed, by this side or by the peer.</exception>
     public SdpDescription RenewDtlsAssociation(RtcCertificate? certificate = null)
     {
+        ThrowIfClosed();
         if (_association is null)
         {
             throw new InvalidOperationException(
@@ -112,6 +119,27 @@ public sealed partial class PeerConnection
     )]
     private static partial void LogReassociationFailed(ILogger logger, Exception exception);
 
+    [LoggerMessage(
+        EventId = 1214,
+        Level = LogLevel.Information,
+        Message = "The peer closed the DTLS association; the connection closes"
+    )]
+    private static partial void LogClosedByPeer(ILogger logger);
+
+    [LoggerMessage(
+        EventId = 1215,
+        Level = LogLevel.Warning,
+        Message = "The DTLS association broke; media goes on with its keys while ICE has the peer's consent"
+    )]
+    private static partial void LogAssociationBroken(ILogger logger, Exception exception);
+
+    [LoggerMessage(
+        EventId = 1216,
+        Level = LogLevel.Warning,
+        Message = "Closing after the peer did not go through"
+    )]
+    private static partial void LogCloseFailed(ILogger logger, Exception exception);
+
     // A description asked for a new association. Returns whether it is taken: with an ICE restart
     // (an offer with new credentials, or the answer to this side's renewal), it is; without one it is
     // refused, as section 5.3 allows.
@@ -137,6 +165,7 @@ public sealed partial class PeerConnection
 
         // Records of the new association arrive on the restarted session's sockets from now; they wait
         // here for its handshake.
+        // ! A new association is agreed in a restart, which needs a running agent.
         Volatile.Write(
             ref _pendingAssociation,
             new PendingAssociation(new IceDatagramTransport(_iceAgent!), role, _certificate)
@@ -176,31 +205,26 @@ public sealed partial class PeerConnection
 
     private async Task RunReassociationAsync(PendingAssociation pending)
     {
-        RemoteCertificateValidationCallback validate = DtlsFingerprint.CreateValidationCallback(
-            _expectedRemoteFingerprints
-        );
-        DtlsConnection? dtls = null;
         try
         {
-            dtls =
-                pending.Role == DtlsRole.Client
-                    ? await DtlsConnection
-                        .ConnectAsync(
-                            pending.Transport,
-                            ClientOptions(validate, pending.Certificate)
-                        )
-                        .ConfigureAwait(false)
-                    : await DtlsConnection
-                        .AcceptAsync(
-                            pending.Transport,
-                            ServerOptions(validate, pending.Certificate)
-                        )
-                        .ConfigureAwait(false);
-            SrtpKeyingMaterial keying = dtls.SrtpKeyingMaterial
-                ?? throw new DtlsException("The peer negotiated no SRTP protection profile.");
-            SwitchTo(pending, dtls, keying);
+            (DtlsConnection dtls, SrtpKeyingMaterial keying) = await HandshakeAsync(
+                    pending.Transport,
+                    pending.Role,
+                    pending.Certificate
+                )
+                .ConfigureAwait(false);
+            if (!TrySwitchTo(pending, dtls, keying))
+            {
+                await dtls.DisposeAsync().ConfigureAwait(false);
+                return;
+            }
+
             LogAssociationRenewed(_logger, dtls.NegotiatedProtocol, keying.Profile);
             DtlsAssociationRenewed?.Invoke(this, keying.Profile);
+        }
+        catch (Exception) when (Volatile.Read(ref _closing))
+        {
+            // Deliberately not logged: the close took the handshake's transport away.
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
@@ -208,52 +232,118 @@ public sealed partial class PeerConnection
             LogReassociationFailed(_logger, exception);
             _ = Interlocked.CompareExchange(ref _pendingAssociation, value: null, pending);
             pending.Transport.Complete();
-            if (dtls is not null)
+            CloseIfPeerLeft();
+        }
+    }
+
+    // Reads an association until the peer closes it. WebRTC carries no application data here, SCTP not being
+    // offered, so what arrives is read past.
+    private async Task FollowPeerCloseAsync(DtlsConnection dtls)
+    {
+        byte[] buffer = ArrayPool<byte>.Shared.Rent(MaximumDtlsPlaintext);
+        try
+        {
+            while (await dtls.ReceiveAsync(buffer).ConfigureAwait(false) > 0) { }
+
+            Volatile.Write(ref _closedByPeer, dtls);
+            CloseIfPeerLeft();
+        }
+        catch (Exception) when (Volatile.Read(ref _closing) || _dtls != dtls)
+        {
+            // Deliberately not logged: this side closed the association or replaced it.
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            // SRTP's keys outlive a broken association; ICE consent tells whether the peer is still there.
+            LogAssociationBroken(_logger, exception);
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
+    }
+
+    // After close_notify the peer sends nothing more on the association (RFC 9846 section 6.1), and with it
+    // goes the only thing this connection carries, so it closes too, as Pion's PeerConnection does. A peer
+    // may close the old association as soon as it has a new one (RFC 8842 section 5.5): while a renewal is
+    // under way its outcome decides.
+    private void CloseIfPeerLeft()
+    {
+        lock (_lifecycle)
+        {
+            if (
+                _closing
+                || _pendingAssociation is not null
+                || _dtls is not { } dtls
+                || dtls != _closedByPeer
+            )
             {
-                await dtls.DisposeAsync().ConfigureAwait(false);
+                return;
             }
+        }
+
+        LogClosedByPeer(_logger);
+        _ = CloseAfterPeerAsync();
+    }
+
+    private async Task CloseAfterPeerAsync()
+    {
+        try
+        {
+            await DisposeAsync().ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            LogCloseFailed(_logger, exception);
         }
     }
 
     // Media moves to the new keys. The old association's transport goes quiet, so nothing more of it
     // reaches the network, and its keys stay to open what was sent under them for the restart's overlap.
-    private void SwitchTo(
+    private bool TrySwitchTo(
         PendingAssociation pending,
         DtlsConnection dtls,
         SrtpKeyingMaterial keying
     )
     {
-        SrtpSession next = new(keying, pending.Role == DtlsRole.Client)
-        {
-            SendCryptex = _sendCryptex,
-            EncryptedExtensions = Volatile.Read(ref _extensions).Encrypted,
-        };
         DtlsConnection? oldDtls;
-        lock (_gate)
+        lock (_lifecycle)
         {
-            oldDtls = _dtls;
-            _replacedTransport?.Complete();
-            _replacedTransport = _dtlsTransport;
-            _replacedTransport?.Complete();
-            _dtlsTransport = pending.Transport;
-            _dtls = dtls;
-            _previousSrtp?.Dispose();
-            _previousSrtp = Interlocked.Exchange(ref _srtp, next);
-            _previousSrtpUntil = _time.GetTimestamp() + Ticks(IceAgent.RestartOverlap);
-            _previousSrtpTimer?.Dispose();
-            _previousSrtpTimer = _time.CreateTimer(
-                static state => ((PeerConnection)state!).ForgetPreviousKeys(),
-                this,
-                IceAgent.RestartOverlap,
-                Timeout.InfiniteTimeSpan
-            );
-            _pendingAssociation = null;
+            if (_closing)
+            {
+                return false;
+            }
+
+            lock (_gate)
+            {
+                oldDtls = _dtls;
+                _replacedTransport?.Complete();
+                _replacedTransport = _dtlsTransport;
+                _replacedTransport?.Complete();
+                _dtlsTransport = pending.Transport;
+                _dtls = dtls;
+                _previousSrtp?.Dispose();
+                _previousSrtp = Interlocked.Exchange(ref _srtp, Keys(keying, pending.Role));
+                _previousSrtpUntil = _time.GetTimestamp() + Ticks(IceAgent.RestartOverlap);
+                _previousSrtpTimer?.Dispose();
+                // ! The state is the object the callback was registered with.
+                _previousSrtpTimer = _time.CreateTimer(
+                    static state => ((PeerConnection)state!).ForgetPreviousKeys(),
+                    this,
+                    IceAgent.RestartOverlap,
+                    Timeout.InfiniteTimeSpan
+                );
+                _pendingAssociation = null;
+            }
         }
 
         if (oldDtls is not null)
         {
             _ = oldDtls.DisposeAsync().AsTask();
         }
+
+        _ = FollowPeerCloseAsync(dtls);
+        return true;
     }
 
     private long Ticks(TimeSpan span) => (long)(span.TotalSeconds * _time.TimestampFrequency);

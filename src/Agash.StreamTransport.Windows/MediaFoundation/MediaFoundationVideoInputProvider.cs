@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Diagnostics.CodeAnalysis;
 using Agash.StreamTransport.Media;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -50,6 +51,11 @@ public sealed partial class MediaFoundationVideoInputProvider(ILoggerFactory? lo
     }
 
     /// <inheritdoc/>
+    [SuppressMessage(
+        "Reliability",
+        "CA2000",
+        Justification = "Goes to the caller, which disposes it."
+    )]
     public ValueTask<IVideoInput> OpenAsync(
         VideoInputInfo input,
         VideoInputRequest request,

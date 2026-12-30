@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Net.Security;
 using System.Net.Sockets;
@@ -22,6 +23,11 @@ internal abstract class TurnConnection : IDisposable
     /// <param name="endpoint">The resolved address to connect to.</param>
     /// <param name="cancellationToken">Cancels connecting.</param>
     /// <returns>The connection.</returns>
+    [SuppressMessage(
+        "Reliability",
+        "CA2000",
+        Justification = "The connection returned owns the socket and its streams; when it cannot be made they are disposed here."
+    )]
     public static async Task<TurnConnection> ConnectAsync(
         TurnServer server,
         IPEndPoint endpoint,
@@ -37,6 +43,7 @@ internal abstract class TurnConnection : IDisposable
                 ProtocolType.Udp
             );
             await route.ConnectAsync(endpoint, cancellationToken).ConfigureAwait(false);
+            // ! A bound socket has a local end point.
             return new UdpTurnConnection(
                 UdpIceSocketFactory.Bind(((IPEndPoint)route.LocalEndPoint!).Address),
                 endpoint

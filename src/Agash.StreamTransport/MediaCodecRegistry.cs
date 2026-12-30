@@ -424,6 +424,7 @@ public sealed partial class MediaCodecRegistry(
     // those that change rate while running, since one that cannot is reopened at each change of the
     // congestion controller's target, which stalls it for tens of milliseconds, forces a keyframe and
     // drops frames; and by rank within each.
+    // ! Factories without an answer are filtered out.
     private IEnumerable<(IVideoEncoderFactory Factory, VideoEncoderInfo Info)> Encoders(
         VideoCodecFormat format,
         GpuIdentity? device

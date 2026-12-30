@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Diagnostics.Metrics;
 
 namespace Agash.StreamTransport.Codecs.FFmpeg;
@@ -6,10 +7,8 @@ namespace Agash.StreamTransport.Codecs.FFmpeg;
 // encoder opened or how a probe went.
 internal sealed class FFmpegCodecMetrics
 {
-    public FFmpegCodecMetrics(IMeterFactory? meterFactory)
+    private FFmpegCodecMetrics(Meter meter)
     {
-        Meter meter = meterFactory?.Create(FFmpegCodecDiagnostics.MeterName)
-            ?? new Meter(FFmpegCodecDiagnostics.MeterName);
         EncoderOpens = meter.CreateCounter<long>(
             "streamtransport.ffmpeg.encoder.opens",
             "{open}",
@@ -28,13 +27,25 @@ internal sealed class FFmpegCodecMetrics
     }
 
     // For factories made without dependency injection.
-    public static FFmpegCodecMetrics Shared { get; } = new(meterFactory: null);
+    public static FFmpegCodecMetrics Shared { get; } =
+        new(new Meter(FFmpegCodecDiagnostics.MeterName));
 
     public Counter<long> EncoderOpens { get; }
 
     public Histogram<double> EncoderOpenDuration { get; }
 
     public Counter<long> Probes { get; }
+
+    // The instruments of a host's meter factory, which owns the meter, or the shared ones without a factory.
+    [SuppressMessage(
+        "Reliability",
+        "CA2000",
+        Justification = "The factory owns the meter and disposes it."
+    )]
+    public static FFmpegCodecMetrics For(IMeterFactory? meterFactory) =>
+        meterFactory is null
+            ? Shared
+            : new FFmpegCodecMetrics(meterFactory.Create(FFmpegCodecDiagnostics.MeterName));
 
     public static KeyValuePair<string, object?> Codec(string name) =>
         new("streamtransport.ffmpeg.codec", name);

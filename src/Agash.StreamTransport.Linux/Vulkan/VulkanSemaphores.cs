@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.InteropServices;
 using Vortice.Vulkan;
 
@@ -49,7 +50,10 @@ internal static class VulkanSemaphores
         if (fd < 0)
         {
             throw new IOException(
-                $"The frame's syncobj could not be duplicated (errno {Marshal.GetLastPInvokeError()})."
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The frame's syncobj could not be duplicated (errno {Marshal.GetLastPInvokeError()})."
+                )
             );
         }
 

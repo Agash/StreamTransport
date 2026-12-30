@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using Agash.StreamTransport.Codecs.FFmpeg;
 using Agash.StreamTransport.Linux.Vulkan;
 using Agash.StreamTransport.Media;
@@ -8,6 +10,7 @@ namespace Agash.StreamTransport.Linux.Tests;
 
 [TestClass]
 [TestCategory("RequiresGpu")]
+[SuppressMessage("Reliability", "CA2000", Justification = "The input owns the device it is given.")]
 public sealed class VulkanDmaBufInputTests
 {
     private const int Width = 64;
@@ -46,7 +49,7 @@ public sealed class VulkanDmaBufInputTests
                 Assert.AreSequenceEqual(
                     [.. luma, .. chroma],
                     Downloaded(destination),
-                    $"frame {pts}"
+                    string.Create(CultureInfo.InvariantCulture, $"frame {pts}")
                 );
                 input.Read(pts);
             }

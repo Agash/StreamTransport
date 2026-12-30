@@ -22,7 +22,7 @@ public sealed class WebRtcSessionDescriptionFormat : ISessionDescriptionFormat
     public bool IsValid(SessionDescription description)
     {
         if (
-            !SdpReader.TryParse(description.Sdp, out SdpDescription parsed)
+            !SdpReader.TryParse(description.Sdp, out SdpDescription? parsed)
             || parsed.Media.Length == 0
         )
         {

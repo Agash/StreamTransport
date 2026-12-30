@@ -50,38 +50,38 @@ public sealed class HttpMediaSession : IAsyncDisposable
         signaling ??= new HttpSignalingOptions();
         HttpSdpChannel.RequireSecure(endpoint, signaling);
         HttpSdpChannel channel = new(endpoint, signaling, sessions.DescriptionFormat, logger);
-        if (options.Transport.IceServers.IsEmpty)
-        {
-            // The server's own STUN and TURN servers, when it advertises them.
-            options = options with
-            {
-                Transport = options.Transport with
-                {
-                    IceServers =
-                    [
-                        .. await channel
-                            .DiscoverIceServersAsync(cancellationToken)
-                            .ConfigureAwait(false),
-                    ],
-                },
-            };
-        }
-
-        IMediaSession session = sessions.Create(
-            channel,
-            MediaSessionRole.Offerer,
-            endpoints,
-            options
-        );
+        IMediaSession? session = null;
         try
         {
+            if (options.Transport.IceServers.IsEmpty)
+            {
+                // The server's own STUN and TURN servers, when it advertises them.
+                options = options with
+                {
+                    Transport = options.Transport with
+                    {
+                        IceServers =
+                        [
+                            .. await channel
+                                .DiscoverIceServersAsync(cancellationToken)
+                                .ConfigureAwait(false),
+                        ],
+                    },
+                };
+            }
+
+            session = sessions.Create(channel, MediaSessionRole.Offerer, endpoints, options);
             await session.StartAsync(cancellationToken).ConfigureAwait(false);
             await channel.Answered.WaitAsync(cancellationToken).ConfigureAwait(false);
             return new HttpMediaSession(session, channel);
         }
         catch
         {
-            await session.DisposeAsync().ConfigureAwait(false);
+            if (session is not null)
+            {
+                await session.DisposeAsync().ConfigureAwait(false);
+            }
+
             await channel.DisposeAsync().ConfigureAwait(false);
             throw;
         }

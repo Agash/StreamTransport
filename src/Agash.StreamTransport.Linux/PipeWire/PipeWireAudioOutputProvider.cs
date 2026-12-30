@@ -30,6 +30,7 @@ public sealed class PipeWireAudioOutputProvider(PipeWireConnection connection)
         (_, PipeWireRegistry registry) = await connection
             .GetAsync(cancellationToken)
             .ConfigureAwait(false);
+        // ! Sinks without a node name are filtered out.
         return
         [
             new AudioOutputInfo(Name, string.Empty, "Default output", IsDefault: true),

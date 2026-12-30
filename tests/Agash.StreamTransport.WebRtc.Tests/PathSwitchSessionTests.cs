@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Net;
 using Agash.StreamTransport.Adaptation;
 using Agash.StreamTransport.WebRtc.Ice;
@@ -27,7 +28,7 @@ public sealed class PathSwitchSessionTests
         ["nack", "nack pli"]
     );
 
-    public TestContext TestContext { get; set; } = null!;
+    public TestContext TestContext { get; set; }
 
     [TestMethod]
     [Timeout(90_000, CooperativeCancellation = true)]
@@ -76,6 +77,7 @@ public sealed class PathSwitchSessionTests
             TimeProvider.System,
             TestContext.CancellationToken
         );
+        // ! The test fails here when there is none.
         IcePath before = sender.SelectedPath!.Value;
         int keyframesBefore = Volatile.Read(ref keyframeRequests);
         estimates.Clear();
@@ -92,6 +94,7 @@ public sealed class PathSwitchSessionTests
             TimeSpan.FromSeconds(20),
             TestContext.CancellationToken
         );
+        // ! The test fails here when there is none.
         IcePath after = sender.SelectedPath!.Value;
         Assert.AreNotEqual(
             before.Local.Address,
@@ -107,7 +110,9 @@ public sealed class PathSwitchSessionTests
         await media.CancelAsync();
         await sending;
 
-        TestContext.WriteLine($"moved {before.Local} -> {after.Local}");
+        TestContext.WriteLine(
+            string.Create(CultureInfo.InvariantCulture, $"moved {before.Local} -> {after.Local}")
+        );
         Assert.Contains(
             e =>
                 e.TargetBitsPerSecond == _scream.StartBitrateBps
@@ -201,6 +206,7 @@ public sealed class PathSwitchSessionTests
             TimeProvider.System,
             TestContext.CancellationToken
         );
+        // ! The test fails here when there is none.
         mediaPath = sender.SelectedPath!.Value.Local.Address;
         using var media = CancellationTokenSource.CreateLinkedTokenSource(
             TestContext.CancellationToken
@@ -225,7 +231,10 @@ public sealed class PathSwitchSessionTests
 
         int recovered = dropped.Keys.Count(arrived.ContainsKey);
         TestContext.WriteLine(
-            $"dropped {dropped.Count}, recovered {recovered}, repairs on standby {repairsOnStandby}"
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"dropped {dropped.Count}, recovered {recovered}, repairs on standby {repairsOnStandby}"
+            )
         );
         Assert.IsGreaterThan(0, repairsOnStandby, "retransmissions travel the other interface.");
         Assert.IsGreaterThan(dropped.Count / 2, recovered);

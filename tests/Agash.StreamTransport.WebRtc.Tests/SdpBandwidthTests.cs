@@ -45,7 +45,7 @@ public sealed class SdpBandwidthTests
     [TestMethod]
     public void Read_TakesEachTypeInItsUnits()
     {
-        Assert.IsTrue(SdpReader.TryParse(Description, out SdpDescription read));
+        Assert.IsTrue(SdpReader.TryParse(Description, out SdpDescription? read));
 
         Assert.AreEqual(
             new SdpBandwidth(RtcpSenders: 800, ConferenceTotal: 3_000_000),
@@ -73,9 +73,9 @@ public sealed class SdpBandwidthTests
     [TestMethod]
     public void Write_RoundTripsEveryLine()
     {
-        Assert.IsTrue(SdpReader.TryParse(Description, out SdpDescription read));
+        Assert.IsTrue(SdpReader.TryParse(Description, out SdpDescription? read));
 
-        Assert.IsTrue(SdpReader.TryParse(SdpWriter.Write(read), out SdpDescription again));
+        Assert.IsTrue(SdpReader.TryParse(SdpWriter.Write(read), out SdpDescription? again));
 
         Assert.AreEqual(read.Bandwidth, again.Bandwidth);
         Assert.AreEqual(read.Media[0].Bandwidth, again.Media[0].Bandwidth);
@@ -110,11 +110,12 @@ public sealed class SdpBandwidthTests
         );
 
         Assert.IsTrue(
-            SdpReader.TryParse(SdpWriter.Write(peer.CreateOffer()), out SdpDescription offer)
+            SdpReader.TryParse(SdpWriter.Write(peer.CreateOffer()), out SdpDescription? offer)
         );
 
         SdpBandwidth written = offer.Media[0].Bandwidth;
         Assert.AreEqual(2_500_000, written.TransportIndependent);
+        // ! The test fails here when there is none.
         Assert.IsGreaterThanOrEqualTo(
             2_500_000,
             new SdpBandwidth(written.ApplicationSpecific).MaximumRtpBitsPerSecond!.Value

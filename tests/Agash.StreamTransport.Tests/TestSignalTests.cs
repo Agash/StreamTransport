@@ -242,6 +242,52 @@ public sealed class TestSignalTests
         Assert.AreEqual(1, measured.Unreadable);
     }
 
+    // The largest latency says when it was, and a slow start is told apart from a slow frame later.
+    [TestMethod]
+    public void Measure_SaysWhenTheSlowestFrameWas_AndTellsTheStartApart()
+    {
+        VideoSize size = new(640, 360);
+        TestSignalGenerator generator = new();
+        TestSignalAnalyzer analyzer = new();
+        byte[] picture = new byte[size.Width * size.Height * 3 / 2];
+        DateTimeOffset start = generator.WallOrigin + TimeSpan.FromSeconds(1);
+        Show(TimeSpan.Zero, 400);
+        Show(TimeSpan.FromSeconds(1), 40);
+        Assert.IsNull(analyzer.Measure().SettledMaxLatencyAt);
+        Show(TimeSpan.FromSeconds(7), 90);
+        Show(TimeSpan.FromSeconds(8), 40);
+
+        TestSignalMeasurement measured = analyzer.Measure();
+
+        Assert.AreEqual(4, measured.Frames);
+        Assert.AreEqual(400, measured.MaxLatency.TotalMilliseconds, 1);
+        Assert.AreEqual(start + TimeSpan.FromMilliseconds(400), measured.MaxLatencyAt);
+        Assert.AreEqual(90, measured.SettledMaxLatency.TotalMilliseconds, 1);
+        Assert.AreEqual(
+            start + TimeSpan.FromSeconds(7) + TimeSpan.FromMilliseconds(90),
+            measured.SettledMaxLatencyAt
+        );
+
+        void Show(TimeSpan sent, int latency)
+        {
+            MediaTime at = generator.Origin + TimeSpan.FromSeconds(1) + sent;
+            generator.Draw(
+                picture.AsSpan(0, size.Width * size.Height),
+                picture.AsSpan(size.Width * size.Height),
+                size,
+                at,
+                flash: false
+            );
+            analyzer.ObserveVideo(
+                picture,
+                size.Width,
+                size,
+                at,
+                start + sent + TimeSpan.FromMilliseconds(latency)
+            );
+        }
+    }
+
     private sealed class CaptureTimes(int count) : IVideoFrameConsumer
     {
         private readonly TaskCompletionSource<(MediaTime First, MediaTime Last)> _taken = new(

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Net;
 using Agash.StreamTransport.Adaptation;
@@ -116,6 +117,50 @@ public sealed class PeerConnectionTests
         Assert.IsTrue(header.Marker);
         Assert.AreEqual(CaptureNtp, header.AbsoluteCaptureTimeNtp);
         Assert.AreSequenceEqual(payload, got);
+    }
+
+    // Closing takes the transport from a handshake under way: nothing it does afterwards moves the closed
+    // connection on, and what the peer sent is not taken for a failure.
+    [TestMethod]
+    [Timeout(90_000, CooperativeCancellation = true)]
+    public async Task Dispose_DuringTheHandshake_StaysClosed()
+    {
+        InMemoryIceNetwork network = new();
+        TaskCompletionSource handshaking = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        network.Drop = (_, _, datagram) =>
+        {
+            // RFC 7983: DTLS starts with 20 to 63. Lost, so that the handshake never ends by itself.
+            bool dtls = datagram[0] is >= 20 and <= 63;
+            if (dtls)
+            {
+                handshaking.TrySetResult();
+            }
+
+            return dtls;
+        };
+        SdpCodec opus = new(111, "opus", 48000, 2, FormatParameters: null, []);
+        PeerConnection offerer = new(Options("10.0.0.1", 0x1111_1111), _certificate);
+        await using PeerConnection answerer = new(Options("10.0.0.2", 0x2222_2222), _certificate);
+        offerer.LocalIceCandidate += (_, item) => answerer.AddRemoteIceCandidate(item);
+        answerer.LocalIceCandidate += (_, item) => offerer.AddRemoteIceCandidate(item);
+        ConcurrentQueue<PeerConnectionState> states = new();
+        offerer.StateChanged += (_, state) => states.Enqueue(state);
+        answerer.SetRemoteDescription(offerer.CreateOffer(), SdpType.Offer);
+        offerer.SetRemoteDescription(answerer.CreateAnswer(), SdpType.Answer);
+        await handshaking.Task;
+
+        await offerer.DisposeAsync();
+
+        Assert.AreEqual(PeerConnectionState.Closed, offerer.State);
+        Assert.AreEqual(PeerConnectionState.Closed, states.Last());
+        Assert.DoesNotContain(PeerConnectionState.Failed, states);
+
+        PeerConnectionOptions Options(string address, uint ssrc) =>
+            new()
+            {
+                SocketFactory = network.Factory(IPAddress.Parse(address)),
+                Media = [new MediaLine("0", SdpMediaKind.Audio, LocalSsrc: ssrc, [opus])],
+            };
     }
 
     [TestMethod]

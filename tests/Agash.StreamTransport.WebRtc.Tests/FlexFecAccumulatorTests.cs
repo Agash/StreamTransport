@@ -108,6 +108,7 @@ public sealed class FlexFecAccumulatorTests
 
         Assert.IsNotNull(recovered);
         Assert.AreEqual((ushort)104, recovered.Value.SequenceNumber);
+        // ! The test fails here when there is none.
         Assert.AreSequenceEqual(lost![12..], body[..recovered.Value.BodyLength]);
     }
 

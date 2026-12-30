@@ -126,10 +126,12 @@ internal sealed class TestTurnServer : IAsyncDisposable
 
     private delegate void Attributes(ref StunMessageWriter writer);
 
+    // ! A bound socket has a local end point.
     public IPEndPoint UdpEndPoint => (IPEndPoint)_udp.LocalEndPoint!;
 
     public IPEndPoint TcpEndPoint => (IPEndPoint)_tcp.LocalEndpoint;
 
+    // ! Only tests of a server with TLS ask for it.
     public IPEndPoint TlsEndPoint => (IPEndPoint)_tls!.LocalEndpoint;
 
     /// <summary>Gets completes when the server has accepted its first ChannelBind.</summary>
@@ -151,8 +153,8 @@ internal sealed class TestTurnServer : IAsyncDisposable
     {
         await _stop.CancelAsync();
         _udp.Dispose();
-        _tcp.Stop();
-        _tls?.Stop();
+        _tcp.Dispose();
+        _tls?.Dispose();
         foreach (Allocation allocation in _allocations.Values)
         {
             allocation.Relay.Dispose();
@@ -279,20 +281,35 @@ internal sealed class TestTurnServer : IAsyncDisposable
         }
     }
 
+    private static async Task<Stream> OpenAsync(TcpClient client, X509Certificate2? certificate)
+    {
+        if (certificate is null)
+        {
+            return client.GetStream();
+        }
+
+        SslStream tls = new(client.GetStream());
+        try
+        {
+            await tls.AuthenticateAsServerAsync(certificate);
+            return tls;
+        }
+        catch
+        {
+            await tls.DisposeAsync();
+            throw;
+        }
+    }
+
     private async Task ServeStreamAsync(TcpClient client, X509Certificate2? certificate)
     {
         using (client)
         {
-            Stream stream = client.GetStream();
-            if (certificate is not null)
-            {
-                var tls = new SslStream(stream);
-                await tls.AuthenticateAsServerAsync(certificate);
-                stream = tls;
-            }
+            await using Stream stream = await OpenAsync(client, certificate);
 
             object key = new();
-            var writer = new SemaphoreSlim(1, 1);
+            using var writer = new SemaphoreSlim(1, 1);
+            // ! An accepted client has a remote end point.
             var remote = (IPEndPoint)client.Client.RemoteEndPoint!;
             byte[] header = new byte[4];
             byte[] body = new byte[70000];
@@ -405,7 +422,7 @@ internal sealed class TestTurnServer : IAsyncDisposable
         {
             if (
                 allocation is not null
-                && request.TryGetXorAddress(StunAttributeType.XorPeerAddress, out IPEndPoint peer)
+                && request.TryGetXorAddress(StunAttributeType.XorPeerAddress, out IPEndPoint? peer)
                 && request.TryFindAttribute(StunAttributeType.Data, out ReadOnlySpan<byte> data)
                 && allocation.Permissions.ContainsKey(peer.Address)
             )
@@ -464,6 +481,7 @@ internal sealed class TestTurnServer : IAsyncDisposable
                         SocketType.Dgram,
                         ProtocolType.Udp
                     );
+                    // ! A bound socket has a local end point.
                     relay.Bind(new IPEndPoint(((IPEndPoint)_udp.LocalEndPoint!).Address, 0));
                     allocation = new Allocation(relay, reply);
                     _allocations[key] = allocation;
@@ -473,6 +491,7 @@ internal sealed class TestTurnServer : IAsyncDisposable
 
                 return Success(request, (ref w) =>
                 {
+                    // ! A bound socket has a local end point.
                     w.AddXorAddress(
                         StunAttributeType.XorRelayedAddress,
                         (IPEndPoint)allocation.Relay.LocalEndPoint!
@@ -507,7 +526,9 @@ internal sealed class TestTurnServer : IAsyncDisposable
             case StunMethod.CreatePermission when allocation is not null:
             {
                 Interlocked.Increment(ref CreatePermissions);
-                if (request.TryGetXorAddress(StunAttributeType.XorPeerAddress, out IPEndPoint peer))
+                if (
+                    request.TryGetXorAddress(StunAttributeType.XorPeerAddress, out IPEndPoint? peer)
+                )
                 {
                     allocation.Permissions[peer.Address] = true;
                 }
@@ -521,7 +542,7 @@ internal sealed class TestTurnServer : IAsyncDisposable
                     !request.TryGetUInt32(StunAttributeType.ChannelNumber, out uint number)
                     || !request.TryGetXorAddress(
                         StunAttributeType.XorPeerAddress,
-                        out IPEndPoint peer
+                        out IPEndPoint? peer
                     )
                 )
                 {

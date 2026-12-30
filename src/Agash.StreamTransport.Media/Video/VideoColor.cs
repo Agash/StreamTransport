@@ -45,14 +45,18 @@ public readonly record struct VideoColor(
         bool rgb = Matrix == ColorMatrix.Identity;
         bool toRgb = format is PixelFormat.Bgra or PixelFormat.Rgba;
         // Yuva420 is Y'CbCr with an alpha plane: its colour converts as the Y'CbCr formats do.
-        return rgb == toRgb ? this
-            : toRgb
-                ? this with
-                {
-                    Matrix = ColorMatrix.Identity,
-                    Range = ColorRange.Full,
-                    ChromaSiting = ChromaSiting.Unspecified,
-                }
+        if (rgb == toRgb)
+        {
+            return this;
+        }
+
+        return toRgb
+            ? this with
+            {
+                Matrix = ColorMatrix.Identity,
+                Range = ColorRange.Full,
+                ChromaSiting = ChromaSiting.Unspecified,
+            }
             : this with
             {
                 Matrix = ColorMatrix.Bt709,

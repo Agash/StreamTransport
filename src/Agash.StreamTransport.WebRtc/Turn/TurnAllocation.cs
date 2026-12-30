@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Buffers.Binary;
+using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using System.Reflection;
@@ -157,6 +158,7 @@ internal sealed partial class TurnAllocation : IIceSocket
                 await allocation
                     .RequestAllocationAsync(endpoint.AddressFamily, cancellationToken)
                     .ConfigureAwait(false);
+                // ! The state is the object the callback was registered with.
                 allocation._maintenance = time.CreateTimer(
                     static state => ((TurnAllocation)state!).Maintain(),
                     allocation,
@@ -513,7 +515,7 @@ internal sealed partial class TurnAllocation : IIceSocket
                     !VerifyIntegrity(message)
                     || !message.TryGetXorAddress(
                         StunAttributeType.XorRelayedAddress,
-                        out IPEndPoint relayed
+                        out IPEndPoint? relayed
                     )
                 )
                 {
@@ -533,7 +535,7 @@ internal sealed partial class TurnAllocation : IIceSocket
                 }
 
                 LocalEndPoint = relayed;
-                MappedAddress = message.TryGetXorMappedAddress(out IPEndPoint mapped)
+                MappedAddress = message.TryGetXorMappedAddress(out IPEndPoint? mapped)
                     ? mapped
                     : relayed;
                 Renew(Lifetime(message));
@@ -543,13 +545,19 @@ internal sealed partial class TurnAllocation : IIceSocket
 
             if (!HandleChallenge(message, ref challenge, out int code))
             {
-                throw new TurnException(code, $"The TURN server refused the allocation ({code}).")
+                throw new TurnException(
+                    code,
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"The TURN server refused the allocation ({code})."
+                    )
+                )
                 {
                     AlternateServer =
                         code == 300
                         && message.TryGetAddress(
                             StunAttributeType.AlternateServer,
-                            out IPEndPoint alternate
+                            out IPEndPoint? alternate
                         )
                         && alternate.AddressFamily == family
                             ? alternate
@@ -1158,10 +1166,19 @@ internal sealed partial class TurnAllocation : IIceSocket
     // refresh at half, long ones are capped at an hour, as libwebrtc does.
     private void Renew(TimeSpan lifetime)
     {
-        TimeSpan delay =
-            lifetime < TimeSpan.FromMinutes(2) ? lifetime / 2
-            : lifetime > TimeSpan.FromHours(1) ? TimeSpan.FromMinutes(59)
-            : lifetime - TimeSpan.FromMinutes(1);
+        TimeSpan delay;
+        if (lifetime < TimeSpan.FromMinutes(2))
+        {
+            delay = lifetime / 2;
+        }
+        else
+        {
+            delay =
+                lifetime > TimeSpan.FromHours(1)
+                    ? TimeSpan.FromMinutes(59)
+                    : lifetime - TimeSpan.FromMinutes(1);
+        }
+
         lock (_gate)
         {
             _expires = Now + lifetime;
@@ -1280,7 +1297,7 @@ internal sealed partial class TurnAllocation : IIceSocket
         if (stun.Class == StunMessageClass.Indication && stun.Method == StunMethod.Data)
         {
             if (
-                !stun.TryGetXorAddress(StunAttributeType.XorPeerAddress, out IPEndPoint peer)
+                !stun.TryGetXorAddress(StunAttributeType.XorPeerAddress, out IPEndPoint? peer)
                 || !stun.TryFindAttribute(StunAttributeType.Data, out ReadOnlySpan<byte> data)
             )
             {

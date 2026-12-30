@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace Agash.StreamTransport.Linux.Vulkan;
 
 /// <summary>
@@ -13,6 +15,11 @@ internal sealed class VulkanBufferPool(VulkanEngine engine) : IDisposable
     /// <summary>A buffer no batch reads, to dispose once the batch that reads it has run.</summary>
     /// <param name="size">The bytes it holds at least.</param>
     /// <returns>The buffer.</returns>
+    [SuppressMessage(
+        "Reliability",
+        "CA2000",
+        Justification = "The pool takes the buffer back when it is disposed, and frees it."
+    )]
     public Rented Rent(int size)
     {
         lock (_gate)

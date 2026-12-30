@@ -10,11 +10,20 @@
       Include="$(PipeWireNetMediaProject)"
       Condition="'$(UseLocalPipeWireNet)' == 'true'"
     />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="PipeWire.NET.Media" Condition="'$(UseLocalPipeWireNet)' != 'true'" />
     <PackageReference Include="Vortice.Vulkan" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Compile Include="../Shared/FloatRing.cs" Link="PipeWire/FloatRing.cs" />
     <Compile Include="../Shared/RgbToYuvParameters.cs" Link="Vulkan/RgbToYuvParameters.cs" />
     <Compile Include="../Shared/YuvToRgbParameters.cs" Link="Vulkan/YuvToRgbParameters.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="Agash.StreamTransport.Linux.Tests" />
   </ItemGroup>
 
@@ -23,7 +32,13 @@
        a shader compiler loaded next to Mesa's VAAPI driver clashes with its SPIRV-Tools symbols. -->
   <ItemGroup>
     <ComputeShader Include="Vulkan/Shaders/*.comp" />
+  </ItemGroup>
+
+  <ItemGroup>
     <None Include="@(ComputeShader)" />
+  </ItemGroup>
+
+  <ItemGroup>
     <EmbeddedResource Include="Vulkan/Shaders/*.spv" LogicalName="%(Filename).spv" />
   </ItemGroup>
 

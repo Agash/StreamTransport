@@ -26,7 +26,8 @@ public sealed class SignalingProtocolTests
         var back = SignalingJson.Deserialize(json) as WelcomeMessage;
 
         Assert.IsNotNull(back);
-        Assert.AreEqual(new PeerId(7), back!.PeerId);
+        // ! The test fails here when there is none.
+        Assert.AreEqual(new PeerId(7), back.PeerId);
         Assert.AreEqual(new RoomCode("abcdef"), back.RoomState.Code);
         Assert.AreEqual(PeerRole.Publisher, back.RoomState.Peers[0].Role);
         Assert.AreEqual("turn:host:3478", back.RoomState.IceServers[1].Urls[0]);
@@ -55,7 +56,8 @@ public sealed class SignalingProtocolTests
 
         var back = SignalingJson.Deserialize(json) as PeerControlMessage;
         Assert.IsNotNull(back);
-        Assert.AreEqual("stream.alpha", back!.Topic);
+        // ! The test fails here when there is none.
+        Assert.AreEqual("stream.alpha", back.Topic);
         Assert.AreEqual("1", back.Payload);
         Assert.AreEqual(new PeerId(3), back.To);
         Assert.IsNull(back.From);

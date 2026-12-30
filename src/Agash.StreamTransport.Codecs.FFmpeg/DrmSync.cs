@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using Agash.StreamTransport.Media;
@@ -63,7 +64,10 @@ internal static partial class DrmSync
             return fd >= 0
                 ? fd
                 : throw new InvalidOperationException(
-                    $"{path} did not open (errno {Marshal.GetLastPInvokeError()})."
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"{path} did not open (errno {Marshal.GetLastPInvokeError()})."
+                    )
                 );
         });
 
@@ -76,7 +80,10 @@ internal static partial class DrmSync
         if (result != 0)
         {
             throw new InvalidOperationException(
-                $"{call} failed: {result} (errno {Marshal.GetLastPInvokeError()})."
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"{call} failed: {result} (errno {Marshal.GetLastPInvokeError()})."
+                )
             );
         }
     }

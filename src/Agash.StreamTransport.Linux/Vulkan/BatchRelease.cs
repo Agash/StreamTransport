@@ -48,6 +48,7 @@ internal readonly struct BatchRelease
         switch (_owner)
         {
             case ImportCache cache:
+                // ! A release of an import carries its entry.
                 cache.Release(_entry!);
                 break;
             case DescriptorSets sets:

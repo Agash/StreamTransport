@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Diagnostics.CodeAnalysis;
 using System.Diagnostics.Metrics;
 using System.Net;
 using System.Net.Sockets;
@@ -67,6 +68,12 @@ internal sealed partial class IceAgent : IAsyncDisposable
     // Every socket has its own receive loop, and the old path and a warm standby both carry packets
     // around a switch; handlers (SRTP replay windows, RTCP, depacketizers) see one packet at a time.
     private readonly Lock _delivery = new();
+
+    [SuppressMessage(
+        "Usage",
+        "CA2213",
+        Justification = "DisposeAsync takes it out of the field and disposes it."
+    )]
     private CancellationTokenSource? _cts;
     private Task? _timerLoop;
     private int _nextHandle;
@@ -584,7 +591,7 @@ internal sealed partial class IceAgent : IAsyncDisposable
     // Binds a host socket on an address and hands it to the machine. Called holding the lock.
     private void Bind(IPAddress address, CancellationToken cancellationToken)
     {
-        if (!_socketFactory.TryBind(address, out IIceSocket socket))
+        if (!_socketFactory.TryBind(address, out IIceSocket? socket))
         {
             return; // The family is unavailable or the address is not bindable.
         }
@@ -741,6 +748,11 @@ internal sealed partial class IceAgent : IAsyncDisposable
             .ConfigureAwait(false);
     }
 
+    [SuppressMessage(
+        "Reliability",
+        "CA2000",
+        Justification = "It becomes one of the sockets the agent disposes, or is disposed here when the agent moved on."
+    )]
     private async Task AllocateRelayAsync(
         TurnServer server,
         IPEndPoint endpoint,
@@ -989,6 +1001,7 @@ internal sealed partial class IceAgent : IAsyncDisposable
                 {
                     restartCompleted = true;
                     _carrying = null;
+                    // ! The state is the object the callback was registered with.
                     _retireTimer = _time.CreateTimer(
                         static state => ((IceAgent)state!).Retire(),
                         this,

@@ -10,7 +10,7 @@ public sealed class VideoSendStreamTests
 {
     private static readonly VideoCodecFormat _h264 = new(VideoCodecId.H264);
 
-    public TestContext TestContext { get; set; } = null!;
+    public TestContext TestContext { get; set; }
 
     [TestMethod]
     public async Task EncoderFailingBeforeItsFirstFrame_IsReplacedByTheNextBest()

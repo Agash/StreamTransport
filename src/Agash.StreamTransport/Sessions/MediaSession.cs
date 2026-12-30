@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using Agash.StreamTransport.Adaptation;
 using Agash.StreamTransport.Media;
 using Agash.StreamTransport.Streams;
@@ -38,6 +39,10 @@ internal sealed partial class MediaSession : IMediaSession, IReceivedMediaConsum
     // The video's playout: the session's, unless the peer's audio and video are not played together.
     private Playout? _videoPlayout;
     private Activity? _connecting;
+
+    // Connecting, and what ends it when the session closes first.
+    private readonly CancellationTokenSource _closing = new();
+    private Task _connect = Task.CompletedTask;
     private int _disposed;
     private VideoSendStream? _videoSend;
     private AudioSendStream? _audioSend;
@@ -80,6 +85,7 @@ internal sealed partial class MediaSession : IMediaSession, IReceivedMediaConsum
         _transport.CircuitBreakerChanged += OnCircuitBreaker;
         if (_endpoints.AudioSink is not null || _endpoints.VideoSink is not null)
         {
+            // ! The state is the object the callback was registered with.
             _outputLatency = services.Clock.TimeProvider.CreateTimer(
                 static state => ((MediaSession)state!).ApplyAudioOutputOffset(),
                 this,
@@ -147,6 +153,8 @@ internal sealed partial class MediaSession : IMediaSession, IReceivedMediaConsum
 
     public Task StartAsync(CancellationToken cancellationToken = default)
     {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+
         // From here to media flowing, or to the failure, is one span and one measurement.
         _connecting = StreamTransportDiagnostics.ActivitySource.StartActivity(
             "streamtransport.session.connect"
@@ -158,6 +166,7 @@ internal sealed partial class MediaSession : IMediaSession, IReceivedMediaConsum
         _connecting?.SetTag("streamtransport.session.video", _endpoints.HasVideo);
         _connecting?.SetTag("streamtransport.session.audio", _endpoints.HasAudio);
         MediaTime started = _services.Clock.Now;
+        // ! The state is the object the callback was registered with.
         _ = _connected.Task.ContinueWith(
             (task, state) => ((MediaSession)state!).OnConnectSettled(task, started),
             this,
@@ -167,7 +176,7 @@ internal sealed partial class MediaSession : IMediaSession, IReceivedMediaConsum
         );
 
         LogStarting(_role, _endpoints.HasVideo, _endpoints.HasAudio);
-        _ = ConnectAsync(cancellationToken);
+        _connect = ConnectAsync(cancellationToken);
         return Task.CompletedTask;
     }
 
@@ -188,6 +197,9 @@ internal sealed partial class MediaSession : IMediaSession, IReceivedMediaConsum
             return;
         }
 
+        // The streams are built when connecting ends, so it ends before they are disposed.
+        await _closing.CancelAsync().ConfigureAwait(false);
+        await _connect.ConfigureAwait(false);
         _services.Metrics.SessionsActive.Add(-1, StreamTransportMetrics.Role(_role));
         if (_outputLatency is not null)
         {
@@ -212,12 +224,14 @@ internal sealed partial class MediaSession : IMediaSession, IReceivedMediaConsum
         }
 
         await _playout.DisposeAsync().ConfigureAwait(false);
-        if (_videoPlayout is { } videoPlayout)
+        if (_videoPlayout is not null)
         {
-            await videoPlayout.DisposeAsync().ConfigureAwait(false);
+            await _videoPlayout.DisposeAsync().ConfigureAwait(false);
         }
 
         _ = _connected.TrySetCanceled();
+        _connecting?.Dispose();
+        _closing.Dispose();
         LogStopped();
     }
 
@@ -287,17 +301,22 @@ internal sealed partial class MediaSession : IMediaSession, IReceivedMediaConsum
 
     private async Task ConnectAsync(CancellationToken cancellationToken)
     {
+        using var ends = CancellationTokenSource.CreateLinkedTokenSource(
+            cancellationToken,
+            _closing.Token
+        );
         try
         {
             NegotiatedMedia media = await _transport
-                .ConnectAsync(BuildOffer(), this, cancellationToken)
+                .ConnectAsync(BuildOffer(), this, ends.Token)
                 .ConfigureAwait(false);
+            ends.Token.ThrowIfCancellationRequested();
             BuildStreams(media);
             _ = _connected.TrySetResult();
         }
         catch (OperationCanceledException)
         {
-            _ = _connected.TrySetCanceled(cancellationToken);
+            _ = _connected.TrySetCanceled(ends.Token);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
@@ -403,6 +422,11 @@ internal sealed partial class MediaSession : IMediaSession, IReceivedMediaConsum
         }
     }
 
+    [SuppressMessage(
+        "Reliability",
+        "CA2000",
+        Justification = "The session keeps the stream and disposes it when it closes."
+    )]
     private void BuildVideo(NegotiatedVideo video)
     {
         VideoAlpha = video.Alpha;
@@ -465,6 +489,11 @@ internal sealed partial class MediaSession : IMediaSession, IReceivedMediaConsum
         VideoFrameTimed?.Invoke(this, report);
     }
 
+    [SuppressMessage(
+        "Reliability",
+        "CA2000",
+        Justification = "The session keeps the stream and disposes it when it closes."
+    )]
     private void BuildAudio(NegotiatedAudio audio)
     {
         if (_endpoints.AudioSource is { } source)
@@ -548,9 +577,13 @@ internal sealed partial class MediaSession : IMediaSession, IReceivedMediaConsum
             };
         }
 
-        return _endpoints.VideoSink is null ? []
-            : _services.Codecs.CanDecodeAlphaLayer(codec)
-                ? [AlphaLayout.Layer, AlphaLayout.PackSideBySide, AlphaLayout.PackStacked]
+        if (_endpoints.VideoSink is null)
+        {
+            return [];
+        }
+
+        return _services.Codecs.CanDecodeAlphaLayer(codec)
+            ? [AlphaLayout.Layer, AlphaLayout.PackSideBySide, AlphaLayout.PackStacked]
             : [AlphaLayout.PackSideBySide, AlphaLayout.PackStacked];
     }
 
@@ -583,7 +616,7 @@ internal sealed partial class MediaSession : IMediaSession, IReceivedMediaConsum
                 AlphaLayout.PackSideBySide,
                 AlphaLayout.PackStacked
             ),
-            _ => known is { } picture && picture.Height > picture.Width
+            _ => (known is { } picture && picture.Height > picture.Width)
                 || FitsOnly(AlphaLayout.PackSideBySide, AlphaLayout.PackStacked),
         };
         return sideBySideFirst
@@ -656,10 +689,16 @@ internal sealed partial class MediaSession : IMediaSession, IReceivedMediaConsum
     // Records how the connect ended and closes its span.
     private void OnConnectSettled(Task connected, MediaTime started)
     {
-        string outcome =
-            connected.IsCompletedSuccessfully ? "connected"
-            : connected.IsCanceled ? "canceled"
-            : "failed";
+        string outcome;
+        if (connected.IsCompletedSuccessfully)
+        {
+            outcome = "connected";
+        }
+        else
+        {
+            outcome = connected.IsCanceled ? "canceled" : "failed";
+        }
+
         _services.Metrics.SessionConnectDuration.Record(
             (_services.Clock.Now - started).TotalSeconds,
             StreamTransportMetrics.Role(_role),

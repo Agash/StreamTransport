@@ -184,6 +184,7 @@ public sealed partial class PipeWireVideoSink : IVideoSink, IDisposable
             }
 
             _format = format;
+            // ! Restart made it.
             output = _output!;
             engine = _engine;
         }
@@ -237,6 +238,7 @@ public sealed partial class PipeWireVideoSink : IVideoSink, IDisposable
                         return;
                     }
 
+                    // ! Frames in GPU memory only reach a node made with a GPU.
                     _readback.Read(engine!, in image, frame.Format, written.Pixels, written.Stride);
                 }
             }
@@ -305,6 +307,7 @@ public sealed partial class PipeWireVideoSink : IVideoSink, IDisposable
                 DrmSyncTimeline? ready = frame.Acquire is { } acquire
                     ? new DrmSyncTimeline(acquire.Fd, acquire.Point, -1, 0)
                     : null;
+                // ! Frames in GPU memory only reach a node made with a GPU.
                 VideoTarget target = new(
                     new VideoStorage(
                         VulkanPictures.Describe(
@@ -403,6 +406,7 @@ public sealed partial class PipeWireVideoSink : IVideoSink, IDisposable
         _color = color;
         _gpu = gpu;
         _offered = [format.PixelFormat, .. _anyFormats.Where(f => f != format.PixelFormat)];
+        // ! Every format offered has a PipeWire name.
         PipeWireVideoOutput output = new(
             _context,
             _name,
@@ -442,6 +446,7 @@ public sealed partial class PipeWireVideoSink : IVideoSink, IDisposable
                 // buffer's acquire point and the consumer waits for it on its own GPU, so no thread here
                 // waits; a consumer that does not take explicit sync gets frames finished first.
                 output.HostMemoryFallback = true;
+                // ! Every format offered has a PipeWire name.
                 DmaBufDeviceOffer offer = new(
                     PipeWireMapping.ToPipeWire(_engine.Identity),
                     [
@@ -494,6 +499,7 @@ public sealed partial class PipeWireVideoSink : IVideoSink, IDisposable
         {
             PixelFormat format = PipeWireMapping.ToMedia(sender.NegotiatedPixelFormat)
                 ?? PixelFormat.Bgra;
+            // ! Frames in GPU memory only reach a node made with a GPU.
             ReadOnlySpan<VulkanImage> picture = _shared.Back(
                 _engine!,
                 bufferIndex,
@@ -518,6 +524,7 @@ public sealed partial class PipeWireVideoSink : IVideoSink, IDisposable
     // A frame no processor drew into the lent buffer; called holding the lock.
     private bool CopyIntoLent(in VideoFrame frame)
     {
+        // ! Frames in GPU memory only reach a node made with a GPU.
         SharedPictures.Copy(_engine!, in frame, _lent!, _lentSync);
         return true;
     }

@@ -58,6 +58,7 @@ public sealed class VideoRouteTests
         public void Send(PixelFormat format)
         {
             byte[] pixels = new byte[PlaneLayout.PackedSize(format, _size)];
+            // ! The test fails here when there is none.
             _consumer!.OnFrame(Frame(format, pixels));
         }
 
@@ -106,6 +107,7 @@ public sealed class VideoRouteTests
         public IVideoProcessor Create(VideoStreamDescription input, VideoProcessing processing)
         {
             Created++;
+            // ! The test fails here when there is none.
             return new Converter(QueryCapabilities(input, processing)!);
         }
 

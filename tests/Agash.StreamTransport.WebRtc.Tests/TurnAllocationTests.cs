@@ -11,7 +11,7 @@ namespace Agash.StreamTransport.WebRtc.Tests;
 [TestClass]
 public sealed class TurnAllocationTests
 {
-    public TestContext TestContext { get; set; } = null!;
+    public TestContext TestContext { get; set; }
 
     [TestMethod]
     [DataRow(TurnTransport.Udp)]
@@ -26,6 +26,7 @@ public sealed class TurnAllocationTests
         using TurnAllocation allocation = await Allocate(server, transport, TimeProvider.System);
         using var peer = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
         peer.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+        // ! A bound socket has a local end point.
         var peerEndPoint = (IPEndPoint)peer.LocalEndPoint!;
         Channel<(byte[] Data, IPEndPoint Source)> received = Pump(allocation);
 
@@ -131,6 +132,7 @@ public sealed class TurnAllocationTests
         using var peer = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
         peer.Bind(new IPEndPoint(IPAddress.Loopback, 0));
 
+        // ! A bound socket has a local end point.
         await allocation.SendAsync(
             "once"u8.ToArray(),
             (IPEndPoint)peer.LocalEndPoint!,
@@ -173,6 +175,7 @@ public sealed class TurnAllocationTests
         _ = Pump(allocation);
         using var peer = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
         peer.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+        // ! A bound socket has a local end point.
         var destination = (IPEndPoint)peer.LocalEndPoint!;
         await allocation.SendAsync(
             "permit"u8.ToArray(),
@@ -202,12 +205,16 @@ public sealed class TurnAllocationTests
             // A ChannelData header's first byte is 0x40 to 0x4F; a Send indication's header ends 36 bytes
             // before an IPv4 peer's data.
             byte channelByte = buffer[IceAgent.SendHeadroom - 4];
+            bool indication =
+                buffer[IceAgent.SendHeadroom - 36] == 0x00
+                && buffer[IceAgent.SendHeadroom - 35] == 0x16;
             framings.Add(
-                channelByte is >= 0x40 and <= 0x4F ? (byte)1
-                : buffer[IceAgent.SendHeadroom - 36] == 0x00
-                && buffer[IceAgent.SendHeadroom - 35] == 0x16
-                    ? (byte)2
-                : (byte)0
+                (channelByte, indication) switch
+                {
+                    (>= 0x40 and <= 0x4F, _) => 1,
+                    (_, true) => 2,
+                    _ => 0,
+                }
             );
             await server.WhenChannelBound.WaitAsync(
                 TimeSpan.FromSeconds(5),
@@ -234,6 +241,7 @@ public sealed class TurnAllocationTests
         Channel<(byte[] Data, IPEndPoint Source)> received = Pump(allocation);
         using var peer = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
         peer.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+        // ! A bound socket has a local end point.
         var peerEndPoint = (IPEndPoint)peer.LocalEndPoint!;
         await allocation.SendAsync(
             "hello"u8.ToArray(),
@@ -391,6 +399,7 @@ public sealed class TurnAllocationTests
             ProtocolType.Udp
         );
         silent.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+        // ! A bound socket has a local end point.
         var endpoint = (IPEndPoint)silent.LocalEndPoint!;
         var turn = new TurnServer("127.0.0.1", endpoint.Port, TurnTransport.Udp, "u", "p");
         Task<TurnAllocation> allocating = TurnAllocation.AllocateAsync(
@@ -443,6 +452,7 @@ public sealed class TurnAllocationTests
         _ = Pump(allocation);
         using var peer = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
         peer.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+        // ! A bound socket has a local end point.
         await allocation.SendAsync(
             "x"u8.ToArray(),
             (IPEndPoint)peer.LocalEndPoint!,
@@ -723,7 +733,7 @@ public sealed class TurnAllocationTests
         TurnTransport transport
     )
     {
-        Assert.IsTrue(TurnServer.TryParse(uri, "u", "p", out TurnServer server));
+        Assert.IsTrue(TurnServer.TryParse(uri, "u", "p", out TurnServer? server));
         Assert.AreEqual(host, server.Host);
         Assert.AreEqual(port, server.Port);
         Assert.AreEqual(transport, server.Transport);

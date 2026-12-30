@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using Agash.StreamTransport.WebRtc.Sdp;
 
@@ -121,7 +122,10 @@ public sealed class SdpAnswerTests
         Assert.AreEqual(first.SessionId, second.SessionId);
         Assert.AreEqual(first.SessionVersion + 1, second.SessionVersion);
         Assert.Contains(
-            $"o=- {second.SessionId} {second.SessionVersion} IN IP4",
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"o=- {second.SessionId} {second.SessionVersion} IN IP4"
+            ),
             SdpWriter.Write(second)
         );
         Assert.IsTrue(
@@ -149,6 +153,7 @@ public sealed class SdpAnswerTests
             answer.Media[1].Rejected,
             "video is outside the group, so it would need a transport of its own (RFC 9143 section 7.3)"
         );
+        // ! The test fails here when there is none.
         Assert.AreSequenceEqual(["0"], [.. answer.BundleGroup!.Value]);
     }
 
@@ -174,6 +179,7 @@ public sealed class SdpAnswerTests
 
         // RFC 9143 section 7.3.1: the first tag whose section is accepted is the offerer-tagged one, and
         // the answer's BUNDLE-tag, its first, names the matching answerer-tagged section.
+        // ! The test fails here when there is none.
         Assert.AreSequenceEqual(answered, [.. answer.BundleGroup!.Value]);
     }
 
@@ -265,7 +271,7 @@ public sealed class SdpAnswerTests
 
     private static SdpDescription Parse(string sdp)
     {
-        Assert.IsTrue(SdpReader.TryParse(sdp, out SdpDescription description), sdp);
+        Assert.IsTrue(SdpReader.TryParse(sdp, out SdpDescription? description), sdp);
         return description;
     }
 

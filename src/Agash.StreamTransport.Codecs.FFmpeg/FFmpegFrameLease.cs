@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Collections.Concurrent;
 using Agash.StreamTransport.Media;
 using FF = FFmpeg.Interop;
@@ -46,6 +47,15 @@ internal sealed class FFmpegFrameLease : VideoFrameLease, IVideoFrameRetainer
 
     protected override ReadOnlySpan<byte> GetPlane(int index) =>
         FFmpegFrames.Plane(_frame, Format.PixelFormat, index);
+
+    protected override bool TryPin(int index, out MemoryHandle pin)
+    {
+        {
+            // SAFETY: FFmpeg's own memory, which the lease's frame refers to.
+            pin = unsafe(PinNative(GetPlane(index)));
+            return true;
+        }
+    }
 
     protected override void Release()
     {

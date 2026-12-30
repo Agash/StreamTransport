@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using System.Net.WebSockets;
@@ -90,7 +91,7 @@ public sealed class RelayIntegrationTests
     {
         await using var relay = InProcessRelay.Start();
         var room = new RoomCode("fanout");
-        CapturingLoggerFactory log = new();
+        using CapturingLoggerFactory log = new();
         await using ServiceProvider services = MediaServices.Create(log);
         IMediaSessionFactory sessions = services.GetRequiredService<IMediaSessionFactory>();
         MediaSessionOptions options = MediaServices.Loopback(new MediaSessionOptions());
@@ -171,7 +172,9 @@ public sealed class RelayIntegrationTests
         private InProcessRelay(HttpListener listener, int port)
         {
             _listener = listener;
-            WebSocketUri = new Uri($"ws://localhost:{port}/ws");
+            WebSocketUri = new Uri(
+                string.Create(CultureInfo.InvariantCulture, $"ws://localhost:{port}/ws")
+            );
             _accept = Task.Run(AcceptLoopAsync);
         }
 
@@ -181,7 +184,9 @@ public sealed class RelayIntegrationTests
         {
             int port = FreePort();
             var listener = new HttpListener();
-            listener.Prefixes.Add($"http://localhost:{port}/");
+            listener.Prefixes.Add(
+                string.Create(CultureInfo.InvariantCulture, $"http://localhost:{port}/")
+            );
             listener.Start();
             return new InProcessRelay(listener, port);
         }
@@ -204,7 +209,7 @@ public sealed class RelayIntegrationTests
 
         private static int FreePort()
         {
-            var probe = new TcpListener(IPAddress.Loopback, 0);
+            using var probe = new TcpListener(IPAddress.Loopback, 0);
             probe.Start();
             int port = ((IPEndPoint)probe.LocalEndpoint).Port;
             probe.Stop();
@@ -253,7 +258,7 @@ public sealed class RelayIntegrationTests
             HttpListenerWebSocketContext wsContext = await context
                 .AcceptWebSocketAsync(subProtocol: null)
                 .ConfigureAwait(false);
-            var transport = new WebSocketSignalingTransport(wsContext.WebSocket);
+            await using var transport = new WebSocketSignalingTransport(wsContext.WebSocket);
 
             await using ISignalingSession session = _router.Connect(transport);
             try

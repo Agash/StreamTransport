@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using Agash.StreamTransport.Linux.Vulkan;
@@ -21,7 +20,7 @@ public sealed class VulkanCostTests
     private const int Warmup = 30;
     private const int Frames = 600;
 
-    public TestContext TestContext { get; set; } = null!;
+    public TestContext TestContext { get; set; }
 
     [TestMethod]
     public void Nv12ToRgba_OnTheGpu()
@@ -147,7 +146,12 @@ public sealed class VulkanCostTests
             _ = Measure(input, readBack ? read : new Discard(), frames: 20_000);
             foreach ((string type, int samples) in sampler.Top(12))
             {
-                TestContext.WriteLine($"allocates {type}: {samples} samples");
+                TestContext.WriteLine(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"allocates {type}: {samples} samples"
+                    )
+                );
             }
         }
         finally

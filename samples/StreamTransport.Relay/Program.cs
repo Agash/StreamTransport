@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Diagnostics.Metrics;
+using System.Globalization;
 using System.Net.WebSockets;
 using System.Runtime.InteropServices;
 using Agash.StreamTransport;
@@ -21,7 +22,7 @@ WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
 string advertisedHost = Env("STREAMTRANSPORT_ADVERTISED_HOST") ?? "localhost";
 int stunPort = int.TryParse(Env("STREAMTRANSPORT_STUN_PORT"), out int p) ? p : 3478;
-string stunUrl = $"stun:{advertisedHost}:{stunPort}";
+string stunUrl = string.Create(CultureInfo.InvariantCulture, $"stun:{advertisedHost}:{stunPort}");
 
 // When co-deployed with coturn (the Docker image), coturn owns 3478 and provides STUN+TURN; the relay
 // must not bind its own STUN there. Set STREAMTRANSPORT_STUN_DISABLED=1 in that topology.

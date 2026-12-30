@@ -68,7 +68,7 @@ internal static class StunServers
                         url,
                         server.Username ?? string.Empty,
                         server.Credential ?? string.Empty,
-                        out TurnServer parsed
+                        out TurnServer? parsed
                     )
                 )
                 {

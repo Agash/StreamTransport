@@ -124,7 +124,10 @@ internal sealed partial class HttpSdpChannel(
             if (response.StatusCode != HttpStatusCode.Created)
             {
                 throw new HttpRequestException(
-                    $"The server answered the offer with {(int)response.StatusCode} {response.ReasonPhrase}.",
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"The server answered the offer with {(int)response.StatusCode} {response.ReasonPhrase}."
+                    ),
                     inner: null,
                     response.StatusCode
                 );
@@ -364,7 +367,10 @@ internal sealed partial class HttpSdpChannel(
             if (response.StatusCode != HttpStatusCode.NoContent)
             {
                 throw new HttpRequestException(
-                    $"The server answered the counter-offer's answer with {(int)response.StatusCode} {response.ReasonPhrase}.",
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"The server answered the counter-offer's answer with {(int)response.StatusCode} {response.ReasonPhrase}."
+                    ),
                     inner: null,
                     response.StatusCode
                 );
@@ -475,12 +481,15 @@ internal sealed partial class HttpSdpChannel(
                 .ConfigureAwait(false);
             if (
                 response.StatusCode != HttpStatusCode.OK
-                || !TrickleIceFragment.TryParse(body, out TrickleIceFragment restarted)
+                || !TrickleIceFragment.TryParse(body, out TrickleIceFragment? restarted)
             )
             {
                 // The server keeps the ICE session it has (RFC 9725 section 4.3.3).
                 throw new HttpRequestException(
-                    $"The server answered the ICE restart with {(int)response.StatusCode} {response.ReasonPhrase}.",
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"The server answered the ICE restart with {(int)response.StatusCode} {response.ReasonPhrase}."
+                    ),
                     inner: null,
                     response.StatusCode
                 );
@@ -488,6 +497,7 @@ internal sealed partial class HttpSdpChannel(
 
             _local = offer.Sdp;
             _iceSession = response.Headers.ETag;
+            // ! A resource exists once the server answered.
             answer = restarted.ApplyTo(_remote!);
             _remote = answer;
             LogRestarted(resource, restarted.Candidates.Length);

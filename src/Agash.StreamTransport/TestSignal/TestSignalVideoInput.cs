@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Diagnostics.CodeAnalysis;
 using Agash.StreamTransport.Media;
 using Agash.StreamTransport.Threading;
 using Microsoft.Extensions.Logging;
@@ -17,6 +18,12 @@ internal sealed partial class TestSignalVideoInput : IVideoInput
     private readonly bool _grain;
     private readonly ILogger _logger;
     private readonly VideoConsumers _consumers;
+
+    [SuppressMessage(
+        "Usage",
+        "CA2213",
+        Justification = "The thread it paces disposes it as it ends."
+    )]
     private Pace? _pace;
 
     /// <summary>Initializes a new instance of the <see cref="TestSignalVideoInput"/> class: an input.</summary>

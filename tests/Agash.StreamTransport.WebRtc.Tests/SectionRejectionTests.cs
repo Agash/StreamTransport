@@ -27,7 +27,7 @@ public sealed class SectionRejectionTests
 
         answerer.SetRemoteDescription(offerer.CreateOffer(), SdpType.Offer);
         SdpDescription answer = answerer.CreateAnswer();
-        Assert.IsTrue(SdpReader.TryParse(SdpWriter.Write(answer), out SdpDescription read));
+        Assert.IsTrue(SdpReader.TryParse(SdpWriter.Write(answer), out SdpDescription? read));
         offerer.SetRemoteDescription(read, SdpType.Answer);
 
         SdpMediaDescription section = read.Media[0];

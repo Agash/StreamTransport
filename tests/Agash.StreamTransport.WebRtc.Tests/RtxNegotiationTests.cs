@@ -26,7 +26,7 @@ public sealed class RtxNegotiationTests
         SdpDescription description = Offer(0xAAAA_0001, 0xAAAA_0002);
 
         string text = SdpWriter.Write(description);
-        Assert.IsTrue(SdpReader.TryParse(text, out SdpDescription read));
+        Assert.IsTrue(SdpReader.TryParse(text, out SdpDescription? read));
 
         Assert.Contains("a=ssrc-group:FID 2863267841 2863267842", text);
         Assert.Contains("a=rtpmap:97 rtx/90000", text);
@@ -41,7 +41,7 @@ public sealed class RtxNegotiationTests
         SdpDescription description = Offer(0xAAAA_0001, rtxSsrc: null);
         string text = SdpWriter.Write(description) + "a=ssrc:12345 cname:other\r\n";
 
-        Assert.IsTrue(SdpReader.TryParse(text, out SdpDescription read));
+        Assert.IsTrue(SdpReader.TryParse(text, out SdpDescription? read));
 
         Assert.AreEqual(0xAAAA_0001u, read.Media[0].Ssrc);
         Assert.IsNull(read.Media[0].RtxSsrc);

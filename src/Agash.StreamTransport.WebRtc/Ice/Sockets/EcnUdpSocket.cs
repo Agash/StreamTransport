@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using System.Runtime.CompilerServices;
@@ -48,6 +49,7 @@ internal sealed class EcnUdpSocket : IIceSocket, IValueTaskSource<IceReceiveResu
     public EcnUdpSocket(Socket socket)
     {
         _socket = socket;
+        // ! A bound socket has a local end point.
         LocalEndPoint = (IPEndPoint)socket.LocalEndPoint!;
         _socket.Blocking = true;
         _datagrams = NativeDatagrams.Of(socket);
@@ -56,7 +58,7 @@ internal sealed class EcnUdpSocket : IIceSocket, IValueTaskSource<IceReceiveResu
         _recvThread = new Thread(ReceiveLoop)
         {
             IsBackground = true,
-            Name = $"ice-recv {LocalEndPoint}",
+            Name = string.Create(CultureInfo.InvariantCulture, $"ice-recv {LocalEndPoint}"),
         };
         _recvThread.Start();
     }

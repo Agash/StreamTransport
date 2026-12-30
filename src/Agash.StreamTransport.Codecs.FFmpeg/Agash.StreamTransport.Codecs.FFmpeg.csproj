@@ -10,6 +10,9 @@
       Include="$(FFmpegInteropProject)"
       Condition="'$(UseLocalFFmpegInterop)' == 'true'"
     />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="FFmpeg.Interop" Condition="'$(UseLocalFFmpegInterop)' != 'true'" />
     <!-- FFmpeg itself, the build the bindings are generated from, for every runtime: NuGet brings the
          one a consumer builds or publishes for. -->

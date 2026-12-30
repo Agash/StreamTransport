@@ -8,7 +8,7 @@ namespace Agash.StreamTransport.Tests;
 [TestClass]
 public sealed class StunBindingServerTests
 {
-    public TestContext TestContext { get; set; } = null!;
+    public TestContext TestContext { get; set; }
 
     [TestMethod]
     [DataRow("::1")]
@@ -41,7 +41,7 @@ public sealed class StunBindingServerTests
             .WaitAsync(TimeSpan.FromSeconds(5), TimeProvider.System, TestContext.CancellationToken);
 
         Assert.IsTrue(StunMessageReader.TryParse(response.Buffer, out StunMessageReader reader));
-        Assert.IsTrue(reader.TryGetXorMappedAddress(out IPEndPoint mapped));
+        Assert.IsTrue(reader.TryGetXorMappedAddress(out IPEndPoint? mapped));
         Assert.AreEqual(udp.Client.LocalEndPoint, mapped);
     }
 

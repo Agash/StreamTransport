@@ -239,6 +239,7 @@ public sealed class PacerTests
         var turn = TimeSpan.FromMilliseconds(10);
         _ = queue.Next(TimeSpan.Zero);
 
+        // ! The test fails here when there is none.
         PacedPacket unsent = queue.Next(turn).Packet!.Value;
         queue.Refund(unsent);
 

@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Globalization;
 using Microsoft.Extensions.Logging;
 
 namespace Agash.StreamTransport.Signaling;
@@ -147,13 +148,19 @@ internal sealed partial class RouterSession(
         {
             metrics.JoinsRefused.Add(1, SignalingMetrics.Reason("version"));
             LogJoinRefused(
-                $"protocol v{hello.ProtocolVersion}, router v{SignalingProtocol.Version}"
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"protocol v{hello.ProtocolVersion}, router v{SignalingProtocol.Version}"
+                )
             );
             await transport
                 .SendAsync(
                     new SignalingErrorMessage(
                         SignalingErrorCode.VersionMismatch,
-                        $"router speaks v{SignalingProtocol.Version}, client sent v{hello.ProtocolVersion}"
+                        string.Create(
+                            CultureInfo.InvariantCulture,
+                            $"router speaks v{SignalingProtocol.Version}, client sent v{hello.ProtocolVersion}"
+                        )
                     ),
                     cancellationToken
                 )
@@ -229,6 +236,7 @@ internal sealed partial class RouterSession(
         {
             // A disconnect that raced the message, or a peer naming one that is not in its room.
             metrics.MessagesDropped.Add(1, SignalingMetrics.Reason("no_target"));
+            // ! A session in a room has its id.
             LogNoTarget(PeerId!.Value, target.Value, type);
             return;
         }
@@ -242,6 +250,7 @@ internal sealed partial class RouterSession(
         {
             // The target's link is broken; its own session cleans up when its connection ends.
             metrics.MessagesDropped.Add(1, SignalingMetrics.Reason("link_broken"));
+            // ! A session in a room has its id.
             LogForwardFailed(exception, PeerId!.Value, target.Value, type);
         }
     }

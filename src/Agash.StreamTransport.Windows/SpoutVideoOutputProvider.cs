@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Agash.StreamTransport.Media;
 using Agash.StreamTransport.Windows.Spout;
 using Microsoft.Extensions.Logging;
@@ -13,6 +14,11 @@ public sealed class SpoutVideoOutputProvider(ILoggerFactory? loggerFactory = nul
     public string Name => "spout";
 
     /// <inheritdoc/>
+    [SuppressMessage(
+        "Reliability",
+        "CA2000",
+        Justification = "Goes to the caller, which disposes it."
+    )]
     public ValueTask<IVideoOutput> CreateAsync(string name, CancellationToken cancellationToken) =>
         ValueTask.FromResult<IVideoOutput>(
             new VideoOutput(new SpoutVideoSink(name, loggerFactory: loggerFactory), Name, name)

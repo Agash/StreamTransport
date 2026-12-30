@@ -24,6 +24,12 @@ public sealed partial class TestSignalAnalyzer
     /// </summary>
     public static readonly TimeSpan MaxLatency = TimeSpan.FromSeconds(10);
 
+    /// <summary>
+    /// How long a stream counts as starting after its first frame, while encoders and decoders open: its largest
+    /// latency after that is reported apart.
+    /// </summary>
+    public static readonly TimeSpan StartUp = TimeSpan.FromSeconds(5);
+
     private static readonly VideoConstraints _analyzedVideo = VideoConstraints.Cpu(
         PixelFormat.Nv12,
         PixelFormat.I420
@@ -47,6 +53,10 @@ public sealed partial class TestSignalAnalyzer
     private long _latencyTicks;
     private TimeSpan _latencyMin = TimeSpan.MaxValue;
     private TimeSpan _latencyMax = TimeSpan.MinValue;
+    private DateTimeOffset? _latencyMaxAt;
+    private DateTimeOffset? _firstFrameAt;
+    private TimeSpan _settledMax;
+    private DateTimeOffset? _settledMaxAt;
     private bool _flashing;
     private bool _clicking;
     private long _silentSamples = long.MaxValue;
@@ -119,6 +129,10 @@ public sealed partial class TestSignalAnalyzer
             _latencyTicks = 0;
             _latencyMin = TimeSpan.MaxValue;
             _latencyMax = TimeSpan.MinValue;
+            _latencyMaxAt = null;
+            _firstFrameAt = null;
+            _settledMax = TimeSpan.Zero;
+            _settledMaxAt = null;
             _unreadable = 0;
             _withAlpha = 0;
         }
@@ -166,6 +180,9 @@ public sealed partial class TestSignalAnalyzer
                     : TimeSpan.Zero,
                 _latencyCount > 0 ? _latencyMin : TimeSpan.Zero,
                 _latencyCount > 0 ? _latencyMax : TimeSpan.Zero,
+                _latencyMaxAt,
+                _settledMax,
+                _settledMaxAt,
                 _unreadable,
                 _withAlpha
             );
@@ -229,12 +246,26 @@ public sealed partial class TestSignalAnalyzer
         bool flash = samples > 0 && sum / samples > 180;
         lock (_gate)
         {
-            if (latency is { } value)
+            if (latency is { } value && received is { } shown)
             {
                 _latencyCount++;
                 _latencyTicks += value.Ticks;
                 _latencyMin = value < _latencyMin ? value : _latencyMin;
-                _latencyMax = value > _latencyMax ? value : _latencyMax;
+                if (value > _latencyMax)
+                {
+                    _latencyMax = value;
+                    _latencyMaxAt = shown;
+                }
+
+                _firstFrameAt ??= shown;
+                if (
+                    shown - _firstFrameAt >= StartUp
+                    && (_settledMaxAt is null || value > _settledMax)
+                )
+                {
+                    _settledMax = value;
+                    _settledMaxAt = shown;
+                }
             }
             else if (received is not null)
             {
@@ -460,6 +491,7 @@ public sealed partial class TestSignalAnalyzer
                 // The barcode and the flash scale with the picture (a cell is a fortieth of the width),
                 // so a small copy is read back where a processor scales on the way: a few hundred
                 // kilobytes a second instead of the whole picture.
+                // ! A tap without a registry takes only frames in memory.
                 _readFailed =
                     !(
                         Reduced(description.Size) is { } reduced
@@ -483,6 +515,7 @@ public sealed partial class TestSignalAnalyzer
             // A GPU no processor reads back from is not measured; the output still shows it.
             if (!_readFailed)
             {
+                // ! Reading back has not failed, so there is a reader.
                 _reader!.Process(in frame, _readBack);
             }
         }

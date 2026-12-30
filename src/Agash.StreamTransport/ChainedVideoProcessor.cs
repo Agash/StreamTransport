@@ -35,6 +35,7 @@ internal sealed class ChainedVideoProcessor(IVideoProcessor first, IVideoProcess
     {
         public IVideoFrameConsumer? Consumer { get; set; }
 
+        // ! Set before the first processor runs, which calls this.
         public void OnFrame(in VideoFrame frame) => second.Process(in frame, Consumer!);
     }
 }

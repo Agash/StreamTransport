@@ -58,6 +58,13 @@ internal sealed class CpuVideoFrameLease : VideoFrameLease
         return _buffer.AsSpan(start, end - start);
     }
 
+    protected override bool TryPin(int index, out MemoryHandle pin)
+    {
+        _ = Storage.TryGetValue(out CpuImage image);
+        pin = _buffer.AsMemory(image.Planes[index].Offset).Pin();
+        return true;
+    }
+
     // The buffer goes back to the pool, which frees what nothing asks for any more: kept with the lease, the
     // megabytes of every frame a backlog ever held would stay.
     protected override void Release()

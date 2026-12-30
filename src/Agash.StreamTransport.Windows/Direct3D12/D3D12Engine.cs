@@ -180,6 +180,7 @@ internal sealed class D3D12Engine : IDisposable
     /// <returns>The run, whose commands are to be submitted.</returns>
     public D3D12Pass Begin(D3D12Shader shader)
     {
+        // ! Shaders run only on an engine made with them.
         D3D12Recording recording = Open(_shaders!.Pipeline(shader));
         _shaders.Bind(recording, _slot);
         return new D3D12Pass(_shaders, recording, _slot);

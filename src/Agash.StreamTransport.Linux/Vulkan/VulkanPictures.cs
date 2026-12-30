@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Agash.StreamTransport.Media;
 using Microsoft.Win32.SafeHandles;
 using Vortice.Vulkan;
@@ -76,6 +77,11 @@ internal static class VulkanPictures
     /// <param name="planes">Each plane's format and size.</param>
     /// <param name="usage">What the image is used for.</param>
     /// <returns>The planes, which share the image until the last is disposed.</returns>
+    [SuppressMessage(
+        "Reliability",
+        "CA2000",
+        Justification = "The picture closes it with its last plane, and the catch when there is no picture."
+    )]
     public static VulkanImage[] Export(
         VulkanEngine engine,
         ReadOnlySpan<PicturePlane> planes,
@@ -85,23 +91,25 @@ internal static class VulkanPictures
         VkDeviceApi api = engine.Api;
         VkImage image = CreateLinear(api, planes, usage);
         VkDeviceMemory memory = VkDeviceMemory.Null;
-        SafeFileHandle exported;
+        SafeFileHandle? exported = null;
+        VulkanPicture picture;
         try
         {
             api.vkGetImageMemoryRequirements(image, out VkMemoryRequirements requirements);
             memory = DmaBufMemory.Allocate(engine, requirements, image);
             api.vkBindImageMemory(image, memory, 0).CheckResult();
             exported = DmaBufMemory.Export(engine, memory);
+            picture = new VulkanPicture(engine, image, [memory], exported, planes.Length);
         }
         catch
         {
+            exported?.Dispose();
             VulkanPicture.Destroy(api, image, [memory]);
             throw;
         }
 
         // The planes name the descriptor by its number, and the picture keeps it open while any of them lives.
         int fd = (int)exported.DangerousGetHandle();
-        VulkanPicture picture = new(engine, image, [memory], exported, planes.Length);
         var images = new VulkanImage[planes.Length];
         for (int i = 0; i < images.Length; i++)
         {
@@ -351,10 +359,15 @@ internal static class VulkanPictures
             ),
         };
 
-    private static VkImageAspectFlags Aspect(int planes, int plane) =>
-        planes == 1 ? VkImageAspectFlags.Color
-        : plane == 0 ? VkImageAspectFlags.Plane0
-        : VkImageAspectFlags.Plane1;
+    private static VkImageAspectFlags Aspect(int planes, int plane)
+    {
+        if (planes == 1)
+        {
+            return VkImageAspectFlags.Color;
+        }
+
+        return plane == 0 ? VkImageAspectFlags.Plane0 : VkImageAspectFlags.Plane1;
+    }
 
     private static VkImageAspectFlags MemoryPlane(int plane) =>
         plane == 0 ? VkImageAspectFlags.MemoryPlane0EXT : VkImageAspectFlags.MemoryPlane1EXT;

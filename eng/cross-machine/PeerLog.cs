@@ -29,6 +29,13 @@ internal sealed partial class PeerLog
             )
             : null;
 
+    /// <summary>What the process used once the stream ran; null when it ended before.</summary>
+    public string? Cost =>
+        Array.Find(Lines, static l => l.StartsWith("process after", StringComparison.Ordinal));
+
+    /// <summary>The slowest frame from capture to output once the stream ran, and when; null without one.</summary>
+    public string? Slowest => Last(SlowestFrame)?.Groups["most"].Value;
+
     /// <summary>Warnings and errors, less the logger's timestamps.</summary>
     public IReadOnlyList<string> Complaints =>
         [.. Lines.Where(static l => ComplaintLine.IsMatch(l)).Distinct(StringComparer.Ordinal)];
@@ -57,6 +64,13 @@ internal sealed partial class PeerLog
         1000
     )]
     private static partial Regex ComplaintLine { get; }
+
+    [GeneratedRegex(
+        @"^counter streamtransport\.video\.timing\.end_to_end\{.*; after .* most (?<most>.*) of \d+$",
+        RegexOptions.ExplicitCapture,
+        1000
+    )]
+    private static partial Regex SlowestFrame { get; }
 
     [GeneratedRegex(@" mean (?<mean>[\d.E-]+) ", RegexOptions.ExplicitCapture, 1000)]
     private static partial Regex MeanValue { get; }

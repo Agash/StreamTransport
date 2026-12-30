@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.InteropServices;
 using Agash.StreamTransport.Media;
 using static Agash.StreamTransport.Linux.Libc;
@@ -39,7 +40,10 @@ internal sealed class CaptureBuffer
                 if (map == -1)
                 {
                     throw new IOException(
-                        $"Buffer {index} of {device.Name} could not be mapped ({Marshal.GetLastPInvokeError()})."
+                        string.Create(
+                            CultureInfo.InvariantCulture,
+                            $"Buffer {index} of {device.Name} could not be mapped ({Marshal.GetLastPInvokeError()})."
+                        )
                     );
                 }
 

@@ -17,10 +17,17 @@ internal static class Adapters
             _ => null,
         };
 
-    public static GpuIdentity? IdentityOf(FF.GpuAdapter adapter) =>
-        adapter.Luid is long luid ? GpuIdentity.FromAdapterLuid((ulong)luid)
-        : adapter.DrmDeviceNumbers is [ulong first, ..] ? GpuIdentity.FromDrmDevice(first)
-        : null;
+    public static GpuIdentity? IdentityOf(FF.GpuAdapter adapter)
+    {
+        if (adapter.Luid is long luid)
+        {
+            return GpuIdentity.FromAdapterLuid((ulong)luid);
+        }
+
+        return adapter.DrmDeviceNumbers is [ulong first, ..]
+            ? GpuIdentity.FromDrmDevice(first)
+            : null;
+    }
 
     // The adapter an encoder backend would run on for a device requirement, or null when it cannot.
     public static FF.GpuAdapter? For(EncoderBackend backend, GpuIdentity? device) =>

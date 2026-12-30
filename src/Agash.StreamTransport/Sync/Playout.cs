@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Agash.StreamTransport.Media;
 using Microsoft.Extensions.Logging;
 
@@ -82,6 +83,11 @@ internal sealed class Playout : IAsyncDisposable
     /// <param name="capture">The sender's capture instant, when known.</param>
     /// <param name="sink">Where it goes.</param>
     /// <param name="presented">Called once the frame has reached the sink, for a traced frame.</param>
+    [SuppressMessage(
+        "Reliability",
+        "CA2000",
+        Justification = "The scheduler owns every entry it is given."
+    )]
     public void Video(
         in VideoFrame frame,
         NtpTime? capture,
@@ -114,6 +120,11 @@ internal sealed class Playout : IAsyncDisposable
     /// <param name="frame">The audio, borrowed.</param>
     /// <param name="capture">The sender's capture instant, when known.</param>
     /// <param name="sink">Where it goes.</param>
+    [SuppressMessage(
+        "Reliability",
+        "CA2000",
+        Justification = "The scheduler owns every entry it is given."
+    )]
     public void Audio(in AudioFrame frame, NtpTime? capture, IAudioFrameConsumer sink)
     {
         if (_scheduler is { } scheduler && capture is { } at)
@@ -138,6 +149,11 @@ internal sealed class Playout : IAsyncDisposable
     /// <inheritdoc/>
     public ValueTask DisposeAsync() => _scheduler?.DisposeAsync() ?? ValueTask.CompletedTask;
 
+    [SuppressMessage(
+        "Reliability",
+        "CA2000",
+        Justification = "The scheduler it is handed to disposes it, which returns it to the playout."
+    )]
     private VideoEntry RentVideo(
         VideoFrameLease lease,
         IVideoFrameConsumer sink,
@@ -156,6 +172,11 @@ internal sealed class Playout : IAsyncDisposable
         return entry;
     }
 
+    [SuppressMessage(
+        "Reliability",
+        "CA2000",
+        Justification = "The scheduler it is handed to disposes it, which returns it to the playout."
+    )]
     private AudioEntry RentAudio(AudioFrameLease lease, IAudioFrameConsumer sink, NtpTime capture)
     {
         AudioEntry? entry;
@@ -191,6 +212,7 @@ internal sealed class Playout : IAsyncDisposable
 
         public void Play()
         {
+            // ! Set whenever the entry is taken from its pool.
             _sink!.OnFrame(_lease!.Frame);
             owner._sync.VideoPresented(_capture);
             _presented?.Invoke();
@@ -225,6 +247,7 @@ internal sealed class Playout : IAsyncDisposable
 
         public void Play()
         {
+            // ! Set whenever the entry is taken from its pool.
             _sink!.OnFrame(_lease!.Frame);
             owner._sync.AudioPresented(_capture);
         }

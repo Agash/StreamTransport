@@ -1,3 +1,4 @@
+using System.Buffers;
 using Agash.StreamTransport.Media;
 using CoreVideo;
 using ObjCRuntime;
@@ -68,6 +69,22 @@ internal sealed class PixelBufferFrameLease : VideoFrameLease
     /// <inheritdoc/>
     protected override ReadOnlySpan<byte> GetPlane(int index) =>
         _mapped ? PlaneOf(_buffer, index) : base.GetPlane(index);
+
+    /// <inheritdoc/>
+    protected override bool TryPin(int index, out MemoryHandle pin)
+    {
+        {
+            if (!_mapped)
+            {
+                pin = default;
+                return false;
+            }
+
+            // SAFETY: Core Video's own memory, mapped while this lease keeps the buffer locked.
+            pin = unsafe(PinNative(GetPlane(index)));
+            return true;
+        }
+    }
 
     /// <inheritdoc/>
     protected override void Release()

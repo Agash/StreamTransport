@@ -1,11 +1,17 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Compile
       Include="../Agash.StreamTransport.WebRtc.Tests/InMemoryIceNetwork.cs"
       Link="InMemoryIceNetwork.cs"
     />
     <Compile Include="../Shared/MeterRecorder.cs" Link="MeterRecorder.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="../../src/Agash.StreamTransport.WebRtc/Agash.StreamTransport.WebRtc.csproj" />
     <ProjectReference Include="../../src/Agash.StreamTransport.WebRtc.DependencyInjection/Agash.StreamTransport.WebRtc.DependencyInjection.csproj" />
     <ProjectReference Include="../../src/Agash.StreamTransport.Abstractions/Agash.StreamTransport.Abstractions.csproj" />

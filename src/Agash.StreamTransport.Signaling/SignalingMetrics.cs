@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Diagnostics.Metrics;
 
 namespace Agash.StreamTransport.Signaling;
@@ -5,10 +6,8 @@ namespace Agash.StreamTransport.Signaling;
 // The instruments. Room codes are invitations, so no tag ever carries one.
 internal sealed class SignalingMetrics
 {
-    public SignalingMetrics(IMeterFactory? meterFactory)
+    private SignalingMetrics(Meter meter)
     {
-        Meter meter = meterFactory?.Create(SignalingDiagnostics.MeterName)
-            ?? new Meter(SignalingDiagnostics.MeterName);
         RoomsActive = meter.CreateUpDownCounter<long>(
             "streamtransport.signaling.rooms.active",
             "{room}",
@@ -36,6 +35,9 @@ internal sealed class SignalingMetrics
         );
     }
 
+    // For routers made without dependency injection.
+    public static SignalingMetrics Shared { get; } = new(new Meter(SignalingDiagnostics.MeterName));
+
     public UpDownCounter<long> RoomsActive { get; }
 
     public UpDownCounter<long> PeersActive { get; }
@@ -45,6 +47,17 @@ internal sealed class SignalingMetrics
     public Counter<long> MessagesRouted { get; }
 
     public Counter<long> MessagesDropped { get; }
+
+    // The instruments of a host's meter factory, which owns the meter, or the shared ones without a factory.
+    [SuppressMessage(
+        "Reliability",
+        "CA2000",
+        Justification = "The factory owns the meter and disposes it."
+    )]
+    public static SignalingMetrics For(IMeterFactory? meterFactory) =>
+        meterFactory is null
+            ? Shared
+            : new SignalingMetrics(meterFactory.Create(SignalingDiagnostics.MeterName));
 
     public static KeyValuePair<string, object?> Reason(string reason) =>
         new("streamtransport.reason", reason);

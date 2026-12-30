@@ -183,6 +183,7 @@ internal sealed partial class WebRtcMediaTransport : IMediaTransport, ISignaling
                 .ConfigureAwait(false);
         }
 
+        // ! The state is the object the callback was registered with.
         await using CancellationTokenRegistration cancel = cancellationToken.Register(
             static state => ((TaskCompletionSource<NegotiatedMedia>)state!).TrySetCanceled(),
             _connected
@@ -551,7 +552,9 @@ internal sealed partial class WebRtcMediaTransport : IMediaTransport, ISignaling
     // What was agreed, with the writers and assemblers for it.
     private NegotiatedMedia Negotiate()
     {
+        // ! Set before the connection starts, which is what leads here.
         PeerConnection connection = _connection!;
+        // ! Set before the connection starts, which is what leads here.
         MediaOffer offer = _offer!;
         NegotiatedVideo? video = null;
         NegotiatedAudio? audio = null;
@@ -685,7 +688,7 @@ internal sealed partial class WebRtcMediaTransport : IMediaTransport, ISignaling
             return;
         }
 
-        if (!SdpReader.TryParse(description.Sdp, out SdpDescription parsed))
+        if (!SdpReader.TryParse(description.Sdp, out SdpDescription? parsed))
         {
             LogUnparsableDescription(description.Kind);
             return;
@@ -912,6 +915,7 @@ internal sealed partial class WebRtcMediaTransport : IMediaTransport, ISignaling
             if (header.Extensions.PlayoutDelay is { } asked && asked != _playoutDelay)
             {
                 _playoutDelay = asked;
+                // ! Set before the connection starts, which is what leads here.
                 owner._receiver!.OnPlayoutDelayRequested(
                     new PlayoutDelayRange(asked.Minimum, asked.Maximum)
                 );
@@ -948,6 +952,7 @@ internal sealed partial class WebRtcMediaTransport : IMediaTransport, ISignaling
                             arrival.Last
                         )
                         : null;
+                // ! Set before the connection starts, which is what leads here.
                 owner._receiver!.OnVideoFrame(
                     frame.Frame,
                     frame.IsKeyframe,
@@ -1025,6 +1030,7 @@ internal sealed partial class WebRtcMediaTransport : IMediaTransport, ISignaling
             byte[] buffer = ArrayPool<byte>.Shared.Rent(Math.Max(payload.Length, 1));
             payload.CopyTo(buffer);
             NtpTime? capture = _aligner.TryGetCapture(header.Timestamp, out NtpTime at) ? at : null;
+            // ! Set before the connection starts, which is what leads here.
             owner._receiver!.OnAudioPacket(
                 new EncodedFrameBuffer(buffer, payload.Length),
                 _sequence,

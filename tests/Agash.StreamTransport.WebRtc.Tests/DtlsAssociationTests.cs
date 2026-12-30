@@ -143,7 +143,7 @@ public sealed class DtlsAssociationTests
                 StringComparison.Ordinal
             );
 
-        Assert.IsTrue(SdpReader.TryParse(sdp, out SdpDescription description));
+        Assert.IsTrue(SdpReader.TryParse(sdp, out SdpDescription? description));
         Assert.AreSequenceEqual(
             [_certificate.Fingerprint, sha512],
             [.. description.Media[0].Fingerprints],
@@ -172,7 +172,7 @@ public sealed class DtlsAssociationTests
 
     private static SdpDescription Parse(string sdp)
     {
-        Assert.IsTrue(SdpReader.TryParse(sdp, out SdpDescription description), sdp);
+        Assert.IsTrue(SdpReader.TryParse(sdp, out SdpDescription? description), sdp);
         return description;
     }
 

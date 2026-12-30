@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Diagnostics.CodeAnalysis;
 using System.Text;
 
 namespace Agash.StreamTransport.Http;
@@ -160,10 +161,10 @@ public sealed record TrickleIceFragment(
     /// <param name="body">The body.</param>
     /// <param name="fragment">The fragment, when the body is one.</param>
     /// <returns>Whether the body is a fragment: SDP lines with candidates only after an <c>m=</c> line.</returns>
-    public static bool TryParse(string body, out TrickleIceFragment fragment)
+    public static bool TryParse(string body, [NotNullWhen(true)] out TrickleIceFragment? fragment)
     {
         ArgumentNullException.ThrowIfNull(body);
-        fragment = null!;
+        fragment = null;
         string? ufrag = null;
         string? password = null;
         string? mediaLine = null;

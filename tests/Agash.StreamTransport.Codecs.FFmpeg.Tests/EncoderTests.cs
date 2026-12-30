@@ -1,5 +1,7 @@
 using System.Collections.Immutable;
+using System.Globalization;
 using Agash.StreamTransport.Media;
+using FF = FFmpeg.Interop;
 
 namespace Agash.StreamTransport.Codecs.FFmpeg.Tests;
 
@@ -30,10 +32,19 @@ public sealed class EncoderTests
     {
         FFmpegVideoEncoderFactory factory = new(backend);
         VideoEncoderInfo info = Available(factory, codec);
-        PixelFormat format =
-            info.Input.PixelFormats.Contains(PixelFormat.Nv12) ? PixelFormat.Nv12
-            : info.Input.PixelFormats.Contains(PixelFormat.I420) ? PixelFormat.I420
-            : Inconclusive<PixelFormat>($"{info.ImplementationName} takes neither NV12 nor I420.");
+        PixelFormat format;
+        if (info.Input.PixelFormats.Contains(PixelFormat.Nv12))
+        {
+            format = PixelFormat.Nv12;
+        }
+        else
+        {
+            format = info.Input.PixelFormats.Contains(PixelFormat.I420)
+                ? PixelFormat.I420
+                : Inconclusive<PixelFormat>(
+                    $"{info.ImplementationName} takes neither NV12 nor I420."
+                );
+        }
 
         using IVideoEncoder encoder = factory.Create(Configuration(codec, 4_000_000), device: null);
         Collector collector = new();
@@ -49,7 +60,7 @@ public sealed class EncoderTests
         Assert.IsTrue(collector.Units[0].Keyframe, "The first access unit is not a keyframe.");
         Assert.AreSequenceEqual(
             Enumerable.Range(0, FrameCount).Select(Pictures.Timestamp).ToList(),
-            collector.Units.Select(static u => u.Timestamp).ToList(),
+            [.. collector.Units.Select(static u => u.Timestamp)],
             "Access units do not carry the capture times of the frames, in order."
         );
         List<(int Width, int Height, double MeanLuma)> decoded = Reference.Decode(
@@ -68,6 +79,67 @@ public sealed class EncoderTests
                 $"Frame {i} decodes to other content than was sent."
             );
         }
+    }
+
+    // A producer that lends its memory gets every frame read where it is, and back exactly once.
+    [TestMethod]
+    [DynamicData(nameof(Cases))]
+    public void Encode_LentMemory_IsReadInPlace_AndGivenBack(
+        EncoderBackend backend,
+        VideoCodecId codec
+    )
+    {
+        FFmpegVideoEncoderFactory factory = new(backend);
+        VideoEncoderInfo info = Available(factory, codec);
+        if (!info.Input.PixelFormats.Contains(PixelFormat.Nv12))
+        {
+            Assert.Inconclusive($"{info.ImplementationName} does not take NV12.");
+        }
+
+        Lender lender = new();
+        Collector collector = new();
+        using (
+            IVideoEncoder encoder = factory.Create(Configuration(codec, 4_000_000), device: null)
+        )
+        {
+            for (int i = 0; i < FrameCount; i++)
+            {
+                VideoFrame frame = lender.Frame(i);
+                encoder.Encode(in frame, new EncodeRequest(Keyframe: i == 0), collector);
+            }
+
+            encoder.Flush(collector);
+        }
+
+        Assert.AreEqual(FrameCount, lender.Pinned, "A frame was copied.");
+        Assert.AreEqual(FrameCount, lender.Released, "A frame was not given back once.");
+        Assert.AreEqual(0, lender.Held, "A plane is still pinned.");
+        List<(int Width, int Height, double MeanLuma)> decoded = Reference.Decode(
+            codec,
+            collector.Units.Select(static u => u.Data)
+        );
+        Assert.HasCount(FrameCount, decoded);
+        for (int i = 0; i < FrameCount; i++)
+        {
+            Assert.AreEqual(Pictures.MeanLuma(i), decoded[i].MeanLuma, 6.0, $"Frame {i}");
+        }
+    }
+
+    [TestMethod]
+    [DataRow(0)]
+    [DataRow(1)]
+    public void Lend_PlaneThatCannotBePinned_CopiesAndHoldsNothing(int pinnable)
+    {
+        Lender lender = new() { PinnablePlanes = pinnable };
+        VideoFrame frame = lender.Frame(3);
+        using FF.FramePool pool = new();
+        using FF.Frame destination = new();
+
+        LentFrame.Lend(in frame, destination, pool);
+
+        Assert.AreEqual(0, lender.Held, "A plane is still pinned.");
+        Assert.AreEqual(1, lender.Released, "The frame was not given back.");
+        Assert.AreEqual(Pictures.Luma(3, 0, 0), destination.GetPlane(0).GetRow(0)[0], "copied");
     }
 
     [TestMethod]
@@ -208,7 +280,10 @@ public sealed class EncoderTests
         Assert.IsGreaterThan(
             2.0,
             high / (double)low,
-            $"{info.ImplementationName}: {high} bytes per second before, {low} after."
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"{info.ImplementationName}: {high} bytes per second before, {low} after."
+            )
         );
     }
 
@@ -256,7 +331,7 @@ public sealed class EncoderTests
         encoder.Flush(collector);
         Assert.AreSequenceEqual(
             Enumerable.Range(0, Frames).Select(Pictures.Timestamp).ToList(),
-            collector.Units.Select(static u => u.Timestamp).ToList(),
+            [.. collector.Units.Select(static u => u.Timestamp)],
             $"{info.ImplementationName} lost or reordered frames across its reopens."
         );
         Assert.IsGreaterThan(
@@ -359,7 +434,10 @@ public sealed class EncoderTests
             Assert.IsGreaterThan(
                 0,
                 produced,
-                $"{info.ImplementationName} produced nothing at {steps[step]} b/s."
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"{info.ImplementationName} produced nothing at {steps[step]} b/s."
+                )
             );
         }
     }
@@ -409,7 +487,7 @@ public sealed class EncoderTests
         Assert.IsNotEmpty(factories);
         Assert.AreSequenceEqual(
             factories.Select(static f => f.Rank).OrderByDescending(static r => r).ToList(),
-            factories.Select(static f => f.Rank).ToList()
+            [.. factories.Select(static f => f.Rank)]
         );
         Assert.AreEqual(EncoderBackend.Software, factories[^1].Backend);
     }
@@ -569,7 +647,8 @@ public sealed class EncoderTests
     private static T Inconclusive<T>(string reason)
     {
         Assert.Inconclusive(reason);
-        return default!;
+        // ! The test fails here when there is none.
+        return default;
     }
 
     private sealed class MeanLumas : IVideoFrameConsumer

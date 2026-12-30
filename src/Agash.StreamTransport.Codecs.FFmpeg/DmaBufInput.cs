@@ -66,6 +66,7 @@ internal sealed class DmaBufInput(FF.HardwareDevice device, PixelFormat format, 
         _surfaces.Clear();
         _pool.Dispose();
         _device.Dispose();
+        base.Dispose();
     }
 
     // Drops the least recently used surface once the producer has shown more buffers than a pool holds.

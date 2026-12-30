@@ -8,9 +8,4 @@
     <ProjectReference Include="../Agash.StreamTransport.WebRtc/Agash.StreamTransport.WebRtc.csproj" />
     <ProjectReference Include="../Agash.StreamTransport.Adaptation/Agash.StreamTransport.Adaptation.csproj" />
   </ItemGroup>
-
-  <ItemGroup>
-    <!-- Microsoft.Extensions.DependencyInjection.Abstractions and .Options are provided by the net11.0
-         framework (NU1510-pruned), so they are not referenced explicitly. -->
-  </ItemGroup>
 </Project>

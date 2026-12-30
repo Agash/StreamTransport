@@ -1,9 +1,7 @@
-using System.Buffers;
 using System.Runtime.InteropServices;
 using Agash.StreamTransport.Adaptation;
 using Agash.StreamTransport.WebRtc.Ice;
 using Agash.StreamTransport.WebRtc.Rtcp;
-using Agash.StreamTransport.WebRtc.Srtp;
 
 namespace Agash.StreamTransport.WebRtc;
 
@@ -212,6 +210,7 @@ public sealed partial class PeerConnection
     {
         lock (_feedbackGate)
         {
+            // ! The pacer asks only when there is a controller.
             return _controller!.CanTransmit(bytes, Now);
         }
     }
@@ -343,6 +342,7 @@ public sealed partial class PeerConnection
         _ccfbTimer ??= _time.CreateTimer(
             static s =>
             {
+                // ! The state is the object the callback was registered with.
                 var pc = (PeerConnection)s!;
                 pc.SendCongestionFeedbackIfDue();
                 pc.ProcessNackResends();
@@ -354,6 +354,7 @@ public sealed partial class PeerConnection
         );
         if (_controller is not null)
         {
+            // ! The state is the object the callback was registered with.
             _processTimer ??= _time.CreateTimer(
                 static s => ((PeerConnection)s!).RunProcessInterval(),
                 this,

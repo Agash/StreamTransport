@@ -118,6 +118,7 @@ public sealed partial class PeerConnection
             }
         }
 
+        // ! Empty values are filtered out.
         Volatile.Write(
             ref _sections,
             new SectionTables(

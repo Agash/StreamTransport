@@ -21,7 +21,7 @@ public sealed class TrickleIceTests
     private const string Reflexive =
         "candidate:3 1 udp 1694498815 203.0.113.9 61000 typ srflx raddr 198.51.100.7 rport 50001";
 
-    public TestContext TestContext { get; set; } = null!;
+    public TestContext TestContext { get; set; }
 
     [TestMethod]
     public void ForFirstSection_TakesTheOffererTaggedSection()
@@ -53,7 +53,7 @@ public sealed class TrickleIceTests
             + "a=candidate:3471623853 1 udp 2122194687 198.51.100.2 61765 typ host generation 0 ufrag EsAw network-id 2\r\n"
             + "a=end-of-candidates\r\n";
 
-        Assert.IsTrue(TrickleIceFragment.TryParse(Body, out TrickleIceFragment fragment));
+        Assert.IsTrue(TrickleIceFragment.TryParse(Body, out TrickleIceFragment? fragment));
         Assert.AreEqual("EsAw", fragment.UsernameFragment);
         Assert.AreEqual("0", fragment.Mid);
         Assert.HasCount(2, fragment.Candidates);
@@ -97,7 +97,7 @@ public sealed class TrickleIceTests
 
         Assert.StartsWith("a=ice-lite\r\n", body);
         Assert.Contains("a=ice-options:trickle ice2 renomination\r\n", body);
-        Assert.IsTrue(TrickleIceFragment.TryParse(body, out TrickleIceFragment read));
+        Assert.IsTrue(TrickleIceFragment.TryParse(body, out TrickleIceFragment? read));
         Assert.IsTrue(read.IceLite);
         Assert.AreEqual("trickle ice2 renomination", read.IceOptions);
     }
@@ -181,7 +181,7 @@ public sealed class TrickleIceTests
         Assert.HasCount(2, server.Patches);
         Assert.AreEqual("*", server.Patches[0].IfMatch);
         Assert.IsTrue(
-            TrickleIceFragment.TryParse(server.Patches[0].Body, out TrickleIceFragment sent)
+            TrickleIceFragment.TryParse(server.Patches[0].Body, out TrickleIceFragment? sent)
         );
         Assert.AreEqual("Rst1", sent.UsernameFragment);
         Assert.HasCount(1, sent.Candidates, "the restart carries the new session's candidates.");
@@ -195,7 +195,7 @@ public sealed class TrickleIceTests
             "a trickle carries the new session's tag."
         );
         Assert.IsTrue(
-            TrickleIceFragment.TryParse(server.Patches[1].Body, out TrickleIceFragment next)
+            TrickleIceFragment.TryParse(server.Patches[1].Body, out TrickleIceFragment? next)
         );
         Assert.AreEqual("Rst1", next.UsernameFragment);
     }
@@ -227,11 +227,11 @@ public sealed class TrickleIceTests
         Assert.AreEqual(new Uri("https://whip.example/whip/live/r1"), uri);
         Assert.AreEqual("\"r1\"", ifMatch);
         Assert.AreEqual(TrickleIceFragment.MediaType, type);
-        Assert.IsTrue(TrickleIceFragment.TryParse(body, out TrickleIceFragment first));
+        Assert.IsTrue(TrickleIceFragment.TryParse(body, out TrickleIceFragment? first));
         Assert.AreEqual("EsAw", first.UsernameFragment);
         Assert.AreSequenceEqual([Cellular], [.. first.Candidates]);
         Assert.IsTrue(
-            TrickleIceFragment.TryParse(server.Patches[1].Body, out TrickleIceFragment next)
+            TrickleIceFragment.TryParse(server.Patches[1].Body, out TrickleIceFragment? next)
         );
         Assert.AreSequenceEqual([Reflexive], [.. next.Candidates]);
     }
@@ -354,6 +354,7 @@ public sealed class TrickleIceTests
             CancellationToken cancellationToken
         )
         {
+            // ! The test fails here when there is none.
             if (request.RequestUri!.Host == "edge.example")
             {
                 HttpResponseMessage moved = new(HttpStatusCode.TemporaryRedirect);
@@ -408,6 +409,7 @@ public sealed class TrickleIceTests
 
             if (request.Method == HttpMethod.Patch)
             {
+                // ! The test fails here when there is none.
                 Patches.Add(
                     (
                         await request.Content!.ReadAsStringAsync(cancellationToken),

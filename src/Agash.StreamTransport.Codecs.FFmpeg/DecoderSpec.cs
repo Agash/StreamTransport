@@ -14,17 +14,43 @@ internal sealed record DecoderSpec(
     int MacRank
 )
 {
-    public int Rank =>
-        OperatingSystem.IsWindows() ? WindowsRank
-        : OperatingSystem.IsLinux() ? LinuxRank
-        : OperatingSystem.IsMacOS() ? MacRank
-        : 0;
+    public int Rank
+    {
+        get
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                return WindowsRank;
+            }
+
+            if (OperatingSystem.IsLinux())
+            {
+                return LinuxRank;
+            }
+
+            return OperatingSystem.IsMacOS() ? MacRank : 0;
+        }
+    }
 
     // FFmpeg's decoder for a codec: the built-in one, which every hardware API accelerates, except
     // AV1 in software, where dav1d is FFmpeg's fast decoder. Null for a codec this package lacks.
-    public string? DecoderFor(VideoCodecId codec) =>
-        codec == VideoCodecId.H264 ? "h264"
-        : codec == VideoCodecId.H265 ? "hevc"
-        : codec == VideoCodecId.AV1 ? (DeviceType is null ? "libdav1d" : "av1")
-        : null;
+    public string? DecoderFor(VideoCodecId codec)
+    {
+        if (codec == VideoCodecId.H264)
+        {
+            return "h264";
+        }
+
+        if (codec == VideoCodecId.H265)
+        {
+            return "hevc";
+        }
+
+        if (codec == VideoCodecId.AV1)
+        {
+            return DeviceType is null ? "libdav1d" : "av1";
+        }
+
+        return null;
+    }
 }

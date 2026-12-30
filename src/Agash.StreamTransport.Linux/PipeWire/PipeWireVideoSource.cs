@@ -238,6 +238,7 @@ public sealed partial class PipeWireVideoSource : IVideoSource, IDisposable
         DrmSyncTimeline? ready = frame.SyncTimeline is { AcquireFd: >= 0 } timeline
             ? new DrmSyncTimeline(timeline.AcquireFd, timeline.AcquirePoint, -1, 0)
             : null;
+        // ! A frame in DMA-BUFs only arrives after the GPU's modifiers were offered.
         VideoFrame video = new(
             new VideoStorage(
                 new DmaBufImage(planes, frame.DrmFourcc, frame.Modifier, _engine!.Identity, ready)

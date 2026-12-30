@@ -340,10 +340,15 @@ internal sealed record CommandLine(
     }
 
     // What this platform shares video on: the input or output by default.
-    private static string Default() =>
-        OperatingSystem.IsWindows() ? "spout"
-        : OperatingSystem.IsMacOS() ? "syphon"
-        : "pipewire";
+    private static string Default()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return "spout";
+        }
+
+        return OperatingSystem.IsMacOS() ? "syphon" : "pipewire";
+    }
 
     // Options as --name value pairs, with the few flags that take none.
     private static Dictionary<string, string?> Named(ReadOnlySpan<string> options)
@@ -358,10 +363,18 @@ internal sealed record CommandLine(
             }
 
             bool flag = key is "--verbose" or "--measure" or "--insecure" or "--counters";
-            named[key[2..]] =
-                flag ? null
-                : i + 1 < options.Length ? options[++i]
-                : throw new FormatException($"{key} needs a value.");
+            if (flag)
+            {
+                named[key[2..]] = null;
+            }
+            else if (i + 1 < options.Length)
+            {
+                named[key[2..]] = options[++i];
+            }
+            else
+            {
+                throw new FormatException($"{key} needs a value.");
+            }
         }
 
         return named;
@@ -375,13 +388,23 @@ internal sealed record CommandLine(
             )
             : null;
 
-    private static PixelFormat? PixelFormatOption(Dictionary<string, string?> named) =>
-        Value(named, "pixel-format") is { } format
-            ? Enum.TryParse(format, ignoreCase: true, out PixelFormat parsed)
-            && Enum.IsDefined(parsed)
-                ? parsed
-                : throw new FormatException($"No pixel format '{format}'.")
-            : null;
+    private static PixelFormat? PixelFormatOption(Dictionary<string, string?> named)
+    {
+        if (Value(named, "pixel-format") is { } format)
+        {
+            if (
+                Enum.TryParse(format, ignoreCase: true, out PixelFormat parsed)
+                && Enum.IsDefined(parsed)
+            )
+            {
+                return parsed;
+            }
+
+            throw new FormatException($"No pixel format '{format}'.");
+        }
+
+        return null;
+    }
 
     private static string? Value(Dictionary<string, string?> named, string key) =>
         named.TryGetValue(key, out string? value) ? value : null;

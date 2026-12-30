@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Diagnostics.CodeAnalysis;
 using Agash.StreamTransport.Media;
 using Agash.StreamTransport.Windows.Spout;
 using Microsoft.Extensions.Logging;
@@ -34,6 +35,11 @@ public sealed class SpoutVideoInputProvider(ILoggerFactory? loggerFactory = null
         ]);
 
     /// <inheritdoc/>
+    [SuppressMessage(
+        "Reliability",
+        "CA2000",
+        Justification = "Goes to the caller, which disposes it."
+    )]
     public ValueTask<IVideoInput> OpenAsync(
         VideoInputInfo input,
         VideoInputRequest request,

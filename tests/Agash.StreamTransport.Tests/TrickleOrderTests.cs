@@ -1,4 +1,3 @@
-using Agash.StreamTransport.Media;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Agash.StreamTransport.Tests;

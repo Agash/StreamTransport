@@ -6,14 +6,15 @@
   </PropertyGroup>
   <!-- Runs after individual .csproj files, so $(IsPackable) is already set. A package without a README of its own
        carries the repository's. -->
-  <PropertyGroup Condition="'$(IsPackable)' == 'true'">
-    <PackageReadme>$(MSBuildProjectDirectory)/README.md</PackageReadme>
-    <PackageReadme Condition="!Exists('$(PackageReadme)')"
-      >$(MSBuildThisFileDirectory)README.md</PackageReadme>
-  </PropertyGroup>
   <ItemGroup Condition="'$(IsPackable)' == 'true'">
-    <None Remove="README.md" />
-    <None Include="$(PackageReadme)" Pack="true" PackagePath="/" Link="README.md" Visible="false" />
+    <None Update="README.md" Pack="true" PackagePath="/" />
+    <None
+      Include="$(MSBuildThisFileDirectory)README.md"
+      Pack="true"
+      PackagePath="/"
+      Visible="false"
+      Condition="!Exists('$(MSBuildProjectDirectory)/README.md')"
+    />
     <None Include="$(MSBuildThisFileDirectory)LICENSE" Pack="true" PackagePath="" Visible="false" />
   </ItemGroup>
 </Project>

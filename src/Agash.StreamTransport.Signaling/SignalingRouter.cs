@@ -38,7 +38,7 @@ public sealed class SignalingRouter : ISignalingRouter
     {
         _iceServers = iceServers ?? EmptyIceServerProvider.Instance;
         _logger = (loggerFactory ?? NullLoggerFactory.Instance).CreateLogger<SignalingRouter>();
-        _metrics = new SignalingMetrics(meterFactory);
+        _metrics = SignalingMetrics.For(meterFactory);
         _rooms = new RoomRegistry(_logger, _metrics, timeProvider ?? TimeProvider.System);
     }
 

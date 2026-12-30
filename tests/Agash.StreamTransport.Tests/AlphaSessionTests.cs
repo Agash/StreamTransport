@@ -116,13 +116,14 @@ public sealed class AlphaSessionTests
         public IDisposable Connect(IVideoFrameConsumer consumer, VideoConstraints constraints)
         {
             _ = RunAsync(consumer, _gate, _stop.Token);
-            return new Stopper(_gate, _stop);
+            return new Stopper(_gate);
         }
 
         public void Dispose()
         {
             _gate.Close();
             _stop.Cancel();
+            _stop.Dispose();
         }
 
         private static async Task RunAsync(
@@ -174,14 +175,10 @@ public sealed class AlphaSessionTests
             }
         }
 
-        // Ends the connection: the gate closes before this returns; the loop ends on the cancellation.
-        private sealed class Stopper(DeliveryGate gate, CancellationTokenSource stop) : IDisposable
+        // Ends the connection: the gate closes before this returns, and the loop ends at its next frame.
+        private sealed class Stopper(DeliveryGate gate) : IDisposable
         {
-            public void Dispose()
-            {
-                gate.Close();
-                stop.Cancel();
-            }
+            public void Dispose() => gate.Close();
         }
     }
 

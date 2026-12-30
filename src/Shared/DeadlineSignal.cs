@@ -80,6 +80,7 @@ internal sealed class DeadlineSignal : IDisposable
         }
         else
         {
+            // ! The state is the object the callback was registered with.
             _timer ??= _time.CreateTimer(
                 static state => ((DeadlineSignal)state!).Signal(),
                 this,

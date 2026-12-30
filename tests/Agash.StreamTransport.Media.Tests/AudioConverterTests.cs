@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Globalization;
 
 namespace Agash.StreamTransport.Media.Tests;
 
@@ -77,7 +78,11 @@ public sealed class AudioConverterTests
             worst = Math.Max(worst, Math.Abs(output.Samples[j] - expected));
         }
 
-        Assert.IsLessThan(2e-3, worst, $"worst error {worst}");
+        Assert.IsLessThan(
+            2e-3,
+            worst,
+            string.Create(CultureInfo.InvariantCulture, $"worst error {worst}")
+        );
     }
 
     // A tone above the output's Nyquist frequency is filtered out, not folded back into the band.
@@ -99,7 +104,14 @@ public sealed class AudioConverterTests
 
         double energy = output.Samples.Skip(64).Sum(s => (double)s * s);
         double rms = Math.Sqrt(energy / (output.Samples.Count - 64));
-        Assert.IsLessThan(0.01, rms, $"{rms} RMS of a 10 kHz tone survived at 16 kHz");
+        Assert.IsLessThan(
+            0.01,
+            rms,
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"{rms} RMS of a 10 kHz tone survived at 16 kHz"
+            )
+        );
     }
 
     // Frame boundaries do not show: small frames produce what one large frame does.

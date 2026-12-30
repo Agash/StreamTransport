@@ -91,12 +91,14 @@ public sealed class FrameConsumersTests(TestContext context)
             {
                 if (wanted.IsEmpty)
                 {
+                    // ! Set before the frame that reads it is delivered.
                     source!.Join();
                     stopped.TrySetResult(Thread.CurrentThread);
                 }
             },
             Rethrow
         );
+        // ! Set before the frame that reads it is delivered.
         Consumer consumer = new(() => connection!.Dispose());
         connection = consumers.Connect(consumer, _nv12);
         source = new Thread(() =>

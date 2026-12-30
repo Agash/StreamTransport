@@ -21,7 +21,7 @@ public sealed class PathMtuSessionTests
         ["nack", "nack pli"]
     );
 
-    public TestContext TestContext { get; set; } = null!;
+    public TestContext TestContext { get; set; }
 
     [TestMethod]
     [Timeout(60_000, CooperativeCancellation = true)]

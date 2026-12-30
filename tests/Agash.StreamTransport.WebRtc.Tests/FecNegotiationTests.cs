@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Net;
 using Agash.StreamTransport.Adaptation;
 using Agash.StreamTransport.Tests;
@@ -29,7 +30,7 @@ public sealed class FecNegotiationTests
         ["nack", "nack pli"]
     );
 
-    public TestContext TestContext { get; set; } = null!;
+    public TestContext TestContext { get; set; }
 
     [TestMethod]
     public void Sdp_FecFrGroup_PairsTheMediaAndRepairSsrcs()
@@ -54,7 +55,7 @@ public sealed class FecNegotiationTests
         };
 
         string text = SdpWriter.Write(description);
-        Assert.IsTrue(SdpReader.TryParse(text, out SdpDescription read));
+        Assert.IsTrue(SdpReader.TryParse(text, out SdpDescription? read));
 
         Assert.Contains("a=ssrc-group:FEC-FR 2863267841 2863267843", text);
         Assert.Contains("a=rtpmap:100 flexfec/90000", text);
@@ -228,7 +229,10 @@ public sealed class FecNegotiationTests
         );
         double recovered = meters.Sum("streamtransport.webrtc.fec.packets", "recovered");
         TestContext.WriteLine(
-            $"dropped {dropped.Count}, arrived after all {dropped.Keys.Count(arrived.ContainsKey)}, recovered from repairs {recovered}, retransmissions {retransmissionsSeen}"
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"dropped {dropped.Count}, arrived after all {dropped.Keys.Count(arrived.ContainsKey)}, recovered from repairs {recovered}, retransmissions {retransmissionsSeen}"
+            )
         );
         Assert.IsEmpty(wrong, string.Join("; ", wrong.Take(5)));
         Assert.AreEqual(retransmits, retransmissionsSeen > 0);

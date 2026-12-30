@@ -84,10 +84,15 @@ public sealed class D3D12VideoProcessorFactory : IVideoProcessorFactory
             ? Convert(VideoStorageKind.Cpu)
             : null;
 
-        VideoProcessorInfo? Convert(VideoStorageKind storage) =>
-            IsRgb(input.PixelFormat) ? ToYuv(input, processing, storage, input.Device)
-            : input.PixelFormat == PixelFormat.Nv12 ? ToRgb(input, processing, storage)
-            : null;
+        VideoProcessorInfo? Convert(VideoStorageKind storage)
+        {
+            if (IsRgb(input.PixelFormat))
+            {
+                return ToYuv(input, processing, storage, input.Device);
+            }
+
+            return input.PixelFormat == PixelFormat.Nv12 ? ToRgb(input, processing, storage) : null;
+        }
     }
 
     private static VideoProcessorInfo? ToYuv(
@@ -133,13 +138,20 @@ public sealed class D3D12VideoProcessorFactory : IVideoProcessorFactory
     }
 
     // Where a consumer takes frames on a GPU: in Direct3D 12 textures, or in a native Direct3D 11 device's.
-    private static VideoStorageKind? OnGpu(VideoConstraints output, GpuIdentity? device) =>
-        output.Storages.Contains(VideoStorageKind.D3D12) ? VideoStorageKind.D3D12
-        : output.Storages.Contains(VideoStorageKind.D3D11)
-        && device is { } adapter
-        && D3D11Bridge.IsAvailable(adapter)
+    private static VideoStorageKind? OnGpu(VideoConstraints output, GpuIdentity? device)
+    {
+        if (output.Storages.Contains(VideoStorageKind.D3D12))
+        {
+            return VideoStorageKind.D3D12;
+        }
+
+        return
+            output.Storages.Contains(VideoStorageKind.D3D11)
+            && device is { } adapter
+            && D3D11Bridge.IsAvailable(adapter)
             ? VideoStorageKind.D3D11
-        : null;
+            : null;
+    }
 
     private static bool IsRgb(PixelFormat format) => format is PixelFormat.Bgra or PixelFormat.Rgba;
 

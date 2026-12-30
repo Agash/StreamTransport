@@ -1,6 +1,6 @@
-using System.Buffers;
 using System.Buffers.Binary;
 using System.Collections.Immutable;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using Agash.StreamTransport.WebRtc.Rtcp;
@@ -48,6 +48,12 @@ public sealed partial class PeerConnection
     private long _rateBytes;
     private double _mediaBitsPerSecond;
     private ulong _ntpOrigin;
+
+    [SuppressMessage(
+        "Usage",
+        "CA2213",
+        Justification = "StopReportsAsync takes it out of the field and disposes it, which closing does."
+    )]
     private ITimer? _reportTimer;
     private volatile bool _rtcpReducedSize;
     private volatile bool _ccfbNegotiated;
@@ -314,6 +320,7 @@ public sealed partial class PeerConnection
             _rtcpScheduler.Start(now, _membership, RtcpBandwidthAt(now));
         }
 
+        // ! The state is the object the callback was registered with.
         _reportTimer = _time.CreateTimer(
             static s => ((PeerConnection)s!).OnReportTimer(),
             this,

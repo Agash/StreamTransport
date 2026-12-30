@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Diagnostics.CodeAnalysis;
 using Agash.StreamTransport.Media;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -28,6 +29,11 @@ public sealed class TestSignalAudioInputProvider(
         ]);
 
     /// <inheritdoc/>
+    [SuppressMessage(
+        "Reliability",
+        "CA2000",
+        Justification = "Goes to the caller, which disposes it."
+    )]
     public ValueTask<IAudioInput> OpenAsync(
         AudioInputInfo input,
         CancellationToken cancellationToken

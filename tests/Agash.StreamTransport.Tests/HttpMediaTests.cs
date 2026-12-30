@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Diagnostics.Metrics;
+using System.Globalization;
 using System.Net;
 using System.Text;
 using Agash.StreamTransport.AspNetCore;
@@ -31,7 +32,7 @@ public sealed class HttpMediaTests
         + "m=video 9 UDP/TLS/RTP/SAVPF 96\r\nc=IN IP4 0.0.0.0\r\na=mid:1\r\na=sendonly\r\na=rtcp-mux\r\n"
         + "a=rtpmap:96 H264/90000\r\n";
 
-    public TestContext TestContext { get; set; } = null!;
+    public TestContext TestContext { get; set; }
 
     // A video sink that takes 100 ms to show a frame: the session plays audio 100 ms later to match, from
     // the sink's own OutputLatency, with nothing set by the application.
@@ -196,7 +197,12 @@ public sealed class HttpMediaTests
         // The session's own lip-sync measurement agrees with the test signal's, within a video frame and an
         // audio frame: it is what tells a real stream's sync, where there is no test signal.
         double monitored = meters.Values(AvOffset).Skip(measuredFrom).Average() * 1000;
-        TestContext.WriteLine($"session A/V offset {monitored:0.0} ms; test signal {measured}");
+        TestContext.WriteLine(
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"session A/V offset {monitored:0.0} ms; test signal {measured}"
+            )
+        );
 
         // Where timing frames' latency went, stage by stage, as the session reports it: medians, since the
         // first frames carry the encoder opening and the decoder waiting for a keyframe.
@@ -219,19 +225,31 @@ public sealed class HttpMediaTests
                 + string.Join(
                     ", ",
                     stages.Select(stage =>
-                        $"{stage} {Percentile(meters.Values("streamtransport.video.timing.stage", stage), 0.5):0.0}"
+                        string.Create(
+                            CultureInfo.InvariantCulture,
+                            $"{stage} {Percentile(meters.Values("streamtransport.video.timing.stage", stage), 0.5):0.0}"
+                        )
                     )
                 )
-                + $"; end to end {Percentile(endToEnd, 0.5):0.0} ms median over {endToEnd.Length}"
+                + string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"; end to end {Percentile(endToEnd, 0.5):0.0} ms median over {endToEnd.Length}"
+                )
         );
         double[] encodeCalls = meters.Values("streamtransport.video.encode.duration");
         TestContext.WriteLine(
-            $"encoder calls {Mean(encodeCalls):0.0} ms mean, {Percentile(encodeCalls, 0.95):0.0} ms p95 over {encodeCalls.Length}; frames dropped busy {meters.Count("streamtransport.video.frames.dropped")}"
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"encoder calls {Mean(encodeCalls):0.0} ms mean, {Percentile(encodeCalls, 0.95):0.0} ms p95 over {encodeCalls.Length}; frames dropped busy {meters.Count("streamtransport.video.frames.dropped")}"
+            )
         );
         Assert.IsLessThan(
             35,
             Math.Abs(monitored - measured.MeanOffset.TotalMilliseconds),
-            $"session {monitored:0.0} ms, test signal {measured}"
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"session {monitored:0.0} ms, test signal {measured}"
+            )
         );
         Assert.IsNotNull(started, "the handler is told the session");
         Assert.AreEqual(1, Volatile.Read(ref ended), "the DELETE ended the server's session");
@@ -296,43 +314,30 @@ public sealed class HttpMediaTests
         );
         using HttpClient http = new() { BaseAddress = Address(app) };
 
-        using HttpResponseMessage wrongType = await http.PostAsync(
-            "/whip/x",
-            new StringContent("v=0", Encoding.UTF8, "text/plain"),
-            TestContext.CancellationToken
-        );
-        using HttpResponseMessage notSdp = await http.PostAsync(
-            "/whip/x",
-            new StringContent("hello", Encoding.UTF8, "application/sdp"),
-            TestContext.CancellationToken
-        );
-        using HttpResponseMessage options = await http.SendAsync(
-            new HttpRequestMessage(HttpMethod.Options, "/whip/x"),
-            TestContext.CancellationToken
+        using HttpResponseMessage wrongType = await PostAsync(http, "/whip/x", "v=0", "text/plain");
+        using HttpResponseMessage notSdp = await PostAsync(http, "/whip/x", "hello");
+        using HttpResponseMessage options = await SendAsync(http, HttpMethod.Options, "/whip/x");
+        using StringContent candidate = new(
+            "a=candidate",
+            Encoding.UTF8,
+            "application/trickle-ice-sdpfrag"
         );
         using HttpResponseMessage patch = await http.PatchAsync(
             "/whip/x/abc",
-            new StringContent("a=candidate", Encoding.UTF8, "application/trickle-ice-sdpfrag"),
+            candidate,
             TestContext.CancellationToken
         );
         using HttpResponseMessage delete = await http.DeleteAsync(
             "/whip/x/abc",
             TestContext.CancellationToken
         );
-        using HttpResponseMessage resourceOptions = await http.SendAsync(
-            new HttpRequestMessage(HttpMethod.Options, "/whip/x/abc"),
-            TestContext.CancellationToken
+        using HttpResponseMessage resourceOptions = await SendAsync(
+            http,
+            HttpMethod.Options,
+            "/whip/x/abc"
         );
-        using HttpResponseMessage twoVideos = await http.PostAsync(
-            "/whip/x",
-            new StringContent(TwoVideoOffer, Encoding.UTF8, "application/sdp"),
-            TestContext.CancellationToken
-        );
-        using HttpResponseMessage huge = await http.PostAsync(
-            "/whip/x",
-            new StringContent(new string('a', 70_000), Encoding.UTF8, "application/sdp"),
-            TestContext.CancellationToken
-        );
+        using HttpResponseMessage twoVideos = await PostAsync(http, "/whip/x", TwoVideoOffer);
+        using HttpResponseMessage huge = await PostAsync(http, "/whip/x", new string('a', 70_000));
 
         Assert.AreEqual(HttpStatusCode.UnsupportedMediaType, wrongType.StatusCode);
         Assert.AreEqual(HttpStatusCode.BadRequest, notSdp.StatusCode);
@@ -353,6 +358,71 @@ public sealed class HttpMediaTests
         Assert.AreEqual(HttpStatusCode.RequestEntityTooLarge, huge.StatusCode);
     }
 
+    [TestMethod]
+    [Timeout(30_000, CooperativeCancellation = true)]
+    public async Task Whip_HostFailsWhenTheSessionStarts_ClosesTheSession()
+    {
+        IMediaSession? started = null;
+        await using WebApplication app = await StartAsync(web =>
+            web.MapWhip("/whip", (_, _) =>
+                ValueTask.FromResult<HttpMediaSetup?>(
+                    new HttpMediaSetup(
+                        new MediaEndpoints { VideoSink = new LatentVideoSink() },
+                        Loopback()
+                    )
+                    {
+                        Started = session =>
+                        {
+                            started = session;
+                            throw new IOException("The host cannot take another publisher.");
+                        },
+                    }
+                )
+            )
+        );
+        using HttpClient http = new() { BaseAddress = Address(app) };
+
+        using HttpResponseMessage failed = await PostAsync(http, "/whip", OneVideoOffer("s"));
+
+        Assert.AreEqual(HttpStatusCode.InternalServerError, failed.StatusCode);
+        Assert.IsNotNull(started);
+        await Assert.ThrowsExactlyAsync<ObjectDisposedException>(() =>
+            started.StartAsync(TestContext.CancellationToken)
+        );
+    }
+
+    [TestMethod]
+    [Timeout(30_000, CooperativeCancellation = true)]
+    public async Task Whip_ServerRefuses_ClosesTheClientsSession()
+    {
+        ScriptedTransports transports = new(
+            async (signaling, cancellationToken) =>
+            {
+                await signaling.SendDescriptionAsync(
+                    new SessionDescription(SdpKind.Offer, OneVideoOffer("s")),
+                    cancellationToken
+                );
+                throw new InvalidOperationException("The server took the offer.");
+            }
+        );
+        await using WebApplication app = await StartAsync(
+            web => web.MapWhip("/whip", (_, _) => ValueTask.FromResult<HttpMediaSetup?>(null)),
+            services => services.AddSingleton<IMediaTransportFactory>(transports)
+        );
+
+        await Assert.ThrowsAsync<Exception>(() =>
+            WhipClient.PublishAsync(
+                app.Services.GetRequiredService<IMediaSessionFactory>(),
+                new Uri(Address(app), "/whip"),
+                new MediaEndpoints { VideoSource = new GradientSource(TimeSpan.FromSeconds(1)) },
+                Loopback(),
+                cancellationToken: TestContext.CancellationToken
+            )
+        );
+
+        Assert.AreEqual(1, transports.Closed);
+    }
+
     // WHEP section 4.2: HEAD finds the endpoint by application/sdp and the WHEP profile link; WHIP's
     // endpoint has no representation and answers 204 (RFC 9725 section 4.1).
     [TestMethod]
@@ -366,14 +436,8 @@ public sealed class HttpMediaTests
         });
         using HttpClient http = new() { BaseAddress = Address(app) };
 
-        using HttpResponseMessage whep = await http.SendAsync(
-            new HttpRequestMessage(HttpMethod.Head, "/whep"),
-            TestContext.CancellationToken
-        );
-        using HttpResponseMessage whip = await http.SendAsync(
-            new HttpRequestMessage(HttpMethod.Head, "/whip"),
-            TestContext.CancellationToken
-        );
+        using HttpResponseMessage whep = await SendAsync(http, HttpMethod.Head, "/whep");
+        using HttpResponseMessage whip = await SendAsync(http, HttpMethod.Head, "/whip");
 
         Assert.AreEqual(HttpStatusCode.OK, whep.StatusCode);
         Assert.AreEqual("application/sdp", whep.Content.Headers.ContentType?.MediaType);
@@ -402,15 +466,10 @@ public sealed class HttpMediaTests
         );
         using HttpClient http = new() { BaseAddress = Address(app) };
 
-        using HttpResponseMessage refused = await http.PostAsync(
+        using HttpResponseMessage refused = await PostAsync(
+            http,
             "/whip",
-            new StringContent(
-                OneVideoOffer("s")
-                    .Replace("H264/90000", "X-UNKNOWN/90000", StringComparison.Ordinal),
-                Encoding.UTF8,
-                "application/sdp"
-            ),
-            TestContext.CancellationToken
+            OneVideoOffer("s").Replace("H264/90000", "X-UNKNOWN/90000", StringComparison.Ordinal)
         );
 
         Assert.AreEqual(HttpStatusCode.UnprocessableEntity, refused.StatusCode);
@@ -441,11 +500,7 @@ public sealed class HttpMediaTests
         using HttpClient http = new() { BaseAddress = Address(app) };
         string offer = OneVideoOffer(video) + AudioSection(audio);
 
-        using HttpResponseMessage refused = await http.PostAsync(
-            "/whip",
-            new StringContent(offer, Encoding.UTF8, "application/sdp"),
-            TestContext.CancellationToken
-        );
+        using HttpResponseMessage refused = await PostAsync(http, "/whip", offer);
 
         Assert.AreEqual(HttpStatusCode.UnprocessableEntity, refused.StatusCode);
         Assert.Contains(
@@ -483,11 +538,7 @@ public sealed class HttpMediaTests
             .Replace("a=sendonly", "a=recvonly", StringComparison.Ordinal)
             .Replace("H264/90000", videoCodec, StringComparison.Ordinal);
 
-        using HttpResponseMessage response = await http.PostAsync(
-            "/whep",
-            new StringContent(offer, Encoding.UTF8, "application/sdp"),
-            TestContext.CancellationToken
-        );
+        using HttpResponseMessage response = await PostAsync(http, "/whep", offer);
 
         Assert.AreEqual(
             expected,
@@ -541,6 +592,7 @@ public sealed class HttpMediaTests
                 TimeProvider.System,
                 TestContext.CancellationToken
             );
+            // ! The test fails here when there is none.
             Uri resource = publishing.Resource!;
             string tag = $"\"{resource.Segments[^1]}\"";
             using HttpClient http = new();
@@ -604,11 +656,12 @@ public sealed class HttpMediaTests
             Assert.IsTrue(
                 TrickleIceFragment.TryParse(
                     await restarted.Content.ReadAsStringAsync(TestContext.CancellationToken),
-                    out TrickleIceFragment server
+                    out TrickleIceFragment? server
                 )
             );
             Assert.IsNotNull(server.UsernameFragment);
             Assert.IsNotEmpty(server.Candidates);
+            // ! The test fails here when there is none.
             string newTag = restarted.Headers.ETag!.Tag;
             Assert.AreNotEqual(tag, newTag);
             Assert.AreEqual(HttpStatusCode.PreconditionFailed, await PatchAsync(trickle, tag));
@@ -715,10 +768,7 @@ public sealed class HttpMediaTests
         );
         using HttpClient http = new() { BaseAddress = Address(app) };
 
-        using HttpResponseMessage options = await http.SendAsync(
-            new HttpRequestMessage(HttpMethod.Options, "/whip"),
-            TestContext.CancellationToken
-        );
+        using HttpResponseMessage options = await SendAsync(http, HttpMethod.Options, "/whip");
         ImmutableArray<IceServer> advertised = IceServerLinks.Parse(
             options.Headers.GetValues("Link")
         );
@@ -813,6 +863,28 @@ public sealed class HttpMediaTests
         return app;
     }
 
+    private async Task<HttpResponseMessage> PostAsync(
+        HttpClient http,
+        string path,
+        string body,
+        string mediaType = "application/sdp"
+    )
+    {
+        using StringContent content = new(body, Encoding.UTF8, mediaType);
+        return await http.PostAsync(path, content, TestContext.CancellationToken);
+    }
+
+    private async Task<HttpResponseMessage> SendAsync(
+        HttpClient http,
+        HttpMethod method,
+        string path
+    )
+    {
+        using HttpRequestMessage request = new(method, path);
+        return await http.SendAsync(request, TestContext.CancellationToken);
+    }
+
+    // ! The test fails here when there is none.
     private static Uri Address(WebApplication app) =>
         new(
             app.Services.GetRequiredService<IServer>()

@@ -23,11 +23,23 @@ internal sealed record BackendSpec(
     public ImmutableArray<VideoStorageKind> GpuStorages => [.. GpuInputs.Select(StorageOf)];
 
     // Zero when the family does not exist on this platform.
-    public int Rank =>
-        OperatingSystem.IsWindows() ? WindowsRank
-        : OperatingSystem.IsLinux() ? LinuxRank
-        : OperatingSystem.IsMacOS() ? MacRank
-        : 0;
+    public int Rank
+    {
+        get
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                return WindowsRank;
+            }
+
+            if (OperatingSystem.IsLinux())
+            {
+                return LinuxRank;
+            }
+
+            return OperatingSystem.IsMacOS() ? MacRank : 0;
+        }
+    }
 
     // How the backend takes a storage, or null when it takes it only through memory.
     public GpuInput? InputFor(VideoStorageKind storage)

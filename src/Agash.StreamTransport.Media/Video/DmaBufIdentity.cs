@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 
@@ -24,7 +25,10 @@ public static partial class DmaBufIdentity
         if (unsafe(GetStatus(fd, stat)) != 0)
         {
             throw new IOException(
-                $"The DMA-BUF could not be identified (errno {Marshal.GetLastPInvokeError()})."
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The DMA-BUF could not be identified (errno {Marshal.GetLastPInvokeError()})."
+                )
             );
         }
 

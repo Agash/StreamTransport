@@ -27,7 +27,12 @@ internal sealed partial class V4l2VideoOutput : IVideoOutput
         _fd = Open(path, ORdWr | OCloExec);
         if (_fd < 0)
         {
-            throw new IOException($"{path} could not be opened ({Marshal.GetLastPInvokeError()}).");
+            throw new IOException(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"{path} could not be opened ({Marshal.GetLastPInvokeError()})."
+                )
+            );
         }
     }
 
@@ -112,7 +117,10 @@ internal sealed partial class V4l2VideoOutput : IVideoOutput
         if (Control(_fd, SetFmt, ref request) < 0)
         {
             throw new IOException(
-                $"{Name} did not take {format.PixelFormat} at {described} ({Marshal.GetLastPInvokeError()})."
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"{Name} did not take {format.PixelFormat} at {described} ({Marshal.GetLastPInvokeError()})."
+                )
             );
         }
 

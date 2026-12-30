@@ -159,6 +159,7 @@ public sealed partial class MediaDevices
                     cancellationToken
                 )
                 .ConfigureAwait(false);
+            // ! A name was asked for when nothing was chosen before.
             VideoInputInfo? input = chosen is { } first
                 // A fallback provider must have the same input.
                 ? inputs.FirstOrDefault(i => Same(i, first))
@@ -213,10 +214,16 @@ public sealed partial class MediaDevices
         (string? providerName, string? name) = Split(spec, _audioInputs.Select(static p => p.Name));
         // A bare provider means its first input; no spec or "default" the default microphone.
         bool wantsDefault = name is null ? providerName is null : Is(name, "default");
-        MediaInputKind? kind =
-            wantsDefault ? MediaInputKind.Microphone
-            : providerName is null ? Kind(name)
-            : null;
+        MediaInputKind? kind;
+        if (wantsDefault)
+        {
+            kind = MediaInputKind.Microphone;
+        }
+        else
+        {
+            kind = providerName is null ? Kind(name) : null;
+        }
+
         List<Exception> failures = [];
         AudioInputInfo? chosen = null;
         foreach (IAudioInputProvider provider in _audioInputs)
@@ -231,13 +238,19 @@ public sealed partial class MediaDevices
                     cancellationToken
                 )
                 .ConfigureAwait(false);
-            AudioInputInfo? input =
-                chosen is { } first
-                    ? inputs.FirstOrDefault(i => Same(i.Kind, i.Name, first.Kind, first.Name))
-                : wantsDefault
+            AudioInputInfo? input;
+            if (chosen is { } first)
+            {
+                input = inputs.FirstOrDefault(i => Same(i.Kind, i.Name, first.Kind, first.Name));
+            }
+            else
+            {
+                input = wantsDefault
                     ? inputs.FirstOrDefault(i => i.Kind == kind && i.IsDefault)
                         ?? inputs.FirstOrDefault(i => i.Kind == kind)
-                : inputs.FirstOrDefault(i => Matches(i.Id, i.Name, i.Kind, name, kind));
+                    : inputs.FirstOrDefault(i => Matches(i.Id, i.Name, i.Kind, name, kind));
+            }
+
             if (input is null)
             {
                 continue;

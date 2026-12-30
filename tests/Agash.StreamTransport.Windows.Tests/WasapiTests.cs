@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.InteropServices;
 using Agash.StreamTransport.Audio;
 using Agash.StreamTransport.Media;
@@ -42,6 +43,7 @@ public sealed class WasapiTests
                 TimeProvider.System,
                 TestContext.CancellationToken
             );
+            // ! The test fails here when there is none.
             latency = sink.OutputLatency!.Value;
         }
         catch (COMException exception)
@@ -99,7 +101,10 @@ public sealed class WasapiTests
         Assert.IsGreaterThan(
             expected / 2,
             heard.Rms,
-            $"the tone came back (output at {volume.LevelDecibels:0.0} dB)"
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"the tone came back (output at {volume.LevelDecibels:0.0} dB)"
+            )
         );
         Assert.AreEqual(TimestampKind.Capture, heard.Kind);
         Assert.IsTrue(heard.Monotonic, "capture times rise");

@@ -51,13 +51,17 @@ internal sealed class GradientSource(TimeSpan interval, VideoOrientation orienta
             PixelFormat format,
             TimeSpan interval,
             VideoOrientation orientation
-        ) => _ = Task.Run(() => RunAsync(consumer, format, interval, orientation, _gate, _stop));
+        ) =>
+            _ = Task.Run(() =>
+                RunAsync(consumer, format, interval, orientation, _gate, _stop.Token)
+            );
 
         // The gate closes before this returns; the loop ends on the cancellation by itself.
         public void Dispose()
         {
             _gate.Close();
             _stop.Cancel();
+            _stop.Dispose();
         }
 
         private static async Task RunAsync(
@@ -66,11 +70,9 @@ internal sealed class GradientSource(TimeSpan interval, VideoOrientation orienta
             TimeSpan interval,
             VideoOrientation orientation,
             DeliveryGate gate,
-            CancellationTokenSource stop
+            CancellationToken cancellationToken
         )
         {
-            using CancellationTokenSource owned = stop;
-            CancellationToken cancellationToken = stop.Token;
             using PeriodicTimer timer = new(interval);
             byte[] pixels = new byte[PlaneLayout.PackedSize(format, Size)];
             for (int index = 0; await timer.WaitForNextTickAsync(cancellationToken); index++)

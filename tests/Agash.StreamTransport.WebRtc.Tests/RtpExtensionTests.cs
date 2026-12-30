@@ -187,10 +187,12 @@ public sealed class RtpExtensionTests
         Assert.IsTrue(
             RtpPacket.TryParse(buffer.AsSpan(0, length), map, out RtpHeader header, out _)
         );
+        // ! The test fails here when there is none.
         Assert.AreEqual(
             TimeSpan.FromMilliseconds(30),
             header.Extensions.PlayoutDelay!.Value.Minimum
         );
+        // ! The test fails here when there is none.
         Assert.AreEqual(
             TimeSpan.FromMilliseconds(40950),
             header.Extensions.PlayoutDelay!.Value.Maximum
@@ -213,7 +215,7 @@ public sealed class RtpExtensionTests
         Assert.Contains("a=extmap:1 " + RtpExtensionUris.AbsoluteCaptureTime + "\r\n", text);
         Assert.Contains("a=extmap:12/sendonly " + RtpExtensionUris.VideoTiming + "\r\n", text);
         Assert.Contains("a=extmap-allow-mixed\r\n", text);
-        Assert.IsTrue(SdpReader.TryParse(text, out SdpDescription read));
+        Assert.IsTrue(SdpReader.TryParse(text, out SdpDescription? read));
         Assert.AreSequenceEqual(
             [.. description.Media[0].Extensions],
             [.. read.Media[0].Extensions]
@@ -233,7 +235,7 @@ public sealed class RtpExtensionTests
                 StringComparison.Ordinal
             );
 
-        Assert.IsTrue(SdpReader.TryParse(text, out SdpDescription read));
+        Assert.IsTrue(SdpReader.TryParse(text, out SdpDescription? read));
         Assert.AreEqual(4, RtpExtensionMap.From(read.Media[0].Extensions).AbsoluteCaptureTime);
     }
 

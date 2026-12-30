@@ -1,3 +1,7 @@
+using System.Buffers;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+
 namespace Agash.StreamTransport.Media;
 
 /// <summary>
@@ -99,6 +103,20 @@ public abstract class VideoFrameLease(
     /// </summary>
     protected virtual IVideoFrameRetainer? KeepAgain => _sharer ??= new Sharer(this);
 
+    /// <summary>
+    /// Holds a plane of a CPU frame at its address, for a reader that takes pointers. The plane is read in place
+    /// until the pin is disposed or the lease is, whichever comes first.
+    /// </summary>
+    /// <param name="index">Which plane.</param>
+    /// <param name="pin">Its first byte, held there.</param>
+    /// <returns>False when the producer's memory cannot be held at an address.</returns>
+    /// <exception cref="ObjectDisposedException">The lease was released.</exception>
+    public bool TryPinPlane(int index, out MemoryHandle pin)
+    {
+        ObjectDisposedException.ThrowIf(IsDisposed, this);
+        return TryPin(index, out pin);
+    }
+
     /// <inheritdoc/>
     public void Dispose()
     {
@@ -119,6 +137,25 @@ public abstract class VideoFrameLease(
         throw new NotSupportedException(
             $"This lease holds a {Storage.Kind} frame, which has no CPU planes."
         );
+
+    /// <summary>
+    /// Holds a plane at its address (<see cref="TryPinPlane"/>); a lease on a CPU frame overrides it when it can.
+    /// </summary>
+    /// <param name="index">Which plane.</param>
+    /// <param name="pin">Its first byte, held there.</param>
+    /// <returns>Whether it is held.</returns>
+    protected virtual bool TryPin(int index, out MemoryHandle pin)
+    {
+        pin = default;
+        return false;
+    }
+
+    /// <summary>The pin of a plane that never moves, being native memory: the lease alone keeps it.</summary>
+    /// <param name="plane">The plane.</param>
+    /// <returns>Its first byte.</returns>
+    /// <safety>The plane is native memory, or an array allocated as pinned.</safety>
+    protected static unsafe MemoryHandle PinNative(ReadOnlySpan<byte> plane) =>
+        unsafe(new MemoryHandle(Unsafe.AsPointer(ref MemoryMarshal.GetReference(plane))));
 
     /// <summary>
     /// Arms a released lease for another frame: it takes the frame's description and one holder again.
@@ -193,6 +230,9 @@ public abstract class VideoFrameLease(
         protected override IVideoFrameRetainer? KeepAgain => new Sharer(owner);
 
         protected override ReadOnlySpan<byte> GetPlane(int index) => owner.GetPlane(index);
+
+        protected override bool TryPin(int index, out MemoryHandle pin) =>
+            owner.TryPin(index, out pin);
 
         protected override void Release() => owner.LetGo();
     }

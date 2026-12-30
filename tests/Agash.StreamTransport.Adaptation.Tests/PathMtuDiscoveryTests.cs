@@ -76,6 +76,7 @@ public sealed class PathMtuDiscoveryTests
         List<int> sizes = [];
         for (int i = 0; i < 4; i++)
         {
+            // ! The test fails here when there is none.
             int size = search.TakeProbe(_start, int.MaxValue)!.Value;
             sizes.Add(size);
             search.OnLost(SendProbe(search), size, _start);

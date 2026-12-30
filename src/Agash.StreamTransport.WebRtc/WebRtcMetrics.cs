@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Diagnostics.Metrics;
 using System.Net.Sockets;
 
@@ -6,10 +7,8 @@ namespace Agash.StreamTransport.WebRtc;
 // The instruments. Tags are low-cardinality: candidate kinds, address family, outcome; never an address.
 internal sealed class WebRtcMetrics
 {
-    public WebRtcMetrics(IMeterFactory? meterFactory)
+    private WebRtcMetrics(Meter meter)
     {
-        Meter meter = meterFactory?.Create(WebRtcDiagnostics.MeterName)
-            ?? new Meter(WebRtcDiagnostics.MeterName);
         ConnectionsActive = meter.CreateUpDownCounter<long>(
             "streamtransport.webrtc.connections.active",
             "{connection}",
@@ -68,7 +67,7 @@ internal sealed class WebRtcMetrics
     }
 
     // For connections made without dependency injection.
-    public static WebRtcMetrics Shared { get; } = new(meterFactory: null);
+    public static WebRtcMetrics Shared { get; } = new(new Meter(WebRtcDiagnostics.MeterName));
 
     public UpDownCounter<long> ConnectionsActive { get; }
 
@@ -92,8 +91,16 @@ internal sealed class WebRtcMetrics
 
     public Counter<long> StandbyRepairs { get; }
 
+    // The instruments of a host's meter factory, which owns the meter, or the shared ones without a factory.
+    [SuppressMessage(
+        "Reliability",
+        "CA2000",
+        Justification = "The factory owns the meter and disposes it."
+    )]
     public static WebRtcMetrics For(IMeterFactory? meterFactory) =>
-        meterFactory is null ? Shared : new WebRtcMetrics(meterFactory);
+        meterFactory is null
+            ? Shared
+            : new WebRtcMetrics(meterFactory.Create(WebRtcDiagnostics.MeterName));
 
     public static KeyValuePair<string, object?> Outcome(string outcome) =>
         new("streamtransport.outcome", outcome);

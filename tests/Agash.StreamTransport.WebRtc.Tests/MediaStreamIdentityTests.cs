@@ -30,7 +30,7 @@ public sealed class MediaStreamIdentityTests
     [DataRow("a=msid:{6d2c} {7e3d}", "{6d2c}", "{7e3d}")]
     public void Reader_TakesTheGrammar(string line, string? stream, string? track)
     {
-        Assert.IsTrue(SdpReader.TryParse(Section(line), out SdpDescription read));
+        Assert.IsTrue(SdpReader.TryParse(Section(line), out SdpDescription? read));
 
         Assert.AreEqual(new MediaTrackIdentity(stream, track), read.Media[0].Track);
     }
@@ -41,7 +41,7 @@ public sealed class MediaStreamIdentityTests
     [DataRow("a=msid:stream track extra")]
     public void Reader_RefusesWhatIsNotTheGrammar(string line)
     {
-        Assert.IsTrue(SdpReader.TryParse(Section(line), out SdpDescription read));
+        Assert.IsTrue(SdpReader.TryParse(Section(line), out SdpDescription? read));
 
         Assert.IsNull(read.Media[0].Track);
     }
@@ -53,9 +53,9 @@ public sealed class MediaStreamIdentityTests
     [TestMethod]
     public void Writer_RoundTripsTheIdentity()
     {
-        Assert.IsTrue(SdpReader.TryParse(Section("a=msid:stream track"), out SdpDescription read));
+        Assert.IsTrue(SdpReader.TryParse(Section("a=msid:stream track"), out SdpDescription? read));
 
-        Assert.IsTrue(SdpReader.TryParse(SdpWriter.Write(read), out SdpDescription again));
+        Assert.IsTrue(SdpReader.TryParse(SdpWriter.Write(read), out SdpDescription? again));
         Assert.AreEqual(new MediaTrackIdentity("stream", "track"), again.Media[0].Track);
     }
 

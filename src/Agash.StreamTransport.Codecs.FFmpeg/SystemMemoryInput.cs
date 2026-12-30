@@ -15,11 +15,12 @@ internal sealed class SystemMemoryInput(PixelFormat format, FF.HardwareDevice? d
     public override FF.HardwareDevice? Device => device;
 
     public override void Prepare(in VideoFrame frame, long pts, FF.Frame destination) =>
-        FFmpegFrames.CopyFrom(in frame, destination, _pictures);
+        LentFrame.Lend(in frame, destination, _pictures);
 
     public override void Dispose()
     {
         _pictures.Dispose();
         device?.Dispose();
+        base.Dispose();
     }
 }

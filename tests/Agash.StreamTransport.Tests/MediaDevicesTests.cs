@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Diagnostics.CodeAnalysis;
 using Agash.StreamTransport.Media;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -181,6 +182,11 @@ public sealed class MediaDevicesTests
     private static MediaDevices Devices(params IVideoInputProvider[] providers) =>
         new(providers, [], [], []);
 
+    [SuppressMessage(
+        "Reliability",
+        "CA2000",
+        Justification = "Goes to the caller, which disposes it."
+    )]
     private sealed class FakeVideoProvider(
         string name,
         int rank,
@@ -217,6 +223,11 @@ public sealed class MediaDevicesTests
                 : ValueTask.FromResult<IVideoInput>(new VideoInput(new NoFrames(), input));
     }
 
+    [SuppressMessage(
+        "Reliability",
+        "CA2000",
+        Justification = "Goes to the caller, which disposes it."
+    )]
     private sealed class FakeVideoOutputProvider : IVideoOutputProvider
     {
         public string Name => "ndi";

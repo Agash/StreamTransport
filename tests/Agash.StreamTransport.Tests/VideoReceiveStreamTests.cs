@@ -13,7 +13,7 @@ public sealed class VideoReceiveStreamTests
 {
     private static readonly VideoCodecFormat _h264 = new(VideoCodecId.H264);
 
-    public TestContext TestContext { get; set; } = null!;
+    public TestContext TestContext { get; set; }
 
     // Opening a hardware decoder takes long enough for a third of a second of frames to arrive.
     [TestMethod]

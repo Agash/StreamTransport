@@ -142,7 +142,7 @@ public sealed class Av1PayloadFormatTests
 
         byte[] assembled = Depacketize([.. packets.Skip(1)]);
 
-        Assert.AreSequenceEqual((byte[])[.. Obu(TemporalDelimiter, []), .. small], assembled);
+        Assert.AreSequenceEqual([.. Obu(TemporalDelimiter, []), .. small], assembled);
     }
 
     [TestMethod]
@@ -154,7 +154,7 @@ public sealed class Av1PayloadFormatTests
 
         byte[] assembled = Depacketize([.. large.Take(2), .. tail]);
 
-        Assert.AreSequenceEqual((byte[])[.. Obu(TemporalDelimiter, []), .. small], assembled);
+        Assert.AreSequenceEqual([.. Obu(TemporalDelimiter, []), .. small], assembled);
     }
 
     [TestMethod]
@@ -165,7 +165,7 @@ public sealed class Av1PayloadFormatTests
 
         byte[] assembled = Depacketize([packet]);
 
-        Assert.AreSequenceEqual((byte[])[.. Obu(TemporalDelimiter, []), .. good], assembled);
+        Assert.AreSequenceEqual([.. Obu(TemporalDelimiter, []), .. good], assembled);
     }
 
     private static List<byte[]> Packetize(byte[] unit, int maxPayloadSize)

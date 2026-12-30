@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Agash.StreamTransport.Media;
 
 /// <summary>
@@ -93,7 +95,10 @@ public readonly ref struct VideoFrame
         )
         {
             throw new ArgumentException(
-                $"A {format.PixelFormat} frame has {count} planes and needs each of them."
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"A {format.PixelFormat} frame has {count} planes and needs each of them."
+                )
             );
         }
 
@@ -308,12 +313,22 @@ public readonly ref struct VideoFrame
     /// </summary>
     /// <returns>A lease, released exactly once by disposing it.</returns>
     /// <exception cref="NotSupportedException">A GPU frame whose producer cannot keep it.</exception>
-    public VideoFrameLease Retain() =>
-        _retainer is not null ? _retainer.Retain(in this)
-        : Storage.Kind == VideoStorageKind.Cpu ? CpuVideoFrameLease.Copy(in this)
-        : throw new NotSupportedException(
+    public VideoFrameLease Retain()
+    {
+        if (_retainer is not null)
+        {
+            return _retainer.Retain(in this);
+        }
+
+        if (Storage.Kind == VideoStorageKind.Cpu)
+        {
+            return CpuVideoFrameLease.Copy(in this);
+        }
+
+        throw new NotSupportedException(
             $"The producer of this {Storage.Kind} frame cannot keep it past the call."
         );
+    }
 
     // A kept width or height of 4:2:0: even, so no chroma sample spans the cut, and within the frame.
     private static void CheckKept(int kept, int whole, string name)
@@ -323,7 +338,10 @@ public readonly ref struct VideoFrame
             throw new ArgumentOutOfRangeException(
                 name,
                 kept,
-                $"4:2:0 chroma needs an even {name} from 2 to {whole}."
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"4:2:0 chroma needs an even {name} from 2 to {whole}."
+                )
             );
         }
     }

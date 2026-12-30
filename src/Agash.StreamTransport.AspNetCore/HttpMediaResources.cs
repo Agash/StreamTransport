@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 using Agash.StreamTransport.Http;
 using Microsoft.AspNetCore.Http;
@@ -74,7 +75,7 @@ internal sealed partial class HttpMediaResources(
                 return (StatusCodes.Status412PreconditionFailed, null, null);
             }
 
-            if (!TrickleIceFragment.TryParse(body, out TrickleIceFragment fragment))
+            if (!TrickleIceFragment.TryParse(body, out TrickleIceFragment? fragment))
             {
                 return (StatusCodes.Status400BadRequest, null, null);
             }
@@ -137,6 +138,11 @@ internal sealed partial class HttpMediaResources(
         }
     }
 
+    [SuppressMessage(
+        "Reliability",
+        "CA2000",
+        Justification = "The channel only holds memory; the session it is made for ends with the resource, which is disposed when answering fails and with its session otherwise."
+    )]
     private async Task<string?> AnswerCoreAsync(
         IMediaSessionFactory sessions,
         HttpMediaSetup setup,
@@ -179,6 +185,11 @@ internal sealed partial class HttpMediaResources(
             LogAnswerFailed(exception, protocol);
             await resource.DisposeAsync().ConfigureAwait(false);
             return null;
+        }
+        catch
+        {
+            await resource.DisposeAsync().ConfigureAwait(false);
+            throw;
         }
 
         void EndWhenOver(TransportState state)

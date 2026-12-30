@@ -52,7 +52,7 @@ public sealed class StunCodecTests
         Assert.AreEqual(StunMessageClass.SuccessResponse, reader.Class);
         Assert.AreEqual(StunMethod.Binding, reader.Method);
 
-        Assert.IsTrue(reader.TryGetXorMappedAddress(out IPEndPoint endpoint));
+        Assert.IsTrue(reader.TryGetXorMappedAddress(out IPEndPoint? endpoint));
         Assert.AreEqual(IPAddress.Parse("192.0.2.1"), endpoint.Address);
         Assert.AreEqual(32853, endpoint.Port);
 
@@ -77,7 +77,7 @@ public sealed class StunCodecTests
         );
 
         Assert.IsTrue(StunMessageReader.TryParse(message, out StunMessageReader reader));
-        Assert.IsTrue(reader.TryGetXorMappedAddress(out IPEndPoint endpoint));
+        Assert.IsTrue(reader.TryGetXorMappedAddress(out IPEndPoint? endpoint));
         Assert.AreEqual(IPAddress.Parse("2001:db8:1234:5678:11:2233:4455:6677"), endpoint.Address);
         Assert.AreEqual(32853, endpoint.Port);
         Assert.IsTrue(reader.VerifyFingerprint());
@@ -179,7 +179,7 @@ public sealed class StunCodecTests
                 out StunMessageReader reader
             )
         );
-        Assert.IsTrue(reader.TryGetXorMappedAddress(out IPEndPoint endpoint));
+        Assert.IsTrue(reader.TryGetXorMappedAddress(out IPEndPoint? endpoint));
         Assert.AreEqual(IPAddress.Parse("192.0.2.1"), endpoint.Address);
         Assert.AreEqual(32853, endpoint.Port);
 

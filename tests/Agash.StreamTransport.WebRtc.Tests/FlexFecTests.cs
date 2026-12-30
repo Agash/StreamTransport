@@ -31,6 +31,7 @@ public sealed class FlexFecTests
             : null;
 
         Assert.IsNotNull(recovered);
+        // ! The test fails here when there is none.
         FecSourcePacket original = Find(run, Lost)!.Value;
         Assert.AreEqual(Lost, recovered.Value.SequenceNumber);
         Assert.AreEqual(original.HeaderBits, recovered.Value.HeaderBits);
@@ -60,6 +61,7 @@ public sealed class FlexFecTests
             : null;
 
         Assert.IsNotNull(recovered);
+        // ! The test fails here when there is none.
         Assert.AreSequenceEqual(
             Find(run, Lost)!.Value.BodyAfterHeader.ToArray(),
             body[..recovered.Value.BodyLength]
@@ -108,6 +110,7 @@ public sealed class FlexFecTests
             : null;
 
         Assert.IsNotNull(recovered);
+        // ! The test fails here when there is none.
         Assert.AreEqual(
             Find(run, lost)!.Value.MarkerAndPayloadType,
             recovered.Value.MarkerAndPayloadType,

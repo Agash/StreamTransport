@@ -68,12 +68,13 @@ foreach (Scenario scenario in Scenarios.All(fleet))
         }
 
         ran++;
-        (IReadOnlyList<string> problems, IReadOnlyList<string> notes) = await scenario.RunAsync(
-            fleet,
-            publisher,
-            seconds,
-            Path.Combine(results, $"{scenario.Name}-{publisher}")
-        );
+        (IReadOnlyList<string> problems, IReadOnlyList<string> notes, IReadOnlyList<string> costs) =
+            await scenario.RunAsync(
+                fleet,
+                publisher,
+                seconds,
+                Path.Combine(results, $"{scenario.Name}-{publisher}")
+            );
         failed += problems.Count > 0 ? 1 : 0;
         Console.WriteLine(
             $"{(problems.Count == 0 ? "pass" : "FAIL")}  {scenario.Name} from {publisher}"
@@ -86,6 +87,11 @@ foreach (Scenario scenario in Scenarios.All(fleet))
         foreach (string note in notes)
         {
             Console.WriteLine($"      unsteady network: {note}");
+        }
+
+        foreach (string cost in costs)
+        {
+            Console.WriteLine($"      {cost}");
         }
     }
 }

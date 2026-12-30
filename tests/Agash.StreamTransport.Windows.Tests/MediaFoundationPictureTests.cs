@@ -1,3 +1,4 @@
+using System.Globalization;
 using Agash.StreamTransport.Media;
 using Agash.StreamTransport.Windows.MediaFoundation;
 
@@ -38,7 +39,7 @@ public sealed class MediaFoundationPictureTests
             Assert.AreSequenceEqual(
                 memory[start..(start + lengths[plane])],
                 frame.GetPlane(plane).ToArray(),
-                $"plane {plane}"
+                string.Create(CultureInfo.InvariantCulture, $"plane {plane}")
             );
             start += lengths[plane];
         }

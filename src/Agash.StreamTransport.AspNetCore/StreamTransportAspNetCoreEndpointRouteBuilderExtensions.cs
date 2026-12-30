@@ -175,7 +175,7 @@ public static class StreamTransportAspNetCoreEndpointRouteBuilderExtensions
         // An answer that does not mirror the offer section for section is this side's fault, and no
         // session stands on it (RFC 9429 section 5.3.1).
         if (
-            !WebRtcSdp.SdpReader.TryParse(answer, out WebRtcSdp.SdpDescription answered)
+            !WebRtcSdp.SdpReader.TryParse(answer, out WebRtcSdp.SdpDescription? answered)
             || !Mirrors(parsed, answered)
         )
         {
@@ -210,10 +210,13 @@ public static class StreamTransportAspNetCoreEndpointRouteBuilderExtensions
         [
             .. offer.Media.Where(static m => !m.Rejected).Select(static m => m.Track?.StreamId),
         ];
-        return streams.Contains(null)
-                ? "Every section of a WHIP offer carries an msid naming its MediaStream."
-            : streams.Distinct(StringComparer.Ordinal).Count() > 1
-                ? "A WHIP offer carries one MediaStream; its sections name more than one in msid."
+        if (streams.Contains(null))
+        {
+            return "Every section of a WHIP offer carries an msid naming its MediaStream.";
+        }
+
+        return streams.Distinct(StringComparer.Ordinal).Count() > 1
+            ? "A WHIP offer carries one MediaStream; its sections name more than one in msid."
             : null;
     }
 
@@ -268,9 +271,13 @@ public static class StreamTransportAspNetCoreEndpointRouteBuilderExtensions
             }
         }
 
-        return protocol == "WHIP" && rejected > 0
-                ? $"{rejected} offered section(s) have no codec or setting this endpoint takes."
-            : accepted == 0 ? "No offered audio or video section has a codec this endpoint takes."
+        if (protocol == "WHIP" && rejected > 0)
+        {
+            return $"{rejected} offered section(s) have no codec or setting this endpoint takes.";
+        }
+
+        return accepted == 0
+            ? "No offered audio or video section has a codec this endpoint takes."
             : null;
     }
 
@@ -333,6 +340,7 @@ public static class StreamTransportAspNetCoreEndpointRouteBuilderExtensions
 
     private static Task ResourceNoContent(HttpContext context)
     {
+        // ! The route has this parameter.
         context.Response.StatusCode = context
             .RequestServices.GetRequiredService<HttpMediaResources>()
             .Exists((string)context.Request.RouteValues["resource"]!)
@@ -364,6 +372,7 @@ public static class StreamTransportAspNetCoreEndpointRouteBuilderExtensions
 
     private static async Task DeleteAsync(HttpContext context)
     {
+        // ! The route has this parameter.
         string resource = (string)context.Request.RouteValues["resource"]!;
         bool ended = await context
             .RequestServices.GetRequiredService<HttpMediaResources>()
@@ -394,6 +403,7 @@ public static class StreamTransportAspNetCoreEndpointRouteBuilderExtensions
             body = await reader.ReadToEndAsync(context.RequestAborted).ConfigureAwait(false);
         }
 
+        // ! The route has this parameter.
         (int status, string? tag, string? fragment) = await context
             .RequestServices.GetRequiredService<HttpMediaResources>()
             .TrickleAsync(

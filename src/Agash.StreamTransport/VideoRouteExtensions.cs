@@ -77,6 +77,7 @@ public static class VideoRouteExtensions
                     _planned = constraints;
                 }
 
+                // ! Made for this description above, or by an earlier frame.
                 _processor!.Process(in frame, sink);
             }
         }

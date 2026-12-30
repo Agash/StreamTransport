@@ -49,10 +49,18 @@ internal abstract class NativeDatagrams : IDisposable
     /// <returns>Its datagrams.</returns>
     public static NativeDatagrams Of(Socket socket)
     {
-        NativeDatagrams datagrams =
-            OperatingSystem.IsWindows() ? new WindowsDatagrams(socket)
-            : OperatingSystem.IsMacOS() ? new UnixDatagrams(socket, UnixTrafficClass.MacOS)
-            : new UnixDatagrams(socket, UnixTrafficClass.Linux);
+        NativeDatagrams datagrams;
+        if (OperatingSystem.IsWindows())
+        {
+            datagrams = new WindowsDatagrams(socket);
+        }
+        else
+        {
+            datagrams = OperatingSystem.IsMacOS()
+                ? new UnixDatagrams(socket, UnixTrafficClass.MacOS)
+                : new UnixDatagrams(socket, UnixTrafficClass.Linux);
+        }
+
         try
         {
             datagrams.ReportTrafficClass();

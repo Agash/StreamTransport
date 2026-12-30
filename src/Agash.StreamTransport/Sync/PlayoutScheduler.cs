@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using Agash.StreamTransport.Media;
 using Agash.StreamTransport.Threading;
@@ -195,6 +196,7 @@ internal sealed partial class PlayoutScheduler : IAsyncDisposable
         {
             MediaThreads.Raise();
             CancellationToken stopping = _owner._stop.Token;
+            // ! The state is the object the callback was registered with.
             using CancellationTokenRegistration wakes = stopping.UnsafeRegister(
                 static state => ((DeadlineSignal)state!).Signal(),
                 _wake
@@ -217,6 +219,11 @@ internal sealed partial class PlayoutScheduler : IAsyncDisposable
         }
 
         // Plays every entry that is due and returns when the next one is, or null when none is queued.
+        [SuppressMessage(
+            "Reliability",
+            "CA2000",
+            Justification = "Every entry taken from the queue is disposed: passed over in the queue, or once played."
+        )]
         private MediaTime? PlayDue()
         {
             while (true)

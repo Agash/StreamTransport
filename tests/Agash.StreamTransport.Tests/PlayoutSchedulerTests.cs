@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 using Agash.StreamTransport.Media;
 using Agash.StreamTransport.Sync;
 using Microsoft.Extensions.Time.Testing;
@@ -6,6 +7,11 @@ using Microsoft.Extensions.Time.Testing;
 namespace Agash.StreamTransport.Tests;
 
 [TestClass]
+[SuppressMessage(
+    "Reliability",
+    "CA2000",
+    Justification = "The scheduler disposes every entry it is given, which the tests check."
+)]
 public sealed class PlayoutSchedulerTests
 {
     private static readonly TimeSpan _fixed = TimeSpan.FromMilliseconds(200);
@@ -440,6 +446,12 @@ public sealed class PlayoutSchedulerTests
         private readonly TaskCompletionSource _entered = new(
             TaskCreationOptions.RunContinuationsAsynchronously
         );
+
+        [SuppressMessage(
+            "Usage",
+            "CA2213",
+            Justification = "Disposing lets a stuck Play return, which still waits on it."
+        )]
         private readonly ManualResetEventSlim _release = new();
 
         public Task Entered => _entered.Task;

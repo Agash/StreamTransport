@@ -259,13 +259,20 @@ public readonly record struct IceCandidate
         return s;
     }
 
-    private static AddressScope Scope(IPAddress address) =>
-        IPAddress.IsLoopback(address) ? AddressScope.Loopback
-        : address.IsIPv6LinkLocal
-        || (
-            address.AddressFamily == AddressFamily.InterNetwork
-            && address.GetAddressBytes() is [169, 254, _, _]
-        )
+    private static AddressScope Scope(IPAddress address)
+    {
+        if (IPAddress.IsLoopback(address))
+        {
+            return AddressScope.Loopback;
+        }
+
+        return
+            address.IsIPv6LinkLocal
+            || (
+                address.AddressFamily == AddressFamily.InterNetwork
+                && address.GetAddressBytes() is [169, 254, _, _]
+            )
             ? AddressScope.LinkLocal
-        : AddressScope.Global;
+            : AddressScope.Global;
+    }
 }

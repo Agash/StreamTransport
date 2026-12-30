@@ -23,7 +23,7 @@ public sealed class CryptexTests
         ["nack", "nack pli"]
     );
 
-    public TestContext TestContext { get; set; } = null!;
+    public TestContext TestContext { get; set; }
 
     [TestMethod]
     [DataRow(

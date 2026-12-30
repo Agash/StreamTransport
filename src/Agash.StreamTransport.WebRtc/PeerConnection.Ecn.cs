@@ -83,10 +83,15 @@ public sealed partial class PeerConnection
             && _ccfbNegotiated;
         lock (_feedbackGate)
         {
-            _ecnAgreed =
-                !mayMark ? EcnCodepoint.NotEct
-                : theirs!.Ect == "1" ? EcnCodepoint.Ect1
-                : EcnCodepoint.Ect0;
+            if (!mayMark)
+            {
+                _ecnAgreed = EcnCodepoint.NotEct;
+            }
+            else
+            {
+                _ecnAgreed = theirs!.Ect == "1" ? EcnCodepoint.Ect1 : EcnCodepoint.Ect0;
+            }
+
             if (mayMark)
             {
                 _ecnValidator.Start();

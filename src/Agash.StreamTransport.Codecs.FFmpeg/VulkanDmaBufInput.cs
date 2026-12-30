@@ -157,6 +157,7 @@ internal sealed class VulkanDmaBufInput : EncoderInput
         _reads?.Dispose();
         _pool.Dispose();
         _device.Dispose();
+        base.Dispose();
     }
 
     // Imports for buffers the encoder cannot read in place: images made for copying from, which take

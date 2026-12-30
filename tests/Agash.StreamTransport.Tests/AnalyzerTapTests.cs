@@ -177,6 +177,7 @@ public sealed class AnalyzerTapTests
                 }
             );
 
+        // ! The test fails here when there is none.
         public IVideoProcessor Create(VideoStreamDescription input, VideoProcessing processing) =>
             new Reader(this, QueryCapabilities(input, processing)!);
 

@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Net.Security;
 
@@ -45,11 +46,11 @@ public sealed record TurnServer(
         string uri,
         string username,
         string credential,
-        out TurnServer server
+        [NotNullWhen(true)] out TurnServer? server
     )
     {
         ArgumentNullException.ThrowIfNull(uri);
-        server = null!;
+        server = null;
         bool secure;
         ReadOnlySpan<char> rest;
         if (uri.StartsWith("turns:", StringComparison.OrdinalIgnoreCase))

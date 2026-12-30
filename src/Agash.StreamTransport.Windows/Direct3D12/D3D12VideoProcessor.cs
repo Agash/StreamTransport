@@ -117,12 +117,12 @@ internal sealed class D3D12VideoProcessor(VideoProcessorInfo info, VideoProcessi
             }
 
             _disposed = true;
-            if (_gpu is { } gpu)
+            if (_gpu is not null)
             {
-                gpu.Engine.WaitFor(gpu.Engine.Submitted);
-                ReleaseFinishedInputs(gpu.Engine);
+                _gpu.Engine.WaitFor(_gpu.Engine.Submitted);
+                ReleaseFinishedInputs(_gpu.Engine);
                 _uploaded?.Dispose();
-                gpu.Dispose();
+                _gpu.Dispose();
             }
         }
     }

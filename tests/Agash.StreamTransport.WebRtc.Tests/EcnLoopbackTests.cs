@@ -180,6 +180,7 @@ public sealed class EcnLoopbackTests
 
         Assert.AreEqual(payload.Length, result.Length);
         Assert.AreSequenceEqual(payload, buffer.AsSpan(0, result.Length).ToArray());
+        // ! A bound socket has a local end point.
         Assert.AreEqual(
             ((IPEndPoint)tx.LocalEndPoint!).Port,
             result.RemoteEndPoint.Port,

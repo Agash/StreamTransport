@@ -6,6 +6,9 @@
 
   <ItemGroup>
     <PackageReference Include="System.Numerics.Tensors" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="Agash.StreamTransport.Media.Tests" />
   </ItemGroup>
 </Project>

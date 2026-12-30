@@ -1,4 +1,5 @@
 using System.Net;
+using Agash.StreamTransport.WebRtc.Ice;
 using Agash.StreamTransport.WebRtc.Sdp;
 using Dtls.Core;
 
@@ -19,7 +20,7 @@ public sealed class DtlsReassociationTests
         ["nack", "nack pli"]
     );
 
-    public TestContext TestContext { get; set; } = null!;
+    public TestContext TestContext { get; set; }
 
     // Section 5.5: the offerer asks with a new tls-id, actpass and an ICE restart, here with a rotated
     // certificate; the answerer agrees with a new tls-id of its own (section 5.2). Both sides end on the
@@ -99,6 +100,100 @@ public sealed class DtlsReassociationTests
         Assert.AreEqual(first.Fingerprint, a.LocalFingerprint);
         await FlowsAsync(a, b, 0xAAAA_0001);
         Assert.IsFalse(renewed);
+    }
+
+    // After close_notify the peer sends nothing more (RFC 9846 section 6.1): the other side closes at once,
+    // long before ICE consent runs out (30 s, RFC 7675 section 5.1).
+    [TestMethod]
+    [Timeout(60_000, CooperativeCancellation = true)]
+    public async Task PeerCloses_TheOtherSideClosesToo()
+    {
+        InMemoryIceNetwork network = new();
+        using var certificate = RtcCertificate.Generate();
+        await using PeerConnection a = Peer(network, "10.0.0.1", 0xAAAA_0001, certificate);
+        await using PeerConnection b = Peer(network, "10.0.0.2", 0xBBBB_0001, certificate);
+        _ = await ConnectAsync(a, b);
+        Task closed = ClosedAsync(b);
+
+        await a.DisposeAsync();
+
+        await closed.WaitAsync(
+            TimeSpan.FromSeconds(5),
+            TimeProvider.System,
+            TestContext.CancellationToken
+        );
+    }
+
+    // The old association's close after a renewal says nothing about the new one (RFC 8842 section 5.5).
+    [TestMethod]
+    [Timeout(60_000, CooperativeCancellation = true)]
+    public async Task PeerCloses_AfterARenewal_TheOtherSideClosesToo()
+    {
+        InMemoryIceNetwork network = new();
+        using var certificate = RtcCertificate.Generate();
+        await using PeerConnection a = Peer(network, "10.0.0.1", 0xAAAA_0001, certificate);
+        await using PeerConnection b = Peer(network, "10.0.0.2", 0xBBBB_0001, certificate);
+        _ = await ConnectAsync(a, b);
+        TaskCompletionSource aRenewed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource bRenewed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        a.DtlsAssociationRenewed += (_, _) => aRenewed.TrySetResult();
+        b.DtlsAssociationRenewed += (_, _) => bRenewed.TrySetResult();
+        b.SetRemoteDescription(a.RenewDtlsAssociation(), SdpType.Offer);
+        a.SetRemoteDescription(b.CreateAnswer(), SdpType.Answer);
+        await Task.WhenAll(aRenewed.Task, bRenewed.Task);
+        await FlowsAsync(a, b, 0xAAAA_0001);
+        Assert.AreEqual(PeerConnectionState.Connected, b.State);
+        Task closed = ClosedAsync(b);
+
+        await a.DisposeAsync();
+
+        await closed.WaitAsync(
+            TimeSpan.FromSeconds(5),
+            TimeProvider.System,
+            TestContext.CancellationToken
+        );
+    }
+
+    // W3C WebRTC: with [[IsClosed]] set, descriptions are refused. Candidates still on their way are not an error.
+    [TestMethod]
+    [Timeout(60_000, CooperativeCancellation = true)]
+    public async Task AfterClosing_DescriptionsAreRefused_AndCandidatesIgnored()
+    {
+        InMemoryIceNetwork network = new();
+        using var certificate = RtcCertificate.Generate();
+        PeerConnection a = Peer(network, "10.0.0.1", 0xAAAA_0001, certificate);
+        await using PeerConnection b = Peer(network, "10.0.0.2", 0xBBBB_0001, certificate);
+        IceCandidate? candidate = null;
+        b.LocalIceCandidate += (_, item) => candidate = item;
+        SdpDescription answer = await ConnectAsync(a, b);
+
+        await Task.WhenAll(a.DisposeAsync().AsTask(), a.DisposeAsync().AsTask());
+
+        _ = Assert.ThrowsExactly<ObjectDisposedException>(a.CreateOffer);
+        _ = Assert.ThrowsExactly<ObjectDisposedException>(a.CreateAnswer);
+        _ = Assert.ThrowsExactly<ObjectDisposedException>(a.RestartIce);
+        _ = Assert.ThrowsExactly<ObjectDisposedException>(() => a.RenewDtlsAssociation());
+        _ = Assert.ThrowsExactly<ObjectDisposedException>(() =>
+            a.SetRemoteDescription(answer, SdpType.Answer)
+        );
+        Assert.IsNotNull(candidate);
+        a.AddRemoteIceCandidate(candidate.Value);
+        a.EndRemoteIceCandidates();
+        a.TriggerNetworkRecovery();
+        Assert.AreEqual(PeerConnectionState.Closed, a.State);
+    }
+
+    private static Task ClosedAsync(PeerConnection connection)
+    {
+        TaskCompletionSource closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        connection.StateChanged += (_, state) =>
+        {
+            if (state == PeerConnectionState.Closed)
+            {
+                closed.TrySetResult();
+            }
+        };
+        return closed.Task;
     }
 
     private static PeerConnection Peer(

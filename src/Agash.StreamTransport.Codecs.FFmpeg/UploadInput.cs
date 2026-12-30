@@ -24,8 +24,16 @@ internal sealed class UploadInput(FF.HardwareDevice device, PixelFormat format, 
 
     public override void Prepare(in VideoFrame frame, long pts, FF.Frame destination)
     {
-        FFmpegFrames.CopyFrom(in frame, _staging, _pictures);
-        _pool.Upload(_staging, destination);
+        LentFrame.Lend(in frame, _staging, _pictures);
+        try
+        {
+            _pool.Upload(_staging, destination);
+        }
+        finally
+        {
+            // Uploaded or not, the producer gets its picture back.
+            _staging.Reset();
+        }
     }
 
     public override void Dispose()
@@ -34,5 +42,6 @@ internal sealed class UploadInput(FF.HardwareDevice device, PixelFormat format, 
         _pictures.Dispose();
         _pool.Dispose();
         _device.Dispose();
+        base.Dispose();
     }
 }

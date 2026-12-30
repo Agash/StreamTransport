@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Agash.StreamTransport.Media;
 using Microsoft.Extensions.Logging;
 
@@ -16,6 +17,12 @@ internal sealed partial class TestSignalAudioInput : IAudioInput
     private readonly TestSignalGenerator _generator;
     private readonly ILogger _logger;
     private readonly AudioConsumers _consumers;
+
+    [SuppressMessage(
+        "Usage",
+        "CA2213",
+        Justification = "Disposing the consumers disconnects them, which disposes it."
+    )]
     private CancellationTokenSource? _stop;
 
     /// <summary>Initializes a new instance of the <see cref="TestSignalAudioInput"/> class: an input.</summary>

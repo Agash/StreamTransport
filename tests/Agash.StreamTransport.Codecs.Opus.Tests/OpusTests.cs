@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.InteropServices;
 using Agash.StreamTransport.Media;
 
@@ -59,6 +60,7 @@ public sealed class OpusTests
         (double left, double right) = pcm.Rms(skip: 4_800);
         Assert.AreEqual(0.354, left, 0.05);
         Assert.AreEqual(0.354, right, 0.05);
+        // ! The test fails here when there is none.
         Assert.AreEqual(_start, pcm.FirstTimestamp!.Value.Time);
     }
 
@@ -159,7 +161,11 @@ public sealed class OpusTests
 
         double high = packets.All.Skip(5).Take(20).Average(static p => p.Data.Length);
         double low = packets.All.Skip(30).Take(20).Average(static p => p.Data.Length);
-        Assert.IsGreaterThan(2.5, high / low, $"{high:F0} bytes before, {low:F0} after.");
+        Assert.IsGreaterThan(
+            2.5,
+            high / low,
+            string.Create(CultureInfo.InvariantCulture, $"{high:F0} bytes before, {low:F0} after.")
+        );
     }
 
     [TestMethod]
@@ -171,7 +177,9 @@ public sealed class OpusTests
         Assert.IsNotNull(encoders.QueryCapabilities(_format));
         Assert.IsNull(encoders.QueryCapabilities(other));
         Assert.IsNull(_decoders.QueryCapabilities(other));
+        // ! The test fails here when there is none.
         Assert.IsTrue(encoders.QueryCapabilities(_format)!.Input.Accepts(_stereo));
+        // ! The test fails here when there is none.
         Assert.IsFalse(
             encoders
                 .QueryCapabilities(_format)!

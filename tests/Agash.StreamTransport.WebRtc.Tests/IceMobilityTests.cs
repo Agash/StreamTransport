@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using Agash.StreamTransport.WebRtc.Ice;
@@ -97,6 +98,7 @@ public sealed class IceMobilityTests
             [IPAddress.Parse("10.0.0.1"), IPAddress.Parse("10.1.0.1")],
             [IPAddress.Parse("10.0.0.2"), IPAddress.Parse("10.1.0.2")]
         );
+        // ! The test fails here when there is none.
         IPAddress original = a.SelectedAddress!;
         int statesBefore = a.States.Count;
 
@@ -157,7 +159,10 @@ public sealed class IceMobilityTests
         Assert.IsGreaterThan(
             sent * 0.6,
             delivered,
-            $"most datagrams cross a 30% loss link; got {delivered}/{sent}."
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"most datagrams cross a 30% loss link; got {delivered}/{sent}."
+            )
         );
     }
 
@@ -224,6 +229,7 @@ public sealed class IceMobilityTests
             [IPAddress.Parse("10.0.0.2")],
             _timings
         );
+        // ! The test fails here when there is none.
         TimeSpan due = a.Machine.NextTimeout!.Value;
 
         a.Machine.HandleTimeout(due - TimeSpan.FromTicks(1));
@@ -273,11 +279,13 @@ public sealed class IceMobilityTests
             [IPAddress.Parse("10.0.0.2"), IPAddress.Parse("10.1.0.2")]
         );
         _ = board.Stream(TimeSpan.FromSeconds(1));
+        // ! The test fails here when there is none.
         IPAddress dead = a.SelectedAddress!;
 
         // The path dies with no interface event, as in a cellular dead zone: only the silence shows it.
         board.Cut(dead);
         TimeSpan cutAt = board.Now;
+        // ! The test fails here when there is none.
         while (
             (a.SelectedAddress!.Equals(dead) || IsOnPeerOf(b, dead))
             && board.Now - cutAt < _timings.ConsentTimeout
@@ -314,11 +322,13 @@ public sealed class IceMobilityTests
 
         board.Cut(v6);
         _ = board.Stream(TimeSpan.FromSeconds(8));
+        // ! The test fails here when there is none.
         Assert.AreEqual(AddressFamily.InterNetwork, a.SelectedAddress!.AddressFamily);
 
         board.Uncut(v6);
         _ = board.Stream(_timings.StandbyPingInterval + TimeSpan.FromSeconds(5));
         Assert.AreEqual(v6, a.SelectedAddress, "media returns to the higher-priority path.");
+        // ! The test fails here when there is none.
         Assert.AreEqual(AddressFamily.InterNetworkV6, b.SelectedAddress!.AddressFamily);
         (int sent, int fromA, int fromB) = board.Stream(TimeSpan.FromSeconds(1));
         Assert.AreEqual(sent, fromA);
@@ -431,7 +441,11 @@ public sealed class IceMobilityTests
         // Each side pings the selected pair every 2.5 s once its round trip is stable: about 48 checks a
         // minute. A check answering every request would bounce at the 50 ms pacing rate, about 2400.
         int checks = board.ChecksDelivered - before;
-        Assert.IsLessThan(80, checks, $"{checks} checks in a quiet minute.");
+        Assert.IsLessThan(
+            80,
+            checks,
+            string.Create(CultureInfo.InvariantCulture, $"{checks} checks in a quiet minute.")
+        );
     }
 
     [TestMethod]
@@ -457,6 +471,7 @@ public sealed class IceMobilityTests
             IceCandidateKind RemoteKind
         )? selectedB = b.Machine.Selected;
         Assert.IsNotNull(a.Machine.Standby(board.Now), "the other interface stands by.");
+        // ! The test fails here when there is none.
         Assert.AreNotEqual(selectedA!.Value.Local, a.Machine.Standby(board.Now)!.Value.Local);
 
         // Media on the selected pair, a repair on the standby for every few media packets.

@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Threading.Channels;
 using Agash.StreamTransport.Adaptation;
@@ -91,7 +92,7 @@ internal sealed class InMemoryIceNetwork
 
         public IEnumerable<IPAddress> GetLocalAddresses(bool includeLoopback) => addresses();
 
-        public bool TryBind(IPAddress address, out IIceSocket socket)
+        public bool TryBind(IPAddress address, [NotNullWhen(true)] out IIceSocket? socket)
         {
             socket = new FakeSocket(network, address);
             return true;

@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Globalization;
 using Microsoft.Extensions.Logging;
 
 namespace Agash.StreamTransport.Tests;
@@ -49,8 +50,10 @@ internal sealed class CapturingLoggerFactory : ILoggerFactory
                 return;
             }
 
-            string line =
-                $"{clock.ElapsedMilliseconds, 6}ms [{logLevel.ToString()[0]}] {_shortCategory}: {formatter(state, exception)}";
+            string line = string.Create(
+                CultureInfo.InvariantCulture,
+                $"{clock.ElapsedMilliseconds, 6}ms [{logLevel.ToString()[0]}] {_shortCategory}: {formatter(state, exception)}"
+            );
             if (exception is not null)
             {
                 line += $" || {exception.GetType().Name}: {exception.Message}";

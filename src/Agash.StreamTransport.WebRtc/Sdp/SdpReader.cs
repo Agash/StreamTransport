@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using Agash.StreamTransport.WebRtc.Ice;
@@ -14,9 +15,9 @@ namespace Agash.StreamTransport.WebRtc.Sdp;
 public static class SdpReader
 {
     /// <summary>Parses SDP text. Returns <see langword="false"/> if no usable media section is found.</summary>
-    public static bool TryParse(string sdp, out SdpDescription description)
+    public static bool TryParse(string sdp, [NotNullWhen(true)] out SdpDescription? description)
     {
-        description = null!;
+        description = null;
         if (string.IsNullOrWhiteSpace(sdp))
         {
             return false;
@@ -217,20 +218,35 @@ public static class SdpReader
         for (int index = 0; index < media.Count; index++)
         {
             MediaBuilder m = media[index];
+            // ! A tagged section exists only in a BUNDLE group.
             MediaBuilder? bundle =
                 tagged is not null
                 && !ReferenceEquals(m, tagged)
                 && bundleGroup!.Value.Contains(m.Mid ?? "", StringComparer.Ordinal)
                     ? tagged
                     : null;
-            ImmutableArray<DtlsFingerprint> fingerprints =
-                m.Fingerprints.Count > 0 ? m.Fingerprints.ToImmutable()
-                : bundle is { Fingerprints.Count: > 0 } ? bundle.Fingerprints.ToImmutable()
-                : sharedFingerprints;
-            SdpSetup? setup =
-                m.SetupSeen ? m.Setup
-                : bundle is { SetupSeen: true } ? bundle.Setup
-                : sessionSetup;
+            ImmutableArray<DtlsFingerprint> fingerprints;
+            if (m.Fingerprints.Count > 0)
+            {
+                fingerprints = m.Fingerprints.ToImmutable();
+            }
+            else
+            {
+                fingerprints = bundle is { Fingerprints.Count: > 0 }
+                    ? bundle.Fingerprints.ToImmutable()
+                    : sharedFingerprints;
+            }
+
+            SdpSetup? setup;
+            if (m.SetupSeen)
+            {
+                setup = m.Setup;
+            }
+            else
+            {
+                setup = bundle is { SetupSeen: true } ? bundle.Setup : sessionSetup;
+            }
+
             bool rejected = m.PortZero && !m.BundleOnly;
 
             // JSEP: no usable fingerprint is a negotiation failure. RFC 8842 section 5.1: DTLS never uses

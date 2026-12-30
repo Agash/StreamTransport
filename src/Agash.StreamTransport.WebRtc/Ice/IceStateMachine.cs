@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Buffers.Binary;
+using System.Globalization;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
@@ -550,7 +551,7 @@ internal sealed partial class IceStateMachine
     }
 
     private static string Foundation(IceCandidateKind kind, IPAddress baseAddress) =>
-        $"{(int)kind}-{baseAddress}";
+        string.Create(CultureInfo.InvariantCulture, $"{(int)kind}-{baseAddress}");
 
     // How long ago something happened; forever when it never did.
     private static TimeSpan Since(TimeSpan? at, TimeSpan now) =>
@@ -936,7 +937,7 @@ internal sealed partial class IceStateMachine
     {
         // No mapping, or none different from the host candidate: nothing new to offer.
         if (
-            !stun.TryGetXorMappedAddress(out IPEndPoint mapped)
+            !stun.TryGetXorMappedAddress(out IPEndPoint? mapped)
             || mapped.Equals(local.Candidate.Endpoint)
         )
         {

@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using Agash.StreamTransport.Media;
@@ -91,6 +92,11 @@ public sealed partial class V4l2VideoInputProvider : IVideoInputProvider
     }
 
     /// <inheritdoc/>
+    [SuppressMessage(
+        "Reliability",
+        "CA2000",
+        Justification = "Goes to the caller, which disposes it."
+    )]
     public ValueTask<IVideoInput> OpenAsync(
         VideoInputInfo input,
         VideoInputRequest request,
@@ -233,10 +239,16 @@ public sealed partial class V4l2VideoInputProvider : IVideoInputProvider
             }
 
             uint caps = capability.Effective;
-            uint type =
-                (caps & CapVideoCapture) != 0 ? BufTypeVideoCapture
-                : (caps & CapVideoCaptureMplane) != 0 ? BufTypeVideoCaptureMplane
-                : 0;
+            uint type;
+            if ((caps & CapVideoCapture) != 0)
+            {
+                type = BufTypeVideoCapture;
+            }
+            else
+            {
+                type = (caps & CapVideoCaptureMplane) != 0 ? BufTypeVideoCaptureMplane : 0;
+            }
+
             if (type == 0 || (caps & CapStreaming) == 0)
             {
                 return null;

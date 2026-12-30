@@ -188,7 +188,14 @@ internal sealed record Scenario(string Name, string[] Publisher, string[] Subscr
             );
         }
 
-        return new Outcome(problems, notes);
+        return new Outcome(
+            problems,
+            notes,
+            [
+                .. Cost($"{publisher} sending", published),
+                .. received.SelectMany(static r => Cost($"{r.Key} receiving", r.Value)),
+            ]
+        );
 
         bool IsTurnServer(Machine machine) =>
             fleet.Turn is { } turn
@@ -197,6 +204,19 @@ internal sealed record Scenario(string Name, string[] Publisher, string[] Subscr
 
         static bool IsLate(string complaint) =>
             complaint.Contains("frames behind", StringComparison.Ordinal);
+    }
+
+    private static IEnumerable<string> Cost(string who, PeerLog log)
+    {
+        if (log.Cost is { } cost)
+        {
+            yield return $"{who}: {cost}";
+        }
+
+        if (log.Slowest is { } slowest)
+        {
+            yield return $"{who}: slowest frame {slowest}";
+        }
     }
 
     private static async Task SaveAsync(System.Diagnostics.Process capture, string file)
@@ -266,4 +286,9 @@ internal sealed record Scenario(string Name, string[] Publisher, string[] Subscr
 /// <summary>What came of a run.</summary>
 /// <param name="Problems">What was wrong; empty when all is well.</param>
 /// <param name="Notes">What was late on a network known to stall.</param>
-internal sealed record Outcome(IReadOnlyList<string> Problems, IReadOnlyList<string> Notes);
+/// <param name="Costs">What each process used, and its slowest frame.</param>
+internal sealed record Outcome(
+    IReadOnlyList<string> Problems,
+    IReadOnlyList<string> Notes,
+    IReadOnlyList<string> Costs
+);

@@ -74,6 +74,7 @@ public sealed class TransportFeedbackTests
             if (sent[i].ArrivalMicros is { } expected)
             {
                 // The format keeps 250 µs, and each delta is from the previous rounded arrival.
+                // ! The test fails here when there is none.
                 Assert.AreEqual(expected, read[i].ArrivalMicros!.Value, 250, $"packet {i}");
             }
         }
@@ -267,7 +268,7 @@ public sealed class TransportFeedbackTests
         string text = SdpWriter.Write(offer);
         Assert.Contains("transport-cc", text);
         Assert.DoesNotContain("ack ccfb", text);
-        Assert.IsTrue(SdpReader.TryParse(text, out SdpDescription browserOffer));
+        Assert.IsTrue(SdpReader.TryParse(text, out SdpDescription? browserOffer));
         sender.SetRemoteDescription(browserOffer, SdpType.Offer);
         SdpDescription answer = sender.CreateAnswer();
         Assert.IsTrue(answer.Media[0].TransportWideFeedback);

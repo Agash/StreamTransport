@@ -1,0 +1,3 @@
+[*.cs]
+# Audio, video, codecs, endpoints and clocks are used together, so they share one namespace and one using.
+dotnet_style_namespace_match_folder = false

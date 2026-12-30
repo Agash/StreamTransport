@@ -12,11 +12,7 @@ internal sealed class IceDatagramTransport(IceAgent agent) : IDatagramTransport
     // DTLS traffic after the handshake is a few alerts and retransmissions, so a small queue that drops
     // the oldest datagram is enough; losing one is no different from the network losing it.
     private readonly Channel<Datagram> _inbound = Channel.CreateBounded<Datagram>(
-        new BoundedChannelOptions(64)
-        {
-            FullMode = BoundedChannelFullMode.DropOldest,
-            SingleReader = true,
-        },
+        new BoundedChannelOptions(64) { FullMode = BoundedChannelFullMode.DropOldest },
         static dropped => ArrayPool<byte>.Shared.Return(dropped.Buffer)
     );
 

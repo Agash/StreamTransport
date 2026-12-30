@@ -122,6 +122,7 @@ internal static class Bench
                     continue;
                 }
 
+                // ! A backend that cannot decode ends the bench here.
                 VideoDecoderInfo decoderInfo = decoderFactory.QueryCapabilities(format, output)!;
                 using IVideoDecoder decoder = decoderFactory.Create(format, output);
                 using IVideoEncoder encoder = encoders.Create(
@@ -163,7 +164,7 @@ internal static class Bench
 
     private static int Encode(string[] options, IServiceProvider services)
     {
-        Dictionary<string, string> named = new(StringComparer.Ordinal);
+        Dictionary<string, string> named = [with(StringComparer.Ordinal)];
         for (int i = 0; i + 1 < options.Length; i += 2)
         {
             named[options[i].TrimStart('-')] = options[i + 1];
@@ -240,7 +241,10 @@ internal static class Bench
                 });
                 encoder.Flush(units);
                 Console.WriteLine(
-                    $"{info.ImplementationName, -48} {(changing ? "rate changing" : "steady"), -13} {measurement} {units.Keyframes} keyframes ({info.RateChange})"
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"{info.ImplementationName, -48} {(changing ? "rate changing" : "steady"), -13} {measurement} {units.Keyframes} keyframes ({info.RateChange})"
+                    )
                 );
             }
         }
@@ -297,11 +301,24 @@ internal static class Bench
         FF.MediaStream video = reader.FindBestStream(FF.MediaType.Video)
             ?? throw new InvalidOperationException($"{file} has no video.");
         FF.CodecId id = video.CodecId;
-        VideoCodecId codec =
-            id == FF.CodecId.H264 ? VideoCodecId.H264
-            : id == FF.CodecId.Hevc ? VideoCodecId.H265
-            : id == FF.CodecId.Av1 ? VideoCodecId.AV1
-            : throw new NotSupportedException($"{file} is {id}.");
+        VideoCodecId codec;
+        if (id == FF.CodecId.H264)
+        {
+            codec = VideoCodecId.H264;
+        }
+        else if (id == FF.CodecId.Hevc)
+        {
+            codec = VideoCodecId.H265;
+        }
+        else if (id == FF.CodecId.Av1)
+        {
+            codec = VideoCodecId.AV1;
+        }
+        else
+        {
+            throw new NotSupportedException($"{file} is {id}.");
+        }
+
         List<(byte[], bool)> units = [];
         foreach (FF.Packet packet in reader.ReadPackets())
         {
@@ -337,7 +354,12 @@ internal static class Bench
         byte[] file = File.ReadAllBytes(path);
         if (file.Length < frame)
         {
-            throw new FormatException($"{path} holds no whole {size.Width}x{size.Height} frame.");
+            throw new FormatException(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"{path} holds no whole {size.Width}x{size.Height} frame."
+                )
+            );
         }
 
         byte[][] pictures = new byte[file.Length / frame][];

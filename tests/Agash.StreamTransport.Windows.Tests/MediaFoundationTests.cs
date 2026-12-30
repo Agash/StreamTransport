@@ -18,12 +18,13 @@ public sealed class MediaFoundationTests
 
     private static readonly TimeSpan _frameWait = TimeSpan.FromSeconds(10);
 
-    public TestContext TestContext { get; set; } = null!;
+    public TestContext TestContext { get; set; }
 
     [TestMethod]
     public async Task Connect_InMemory_DeliversTheCameraMode()
     {
         using IVideoInput input = await OpenAsync();
+        // ! The test fails here when there is none.
         VideoInputMode mode = input.Mode!.Value;
         Frames frames = new();
         using (input.Connect(frames, VideoConstraints.Cpu(mode.PixelFormat)))
@@ -40,6 +41,7 @@ public sealed class MediaFoundationTests
     {
         using var gpu = TestGpu.Open();
         using IVideoInput input = await OpenAsync();
+        // ! The test fails here when there is none.
         VideoSize size = input.Mode!.Value.Size;
         Frames frames = new(keep: 4);
         using (input.Connect(frames, Encoder(gpu.Adapter)))
@@ -67,6 +69,7 @@ public sealed class MediaFoundationTests
     {
         using var gpu = TestGpu.Open();
         using IVideoInput input = await OpenAsync();
+        // ! The test fails here when there is none.
         VideoInputMode mode = input.Mode!.Value;
         Frames encoder = new();
         using (input.Connect(encoder, Encoder(gpu.Adapter)))
@@ -103,6 +106,7 @@ public sealed class MediaFoundationTests
         }
 
         using IVideoInput input = await OpenAsync();
+        // ! The test fails here when there is none.
         VideoInputMode mode = input.Mode!.Value;
         using IVideoEncoder video = factory.Create(
             new VideoEncoderConfiguration(format, mode.Size, new RateTarget(8_000_000, 30)),
@@ -134,6 +138,7 @@ public sealed class MediaFoundationTests
 
         using IVideoInput input = await OpenAsync(named);
         Frames frames = new();
+        // ! The test fails here when there is none.
         IDisposable connection = input.Connect(
             frames,
             VideoConstraints.Cpu(input.Mode!.Value.PixelFormat)

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.InteropServices;
 using static Agash.StreamTransport.Linux.Libc;
 
@@ -18,7 +19,10 @@ internal sealed class WakeEvent : IDisposable
         if (_fd < 0)
         {
             throw new IOException(
-                $"An eventfd could not be made ({Marshal.GetLastPInvokeError()})."
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"An eventfd could not be made ({Marshal.GetLastPInvokeError()})."
+                )
             );
         }
     }
@@ -51,7 +55,12 @@ internal sealed class WakeEvent : IDisposable
                 int errno = Marshal.GetLastPInvokeError();
                 if (errno != EIntr)
                 {
-                    throw new IOException($"The device could not be waited for ({errno}).");
+                    throw new IOException(
+                        string.Create(
+                            CultureInfo.InvariantCulture,
+                            $"The device could not be waited for ({errno})."
+                        )
+                    );
                 }
             }
         }

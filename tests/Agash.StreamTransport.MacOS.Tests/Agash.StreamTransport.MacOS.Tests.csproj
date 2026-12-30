@@ -27,8 +27,14 @@
 
   <ItemGroup Condition="'$(BuildMacOS)' == 'true'">
     <Compile Include="../Shared/PaddedPicture.cs" Link="PaddedPicture.cs" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(BuildMacOS)' == 'true'">
     <ProjectReference Include="../../src/Agash.StreamTransport/Agash.StreamTransport.csproj" />
     <ProjectReference Include="../../src/Agash.StreamTransport.MacOS/Agash.StreamTransport.MacOS.csproj" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(BuildMacOS)' == 'true'">
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
   </ItemGroup>
 </Project>

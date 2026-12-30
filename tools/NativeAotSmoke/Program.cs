@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using Agash.StreamTransport.Adaptation;
 using Agash.StreamTransport.WebRtc;
 using Agash.StreamTransport.WebRtc.Sdp;
@@ -58,7 +59,10 @@ catch (TimeoutException)
 }
 
 Console.WriteLine(
-    $"NATIVE-AOT-OK: connected + encrypted RTP delivered in {sw.ElapsedMilliseconds} ms (controller {controller.Current.TargetBitsPerSecond} bps)"
+    string.Create(
+        CultureInfo.InvariantCulture,
+        $"NATIVE-AOT-OK: connected + encrypted RTP delivered in {sw.ElapsedMilliseconds} ms (controller {controller.Current.TargetBitsPerSecond} bps)"
+    )
 );
 return 0;
 

@@ -10,7 +10,13 @@
       Include="$(OpusInteropProject)"
       Condition="'$(UseLocalOpusInterop)' == 'true'"
     />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="LibOpus.Interop" Condition="'$(UseLocalOpusInterop)' != 'true'" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="Agash.StreamTransport.Codecs.Opus.Tests" />
   </ItemGroup>
 </Project>

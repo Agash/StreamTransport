@@ -10,7 +10,7 @@ namespace Agash.StreamTransport.MacOS.Tests;
 [TestCategory("Integration")]
 public sealed class CameraTests
 {
-    public TestContext TestContext { get; set; } = null!;
+    public TestContext TestContext { get; set; }
 
     // A kept camera frame holds its pixel buffer, as VideoToolbox holds what it encodes: while held, its
     // surface is never handed out again, and the camera keeps delivering from its other buffers.

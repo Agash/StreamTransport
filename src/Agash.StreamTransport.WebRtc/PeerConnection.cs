@@ -4,6 +4,7 @@ using System.Collections.Concurrent;
 using System.Collections.Frozen;
 using System.Collections.Immutable;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Diagnostics.Metrics;
 using System.Net;
 using System.Net.Security;
@@ -73,10 +74,15 @@ public sealed partial class PeerConnection : IAsyncDisposable
     private readonly string _streamId = Convert.ToHexStringLower(
         System.Security.Cryptography.RandomNumberGenerator.GetBytes(8)
     );
+
+    [SuppressMessage(
+        "Usage",
+        "CA2213",
+        Justification = "Settling stops it, which the first of connecting, failing and closing does."
+    )]
     private Activity? _connecting;
     private long _connectStarted;
     private int _connectSettled;
-    private int _disposedForMetrics;
 
     // The certificate this side authenticates with; a renewal can bring another (RFC 8842 section 5.5).
     private RtcCertificate _certificate;
@@ -89,10 +95,27 @@ public sealed partial class PeerConnection : IAsyncDisposable
     private RtxConfiguration _rtx = RtxConfiguration.None;
     private uint _rtcpSenderSsrc;
 
+    [SuppressMessage("Usage", "CA2213", Justification = "CloseAsync disposes it.")]
     private IceAgent? _iceAgent;
     private IceDatagramTransport? _dtlsTransport;
     private DtlsConnection? _dtls;
     private int _dtlsStarted;
+
+    // Taken first by whoever makes a DTLS association the connection's own, and by the close: an association that
+    // completes after the close is let go of, and no timer starts any more.
+    private readonly Lock _lifecycle = new();
+    private bool _closing;
+
+    // Completes once the first close is through; a later one waits for it.
+    private readonly TaskCompletionSource _closed = new(
+        TaskCreationOptions.RunContinuationsAsynchronously
+    );
+
+    [SuppressMessage(
+        "Usage",
+        "CA2213",
+        Justification = "CloseAsync takes it out of the field and disposes it."
+    )]
     private SrtpSession? _srtp;
     private SdpDescription? _remoteDescription;
     private DtlsRole _dtlsRole = DtlsRole.Client;
@@ -234,8 +257,10 @@ public sealed partial class PeerConnection : IAsyncDisposable
     public IcePath? SelectedPath => _iceAgent?.SelectedPath;
 
     /// <summary>Creates the offer, generates local credentials, and starts gathering ICE candidates.</summary>
+    /// <exception cref="ObjectDisposedException">The connection is closed, by this side or by the peer.</exception>
     public SdpDescription CreateOffer()
     {
+        ThrowIfClosed();
         ImmutableArray<SdpMediaDescription>.Builder media =
             ImmutableArray.CreateBuilder<SdpMediaDescription>(_options.Media.Length);
         foreach (MediaLine line in _options.Media)
@@ -270,8 +295,10 @@ public sealed partial class PeerConnection : IAsyncDisposable
     }
 
     /// <summary>Creates the answer to a previously set remote offer, and starts gathering ICE candidates.</summary>
+    /// <exception cref="ObjectDisposedException">The connection is closed, by this side or by the peer.</exception>
     public SdpDescription CreateAnswer()
     {
+        ThrowIfClosed();
         SdpDescription offer = _remoteDescription
             ?? throw new InvalidOperationException("No remote offer set.");
 
@@ -293,6 +320,7 @@ public sealed partial class PeerConnection : IAsyncDisposable
         // One identifier names one extension across the whole BUNDLE group (RFC 9143 section 12), as it
         // does within a section (RFC 8285 section 6): one naming two is ambiguous on the shared transport,
         // so the answer leaves it out of every section, as it does a duplicate within one.
+        // ! Read only when the offer bundles.
         RtpExtensionIdSet bundleConflicts = bundled
             ? RtpExtensionMap.Conflicting(
                 offer
@@ -312,18 +340,41 @@ public sealed partial class PeerConnection : IAsyncDisposable
             // policy refuses (RFC 9429 section 5.8, RFC 8834 section 4.5); a second of one kind, since
             // sections must not share an SSRC (RFC 9143 section 9.2); and, with no BUNDLE group offered,
             // every section after the first, as each would need a transport of its own.
-            string? refusal =
-                remote.Rejected ? "rejected in the offer"
-                : _refuseNewAssociation
-                    ? "the offer asks for a new DTLS association, which this connection does not make"
-                : !remote.Protocol.Contains("RTP", StringComparison.Ordinal)
-                    ? $"not RTP ({remote.Protocol})"
-                : !remote.RtcpMux ? "offered without rtcp-mux"
-                : answeredKinds.Contains(remote.Kind) ? "a second section of its kind"
-                : !bundled && answeredKinds.Count > 0 ? "not bundled, and only one transport runs"
-                : bundled && !offer.BundleGroup!.Value.Contains(remote.Mid, StringComparer.Ordinal)
-                    ? "outside the offered BUNDLE group, and only one transport runs"
-                : null;
+            string? refusal;
+            if (remote.Rejected)
+            {
+                refusal = "rejected in the offer";
+            }
+            else if (_refuseNewAssociation)
+            {
+                refusal =
+                    "the offer asks for a new DTLS association, which this connection does not make";
+            }
+            else if (!remote.Protocol.Contains("RTP", StringComparison.Ordinal))
+            {
+                refusal = $"not RTP ({remote.Protocol})";
+            }
+            else if (!remote.RtcpMux)
+            {
+                refusal = "offered without rtcp-mux";
+            }
+            else if (answeredKinds.Contains(remote.Kind))
+            {
+                refusal = "a second section of its kind";
+            }
+            else if (!bundled && answeredKinds.Count > 0)
+            {
+                refusal = "not bundled, and only one transport runs";
+            }
+            else
+            {
+                refusal =
+                    bundled
+                    && !offer.BundleGroup!.Value.Contains(remote.Mid, StringComparer.Ordinal)
+                        ? "outside the offered BUNDLE group, and only one transport runs"
+                        : null;
+            }
+
             if (refusal is not null)
             {
                 LogSectionRefused(_logger, remote.Kind, remote.Mid, refusal);
@@ -526,8 +577,10 @@ public sealed partial class PeerConnection : IAsyncDisposable
     /// return a new offer to send. The DTLS-SRTP session is preserved, so media continues. The peer applies
     /// the new credentials and restarts in turn when it sees the changed ufrag in this offer.
     /// </summary>
+    /// <exception cref="ObjectDisposedException">The connection is closed, by this side or by the peer.</exception>
     public SdpDescription RestartIce()
     {
+        ThrowIfClosed();
         _restarting = true;
         _localIceCredentials = IceCredentials.Generate();
         ForgetLocalCandidates();
@@ -558,9 +611,11 @@ public sealed partial class PeerConnection : IAsyncDisposable
     }
 
     /// <summary>Applies the peer's session description and, for an answer, fixes the DTLS role.</summary>
+    /// <exception cref="ObjectDisposedException">The connection is closed, by this side or by the peer.</exception>
     public void SetRemoteDescription(SdpDescription description, SdpType type)
     {
         ArgumentNullException.ThrowIfNull(description);
+        ThrowIfClosed();
         // With BUNDLE the tagged section carries the transport (RFC 9143 section 7.1.3), whichever m= line
         // it is.
         SdpMediaDescription first = description.TransportSection;
@@ -585,12 +640,16 @@ public sealed partial class PeerConnection : IAsyncDisposable
         // RFC 8842 section 3.1: changed roles, a changed fingerprint set or a changed tls-id ask for a
         // new DTLS association. This connection keeps the one it has: an offer asking for another has
         // its sections rejected (section 5.3), and an answer asking for one ends the connection.
-        DtlsRole role =
-            type == SdpType.Answer
-                ? first.Setup == SdpSetup.Active
-                    ? DtlsRole.Server
-                    : DtlsRole.Client
-                : AnswerRole(first.Setup);
+        DtlsRole role;
+        if (type == SdpType.Answer)
+        {
+            role = first.Setup == SdpSetup.Active ? DtlsRole.Server : DtlsRole.Client;
+        }
+        else
+        {
+            role = AnswerRole(first.Setup);
+        }
+
         if (
             _association is { } association
             && association.AskedToChange(first, role)
@@ -629,6 +688,7 @@ public sealed partial class PeerConnection : IAsyncDisposable
             _restarting = true;
             _localIceCredentials = IceCredentials.Generate();
             ForgetLocalCandidates();
+            // ! A restart offer is one for a running agent.
             _iceAgent!.Restart(_localIceCredentials);
         }
 
@@ -738,6 +798,11 @@ public sealed partial class PeerConnection : IAsyncDisposable
     {
         lock (_gate)
         {
+            if (Volatile.Read(ref _closing))
+            {
+                return;
+            }
+
             if (_iceAgent is { } agent)
             {
                 agent.EndRemoteCandidates();
@@ -754,13 +819,27 @@ public sealed partial class PeerConnection : IAsyncDisposable
     /// preserving the DTLS-SRTP session (keys + ROC). Called on a network change (or internally on consent
     /// loss). No-op before ICE starts.
     /// </summary>
-    public void TriggerNetworkRecovery() => _iceAgent?.TriggerRecovery();
+    public void TriggerNetworkRecovery()
+    {
+        if (!Volatile.Read(ref _closing))
+        {
+            _iceAgent?.TriggerRecovery();
+        }
+    }
 
-    /// <summary>Adds a remote ICE candidate (trickle), buffering it if ICE has not started yet.</summary>
+    /// <summary>
+    /// Adds a remote ICE candidate (trickle), buffering it if ICE has not started yet. One that arrives after
+    /// the close is ignored: signaling delivers them late as a matter of course.
+    /// </summary>
     public void AddRemoteIceCandidate(IceCandidate candidate)
     {
         lock (_gate)
         {
+            if (Volatile.Read(ref _closing))
+            {
+                return;
+            }
+
             if (_iceAgent is { } agent)
             {
                 agent.AddRemoteCandidate(candidate);
@@ -870,33 +949,27 @@ public sealed partial class PeerConnection : IAsyncDisposable
     /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
-        if (Interlocked.Exchange(ref _disposedForMetrics, 1) == 0)
+        bool first;
+        lock (_lifecycle)
         {
-            _metrics.ConnectionsActive.Add(-1);
-            Settle("closed");
+            first = !_closing;
+            _closing = true;
         }
 
-        DisposeCongestion();
-        await _pacer.DisposeAsync().ConfigureAwait(false);
-        await StopReportsAsync().ConfigureAwait(false);
-        SetState(PeerConnectionState.Closed);
-        if (_dtls is { } dtls)
+        if (!first)
         {
-            await dtls.DisposeAsync().ConfigureAwait(false);
+            await _closed.Task.ConfigureAwait(false);
+            return;
         }
 
-        _dtlsTransport?.Complete();
-        Volatile.Read(ref _pendingAssociation)?.Transport.Complete();
-        _replacedTransport?.Complete();
-
-        if (_iceAgent is { } agent)
+        try
         {
-            await agent.DisposeAsync().ConfigureAwait(false);
+            await CloseAsync().ConfigureAwait(false);
         }
-
-        // After the agent: nothing arrives to unprotect any more, and a send racing the close fails.
-        Interlocked.Exchange(ref _srtp, value: null)?.Dispose();
-        ForgetPreviousKeys();
+        finally
+        {
+            _closed.SetResult();
+        }
     }
 
     // The request without a task to await: a failed one is logged, and the next decode failure asks again.
@@ -989,6 +1062,7 @@ public sealed partial class PeerConnection : IAsyncDisposable
         ImmutableArray<SdpMediaDescription> answered
     )
     {
+        // ! Read only when the offer bundles.
         ImmutableArray<string> accepted =
         [
             .. offer.BundleGroup!.Value.Where(mid =>
@@ -1451,20 +1525,29 @@ public sealed partial class PeerConnection : IAsyncDisposable
             agent.SetRemoteOptions(first.IceOptions);
         }
 
-        lock (_gate)
+        lock (_lifecycle)
         {
-            _iceAgent = agent;
-            agent.Start();
-            foreach (IceCandidate candidate in _bufferedRemoteCandidates)
+            if (_closing)
             {
-                agent.AddRemoteCandidate(candidate);
+                _ = agent.DisposeAsync().AsTask();
+                ThrowIfClosed();
             }
 
-            _bufferedRemoteCandidates.Clear();
-            if (_remoteCandidatesEnded)
+            lock (_gate)
             {
-                agent.EndRemoteCandidates();
-                _remoteCandidatesEnded = false;
+                _iceAgent = agent;
+                agent.Start();
+                foreach (IceCandidate candidate in _bufferedRemoteCandidates)
+                {
+                    agent.AddRemoteCandidate(candidate);
+                }
+
+                _bufferedRemoteCandidates.Clear();
+                if (_remoteCandidatesEnded)
+                {
+                    agent.EndRemoteCandidates();
+                    _remoteCandidatesEnded = false;
+                }
             }
         }
 
@@ -1566,34 +1649,55 @@ public sealed partial class PeerConnection : IAsyncDisposable
         }
     }
 
+    // What close does in W3C's WebRTC ("close the connection"): the DTLS transport ends before ICE, so its
+    // close_notify still reaches the peer.
+    private async Task CloseAsync()
+    {
+        _metrics.ConnectionsActive.Add(-1);
+        Settle("closed");
+        DisposeCongestion();
+        await _pacer.DisposeAsync().ConfigureAwait(false);
+        await StopReportsAsync().ConfigureAwait(false);
+        SetState(PeerConnectionState.Closed);
+        if (_dtls is { } dtls)
+        {
+            await dtls.DisposeAsync().ConfigureAwait(false);
+        }
+
+        _dtlsTransport?.Complete();
+        Volatile.Read(ref _pendingAssociation)?.Transport.Complete();
+        _replacedTransport?.Complete();
+
+        if (_iceAgent is { } agent)
+        {
+            await agent.DisposeAsync().ConfigureAwait(false);
+        }
+
+        // After the agent: nothing arrives to unprotect any more, and a send racing the close fails.
+        Interlocked.Exchange(ref _srtp, value: null)?.Dispose();
+        ForgetPreviousKeys();
+    }
+
+    private void ThrowIfClosed() =>
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _closing), this);
+
     private async Task RunDtlsHandshakeAsync()
     {
-        // The remote certificate is authenticated during the handshake by the fingerprint the peer
-        // signalled; a description without one never reaches here, SdpReader rejects it.
-        RemoteCertificateValidationCallback validate = DtlsFingerprint.CreateValidationCallback(
-            _expectedRemoteFingerprints
-        );
-        IceDatagramTransport transport = _dtlsTransport!;
-
         try
         {
-            DtlsConnection dtls =
-                _dtlsRole == DtlsRole.Client
-                    ? await DtlsConnection
-                        .ConnectAsync(transport, ClientOptions(validate, _certificate))
-                        .ConfigureAwait(false)
-                    : await DtlsConnection
-                        .AcceptAsync(transport, ServerOptions(validate, _certificate))
-                        .ConfigureAwait(false);
-            _dtls = dtls;
-
-            SrtpKeyingMaterial keying = dtls.SrtpKeyingMaterial
-                ?? throw new DtlsException("The peer negotiated no SRTP protection profile.");
-            _srtp = new SrtpSession(keying, _dtlsRole == DtlsRole.Client)
+            // ! Made with the agent, which connected before the handshake starts.
+            (DtlsConnection dtls, SrtpKeyingMaterial keying) = await HandshakeAsync(
+                    _dtlsTransport!,
+                    _dtlsRole,
+                    _certificate
+                )
+                .ConfigureAwait(false);
+            if (!TryAdopt(dtls, keying))
             {
-                SendCryptex = _sendCryptex,
-                EncryptedExtensions = Volatile.Read(ref _extensions).Encrypted,
-            };
+                await dtls.DisposeAsync().ConfigureAwait(false);
+                return;
+            }
+
             LogConnected(_logger, dtls.NegotiatedProtocol, keying.Profile);
             LogAgreed(
                 _logger,
@@ -1607,6 +1711,10 @@ public sealed partial class PeerConnection : IAsyncDisposable
             Settle("connected");
             SetState(PeerConnectionState.Connected);
         }
+        catch (Exception) when (Volatile.Read(ref _closing))
+        {
+            // Deliberately not logged: the close took the handshake's transport away.
+        }
         catch (Exception ex)
         {
             LogHandshakeFailed(_logger, ex);
@@ -1614,6 +1722,60 @@ public sealed partial class PeerConnection : IAsyncDisposable
             SetState(PeerConnectionState.Failed);
         }
     }
+
+    // The remote certificate is authenticated during the handshake by the fingerprint the peer signalled; a
+    // description without one never reaches here, SdpReader rejects it.
+    private async Task<(DtlsConnection Dtls, SrtpKeyingMaterial Keying)> HandshakeAsync(
+        IceDatagramTransport transport,
+        DtlsRole role,
+        RtcCertificate certificate
+    )
+    {
+        RemoteCertificateValidationCallback validate = DtlsFingerprint.CreateValidationCallback(
+            _expectedRemoteFingerprints
+        );
+        DtlsConnection dtls =
+            role == DtlsRole.Client
+                ? await DtlsConnection
+                    .ConnectAsync(transport, ClientOptions(validate, certificate))
+                    .ConfigureAwait(false)
+                : await DtlsConnection
+                    .AcceptAsync(transport, ServerOptions(validate, certificate))
+                    .ConfigureAwait(false);
+        if (dtls.SrtpKeyingMaterial is { } keying)
+        {
+            return (dtls, keying);
+        }
+
+        await dtls.DisposeAsync().ConfigureAwait(false);
+        throw new DtlsException("The peer negotiated no SRTP protection profile.");
+    }
+
+    // Makes the first association the connection's, unless it was closed meanwhile.
+    private bool TryAdopt(DtlsConnection dtls, SrtpKeyingMaterial keying)
+    {
+        lock (_lifecycle)
+        {
+            if (_closing)
+            {
+                return false;
+            }
+
+            _dtls = dtls;
+            _srtp = Keys(keying, _dtlsRole);
+            StartCongestionTimers();
+        }
+
+        _ = FollowPeerCloseAsync(dtls);
+        return true;
+    }
+
+    private SrtpSession Keys(SrtpKeyingMaterial keying, DtlsRole role) =>
+        new(keying, role == DtlsRole.Client)
+        {
+            SendCryptex = _sendCryptex,
+            EncryptedExtensions = Volatile.Read(ref _extensions).Encrypted,
+        };
 
     private DtlsClientConnectionOptions ClientOptions(
         RemoteCertificateValidationCallback validate,
@@ -2146,19 +2308,16 @@ public sealed partial class PeerConnection : IAsyncDisposable
 
     private void SetState(PeerConnectionState state)
     {
-        if (Volatile.Read(ref _state) == (int)state)
+        int previous;
+        do
         {
-            return;
-        }
-
-        int previous = Interlocked.Exchange(ref _state, (int)state);
-        if (
-            state == PeerConnectionState.Connected
-            && previous != (int)PeerConnectionState.Disconnected
-        )
-        {
-            StartCongestionTimers();
-        }
+            previous = Volatile.Read(ref _state);
+            if (previous == (int)state || previous == (int)PeerConnectionState.Closed)
+            {
+                // Closed is final: what was still under way when it closed changes nothing.
+                return;
+            }
+        } while (Interlocked.CompareExchange(ref _state, (int)state, previous) != previous);
 
         StateChanged?.Invoke(this, state);
     }

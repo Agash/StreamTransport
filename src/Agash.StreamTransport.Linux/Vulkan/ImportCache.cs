@@ -54,10 +54,22 @@ internal sealed class ImportCache(VulkanEngine engine)
     )
     {
         DmaBufPlane luma = picture[0];
-        DmaBufPlane? chroma =
-            format != PixelFormat.Nv12 ? null
-            : picture.PlaneCount > 1 ? picture[1]
-            : luma with { Offset = luma.Offset + (luma.Stride * codedSize.Height) };
+        DmaBufPlane? chroma;
+        if (format != PixelFormat.Nv12)
+        {
+            chroma = null;
+        }
+        else
+        {
+            chroma =
+                picture.PlaneCount > 1
+                    ? picture[1]
+                    : luma with
+                    {
+                        Offset = luma.Offset + (luma.Stride * codedSize.Height),
+                    };
+        }
+
         Key key = new(
             Place.Of(luma),
             chroma is { } plane ? Place.Of(plane) : default,
@@ -119,6 +131,7 @@ internal sealed class ImportCache(VulkanEngine engine)
         foreach (Key key in _idle)
         {
             _ = _entries.Remove(key, out Entry? entry);
+            // ! The key was taken from the entries under the same lock.
             foreach (VulkanImage image in entry!.Images)
             {
                 image.Dispose();

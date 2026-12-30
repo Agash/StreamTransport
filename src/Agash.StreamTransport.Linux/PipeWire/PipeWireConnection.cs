@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using PipeWire.NET;
@@ -12,6 +13,7 @@ namespace Agash.StreamTransport.Linux.PipeWire;
 /// <param name="loggerFactory">Where the connection logs.</param>
 public sealed class PipeWireConnection(ILoggerFactory? loggerFactory = null) : IAsyncDisposable
 {
+    [SuppressMessage("Usage", "CA2213", Justification = "The host owns its logger factory.")]
     private readonly ILoggerFactory _loggers = loggerFactory ?? NullLoggerFactory.Instance;
     private readonly SemaphoreSlim _start = new(1, 1);
     private PipeWireContext? _context;
@@ -37,6 +39,7 @@ public sealed class PipeWireConnection(ILoggerFactory? loggerFactory = null) : I
                 (_context, _registry) = await OpenAsync(cancellationToken).ConfigureAwait(false);
             }
 
+            // ! Opened together with the context.
             return (_context, _registry!);
         }
         finally

@@ -18,10 +18,7 @@ internal static class NativeSocketAddress
 
     private const byte Ipv4Family = 2;
 
-    private static readonly byte _ipv6Family =
-        OperatingSystem.IsMacOS() ? (byte)30
-        : OperatingSystem.IsWindows() ? (byte)23
-        : (byte)10;
+    private static readonly byte _ipv6Family = Ipv6Family();
 
     /// <summary>The bytes an address takes.</summary>
     /// <param name="ipv6">Whether it is an IPv6 one.</param>
@@ -70,5 +67,16 @@ internal static class NativeSocketAddress
             )
             : new IPAddress(address.Slice(4, 4));
         return new IPEndPoint(ip, port);
+    }
+
+    // AF_INET6 is a number of its own on every system.
+    private static byte Ipv6Family()
+    {
+        if (OperatingSystem.IsMacOS())
+        {
+            return 30;
+        }
+
+        return OperatingSystem.IsWindows() ? (byte)23 : (byte)10;
     }
 }

@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Diagnostics.CodeAnalysis;
 using Agash.StreamTransport.Media;
 using Agash.StreamTransport.Windows.Direct3D12;
 using Agash.StreamTransport.Windows.Native;
@@ -79,6 +80,11 @@ public sealed partial class SpoutVideoSource : IVideoSource, IDisposable
     private partial void LogConsumerFailed(Exception exception);
 
     // One Spout receiver on a Direct3D 12 device of the source's, handing frames to the consumers.
+    [SuppressMessage(
+        "Usage",
+        "CA2213",
+        Justification = "The loop releases them as it ends, so nothing is released while it may still use them."
+    )]
     private sealed class Receiving : IVideoFrameRetainer, IDisposable
     {
         private readonly SpoutVideoSource _source;

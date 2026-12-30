@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Buffers.Binary;
+using System.Diagnostics.CodeAnalysis;
 using System.IO.Hashing;
 using System.Net;
 using System.Security.Cryptography;
@@ -178,16 +179,19 @@ public readonly ref struct StunMessageReader
     /// <summary>
     /// Decodes XOR-MAPPED-ADDRESS (RFC 8489 §14.2) into an <see cref="IPEndPoint"/>. Supports IPv4 and IPv6.
     /// </summary>
-    public bool TryGetXorMappedAddress(out IPEndPoint endpoint) =>
+    public bool TryGetXorMappedAddress([NotNullWhen(true)] out IPEndPoint? endpoint) =>
         TryGetXorAddress(StunAttributeType.XorMappedAddress, out endpoint);
 
     /// <summary>
     /// Decodes an XOR-encoded address attribute (XOR-MAPPED-ADDRESS, XOR-PEER-ADDRESS,
     /// XOR-RELAYED-ADDRESS) into an <see cref="IPEndPoint"/>.
     /// </summary>
-    public bool TryGetXorAddress(StunAttributeType type, out IPEndPoint endpoint)
+    public bool TryGetXorAddress(
+        StunAttributeType type,
+        [NotNullWhen(true)] out IPEndPoint? endpoint
+    )
     {
-        endpoint = default!;
+        endpoint = null;
         if (!TryFindAttribute(type, out ReadOnlySpan<byte> value) || value.Length < 8)
         {
             return false;
@@ -232,9 +236,9 @@ public readonly ref struct StunMessageReader
     /// Decodes an address attribute in the plain MAPPED-ADDRESS format (RFC 8489 §14.1), such as
     /// ALTERNATE-SERVER (§14.15), into an <see cref="IPEndPoint"/>.
     /// </summary>
-    public bool TryGetAddress(StunAttributeType type, out IPEndPoint endpoint)
+    public bool TryGetAddress(StunAttributeType type, [NotNullWhen(true)] out IPEndPoint? endpoint)
     {
-        endpoint = default!;
+        endpoint = null;
         if (!TryFindAttribute(type, out ReadOnlySpan<byte> value) || value.Length < 8)
         {
             return false;

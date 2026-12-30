@@ -10,7 +10,7 @@ namespace Agash.StreamTransport.Codecs.FFmpeg;
 /// sends nothing may hold a read for good (DirectShow's does not look at FFmpeg's interrupt), so nothing waits for the
 /// thread: it is asked to stop, goes on when a consumer connects before it has, and lets the camera go as it ends.
 /// </summary>
-internal sealed partial class FFmpegVideoInput : IVideoInput
+internal sealed partial class FFmpegVideoInput : IVideoInput, IVideoFrameRetainer
 {
     private static readonly TimeSpan _plausibleSkew = TimeSpan.FromSeconds(2);
 
@@ -27,6 +27,7 @@ internal sealed partial class FFmpegVideoInput : IVideoInput
     private FF.Scaler? _scaler;
     private CancellationTokenSource _stop = new();
     private Thread? _thread;
+    private FF.Frame? _delivering;
     private bool _wanted;
     private bool _closed;
 
@@ -60,6 +61,14 @@ internal sealed partial class FFmpegVideoInput : IVideoInput
         _consumers.Connect(consumer, constraints);
 
     public void Dispose() => _consumers.Dispose();
+
+    // Called inside OnFrame, on the reading thread: a kept frame is another reference to the decoder's picture.
+    VideoFrameLease IVideoFrameRetainer.Retain(in VideoFrame frame) =>
+        FFmpegFrameLease.Of(
+            in frame,
+            _delivering
+                ?? throw new InvalidOperationException("Frames are kept while they are delivered.")
+        );
 
     private void Run(ImmutableArray<VideoConstraints> connected)
     {
@@ -215,9 +224,17 @@ internal sealed partial class FFmpegVideoInput : IVideoInput
             new VideoFormat(format.Value, source.Width, source.Height),
             timestamp,
             color,
-            retainer: null
+            retainer: this
         );
-        _consumers.Deliver(in frame);
+        _delivering = source;
+        try
+        {
+            _consumers.Deliver(in frame);
+        }
+        finally
+        {
+            _delivering = null;
+        }
     }
 
     // A packet time on the media clock (v4l2's monotonic stamps) is the capture time; others are not.

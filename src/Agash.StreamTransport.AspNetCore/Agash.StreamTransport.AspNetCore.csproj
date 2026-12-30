@@ -6,8 +6,14 @@
 
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="../Agash.StreamTransport/Agash.StreamTransport.csproj" />
     <ProjectReference Include="../Agash.StreamTransport.WebRtc/Agash.StreamTransport.WebRtc.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="Agash.StreamTransport.Tests" />
   </ItemGroup>
 </Project>

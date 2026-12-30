@@ -22,7 +22,7 @@ public sealed class DiffServTests
         ["nack", "nack pli"]
     );
 
-    public TestContext TestContext { get; set; } = null!;
+    public TestContext TestContext { get; set; }
 
     [TestMethod]
     [DataRow(TrafficClass.Audio, NetworkPriority.High, DiffServCodepoint.Expedited)]

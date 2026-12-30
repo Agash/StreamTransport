@@ -52,6 +52,7 @@ public sealed class IceRoleConflictTests
         board.Run(TimeSpan.FromSeconds(3));
 
         // Every USE-CANDIDATE the controlling agent sends from now on must come from its selected pair.
+        // ! The test fails here when there is none.
         IPEndPoint selectedSource = controlling.Endpoints[
             controlling.Machine.Selected!.Value.Local
         ];

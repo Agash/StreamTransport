@@ -78,26 +78,36 @@ internal sealed class RtpStreamWriter(
             _lastOrientation = orientation ?? _lastOrientation;
             for (int i = 0; i < _payloads.Count; i++)
             {
-                RtpExtensionValues extensions =
-                    capture is not { } captured
-                        ? new RtpExtensionValues(PlayoutDelay: i == 0 ? playoutDelay : null)
-                    : i == last && timing is { } timed
-                        ? new RtpExtensionValues(
-                            captured.Value,
-                            new VideoTiming(
-                                (byte)timed.Reasons,
-                                VideoTiming.Delta(timed.EncodeStart),
-                                VideoTiming.Delta(timed.EncodeFinish),
-                                VideoTiming.Delta(
-                                    PeerConnection.NtpDifference(captured.Value, connection.NtpNow)
-                                ),
-                                0,
-                                0,
-                                0
-                            )
+                RtpExtensionValues extensions;
+                if (capture is not { } captured)
+                {
+                    extensions = new RtpExtensionValues(PlayoutDelay: i == 0 ? playoutDelay : null);
+                }
+                else if (i == last && timing is { } timed)
+                {
+                    extensions = new RtpExtensionValues(
+                        captured.Value,
+                        new VideoTiming(
+                            (byte)timed.Reasons,
+                            VideoTiming.Delta(timed.EncodeStart),
+                            VideoTiming.Delta(timed.EncodeFinish),
+                            VideoTiming.Delta(
+                                PeerConnection.NtpDifference(captured.Value, connection.NtpNow)
+                            ),
+                            0,
+                            0,
+                            0
                         )
-                    : i == 0 ? new RtpExtensionValues(captured.Value, PlayoutDelay: playoutDelay)
-                    : default;
+                    );
+                }
+                else
+                {
+                    extensions =
+                        i == 0
+                            ? new RtpExtensionValues(captured.Value, PlayoutDelay: playoutDelay)
+                            : default;
+                }
+
                 extensions = extensions with
                 {
                     AudioLevel = audioLevel,

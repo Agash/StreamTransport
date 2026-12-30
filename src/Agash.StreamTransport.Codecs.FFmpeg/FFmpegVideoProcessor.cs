@@ -154,11 +154,20 @@ internal sealed class FFmpegVideoProcessor(
         bool opaque = source is not (PixelFormat.Bgra or PixelFormat.Rgba or PixelFormat.Yuva420);
         bool direct = _source.Width == width && _source.Height == height;
         bool packedRgb = direct && source is PixelFormat.Bgra or PixelFormat.Rgba;
-        FF.ReadOnlyImagePlane a =
-            opaque ? default
-            : packedRgb ? _source.GetPlane(0)
-            : direct ? _source.GetPlane(3)
-            : _work.GetPlane(3);
+        FF.ReadOnlyImagePlane a;
+        if (opaque)
+        {
+            a = default;
+        }
+        else if (packedRgb)
+        {
+            a = _source.GetPlane(0);
+        }
+        else
+        {
+            a = direct ? _source.GetPlane(3) : _work.GetPlane(3);
+        }
+
         FF.ImagePlane luma = _output.GetWritablePlane(0);
         bool full = target.Range == ColorRange.Full;
         byte solid = AlphaRows.ToLuma(byte.MaxValue, full);

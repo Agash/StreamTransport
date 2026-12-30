@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace Agash.StreamTransport.Threading;
 
 /// <summary>
@@ -47,11 +49,11 @@ internal sealed class WorkQueue<T>
     /// <summary>Takes the oldest work.</summary>
     /// <param name="item">The work.</param>
     /// <returns>False when none is waiting.</returns>
-    public bool TryRead(out T item)
+    public bool TryRead([MaybeNullWhen(false)] out T item)
     {
         lock (_items)
         {
-            return _items.TryDequeue(out item!);
+            return _items.TryDequeue(out item);
         }
     }
 

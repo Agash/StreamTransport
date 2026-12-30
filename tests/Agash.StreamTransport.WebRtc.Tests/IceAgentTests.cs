@@ -55,6 +55,7 @@ public sealed class IceAgentTests
         };
         await using var agents = Agents.Start(quick);
         await agents.BothConnectedAsync();
+        // ! The test fails here when there is none.
         IcePath path = agents.A.SelectedPath!.Value;
         TaskCompletionSource left = new(TaskCreationOptions.RunContinuationsAsynchronously);
         agents.A.StateChanged += (_, s) => left.TrySetResult();
@@ -157,6 +158,7 @@ public sealed class IceAgentTests
     {
         await using var agents = Agents.Start();
         await agents.BothConnectedAsync();
+        // ! The test fails here when there is none.
         IPEndPoint before = agents.A.SelectedPath!.Value.Local;
 
         var fresh = IceCredentials.Generate();
@@ -187,6 +189,7 @@ public sealed class IceAgentTests
         InMemoryIceNetwork network = new();
         await using var agents = Agents.Start(network: network);
         await agents.BothConnectedAsync();
+        // ! The test fails here when there is none.
         IPEndPoint before = agents.A.SelectedPath!.Value.Local;
 
         // The peer has not had the new credentials yet, as while the restart offer is in flight: the

@@ -306,7 +306,10 @@ public static class FlexFec
             if (offset >= MaxProtected)
             {
                 throw new ArgumentException(
-                    $"FlexFEC protects packets less than {MaxProtected} past the first; got offset {offset}.",
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"FlexFEC protects packets less than {MaxProtected} past the first; got offset {offset}."
+                    ),
                     nameof(sources)
                 );
             }

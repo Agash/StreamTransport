@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Net;
 using Agash.StreamTransport.AspNetCore;
 using Agash.StreamTransport.Http;
@@ -58,7 +59,7 @@ public sealed class WhipMobilityTests
                 return [.. interfaces];
             }
         });
-        SimulatedNetworkMonitor monitor = new();
+        using SimulatedNetworkMonitor monitor = new();
         TaskCompletionSource cellularPatched = new(
             TaskCreationOptions.RunContinuationsAsynchronously
         );
@@ -75,7 +76,12 @@ public sealed class WhipMobilityTests
                         context.Request.EnableBuffering();
                         using StreamReader reader = new(context.Request.Body, leaveOpen: true);
                         string body = await reader.ReadToEndAsync(context.RequestAborted);
-                        if (body.Contains($" {_cellular} ", StringComparison.Ordinal))
+                        if (
+                            body.Contains(
+                                string.Create(CultureInfo.InvariantCulture, $" {_cellular} "),
+                                StringComparison.Ordinal
+                            )
+                        )
                         {
                             _ = cellularPatched.TrySetResult();
                         }
@@ -166,7 +172,8 @@ public sealed class WhipMobilityTests
         network.Drop = (_, _, _) => Volatile.Read(ref down);
         TaskCompletionSource restarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
         AnalyzerWatch watch = new(new TestSignalAnalyzer());
-        await using WebApplication app = await StartAsync(new SimulatedNetworkMonitor(), web =>
+        using SimulatedNetworkMonitor monitor = new();
+        await using WebApplication app = await StartAsync(monitor, web =>
         {
             web.Use(
                 async (context, next) =>
@@ -275,6 +282,7 @@ public sealed class WhipMobilityTests
         return app;
     }
 
+    // ! The test fails here when there is none.
     private static Uri Address(WebApplication app) =>
         new(
             app.Services.GetRequiredService<IServer>()

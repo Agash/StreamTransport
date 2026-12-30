@@ -21,7 +21,7 @@ public sealed class MediaSessionTests
     [DynamicData(nameof(Codecs))]
     public async Task Session_VideoAndAudio_ArriveDecoded(string codec)
     {
-        CapturingLoggerFactory logs = new();
+        using CapturingLoggerFactory logs = new();
         await using ServiceProvider services = MediaServices.Create(logs);
         IMediaSessionFactory factory = services.GetRequiredService<IMediaSessionFactory>();
         MediaSessionOptions options = MediaServices.Loopback(
@@ -77,6 +77,7 @@ public sealed class MediaSessionTests
             Assert.IsGreaterThan(0, sender.Statistics.AudioFramesSent);
             Assert.IsGreaterThan(0, receiver.Statistics.AudioFramesDecoded);
             Assert.IsNotNull(sender.Route, "a connected session knows its path");
+            // ! The test fails here when there is none.
             Assert.AreEqual(sender.Route.Value.Local, receiver.Route!.Value.Remote);
         }
     }

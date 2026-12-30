@@ -106,34 +106,38 @@ internal static class EncoderSettings
         H264Profile accepted
     )
     {
-        bool baseline = accepted is H264Profile.ConstrainedBaseline or H264Profile.Baseline;
-        bool high = !baseline && accepted != H264Profile.Main;
         return encoder switch
         {
-            "h264_nvenc" or "h264_qsv" => Profile(
-                baseline ? "baseline"
-                : high ? "high"
-                : "main"
-            ),
+            "h264_nvenc" or "h264_qsv" => Profile(baseline: "baseline", high: "high"),
             "h264_amf" or "h264_videotoolbox" => Profile(
-                baseline ? "constrained_baseline"
-                : high ? "constrained_high"
-                : "main"
+                baseline: "constrained_baseline",
+                high: "constrained_high"
             ),
             "h264_vaapi" or "h264_vulkan" => Profile(
-                baseline ? "constrained_baseline"
-                : high ? "high"
-                : "main"
+                baseline: "constrained_baseline",
+                high: "high"
             ),
             // D3D12 video encoding has no Baseline profile. Its High output (FFmpeg 9, NVIDIA) decodes
             // differently in software, D3D12 and D3D11 decoders, so the High family gets Main, which they
             // include and which decodes alike everywhere.
-            "h264_d3d12va" => baseline ? null : Profile("main"),
+            "h264_d3d12va" => accepted is H264Profile.ConstrainedBaseline or H264Profile.Baseline
+                ? null
+                : Options(("profile", "main")),
             _ => [],
         };
 
-        static ImmutableDictionary<string, string> Profile(string name) =>
-            Options(("profile", name));
+        ImmutableDictionary<string, string> Profile(string baseline, string high) =>
+            Options(
+                (
+                    "profile",
+                    accepted switch
+                    {
+                        H264Profile.ConstrainedBaseline or H264Profile.Baseline => baseline,
+                        H264Profile.Main => "main",
+                        _ => high,
+                    }
+                )
+            );
     }
 
     // The options that make an encoder code the frames' alpha as the codec's alpha layer, or null when it

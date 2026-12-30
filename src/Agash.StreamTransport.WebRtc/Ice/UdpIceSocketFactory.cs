@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
@@ -66,7 +67,7 @@ internal sealed class UdpIceSocketFactory(ImmutableArray<string> localAddressPre
     }
 
     /// <inheritdoc/>
-    public bool TryBind(IPAddress address, out IIceSocket socket)
+    public bool TryBind(IPAddress address, [NotNullWhen(true)] out IIceSocket? socket)
     {
         try
         {
@@ -75,7 +76,7 @@ internal sealed class UdpIceSocketFactory(ImmutableArray<string> localAddressPre
         }
         catch (SocketException)
         {
-            socket = null!;
+            socket = null;
             return false; // family unavailable / address not bindable.
         }
     }
@@ -137,6 +138,7 @@ internal sealed class UdpIceSocketFactory(ImmutableArray<string> localAddressPre
         public UdpIceSocket(Socket socket)
         {
             _socket = socket;
+            // ! A bound socket has a local end point.
             LocalEndPoint = (IPEndPoint)socket.LocalEndPoint!;
             _receiveFrom = new IPEndPoint(
                 LocalEndPoint.AddressFamily == AddressFamily.InterNetworkV6

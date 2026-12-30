@@ -32,7 +32,7 @@ public sealed class FeatureMatrixTests
 
     private static readonly SdpCodec _opus = new(111, "opus", 48000, 2, FormatParameters: null, []);
 
-    public TestContext TestContext { get; set; } = null!;
+    public TestContext TestContext { get; set; }
 
     [TestMethod]
     [Timeout(90_000, CooperativeCancellation = true)]

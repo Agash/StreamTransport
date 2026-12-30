@@ -18,8 +18,8 @@ public sealed class RtcpProtectionAndFeedbackTests
             ServerMasterKey: Rng(16),
             ServerMasterSalt: Rng(12)
         );
-        var sender = new SrtpSession(keying, isDtlsClient: true);
-        var receiver = new SrtpSession(keying, isDtlsClient: false);
+        using var sender = new SrtpSession(keying, isDtlsClient: true);
+        using var receiver = new SrtpSession(keying, isDtlsClient: false);
 
         var sr = new RtcpSenderReport(0xABCD1234, 0xAABB_CCDD_EEFF_0011, 90000, 100, 20000, []);
         byte[] buffer = new byte[256];
@@ -46,8 +46,8 @@ public sealed class RtcpProtectionAndFeedbackTests
             Rng(16),
             Rng(12)
         );
-        var sender = new SrtpSession(keying, isDtlsClient: true);
-        var receiver = new SrtpSession(keying, isDtlsClient: false);
+        using var sender = new SrtpSession(keying, isDtlsClient: true);
+        using var receiver = new SrtpSession(keying, isDtlsClient: false);
 
         var rr = new RtcpReceiverReport(1, []);
         byte[] buffer = new byte[128];

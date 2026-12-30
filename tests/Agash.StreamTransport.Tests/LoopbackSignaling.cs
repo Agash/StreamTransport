@@ -41,6 +41,7 @@ internal sealed class LoopbackSignaling : ISignalingChannel
     )
     {
         Sent.Enqueue(description);
+        // ! Pair links the two before either sends.
         Peer!._sent.Writer.TryWrite(description);
         return Task.CompletedTask;
     }
@@ -51,6 +52,7 @@ internal sealed class LoopbackSignaling : ISignalingChannel
     )
     {
         Sent.Enqueue(candidate);
+        // ! Pair links the two before either sends.
         Peer!._sent.Writer.TryWrite(candidate);
         return Task.CompletedTask;
     }

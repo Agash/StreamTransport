@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Agash.StreamTransport.Adaptation.Tests;
 
 // SCReAMv2 in closed loop over a simulated path (draft-ietf-ccwg-rfc8298bis-screamv2-01).
@@ -11,7 +13,7 @@ public sealed class ScreamCongestionControllerTests
         StartBitrateBps = 1_000_000,
     };
 
-    public TestContext TestContext { get; set; } = null!;
+    public TestContext TestContext { get; set; }
 
     // A clean path: the rate climbs to the capacity and the queue stays under the delay target.
     [TestMethod]
@@ -372,6 +374,9 @@ public sealed class ScreamCongestionControllerTests
 
     private void Report(PathSimulator path) =>
         TestContext.WriteLine(
-            $"delivered {path.DeliveredBps / 1000} kbit/s of {path.CapacityBps / 1000}, queue mean {path.MeanQueueDelayMs:F1} ms max {path.MaxQueueDelayMs:F1} ms, lost {path.Lost}, marked {path.Marked}"
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"delivered {path.DeliveredBps / 1000} kbit/s of {path.CapacityBps / 1000}, queue mean {path.MeanQueueDelayMs:F1} ms max {path.MaxQueueDelayMs:F1} ms, lost {path.Lost}, marked {path.Marked}"
+            )
         );
 }

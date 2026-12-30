@@ -41,7 +41,7 @@ public sealed class HeaderExtensionEncryptionTests
         ["nack", "nack pli"]
     );
 
-    public TestContext TestContext { get; set; } = null!;
+    public TestContext TestContext { get; set; }
 
     [TestMethod]
     public void AesCm_EncryptsTheChosenElements()

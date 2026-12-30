@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Diagnostics.Metrics;
+using System.Globalization;
 using Agash.StreamTransport.Media;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -56,9 +57,7 @@ public sealed partial class FFmpegVideoDecoderFactory : IVideoDecoderFactory
     {
         _spec = DecoderCatalog.Get(backend);
         _loggerFactory = loggerFactory ?? NullLoggerFactory.Instance;
-        _metrics = meterFactory is { } meters
-            ? new FFmpegCodecMetrics(meters)
-            : FFmpegCodecMetrics.Shared;
+        _metrics = FFmpegCodecMetrics.For(meterFactory);
         _logger = _loggerFactory.CreateLogger<FFmpegVideoDecoderFactory>();
     }
 
@@ -295,13 +294,14 @@ public sealed partial class FFmpegVideoDecoderFactory : IVideoDecoderFactory
             return null;
         }
 
+        // ! Decoding into memory was chosen by the format the consumer takes.
         VideoDecoderInfo info = new(
             $"{codec.Name} ({_spec.Backend}{(adapter is null ? "" : $", {adapter.Name}")})",
             _spec.DeviceType is not null,
             new VideoConstraints(
                 [storage],
                 storage == VideoStorageKind.Cpu
-                    ? [cpu!.Value]
+                    ? [cpu.Value]
                     : [PixelFormat.Nv12, PixelFormat.P010],
                 storage == VideoStorageKind.Cpu ? null : identity
             ),
@@ -315,12 +315,17 @@ public sealed partial class FFmpegVideoDecoderFactory : IVideoDecoderFactory
 
     // A Vulkan decoder shares its pictures as DMA-BUFs only when it decodes into a modifier the consumer
     // reads: the consumer's, or linear when it names none. VA-API surfaces export as they are.
-    private ImmutableArray<ulong> DrmModifiers(VideoStorageKind storage, VideoConstraints output) =>
-        storage == VideoStorageKind.DmaBuf && _spec.DeviceType == FF.HardwareDeviceType.Vulkan
-            ? output.DrmModifiers.IsDefaultOrEmpty
+    private ImmutableArray<ulong> DrmModifiers(VideoStorageKind storage, VideoConstraints output)
+    {
+        if (storage == VideoStorageKind.DmaBuf && _spec.DeviceType == FF.HardwareDeviceType.Vulkan)
+        {
+            return output.DrmModifiers.IsDefaultOrEmpty
                 ? [DmaBufImage.LinearModifier]
-                : output.DrmModifiers
-            : [];
+                : output.DrmModifiers;
+        }
+
+        return [];
+    }
 
     private FF.HardwareDevice? OpenDevice(FF.GpuAdapter? adapter) =>
         _spec.DeviceType is { } type ? SharedDevices.Open(type, adapter) : null;
@@ -394,7 +399,10 @@ public sealed partial class FFmpegVideoDecoderFactory : IVideoDecoderFactory
                 LogProbeFailed(
                     _logger,
                     codec.Name,
-                    $"{frames} of {stream.Length} frames decoded, on the GPU: {hardware}",
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"{frames} of {stream.Length} frames decoded, on the GPU: {hardware}"
+                    ),
                     exception: null
                 );
             }

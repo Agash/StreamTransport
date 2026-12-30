@@ -29,7 +29,7 @@ public sealed class EcnSessionTests
         Rtcp,
     }
 
-    public TestContext TestContext { get; set; } = null!;
+    public TestContext TestContext { get; set; }
 
     [TestMethod]
     public void EcnCapableRtp_IsWrittenAndRead()
@@ -54,7 +54,8 @@ public sealed class EcnSessionTests
 
         string text = SdpWriter.Write(description);
         Assert.Contains("a=ecn-capable-rtp: rtp,ice mode=setonly; ect=1", text);
-        Assert.IsTrue(SdpReader.TryParse(text, out SdpDescription read));
+        Assert.IsTrue(SdpReader.TryParse(text, out SdpDescription? read));
+        // ! The test fails here when there is none.
         SdpEcnCapability ecn = read.Media[0].Ecn!;
         Assert.AreSequenceEqual(["rtp", "ice"], [.. ecn.Methods]);
         Assert.IsTrue(ecn.CanSet);
@@ -209,9 +210,11 @@ public sealed class EcnSessionTests
             SdpDescription answer = receiver.CreateAnswer();
             if (answerEct is null)
             {
-                Assert.IsTrue(
-                    SdpReader.TryParse(SdpWriter.Write(answer).Replace("; ect=1", ""), out answer)
-                );
+                string silent = SdpWriter
+                    .Write(answer)
+                    .Replace("; ect=1", "", StringComparison.Ordinal);
+                Assert.IsTrue(SdpReader.TryParse(silent, out SdpDescription? read));
+                answer = read;
             }
 
             sender.SetRemoteDescription(answer, SdpType.Answer);

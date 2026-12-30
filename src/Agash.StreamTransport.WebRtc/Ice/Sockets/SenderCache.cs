@@ -30,6 +30,7 @@ internal sealed class SenderCache(bool ipv6)
             found++;
         }
 
+        // ! The search ended on an entry that is set.
         IPEndPoint endpoint =
             found < Entries ? _endpoints[found]! : NativeSocketAddress.Read(raw, ipv6);
 

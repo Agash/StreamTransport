@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.InteropServices;
 using Agash.StreamTransport.Media;
 using static Agash.StreamTransport.Linux.Libc;
@@ -26,7 +27,12 @@ internal sealed class V4l2Device : IDisposable
         Fd = Open(path, ORdWr | ONonBlock | OCloExec);
         if (Fd < 0)
         {
-            throw new IOException($"{path} could not be opened ({Marshal.GetLastPInvokeError()}).");
+            throw new IOException(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"{path} could not be opened ({Marshal.GetLastPInvokeError()})."
+                )
+            );
         }
 
         List<CaptureBuffer> buffers = [];
@@ -124,7 +130,12 @@ internal sealed class V4l2Device : IDisposable
             damaged = false;
             return errno == EAgain
                 ? null
-                : throw new IOException($"{Name} could not hand over a buffer ({errno}).");
+                : throw new IOException(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"{Name} could not hand over a buffer ({errno})."
+                    )
+                );
         }
 
         damaged = (filled.Flags & BufFlagError) != 0;
@@ -314,7 +325,12 @@ internal sealed class V4l2Device : IDisposable
     {
         if (result < 0)
         {
-            throw new IOException($"{Name} could not {what} ({Marshal.GetLastPInvokeError()}).");
+            throw new IOException(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"{Name} could not {what} ({Marshal.GetLastPInvokeError()})."
+                )
+            );
         }
     }
 }

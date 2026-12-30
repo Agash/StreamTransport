@@ -157,7 +157,7 @@ public sealed partial class PeerConnection
     )
     {
         ImmutableArray<SdpExtension> ours = PlainExtensions(offer.Kind);
-        HashSet<string> encryptedOffered = new(StringComparer.Ordinal);
+        HashSet<string> encryptedOffered = [with(StringComparer.Ordinal)];
         foreach (SdpExtension offered in offer.Extensions)
         {
             if (

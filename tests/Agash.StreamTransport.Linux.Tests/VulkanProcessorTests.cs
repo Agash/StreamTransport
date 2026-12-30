@@ -158,6 +158,7 @@ public sealed class VulkanProcessorTests
         );
         Keeper keeper = new();
         unpack.Process(packed.Frame, keeper);
+        // ! The test fails here when there is none.
         using VideoFrameLease unpacked = keeper.Kept!;
 
         Assert.AreEqual(new VideoSize(Width, Height), unpack.Info.Output.Size);
@@ -234,6 +235,7 @@ public sealed class VulkanProcessorTests
                     TestDmaBufs.Frame(surface, PixelFormat.Nv12, Width, Height, VideoColor.Bt709),
                     keeper
                 );
+                // ! The test fails here when there is none.
                 using VideoFrameLease output = keeper.Kept!;
                 Assert.AreEqual(new VideoSize(Width, Height * 2), chain.Info.Output.Size);
                 Assert.IsTrue(output.Frame.Storage.TryGetValue(out DmaBufImage image));
@@ -259,6 +261,7 @@ public sealed class VulkanProcessorTests
         );
         Keeper keeper = new();
         Process(processor, first, keeper);
+        // ! The test fails here when there is none.
         using VideoFrameLease kept = keeper.Kept!;
         byte[][] before = Download(kept, PixelFormat.Nv12, Width);
 
@@ -386,6 +389,7 @@ public sealed class VulkanProcessorTests
             ),
             "NV12 to BGRA does not scale"
         );
+        // ! The test fails here when there is none.
         Assert.AreEqual(
             new VideoSize(32, 16),
             _factory
@@ -458,6 +462,7 @@ public sealed class VulkanProcessorTests
         info = processor.Info;
         Keeper keeper = new();
         processor.Process(in input, keeper);
+        // ! The test fails here when there is none.
         return keeper.Kept!;
     }
 

@@ -19,7 +19,7 @@ public sealed class SsrcCollisionTests
         ["nack", "nack pli"]
     );
 
-    public TestContext TestContext { get; set; } = null!;
+    public TestContext TestContext { get; set; }
 
     // Section 6.2: the source's earlier SSRCs, after its current one.
     [TestMethod]
@@ -47,7 +47,7 @@ public sealed class SsrcCollisionTests
         string text = SdpWriter.Write(description);
 
         Assert.Contains("a=ssrc:7 previous-ssrc:5 6", text);
-        Assert.IsTrue(SdpReader.TryParse(text, out SdpDescription read));
+        Assert.IsTrue(SdpReader.TryParse(text, out SdpDescription? read));
         Assert.AreEqual(7u, read.Media[0].Ssrc);
         Assert.AreSequenceEqual(new uint[] { 5, 6 }, [.. read.Media[0].PreviousSsrcs]);
     }

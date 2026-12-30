@@ -80,6 +80,7 @@ public sealed class D3D11BridgeTests
         }
 
         Assert.AreEqual(3, copy.Copied);
+        // ! The test fails here when there is none.
         FF.ReadOnlyImagePlane luma = copy.Last!.GetPlane(0);
         FF.ReadOnlyImagePlane chroma = copy.Last.GetPlane(1);
         for (int row = 0; row < Height; row++)

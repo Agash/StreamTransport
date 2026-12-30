@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Net;
 using System.Text;
 using Agash.StreamTransport.Adaptation;
@@ -25,7 +26,7 @@ public sealed class RtcpReportTests
         ["nack", "nack pli"]
     );
 
-    public TestContext TestContext { get; set; } = null!;
+    public TestContext TestContext { get; set; }
 
     // RFC 3550 appendix A.1 and A.3: the wrap counts a cycle, the gap counts as lost, and the fraction is
     // the interval's.
@@ -41,6 +42,7 @@ public sealed class RtcpReportTests
             time++;
         }
 
+        // ! The test fails here when there is none.
         RtcpReportBlock block = statistics.Report(0x1234, time * 1000)!.Value;
 
         Assert.AreEqual(0x10005u, block.ExtendedHighestSequence);
@@ -53,6 +55,7 @@ public sealed class RtcpReportTests
         );
 
         // The next interval starts from here: nothing new, nothing lost.
+        // ! The test fails here when there is none.
         Assert.AreEqual((byte)0, statistics.Report(0x1234, time * 1000)!.Value.FractionLost);
     }
 
@@ -67,6 +70,7 @@ public sealed class RtcpReportTests
             statistics.OnPacket((ushort)i, (uint)(i * 1800), arrival);
         }
 
+        // ! The test fails here when there is none.
         uint jitter = statistics.Report(1, 1_000_000)!.Value.InterarrivalJitter;
         Assert.IsGreaterThan(200u, jitter, "5 ms of alternating delay is 450 ticks at 90 kHz");
     }
@@ -80,6 +84,7 @@ public sealed class RtcpReportTests
         const ulong Ntp = 0x0123_4567_89AB_CDEF;
         statistics.OnSenderReport(Ntp, 1_000_000);
 
+        // ! The test fails here when there is none.
         RtcpReportBlock block = statistics.Report(1, 1_500_000)!.Value;
 
         Assert.AreEqual(0x4567_89ABu, block.LastSenderReport);
@@ -114,7 +119,7 @@ public sealed class RtcpReportTests
     {
         string text = SdpWriter.Write(Offer());
         Assert.Contains("a=rtcp-rsize", text);
-        Assert.IsTrue(SdpReader.TryParse(text, out SdpDescription read));
+        Assert.IsTrue(SdpReader.TryParse(text, out SdpDescription? read));
         Assert.IsTrue(read.Media[0].RtcpReducedSize);
         Assert.IsTrue(SdpReader.TryParse(text.Replace("a=rtcp-rsize\r\n", ""), out read));
         Assert.IsFalse(read.Media[0].RtcpReducedSize);
@@ -126,7 +131,7 @@ public sealed class RtcpReportTests
     {
         string text = SdpWriter.Write(Offer());
         Assert.Contains("a=rtcp-fb:* ack ccfb", text);
-        Assert.IsTrue(SdpReader.TryParse(text, out SdpDescription read));
+        Assert.IsTrue(SdpReader.TryParse(text, out SdpDescription? read));
         Assert.IsTrue(read.Media[0].CongestionControlFeedback);
 
         string perCodec = text.Replace("a=rtcp-fb:* ack ccfb", "a=rtcp-fb:96 ack ccfb");
@@ -144,7 +149,7 @@ public sealed class RtcpReportTests
     public void WildcardFeedback_AppliesToEveryCodec()
     {
         string text = SdpWriter.Write(Offer()) + "a=rtcp-fb:* goog-remb\r\n";
-        Assert.IsTrue(SdpReader.TryParse(text, out SdpDescription read));
+        Assert.IsTrue(SdpReader.TryParse(text, out SdpDescription? read));
         Assert.Contains("goog-remb", read.Media[0].Codecs[0].RtcpFeedback);
     }
 
@@ -176,7 +181,7 @@ public sealed class RtcpReportTests
             text = text.Replace("a=rtcp-rsize\r\n", "").Replace("a=rtcp-fb:* ack ccfb\r\n", "");
         }
 
-        Assert.IsTrue(SdpReader.TryParse(text, out SdpDescription offer));
+        Assert.IsTrue(SdpReader.TryParse(text, out SdpDescription? offer));
         answerer.SetRemoteDescription(offer, SdpType.Offer);
         SdpMediaDescription answered = answerer.CreateAnswer().Media[0];
 
@@ -287,8 +292,22 @@ public sealed class RtcpReportTests
         int uncapped = await CountSenderReportsAsync(TimeSpan.Zero, generous);
         int capped = await CountSenderReportsAsync(TimeSpan.FromSeconds(1), generous);
 
-        Assert.IsGreaterThan(20, uncapped, $"{uncapped} reports in 2 s without T_rr_interval");
-        Assert.IsLessThanOrEqualTo(5, capped, $"{capped} reports in 2 s with a 1 s T_rr_interval");
+        Assert.IsGreaterThan(
+            20,
+            uncapped,
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"{uncapped} reports in 2 s without T_rr_interval"
+            )
+        );
+        Assert.IsLessThanOrEqualTo(
+            5,
+            capped,
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"{capped} reports in 2 s with a 1 s T_rr_interval"
+            )
+        );
     }
 
     private static SdpDescription Offer() =>
@@ -398,12 +417,11 @@ public sealed class RtcpReportTests
             SdpDescription offer = sender.CreateOffer();
             if (!reducedSize)
             {
-                Assert.IsTrue(
-                    SdpReader.TryParse(
-                        SdpWriter.Write(offer).Replace("a=rtcp-rsize\r\n", ""),
-                        out offer
-                    )
-                );
+                string full = SdpWriter
+                    .Write(offer)
+                    .Replace("a=rtcp-rsize\r\n", "", StringComparison.Ordinal);
+                Assert.IsTrue(SdpReader.TryParse(full, out SdpDescription? read));
+                offer = read;
             }
 
             receiver.SetRemoteDescription(offer, SdpType.Offer);

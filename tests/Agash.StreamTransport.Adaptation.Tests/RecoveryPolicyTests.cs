@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Agash.StreamTransport.Adaptation.Tests;
 
 // The hybrid retransmission/FEC plan: libwebrtc's mode switches, and a group sized from the loss.
@@ -66,7 +68,10 @@ public sealed class RecoveryPolicyTests
                 Assert.IsLessThanOrEqualTo(
                     0.01,
                     RecoveryPolicy.Unrecoverable(loss, plan.FecGroupSize + 1),
-                    $"loss {loss}: group {plan.FecGroupSize}"
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"loss {loss}: group {plan.FecGroupSize}"
+                    )
                 );
             }
 

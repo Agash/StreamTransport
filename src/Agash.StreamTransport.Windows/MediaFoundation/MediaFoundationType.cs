@@ -74,13 +74,30 @@ internal readonly ref struct MediaFoundationType(ComPtr<IMFMediaType> type)
         );
     }
 
-    private static PixelFormat? FormatOf(Guid subtype) =>
-        subtype == NativeMethods.MFVideoFormat_NV12 ? PixelFormat.Nv12
-        : subtype == NativeMethods.MFVideoFormat_YUY2 ? PixelFormat.Yuy2
-        : subtype == NativeMethods.MFVideoFormat_UYVY ? PixelFormat.Uyvy
-        : subtype == NativeMethods.MFVideoFormat_I420 ? PixelFormat.I420
-        : subtype == NativeMethods.MFVideoFormat_ARGB32 ? PixelFormat.Bgra
-        : null;
+    private static PixelFormat? FormatOf(Guid subtype)
+    {
+        if (subtype == NativeMethods.MFVideoFormat_NV12)
+        {
+            return PixelFormat.Nv12;
+        }
+
+        if (subtype == NativeMethods.MFVideoFormat_YUY2)
+        {
+            return PixelFormat.Yuy2;
+        }
+
+        if (subtype == NativeMethods.MFVideoFormat_UYVY)
+        {
+            return PixelFormat.Uyvy;
+        }
+
+        if (subtype == NativeMethods.MFVideoFormat_I420)
+        {
+            return PixelFormat.I420;
+        }
+
+        return subtype == NativeMethods.MFVideoFormat_ARGB32 ? PixelFormat.Bgra : null;
+    }
 
     // A number a media type may leave out.
     private uint? Number(in Guid key)

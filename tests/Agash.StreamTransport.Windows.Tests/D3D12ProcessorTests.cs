@@ -331,6 +331,7 @@ public sealed class D3D12ProcessorTests
             ),
             "NV12 to RGB does not scale"
         );
+        // ! The test fails here when there is none.
         Assert.AreEqual(
             new VideoSize(32, 16),
             _factory
@@ -364,6 +365,7 @@ public sealed class D3D12ProcessorTests
             keeper
         );
 
+        // ! The test fails here when there is none.
         Kept output = keeper.Kept!;
         Assert.AreEqual(VideoStorageKind.D3D12, output.Lease.Frame.Storage.Kind);
         Assert.AreEqual(gpu.Adapter, output.Image.Adapter);
@@ -408,6 +410,7 @@ public sealed class D3D12ProcessorTests
                 ),
                 keeper
             );
+            // ! The test fails here when there is none.
             Kept output = keeper.Kept!;
             Assert.AreEqual(new VideoSize(Width, Height * 2), chain.Info.Output.Size);
             byte[] packed = gpu.Download(output.Image, 2)[0];
@@ -464,6 +467,7 @@ public sealed class D3D12ProcessorTests
                 keeper
             );
 
+            // ! The test fails here when there is none.
             Kept output = keeper.Kept!;
             byte[] bgra = gpu.Download(output.Image, 1)[0];
             for (int x = 0; x < Width; x++)
@@ -603,6 +607,7 @@ public sealed class D3D12ProcessorTests
             ),
             keeper
         );
+        // ! The test fails here when there is none.
         return keeper.Kept!;
     }
 
@@ -707,6 +712,7 @@ public sealed class D3D12ProcessorTests
         Keeper keeper = new();
         processor.Process(input.Lease.Frame, keeper);
         _ = gpu;
+        // ! The test fails here when there is none.
         return keeper.Kept!;
     }
 
@@ -733,6 +739,7 @@ public sealed class D3D12ProcessorTests
             ),
             keeper
         );
+        // ! The test fails here when there is none.
         Assert.AreEqual(
             new MediaTime(42),
             keeper.Kept!.Lease.Frame.Timestamp.Time,
@@ -765,6 +772,7 @@ public sealed class D3D12ProcessorTests
             ),
             keeper
         );
+        // ! The test fails here when there is none.
         return keeper.Kept!;
     }
 

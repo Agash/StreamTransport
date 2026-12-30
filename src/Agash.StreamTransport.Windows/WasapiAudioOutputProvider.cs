@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Diagnostics.CodeAnalysis;
 using Agash.StreamTransport.Media;
 using Agash.StreamTransport.Windows.Wasapi;
 using Microsoft.Extensions.Logging;
@@ -35,6 +36,11 @@ public sealed class WasapiAudioOutputProvider(ILoggerFactory? loggerFactory = nu
 
     /// <inheritdoc/>
     /// <remarks>The name is a device ID from <see cref="GetOutputsAsync"/>; null plays on the default device.</remarks>
+    [SuppressMessage(
+        "Reliability",
+        "CA2000",
+        Justification = "Goes to the caller, which disposes it."
+    )]
     public ValueTask<IAudioOutput> CreateAsync(string? name, CancellationToken cancellationToken) =>
         ValueTask.FromResult<IAudioOutput>(
             new AudioOutput(

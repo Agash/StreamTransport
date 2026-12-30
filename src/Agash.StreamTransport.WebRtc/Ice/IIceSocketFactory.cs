@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Net;
 
 namespace Agash.StreamTransport.WebRtc.Ice;
@@ -12,5 +13,5 @@ public interface IIceSocketFactory
     IEnumerable<IPAddress> GetLocalAddresses(bool includeLoopback);
 
     /// <summary>Bind a datagram socket to <paramref name="address"/> (ephemeral port). False if not bindable.</summary>
-    bool TryBind(IPAddress address, out IIceSocket socket);
+    bool TryBind(IPAddress address, [NotNullWhen(true)] out IIceSocket? socket);
 }

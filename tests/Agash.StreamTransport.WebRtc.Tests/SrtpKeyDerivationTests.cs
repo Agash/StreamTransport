@@ -70,8 +70,8 @@ public sealed class SrtpKeyDerivationTests
             ServerMasterSalt: Random(12)
         );
 
-        var client = new SrtpSession(keying, isDtlsClient: true);
-        var server = new SrtpSession(keying, isDtlsClient: false);
+        using var client = new SrtpSession(keying, isDtlsClient: true);
+        using var server = new SrtpSession(keying, isDtlsClient: false);
 
         // client -> server
         AssertRoundTrip(client, server, ssrc: 0x11223344, seq: 1000);
@@ -90,8 +90,8 @@ public sealed class SrtpKeyDerivationTests
             ServerMasterSalt: Random(12)
         );
 
-        var client = new SrtpSession(keying, isDtlsClient: true);
-        var server = new SrtpSession(keying, isDtlsClient: false);
+        using var client = new SrtpSession(keying, isDtlsClient: true);
+        using var server = new SrtpSession(keying, isDtlsClient: false);
         AssertRoundTrip(client, server, ssrc: 0xABCDEF01, seq: 7);
     }
 
@@ -105,8 +105,8 @@ public sealed class SrtpKeyDerivationTests
             ServerMasterKey: Random(16),
             ServerMasterSalt: Random(12)
         );
-        var client = new SrtpSession(keying, isDtlsClient: true);
-        var server = new SrtpSession(keying, isDtlsClient: false);
+        using var client = new SrtpSession(keying, isDtlsClient: true);
+        using var server = new SrtpSession(keying, isDtlsClient: false);
 
         // Send across a sequence-number wrap (65530 -> 4): the ROC must advance in lock-step on both sides.
         foreach (ushort seq in new ushort[] { 65530, 65533, 2, 4 })

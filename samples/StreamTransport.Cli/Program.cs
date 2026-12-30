@@ -27,7 +27,7 @@ if (args is ["bench", .. string[] benchArgs])
     }
 
     ServiceCollection benchServices = new();
-    benchServices.AddSingleton<ILoggerFactory>(
+    benchServices.AddSingleton<ILoggerFactory>(_ =>
         LoggerFactory.Create(builder =>
             builder.AddSimpleConsole().SetMinimumLevel(LogLevel.Warning)
         )
@@ -155,6 +155,7 @@ static async Task<int> RunAsync(CommandLine command)
     if (command.FeedOutput is { } target)
     {
         int colon = target.IndexOf(':', StringComparison.Ordinal);
+        // ! This command is parsed only with a video input.
         using IVideoInput input = await devices.OpenVideoInputAsync(
             command.Video!,
             command.Capture,

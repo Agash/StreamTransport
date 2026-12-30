@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Diagnostics.CodeAnalysis;
 using Agash.StreamTransport.Media;
 using Agash.StreamTransport.Windows.Direct3D12;
 using Agash.StreamTransport.Windows.Native;
@@ -27,13 +28,31 @@ internal sealed partial class MediaFoundationVideoInput : IVideoInput, IVideoFra
     private readonly VideoConsumers _consumers;
     private readonly VideoInputMode _mode;
     private readonly uint _nativeType;
+
+    [SuppressMessage(
+        "Usage",
+        "CA2213",
+        Justification = "The consumers dispose it once the reader has stopped."
+    )]
     private readonly MediaFoundationCallback _callback;
     private readonly MediaFoundationSamples _samples = new();
+
+    [SuppressMessage(
+        "Usage",
+        "CA2213",
+        Justification = "A reader that did not answer its flush in time may still signal it."
+    )]
     private readonly ManualResetEventSlim _flushed = new();
 
     // The reader, and the lock its answers run under: one sample is asked for at a time, so they never overlap,
     // and stopping takes the lock to know no answer is running.
     private readonly Lock _answers = new();
+
+    [SuppressMessage(
+        "Usage",
+        "CA2213",
+        Justification = "Stopping disposes it, which happens when the last consumer goes and when the input is disposed."
+    )]
     private MediaFoundationReader? _reader;
     private bool _stopping;
     private bool _firstFrameLogged;

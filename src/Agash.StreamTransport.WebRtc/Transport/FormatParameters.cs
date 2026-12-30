@@ -27,8 +27,9 @@ internal static class FormatParameters
     /// <summary>The ways of carrying alpha an <c>a=fmtp</c> value lists, in its order.</summary>
     /// <param name="value">The value, or null.</param>
     /// <returns>The layouts; empty when it lists none.</returns>
-    public static ImmutableArray<AlphaLayout> AlphaLayouts(string? value) =>
-        Parse(value).TryGetValue(AlphaName, out string? list)
+    public static ImmutableArray<AlphaLayout> AlphaLayouts(string? value)
+    {
+        return Parse(value).TryGetValue(AlphaName, out string? list)
             ?
             [
                 .. list.Split(
@@ -47,6 +48,7 @@ internal static class FormatParameters
                     .Where(static layout => layout != AlphaLayout.None),
             ]
             : [];
+    }
 
     /// <summary>The value of <see cref="AlphaName"/> for a list of ways.</summary>
     /// <param name="layouts">The ways, most preferred first.</param>

@@ -53,10 +53,16 @@ public sealed class VulkanVideoProcessorFactory : IVideoProcessorFactory
 
         // The work runs on the input's GPU; the result stays there as a DMA-BUF, or is read back for a
         // consumer in memory (a software encoder fed by a GPU source).
-        VideoStorageKind? result =
-            output.Storages.Contains(VideoStorageKind.DmaBuf) ? VideoStorageKind.DmaBuf
-            : output.Storages.Contains(VideoStorageKind.Cpu) ? VideoStorageKind.Cpu
-            : null;
+        VideoStorageKind? result;
+        if (output.Storages.Contains(VideoStorageKind.DmaBuf))
+        {
+            result = VideoStorageKind.DmaBuf;
+        }
+        else
+        {
+            result = output.Storages.Contains(VideoStorageKind.Cpu) ? VideoStorageKind.Cpu : null;
+        }
+
         if (
             input.Storage != VideoStorageKind.DmaBuf
             || result is not { } storage

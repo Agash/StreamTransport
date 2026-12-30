@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Globalization;
 using System.Net;
 using System.Text;
 using Agash.StreamTransport.Stun;
@@ -36,6 +37,7 @@ public sealed class IceNominationTests
         );
         Assert.IsTrue(board.RunUntil(() => a.Connected && b.Connected, TimeSpan.FromSeconds(10)));
         board.Run(TimeSpan.FromSeconds(3));
+        // ! The test fails here when there is none.
         IPEndPoint selected = a.Endpoints[a.Machine.Selected!.Value.Local];
         HashSet<IPEndPoint> nominatingSources = [];
         board.Hold(
@@ -55,6 +57,7 @@ public sealed class IceNominationTests
 
         Assert.IsFalse(a.Machine.CanMovePath);
         Assert.AreEqual(IceConnectionState.Disconnected, a.Machine.State);
+        // ! The test fails here when there is none.
         Assert.AreEqual(
             selected,
             a.Endpoints[a.Machine.Selected!.Value.Local],
@@ -70,6 +73,7 @@ public sealed class IceNominationTests
         (IceSwitchboard.Peer a, IceSwitchboard.Peer b) = board.Pair(_twoA, _twoB);
         Assert.IsTrue(board.RunUntil(() => a.Connected && b.Connected, TimeSpan.FromSeconds(10)));
         _ = board.Stream(TimeSpan.FromSeconds(3));
+        // ! The test fails here when there is none.
         IPEndPoint first = a.Endpoints[a.Machine.Selected!.Value.Local];
         Dictionary<IPEndPoint, uint> highest = [];
         board.Hold(
@@ -88,11 +92,13 @@ public sealed class IceNominationTests
         board.Cut(first.Address);
         _ = board.Stream(TimeSpan.FromSeconds(8));
 
+        // ! The test fails here when there is none.
         IPEndPoint second = a.Endpoints[a.Machine.Selected!.Value.Local];
         Assert.AreNotEqual(first, second);
         Assert.IsTrue(a.Machine.CanMovePath);
         Assert.IsGreaterThan(highest[first], highest[second]);
         Assert.AreEqual(IceConnectionState.Connected, a.Machine.State);
+        // ! The test fails here when there is none.
         Assert.AreEqual(
             second.Address,
             b.Machine.Selected!.Value.Remote.Address,
@@ -112,6 +118,7 @@ public sealed class IceNominationTests
         peer.Nominate(y, 3);
         peer.Nominate(x, 2);
 
+        // ! The test fails here when there is none.
         Assert.AreEqual(y, peer.Machine.Selected!.Value.Remote);
     }
 
@@ -151,6 +158,7 @@ public sealed class IceNominationTests
         );
         Assert.IsTrue(board.RunUntil(() => a.Connected && b.Connected, TimeSpan.FromSeconds(10)));
         board.Run(TimeSpan.FromSeconds(10));
+        // ! The test fails here when there is none.
         IPEndPoint source = a.Endpoints[a.Machine.Selected!.Value.Local];
         List<TimeSpan> sent = [];
         board.Hold(
@@ -245,7 +253,10 @@ public sealed class IceNominationTests
             {
                 Assert.IsTrue(
                     IceCandidate.TryParse(
-                        $"candidate:{remote.GetHashCode() & 0xFFFF} 1 udp 2130706431 {remote.Address} {remote.Port} typ host",
+                        string.Create(
+                            CultureInfo.InvariantCulture,
+                            $"candidate:{remote.GetHashCode() & 0xFFFF} 1 udp 2130706431 {remote.Address} {remote.Port} typ host"
+                        ),
                         out IceCandidate candidate
                     )
                 );

@@ -33,10 +33,18 @@ public sealed partial class FFmpegVideoInputProvider(
     public int Rank => 10;
 
     // The platform's capture format.
-    internal static string DeviceFormat =>
-        OperatingSystem.IsWindows() ? "dshow"
-        : OperatingSystem.IsMacOS() ? "avfoundation"
-        : "v4l2";
+    internal static string DeviceFormat
+    {
+        get
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                return "dshow";
+            }
+
+            return OperatingSystem.IsMacOS() ? "avfoundation" : "v4l2";
+        }
+    }
 
     /// <inheritdoc/>
     public ValueTask<ImmutableArray<VideoInputInfo>> GetInputsAsync(
@@ -74,7 +82,7 @@ public sealed partial class FFmpegVideoInputProvider(
     {
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(request);
-        Dictionary<string, string> options = new(StringComparer.Ordinal);
+        Dictionary<string, string> options = [with(StringComparer.Ordinal)];
         if (request.Size is { } size)
         {
             options["video_size"] = string.Create(

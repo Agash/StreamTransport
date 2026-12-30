@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Diagnostics.Metrics;
 using System.Net;
 using System.Net.Sockets;
@@ -44,6 +45,11 @@ public sealed partial class StunBindingServer : IAsyncDisposable
     /// <param name="meterFactory">
     /// Where the metrics' meter comes from (<see cref="MeterName"/>); a meter of the server's own when null.
     /// </param>
+    [SuppressMessage(
+        "Reliability",
+        "CA2000",
+        Justification = "A meter of the factory is the factory's to dispose; the server disposes its own."
+    )]
     public StunBindingServer(
         IPEndPoint listenEndPoint,
         ILogger<StunBindingServer>? logger = null,
@@ -75,6 +81,7 @@ public sealed partial class StunBindingServer : IAsyncDisposable
         }
 
         _socket = socket;
+        // ! A bound socket has a local end point.
         ListenEndPoint = (IPEndPoint)socket.LocalEndPoint!;
     }
 

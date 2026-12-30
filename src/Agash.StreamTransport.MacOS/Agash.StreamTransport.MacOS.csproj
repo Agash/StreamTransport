@@ -20,12 +20,24 @@
   <ItemGroup Condition="'$(BuildMacOS)' == 'true'">
     <ProjectReference Include="../Agash.StreamTransport.Media/Agash.StreamTransport.Media.csproj" />
     <ProjectReference Include="$(SyphonNetProject)" Condition="'$(UseLocalSyphonNet)' == 'true'" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(BuildMacOS)' == 'true'">
     <PackageReference Include="Syphon.NET" Condition="'$(UseLocalSyphonNet)' != 'true'" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(BuildMacOS)' == 'true'">
     <Compile Include="../Shared/FloatRing.cs" Link="Audio/FloatRing.cs" />
     <Compile Include="../Shared/RgbToYuvParameters.cs" Link="Metal/RgbToYuvParameters.cs" />
     <Compile Include="../Shared/YuvToRgbParameters.cs" Link="Metal/YuvToRgbParameters.cs" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(BuildMacOS)' == 'true'">
     <!-- Metal compiles the kernels for the device they run on when the processor is made. -->
     <EmbeddedResource Include="Metal/VideoKernels.metal" LogicalName="VideoKernels.metal" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(BuildMacOS)' == 'true'">
     <InternalsVisibleTo Include="Agash.StreamTransport.MacOS.Tests" />
   </ItemGroup>
 </Project>

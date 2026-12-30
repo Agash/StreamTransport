@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Agash.StreamTransport.Media;
 
 namespace Agash.StreamTransport.Linux.Vulkan;
@@ -30,6 +31,11 @@ internal sealed class VulkanUploads(VulkanEngine engine) : IDisposable
     /// <summary>Copies a frame's visible picture into a buffer the GPU reads.</summary>
     /// <param name="frame">A BGRA or RGBA frame in memory.</param>
     /// <returns>The picture, to record into one batch.</returns>
+    [SuppressMessage(
+        "Reliability",
+        "CA2000",
+        Justification = "The staged picture carries the buffer to the batch that reads it, or to Discard."
+    )]
     public Staged Stage(in VideoFrame frame)
     {
         VideoRect visible = frame.Format.VisibleRect;

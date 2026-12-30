@@ -109,5 +109,6 @@ internal sealed class D3D11Input : EncoderInput
     {
         _pool.Dispose();
         _device.Dispose();
+        base.Dispose();
     }
 }

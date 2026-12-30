@@ -70,6 +70,7 @@ public sealed class V4l2InputTests
             await consumer.Done.Task;
         }
 
+        // ! The test fails here when there is none.
         Assert.AreEqual(format, input.Mode!.Value.PixelFormat);
         Assert.AreEqual(new VideoSize(1280, 720), input.Mode.Value.Size);
         Assert.IsTrue(consumer.Frames.All(f => f.Format.PixelFormat == format));

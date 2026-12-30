@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Reflection;
 using Agash.StreamTransport.Media;
 using FFmpeg.Interop;
@@ -57,7 +58,10 @@ public sealed class LoggingTests
             .. ids.GroupBy(static i => i.Id)
                 .Where(static g => g.Count() > 1)
                 .Select(static g =>
-                    $"{g.Key}: {string.Join(", ", g.Select(static i => i.Method))}"
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"{g.Key}: {string.Join(", ", g.Select(static i => i.Method))}"
+                    )
                 ),
         ];
         Assert.IsEmpty(duplicates, string.Join("; ", duplicates));
@@ -66,7 +70,7 @@ public sealed class LoggingTests
     [TestMethod]
     public void AddFFmpegCodecs_RoutesFFmpegsLogUntilTheContainerIsDisposed()
     {
-        CapturingLoggerFactory logs = new();
+        using CapturingLoggerFactory logs = new();
         ServiceCollection services = new();
         services.AddSingleton<ILoggerFactory>(logs);
         services.AddFFmpegCodecs();

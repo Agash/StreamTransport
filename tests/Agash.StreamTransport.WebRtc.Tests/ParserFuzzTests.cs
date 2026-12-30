@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
@@ -168,7 +167,7 @@ public sealed class ParserFuzzTests
             static input =>
             {
                 string text = Encoding.UTF8.GetString(input);
-                if (SdpReader.TryParse(text, out SdpDescription description))
+                if (SdpReader.TryParse(text, out SdpDescription? description))
                 {
                     _ = SdpWriter.Write(description);
                 }

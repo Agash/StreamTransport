@@ -569,10 +569,14 @@ public sealed partial class ScreamCongestionController : ICongestionController
         if (isLoss || isCe || isVirtualCe)
         {
             _lastReaction = t;
+            string cause = (isLoss, isCe) switch
+            {
+                (true, _) => "loss",
+                (_, true) => "ce",
+                _ => "queue delay",
+            };
             LogReaction(
-                isLoss ? "loss"
-                    : isCe ? "ce"
-                    : "queue delay",
+                cause,
                 (long)ReferenceWindow,
                 _qdelayAvg * 1000,
                 _lossRate,

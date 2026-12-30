@@ -1,3 +1,4 @@
+using System.Globalization;
 using Agash.StreamTransport.Media;
 
 namespace Agash.StreamTransport.Codecs.FFmpeg.Tests;
@@ -28,6 +29,7 @@ public sealed class AlphaPackingTests
 
         processor.Process(Bgra(pixels), kept);
 
+        // ! The test fails here when there is none.
         using VideoFrameLease lease = kept.Lease!;
         Assert.AreEqual(new VideoFormat(packed, Width * 2, Height), lease.Frame.Format);
         Assert.IsTrue(lease.Frame.Storage.TryGetValue(out CpuImage image));
@@ -73,6 +75,7 @@ public sealed class AlphaPackingTests
 
         processor.Process(Bgra(pixels), kept);
 
+        // ! The test fails here when there is none.
         using VideoFrameLease lease = kept.Lease!;
         Assert.IsTrue(lease.Frame.Storage.TryGetValue(out CpuImage image));
         ReadOnlySpan<byte> luma = lease.Frame.GetPlane(0);
@@ -105,6 +108,7 @@ public sealed class AlphaPackingTests
         Assert.AreEqual(packedSize, pack.Info.Output.Size);
         Kept packed = new();
         pack.Process(Bgra(pixels), packed);
+        // ! The test fails here when there is none.
         using VideoFrameLease packedLease = packed.Lease!;
 
         using IVideoProcessor unpack = _factory.Create(
@@ -114,6 +118,7 @@ public sealed class AlphaPackingTests
         Kept back = new();
         unpack.Process(packedLease.Frame, back);
 
+        // ! The test fails here when there is none.
         using VideoFrameLease lease = back.Lease!;
         Assert.AreEqual(new VideoFormat(unpacked, Width, Height), lease.Frame.Format);
         Assert.IsTrue(lease.Frame.Storage.TryGetValue(out CpuImage image));
@@ -185,6 +190,7 @@ public sealed class AlphaPackingTests
             kept
         );
 
+        // ! The test fails here when there is none.
         using VideoFrameLease lease = kept.Lease!;
         Assert.AreEqual(new VideoFormat(PixelFormat.Nv12, Width * 2, Height), lease.Frame.Format);
         Assert.IsTrue(lease.Frame.Storage.TryGetValue(out CpuImage image));
@@ -193,7 +199,11 @@ public sealed class AlphaPackingTests
         {
             ReadOnlySpan<byte> line = luma.Slice(row * image.Planes[0].Stride, Width * 2);
             Assert.AreEqual(nv12[row * Width], line[0], 1, "the colour stays on the left");
-            Assert.IsLessThan(0, line[Width..].IndexOfAnyExcept((byte)235), $"row {row} is opaque");
+            Assert.IsLessThan(
+                0,
+                line[Width..].IndexOfAnyExcept((byte)235),
+                string.Create(CultureInfo.InvariantCulture, $"row {row} is opaque")
+            );
         }
 
         Assert.AreEqual(128, lease.Frame.GetPlane(1)[Width]);

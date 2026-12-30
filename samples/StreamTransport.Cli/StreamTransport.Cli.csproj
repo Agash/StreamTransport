@@ -37,8 +37,17 @@
       Include="../../src/Agash.StreamTransport.AspNetCore/Agash.StreamTransport.AspNetCore.csproj"
       Condition="'$(BuildMacOS)' != 'true'"
     />
+  </ItemGroup>
+
+  <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" Condition="'$(BuildMacOS)' != 'true'" />
+  </ItemGroup>
+
+  <ItemGroup Label="No web server on macOS">
     <Compile Remove="Serve.cs" Condition="'$(BuildMacOS)' == 'true'" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference
       Include="Microsoft.Extensions.DependencyInjection"
       Condition="'$(BuildMacOS)' == 'true'"

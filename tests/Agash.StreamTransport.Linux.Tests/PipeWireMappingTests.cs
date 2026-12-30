@@ -48,6 +48,7 @@ public sealed class PipeWireMappingTests
         ];
         foreach (PixelFormat format in formats)
         {
+            // ! The test fails here when there is none.
             Assert.AreEqual(
                 format,
                 PipeWireMapping.ToMedia(PipeWireMapping.ToPipeWire(format)!.Value)

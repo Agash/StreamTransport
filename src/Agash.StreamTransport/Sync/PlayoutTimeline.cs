@@ -115,10 +115,15 @@ internal sealed class PlayoutTimeline
         return new MediaTime(release);
     }
 
-    private long Offset() =>
-        _streams[0].Seen && _streams[1].Seen ? Math.Min(_streams[0].Base, _streams[1].Base)
-        : _streams[0].Seen ? _streams[0].Base
-        : _streams[1].Base;
+    private long Offset()
+    {
+        if (_streams[0].Seen && _streams[1].Seen)
+        {
+            return Math.Min(_streams[0].Base, _streams[1].Base);
+        }
+
+        return _streams[0].Seen ? _streams[0].Base : _streams[1].Base;
+    }
 
     // A stream in its startup sets no target yet: its first frames are late while its encoder opens, and
     // its base is not settled until faster frames arrive.

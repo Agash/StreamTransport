@@ -245,6 +245,7 @@ internal sealed partial class FFmpegVideoDecoder : IVideoDecoder, IVideoFrameRet
                     when OperatingSystem.IsWindowsVersionAtLeast(10, 0, 10240)
                         && decoded.TryGetD3D12Texture(out FF.D3D12Texture d3d12):
                     _current = decoded;
+                    // ! A decoder that hands over textures was opened on a GPU.
                     consumer.OnFrame(
                         new VideoFrame(
                             // SAFETY: the decoded frame holds the texture and its fence while it is handed over.
@@ -267,6 +268,7 @@ internal sealed partial class FFmpegVideoDecoder : IVideoDecoder, IVideoFrameRet
                     when OperatingSystem.IsWindowsVersionAtLeast(6, 1)
                         && decoded.TryGetD3D11Texture(out FF.D3D11Texture d3d11):
                     _current = decoded;
+                    // ! A decoder that hands over textures was opened on a GPU.
                     consumer.OnFrame(
                         new VideoFrame(
                             // SAFETY: the decoded frame holds the texture while it is handed over.
@@ -361,6 +363,7 @@ internal sealed partial class FFmpegVideoDecoder : IVideoDecoder, IVideoFrameRet
 
             try
             {
+                // ! An entry is queued with its frame.
                 DeliverDmaBuf(pending.Frame!, pending.Timestamp, pending.Color, pending.Consumer);
             }
             catch (Exception exception) when (exception is not OutOfMemoryException)
@@ -373,6 +376,7 @@ internal sealed partial class FFmpegVideoDecoder : IVideoDecoder, IVideoFrameRet
             {
                 _current = null;
                 _mapped.Reset();
+                // ! An entry is queued with its frame.
                 pending.Frame!.Reset();
                 lock (_deliveryGate)
                 {

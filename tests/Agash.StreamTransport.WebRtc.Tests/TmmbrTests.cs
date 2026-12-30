@@ -21,7 +21,7 @@ public sealed class TmmbrTests
         ["nack", "nack pli", "ccm fir", "ccm tmmbr"]
     );
 
-    public TestContext TestContext { get; set; } = null!;
+    public TestContext TestContext { get; set; }
 
     // Section 4.2.1.1: RTPFB FMT 3, media source 0, then SSRC, exponent (6), mantissa (17), overhead (9).
     [TestMethod]

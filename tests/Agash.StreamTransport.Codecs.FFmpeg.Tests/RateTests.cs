@@ -1,3 +1,4 @@
+using System.Globalization;
 using Agash.StreamTransport.Media;
 
 namespace Agash.StreamTransport.Codecs.FFmpeg.Tests;
@@ -89,12 +90,20 @@ public sealed class RateTests(TestContext context)
             .Units.Where(u => u.Timestamp.Origin >= settled.Origin)
             .Sum(static u => (long)u.Data.Length);
         double used = bytes * 8 / allowed;
-        context.WriteLine($"{info.ImplementationName} {movement}: {used:0.00} of the target");
+        context.WriteLine(
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"{info.ImplementationName} {movement}: {used:0.00} of the target"
+            )
+        );
         if (used >= 1.25 && info.RateChange != RateChange.InPlace)
         {
             // What it sends too much can only be corrected by a rate it takes while running.
             Assert.Inconclusive(
-                $"{info.ImplementationName} sends {used:0.00} times its rate and takes a new one only when opened."
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"{info.ImplementationName} sends {used:0.00} times its rate and takes a new one only when opened."
+                )
             );
         }
 

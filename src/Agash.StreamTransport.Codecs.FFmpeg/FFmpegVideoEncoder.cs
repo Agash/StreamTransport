@@ -1,4 +1,6 @@
 using System.Collections.Immutable;
+using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Runtime.Versioning;
 using Agash.StreamTransport.Media;
 using Microsoft.Extensions.Logging;
@@ -65,6 +67,12 @@ internal sealed partial class FFmpegVideoEncoder(
     // with a time constant of OutputWindow, which a steady rate settles to.
     private double _outputBits;
     private long _outputAt = long.MinValue;
+
+    [SuppressMessage(
+        "Usage",
+        "CA2213",
+        Justification = "Close disposes it, which Dispose, Flush and every reopening call."
+    )]
     private Session? _session;
 
     // Why the encoder reopens on the next frame (rate, frame_rate); null when it does not.
@@ -121,7 +129,10 @@ internal sealed partial class FFmpegVideoEncoder(
             if (visible != _configuration.Size)
             {
                 throw new ArgumentException(
-                    $"The frame is {visible.Width}x{visible.Height}; the encoder was configured for {_configuration.Size.Width}x{_configuration.Size.Height}.",
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"The frame is {visible.Width}x{visible.Height}; the encoder was configured for {_configuration.Size.Width}x{_configuration.Size.Height}."
+                    ),
                     nameof(frame)
                 );
             }
@@ -387,11 +398,21 @@ internal sealed partial class FFmpegVideoEncoder(
     private static long ToPts(MediaTime time) =>
         (long)((Int128)time.Nanoseconds * _timeBase.Denominator / 1_000_000_000);
 
-    private static FF.Rational FrameRate(double framesPerSecond) =>
-        framesPerSecond <= 0 ? new FF.Rational(30, 1)
-        : Math.Abs(framesPerSecond - Math.Round(framesPerSecond, MidpointRounding.ToEven)) < 1e-6
+    private static FF.Rational FrameRate(double framesPerSecond)
+    {
+        if (framesPerSecond <= 0)
+        {
+            return new FF.Rational(30, 1);
+        }
+
+        return
+            Math.Abs(framesPerSecond - Math.Round(framesPerSecond, MidpointRounding.ToEven)) < 1e-6
             ? new FF.Rational((int)Math.Round(framesPerSecond, MidpointRounding.ToEven), 1)
-        : new FF.Rational((int)Math.Round(framesPerSecond * 1000, MidpointRounding.ToEven), 1000);
+            : new FF.Rational(
+                (int)Math.Round(framesPerSecond * 1000, MidpointRounding.ToEven),
+                1000
+            );
+    }
 
     private static int BufferSize(RateTarget rate, EncodeTuning tuning) =>
         (int)Math.Min(int.MaxValue, rate.BitsPerSecond * EncoderSettings.BufferSeconds(tuning));
@@ -615,6 +636,11 @@ internal sealed partial class FFmpegVideoEncoder(
             ),
         };
 
+    [SuppressMessage(
+        "Reliability",
+        "CA2000",
+        Justification = "The session returned owns the encoder and its input."
+    )]
     private Session Open(in VideoFrame frame, string reason)
     {
         long started = _time.GetTimestamp();
@@ -632,11 +658,11 @@ internal sealed partial class FFmpegVideoEncoder(
             // in video range, which HD capture produces and every WebRTC peer assumes.
             // The coded picture is Y'CbCr 4:2:0 whatever the input, so an RGB input's colour is signalled
             // as what the encoder converted it to.
-            VideoColor color = (
-                _configuration.Color != default ? _configuration.Color
-                : frame.Color != default ? frame.Color
-                : VideoColor.Bt709
-            ).ConvertedTo(PixelFormat.I420);
+            VideoColor signalled =
+                _configuration.Color != default ? _configuration.Color : frame.Color;
+            VideoColor color = (signalled != default ? signalled : VideoColor.Bt709).ConvertedTo(
+                PixelFormat.I420
+            );
             FF.Encoder encoder = CreateEncoder(input, rate, color);
             Opened(reason, frame.Storage.Kind, rate, started);
             return new Session(encoder, input, frame.Storage.Kind, rate.BitsPerSecond, color);
@@ -652,6 +678,11 @@ internal sealed partial class FFmpegVideoEncoder(
     // while another encodes.
     private FF.Encoder CreateEncoder(EncoderInput input, RateTarget rate, VideoColor color)
     {
+        ColorRange range = Formats.FromFFmpeg(input.ContextFormat)
+            is PixelFormat.Bgra
+                or PixelFormat.Rgba
+            ? ColorRange.Full
+            : color.Range;
         _openedFramesPerSecond = rate.FramesPerSecond;
         VideoSize size = _configuration.Size;
         return FF.Encoder.Create(
@@ -679,11 +710,7 @@ internal sealed partial class FFmpegVideoEncoder(
                 // The range describes the samples the encoder is handed: RGB is full range, and
                 // the encoder converts it to the coded range itself (VideoToolbox has no BGRA in
                 // any other range).
-                ColorRange =
-                    Formats.FromFFmpeg(input.ContextFormat) is PixelFormat.Bgra or PixelFormat.Rgba
-                        ? Formats.ToFFmpeg(ColorRange.Full)
-                    : color.Range == ColorRange.Unspecified ? null
-                    : Formats.ToFFmpeg(color.Range),
+                ColorRange = range == ColorRange.Unspecified ? null : Formats.ToFFmpeg(range),
                 ColorPrimaries =
                     color.Primaries == ColorPrimaries.Unspecified
                         ? null
@@ -832,6 +859,11 @@ internal sealed partial class FFmpegVideoEncoder(
     // System memory goes straight in when the encoder takes it, uploaded into the device's surfaces
     // when it takes only surfaces; a hardware encoder that takes system memory still runs on the GPU
     // the factory chose.
+    [SuppressMessage(
+        "Reliability",
+        "CA2000",
+        Justification = "The input owns the device and is disposed with its session."
+    )]
     private EncoderInput CpuInput(PixelFormat format, VideoSize size)
     {
         FF.PixelFormat software = Formats.ToFFmpeg(format);
@@ -867,6 +899,11 @@ internal sealed partial class FFmpegVideoEncoder(
         );
 
     // An input owns the device it is made on, once it could be made.
+    [SuppressMessage(
+        "Reliability",
+        "CA2000",
+        Justification = "The input owns the device once it could be made; otherwise it is disposed here."
+    )]
     private EncoderInput OnDevice(Func<FF.HardwareDevice, EncoderInput> make)
     {
         FF.HardwareDevice device = CreateDevice();

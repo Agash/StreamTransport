@@ -43,7 +43,7 @@ public sealed class WhepCounterOfferTests
         + "m=video 9 UDP/TLS/RTP/SAVPF 102\r\na=mid:v\r\na=setup:active\r\n"
         + "a=ice-ufrag:Srv1\r\na=ice-pwd:ServerPasswordServerPassw\r\n";
 
-    public TestContext TestContext { get; set; } = null!;
+    public TestContext TestContext { get; set; }
 
     [TestMethod]
     public async Task CounterOffer_IsAnsweredInAPatchToTheResource()

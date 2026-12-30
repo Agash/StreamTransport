@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.InteropServices;
 using Agash.StreamTransport.Linux.PipeWire;
 using Agash.StreamTransport.Linux.Vulkan;
@@ -133,7 +134,11 @@ public sealed class PipeWireLoopbackTests
             byte[][] read = TestDmaBufs.Download(image, format, Width, Height);
             for (int plane = 0; plane < planes.Length; plane++)
             {
-                Assert.AreSequenceEqual(planes[plane], read[plane], $"plane {plane}");
+                Assert.AreSequenceEqual(
+                    planes[plane],
+                    read[plane],
+                    string.Create(CultureInfo.InvariantCulture, $"plane {plane}")
+                );
             }
         }
         finally

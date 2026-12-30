@@ -24,6 +24,7 @@ public sealed class SyncMonitorTests
         time.Advance(TimeSpan.FromMilliseconds(10));
         monitor.VideoPresented(capture + TimeSpan.FromMilliseconds(50));
 
+        // ! The test fails here when there is none.
         Assert.AreEqual(40, monitor.Offset!.Value.TotalMilliseconds, Microsecond);
     }
 
@@ -38,6 +39,7 @@ public sealed class SyncMonitorTests
         monitor.AudioPresented(capture + TimeSpan.FromMilliseconds(100));
         monitor.VideoPresented(capture);
 
+        // ! The test fails here when there is none.
         Assert.AreEqual(-100, monitor.Offset!.Value.TotalMilliseconds, Microsecond);
     }
 
@@ -71,6 +73,7 @@ public sealed class SyncMonitorTests
         monitor.VideoPresented(capture);
         monitor.VideoPresented(capture + TimeSpan.FromMilliseconds(160));
 
+        // ! The test fails here when there is none.
         Assert.AreEqual(10, monitor.Offset!.Value.TotalMilliseconds, Microsecond);
     }
 }
