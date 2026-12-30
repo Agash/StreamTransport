@@ -29,8 +29,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: ./.github/actions/sister-libraries
-
       - name: Setup .NET
         uses: actions/setup-dotnet@v6
         with:
@@ -64,14 +62,6 @@ jobs:
 
       - name: Build
         run: dotnet build StreamTransport.slnx -c Release --no-restore
-
-      # The tests run against the FFmpeg the code is written for, which can be newer than the released package:
-      # its encoders change their rate while they run.
-      - name: Fetch FFmpeg
-        shell: pwsh
-        run: ./eng/fetch-ffmpeg.ps1 -Rids ${{ matrix.rid }}
-        env:
-          GH_TOKEN: ${{ github.token }}
 
       # The gating suite: everything except TestCategory=Integration, which needs real sockets or a live
       # server (the relay over HttpListener, ICE over loopback UDP, coturn). PeerConnection behaviour runs here
