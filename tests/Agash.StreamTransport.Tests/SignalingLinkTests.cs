@@ -1,4 +1,8 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Net.WebSockets;
 using System.Threading.Channels;
+using Agash.StreamTransport.Signaling;
 
 namespace Agash.StreamTransport.Tests;
 
@@ -65,7 +69,7 @@ public sealed class SignalingLinkTests(TestContext context)
             context.CancellationToken
         );
 
-        CollectionAssert.AreEqual(
+        Assert.AreSequenceEqual(
             new object[]
             {
                 new SessionDescription(SdpKind.Offer, "offer"),
@@ -73,7 +77,7 @@ public sealed class SignalingLinkTests(TestContext context)
             },
             receiver.Received
         );
-        CollectionAssert.AreEqual(
+        Assert.AreSequenceEqual(
             new SignalingMessage[]
             {
                 new SdpMessage(SdpKind.Answer, "answer"),
@@ -81,6 +85,56 @@ public sealed class SignalingLinkTests(TestContext context)
             },
             link.Sent
         );
+    }
+
+    [TestMethod]
+    [Timeout(10_000, CooperativeCancellation = true)]
+    public async Task WebSocketLink_MessageOverTheLimit_ClosesTheConnection()
+    {
+        using TcpListener listener = new(IPAddress.Loopback, 0);
+        listener.Start();
+        using TcpClient client = new();
+        await client.ConnectAsync((IPEndPoint)listener.LocalEndpoint, context.CancellationToken);
+        using TcpClient server = await listener.AcceptTcpClientAsync(context.CancellationToken);
+        using var sending = WebSocket.CreateFromStream(
+            client.GetStream(),
+            new WebSocketCreationOptions { IsServer = false }
+        );
+        using var receiving = WebSocket.CreateFromStream(
+            server.GetStream(),
+            new WebSocketCreationOptions { IsServer = true }
+        );
+        await using WebSocketSignalingTransport link = new(receiving);
+
+        // The start of a message that never ends: the limit applies before the end is seen.
+        Task flood = Task.Run(
+            async () =>
+            {
+                byte[] part = new byte[64 * 1024];
+                for (int sent = 0; sent <= 1024 * 1024; sent += part.Length)
+                {
+                    await sending.SendAsync(
+                        part,
+                        WebSocketMessageType.Text,
+                        endOfMessage: false,
+                        context.CancellationToken
+                    );
+                }
+            },
+            context.CancellationToken
+        );
+        await foreach (SignalingMessage message in link.ReceiveAsync(context.CancellationToken))
+        {
+            Assert.Fail($"{message} arrived.");
+        }
+
+        await flood;
+        ValueWebSocketReceiveResult close = await sending.ReceiveAsync(
+            new Memory<byte>(new byte[128]),
+            context.CancellationToken
+        );
+        Assert.AreEqual(WebSocketMessageType.Close, close.MessageType);
+        Assert.AreEqual(WebSocketCloseStatus.MessageTooBig, sending.CloseStatus);
     }
 
     private sealed class ScriptedLink : IDuplexSignalingTransport

@@ -1,7 +1,7 @@
 namespace Agash.StreamTransport.WebRtc.Rtcp;
 
 /// <summary>RTCP packet types (RFC 3550 §6 and the AVPF/feedback extensions).</summary>
-public enum RtcpPacketType : byte
+internal enum RtcpPacketType : byte
 {
     /// <summary>Sender Report (RFC 3550 §6.4.1).</summary>
     SenderReport = 200,

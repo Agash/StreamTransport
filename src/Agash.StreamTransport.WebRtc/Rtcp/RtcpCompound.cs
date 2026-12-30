@@ -4,7 +4,7 @@ namespace Agash.StreamTransport.WebRtc.Rtcp;
 /// Walks the individual packets of an RTCP compound packet (RFC 3550 §6.1) without allocating, validating
 /// the per-packet length fields against the buffer. Used as <c>foreach (var e in RtcpCompound.Enumerate(buf))</c>.
 /// </summary>
-public readonly ref struct RtcpCompound
+internal readonly ref struct RtcpCompound
 {
     private readonly ReadOnlySpan<byte> _packet;
 

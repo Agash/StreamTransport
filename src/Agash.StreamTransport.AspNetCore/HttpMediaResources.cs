@@ -9,8 +9,10 @@ using Microsoft.Extensions.Primitives;
 namespace Agash.StreamTransport.AspNetCore;
 
 /// <summary>The sessions WHIP and WHEP endpoints made, by resource id; ends them all at shutdown.</summary>
-internal sealed partial class HttpMediaResources(ILogger<HttpMediaResources>? logger = null)
-    : IAsyncDisposable
+internal sealed partial class HttpMediaResources(
+    ILogger<HttpMediaResources>? logger = null,
+    TimeProvider? timeProvider = null
+) : IAsyncDisposable
 {
     private static readonly TimeSpan _answerLimit = TimeSpan.FromSeconds(10);
 
@@ -18,6 +20,8 @@ internal sealed partial class HttpMediaResources(ILogger<HttpMediaResources>? lo
         StringComparer.Ordinal
     );
     private readonly ILogger _logger = logger ?? NullLogger<HttpMediaResources>.Instance;
+
+    private readonly TimeProvider _time = timeProvider ?? TimeProvider.System;
 
     public int Count => _resources.Count;
 
@@ -142,7 +146,7 @@ internal sealed partial class HttpMediaResources(ILogger<HttpMediaResources>? lo
         CancellationToken cancellationToken
     )
     {
-        OfferChannel channel = new();
+        OfferChannel channel = new(_time);
         IMediaSession session = sessions.Create(
             channel,
             MediaSessionRole.Answerer,
@@ -158,13 +162,10 @@ internal sealed partial class HttpMediaResources(ILogger<HttpMediaResources>? lo
                 .AnswerAsync(offer, _answerLimit, cancellationToken)
                 .ConfigureAwait(false);
             _resources[id] = resource;
-            session.StateChanged += (_, state) =>
-            {
-                if (state is TransportState.Failed or TransportState.Closed)
-                {
-                    _ = EndAsync(id);
-                }
-            };
+            session.StateChanged += (_, state) => EndWhenOver(state);
+
+            // It may have failed since it answered.
+            EndWhenOver(session.State);
             LogCreated(protocol, id);
             return answer;
         }
@@ -178,6 +179,14 @@ internal sealed partial class HttpMediaResources(ILogger<HttpMediaResources>? lo
             LogAnswerFailed(exception, protocol);
             await resource.DisposeAsync().ConfigureAwait(false);
             return null;
+        }
+
+        void EndWhenOver(TransportState state)
+        {
+            if (state is TransportState.Failed or TransportState.Closed)
+            {
+                _ = EndAsync(id);
+            }
         }
     }
 
@@ -280,7 +289,7 @@ internal sealed partial class HttpMediaResources(ILogger<HttpMediaResources>? lo
     }
 
     // The server's side of WHIP and WHEP signaling: the offer in, the answer out, candidates inside both.
-    private sealed class OfferChannel : ISignalingChannel
+    private sealed class OfferChannel(TimeProvider time) : ISignalingChannel
     {
         private readonly SignalingInbox _inbox = new();
         private readonly TaskCompletionSource<string> _answer = new(
@@ -310,7 +319,7 @@ internal sealed partial class HttpMediaResources(ILogger<HttpMediaResources>? lo
                     .ConfigureAwait(false);
 
                 return await answered
-                    .Task.WaitAsync(limit, cancellationToken)
+                    .Task.WaitAsync(limit, time, cancellationToken)
                     .ConfigureAwait(false);
             }
             finally
@@ -340,7 +349,9 @@ internal sealed partial class HttpMediaResources(ILogger<HttpMediaResources>? lo
             await _inbox
                 .DeliverAsync(new SessionDescription(SdpKind.Offer, offer), cancellationToken)
                 .ConfigureAwait(false);
-            return await _answer.Task.WaitAsync(limit, cancellationToken).ConfigureAwait(false);
+            return await _answer
+                .Task.WaitAsync(limit, time, cancellationToken)
+                .ConfigureAwait(false);
         }
 
         public Task SendDescriptionAsync(

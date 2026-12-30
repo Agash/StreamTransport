@@ -45,7 +45,7 @@ internal sealed partial class FFmpegVideoInput : IVideoInput
             PixelFormat.Nv12,
             new VideoSize(_stream.Width, _stream.Height),
             rate.Numerator > 0 && rate.Denominator > 0
-                ? Math.Round((double)rate.Numerator / rate.Denominator, 3)
+                ? Math.Round((double)rate.Numerator / rate.Denominator, 3, MidpointRounding.ToEven)
                 : null
         );
         _consumers = new VideoConsumers(Run, LogConsumerFailed, Close);

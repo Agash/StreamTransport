@@ -15,7 +15,7 @@ namespace Agash.StreamTransport.WebRtc.Rtp;
 /// The buffer keeps a pool-rented copy of each payload until its frame assembles or the slot is reused,
 /// and assembles frames with the format's depacketizer, feeding it the frame's packets in order.
 /// </remarks>
-public sealed class RtpFrameBuffer : IDisposable
+internal sealed class RtpFrameBuffer : IDisposable
 {
     private const int BufferSize = 2048; // ring size, indexed by seq % size (libwebrtc kBufferSize).
     private const int TrackedSequences = 5; // parallel continuity runs (libwebrtc kNumTrackedSequences).
@@ -158,9 +158,10 @@ public sealed class RtpFrameBuffer : IDisposable
         if (runIndex < 0)
         {
             if (
-                !_format
-                    .Inspect(first.Payload.AsSpan(0, first.Length))
-                    .HasFlag(RtpPayloadTraits.SequenceStart)
+                (
+                    _format.Inspect(first.Payload.AsSpan(0, first.Length))
+                    & RtpPayloadTraits.SequenceStart
+                ) == 0
             )
             {
                 return false;
@@ -225,7 +226,7 @@ public sealed class RtpFrameBuffer : IDisposable
 
         // A keyframe decodes only with the parameter sets it needs in the same frame; otherwise wait and ask
         // for a fresh keyframe that carries them.
-        bool keyframe = traits.HasFlag(RtpPayloadTraits.Keyframe);
+        bool keyframe = (traits & RtpPayloadTraits.Keyframe) != 0;
         if (keyframe && (traits & _format.KeyframeRequires) != _format.KeyframeRequires)
         {
             keyframeRequired = true;

@@ -8,7 +8,7 @@ namespace Agash.StreamTransport.WebRtc.Rtcp;
 /// Picture Loss Indication (RFC 4585 §6.3.1), and Full Intra Request (RFC 5104 §4.3.1). Allocation-light:
 /// building writes into a caller span; NACK parsing yields sequence numbers into a caller list.
 /// </summary>
-public static class RtcpFeedback
+internal static class RtcpFeedback
 {
     /// <summary>RTPFB / PSFB format for Generic NACK and PLI.</summary>
     private const int FmtNackOrPli = 1;

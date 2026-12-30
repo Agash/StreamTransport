@@ -81,8 +81,6 @@ internal sealed partial class IceStateMachine
     private TimeSpan? _weakAt;
     private bool _nominationDone;
     private uint _nominationNumber;
-    private TimeSpan _remoteCandidateAt;
-    private int _remoteCandidatesSeen;
 
     // RFC 8838 section 14: the peer said no more candidates follow in this ICE session.
     private bool _remoteCandidatesEnded;
@@ -510,7 +508,6 @@ internal sealed partial class IceStateMachine
         // the new set its description and trickle bring; a candidate of the old session is discarded. One
         // the peer still answers from is learned again as peer-reflexive.
         _remoteCandidates.Clear();
-        _remoteCandidatesSeen = 0;
         _remoteCandidatesEnded = false;
         SetState(IceConnectionState.Checking);
         _metrics.Restarts.Add(1);
@@ -1499,18 +1496,10 @@ internal sealed partial class IceStateMachine
         }
     }
 
-    // RFC 8445 section 8.1.2: the agent fails when every pair has failed and no more candidates are coming,
-    // which with trickle means the peer has gone quiet for a receiving timeout; and, as browsers do, when
-    // checking has run past the failure timeout with nothing selected, which covers a peer that never sent
-    // a candidate or a description at all.
+    // RFC 8445 section 8.1.2: the agent fails once every pair has failed and no more candidates can bring one that
+    // works, which also covers a peer that never sent a candidate or a description at all.
     private void CheckForFailure(TimeSpan now)
     {
-        if (_remoteCandidates.Count != _remoteCandidatesSeen)
-        {
-            _remoteCandidatesSeen = _remoteCandidates.Count;
-            _remoteCandidateAt = now;
-        }
-
         if (State != IceConnectionState.Checking || _selected is not null)
         {
             _checkingSince = null;

@@ -151,7 +151,7 @@ public sealed class SdpTests
 
         SdpMediaDescription video = parsed.Media[1];
         Assert.AreEqual("H264", video.Codecs[0].EncodingName);
-        CollectionAssert.Contains(video.Codecs[0].RtcpFeedback.ToArray(), "nack pli");
+        Assert.Contains("nack pli", video.Codecs[0].RtcpFeedback);
         Assert.AreEqual(original.Media[1].Fingerprints[0], video.Fingerprints[0]);
     }
 
@@ -240,7 +240,7 @@ public sealed class SdpTests
         Assert.AreEqual((98, "AV1"), (codecs[1].PayloadType, codecs[1].EncodingName));
         Assert.AreEqual((100, "H264"), (codecs[2].PayloadType, codecs[2].EncodingName));
         Assert.AreEqual("level-idx=5", codecs[1].FormatParameters);
-        CollectionAssert.Contains(codecs[2].RtcpFeedback.ToArray(), "nack");
+        Assert.Contains("nack", codecs[2].RtcpFeedback);
     }
 
     [TestMethod]

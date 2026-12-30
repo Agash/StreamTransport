@@ -6,7 +6,7 @@ namespace Agash.StreamTransport.Media;
 
 /// <summary>
 /// Where a frame's pixels are: one of <see cref="CpuImage"/>, <see cref="D3D12Image"/>, <see cref="D3D11Image"/>,
-/// <see cref="IOSurfaceImage"/> or <see cref="DmaBufImage"/>. A closed union: every <c>switch</c> over
+/// <see cref="IOSurfaceImage"/> or <see cref="DmaBufImage"/>. A closed union: every <see langword="switch"/> over
 /// it must handle each case, so adding a storage breaks the build wherever one is missed. Matching
 /// does not box.
 /// </summary>
@@ -74,7 +74,7 @@ public readonly struct VideoStorage : IUnion, IEquatable<VideoStorage>
             _ => null,
         };
 
-    /// <summary>Gets the case as an object, which boxes it; a <c>switch</c> over the storage does not.</summary>
+    /// <summary>Gets the case as an object, which boxes it; a <see langword="switch"/> over the storage does not.</summary>
     public object? Value =>
         Kind switch
         {

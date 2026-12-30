@@ -18,8 +18,7 @@ internal sealed class PeerSignalingChannel(RoomClient room, PeerId peer) : ISign
         SessionDescription description,
         CancellationToken cancellationToken = default
     ) =>
-        room.SendToAsync(
-                peer,
+        room.SendAsync(
                 new SdpMessage(description.Kind, description.Sdp, To: peer),
                 cancellationToken
             )
@@ -29,8 +28,7 @@ internal sealed class PeerSignalingChannel(RoomClient room, PeerId peer) : ISign
         IceCandidateInit candidate,
         CancellationToken cancellationToken = default
     ) =>
-        room.SendToAsync(
-                peer,
+        room.SendAsync(
                 new IceMessage(
                     candidate.Candidate,
                     candidate.SdpMid,

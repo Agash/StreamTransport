@@ -68,7 +68,13 @@ internal static class VulkanSemaphores
             }
         }
 
-        Import(api, semaphore, fd, VkExternalSemaphoreHandleTypeFlags.OpaqueFD, 0);
+        Import(
+            api,
+            semaphore,
+            fd,
+            VkExternalSemaphoreHandleTypeFlags.OpaqueFD,
+            VkSemaphoreImportFlags.None
+        );
         return semaphore;
     }
 

@@ -8,7 +8,7 @@ namespace Agash.StreamTransport.WebRtc.Rtcp;
 /// carries the sender's CNAME, with the MID of the section each source sends for (RFC 9143 section 15.1),
 /// and a closing endpoint says goodbye for each of its sources.
 /// </summary>
-public static class RtcpSourceDescription
+internal static class RtcpSourceDescription
 {
     private const byte CnameItem = 1;
     private const byte MidItem = 15;

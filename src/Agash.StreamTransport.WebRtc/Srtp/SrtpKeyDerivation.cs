@@ -12,7 +12,7 @@ namespace Agash.StreamTransport.WebRtc.Srtp;
 /// exports a 96-bit (12-octet) master salt; it is zero-padded to 14 octets here, matching libsrtp/libwebrtc. The key-derivation rate is 0
 /// (single derivation per master key), as is the SRTP default.
 /// </remarks>
-public static class SrtpKeyDerivation
+internal static class SrtpKeyDerivation
 {
     /// <summary>SRTP encryption key label (RFC 3711 §4.3.2).</summary>
     public const byte LabelRtpEncryption = 0x00;

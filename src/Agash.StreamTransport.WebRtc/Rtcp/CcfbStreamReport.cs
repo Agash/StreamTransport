@@ -5,7 +5,7 @@ namespace Agash.StreamTransport.WebRtc.Rtcp;
 /// <see cref="Metrics"/> is a slice of the <see cref="CcfbMetricStore"/> the block was built or parsed into,
 /// valid until that store is cleared.
 /// </remarks>
-public readonly record struct CcfbStreamReport(
+internal readonly record struct CcfbStreamReport(
     uint Ssrc,
     ushort BeginSequence,
     ReadOnlyMemory<CcfbMetric> Metrics

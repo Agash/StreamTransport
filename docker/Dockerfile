@@ -26,4 +26,6 @@ RUN chmod +x /usr/local/bin/entrypoint.sh
 
 # 8080 signaling (HTTP/WebSocket); 3478 STUN+TURN; 49160-49200 TURN relay range.
 EXPOSE 8080 3478/udp 3478/tcp 49160-49200/udp
+# Every port is above 1024 and nothing outside /tmp is written, so no privileges are needed.
+USER $APP_UID
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]

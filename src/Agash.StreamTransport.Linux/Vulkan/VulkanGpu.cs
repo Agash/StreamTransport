@@ -170,9 +170,12 @@ internal sealed class VulkanGpu
     /// <param name="preferred">The properties preferred.</param>
     /// <returns>The memory type.</returns>
     /// <exception cref="InvalidOperationException">No memory type is allowed.</exception>
-    public uint MemoryType(uint allowed, VkMemoryPropertyFlags preferred = 0) =>
+    public uint MemoryType(
+        uint allowed,
+        VkMemoryPropertyFlags preferred = VkMemoryPropertyFlags.None
+    ) =>
         FindMemoryType(allowed, preferred)
-        ?? FindMemoryType(allowed, 0)
+        ?? FindMemoryType(allowed, VkMemoryPropertyFlags.None)
         ?? throw new InvalidOperationException("No memory type suits the image.");
 
     /// <summary>

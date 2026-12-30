@@ -9,7 +9,7 @@ namespace Agash.StreamTransport.WebRtc.Ice;
 /// a literal IP address, or the family keyword <c>ipv4</c>/<c>ipv6</c> (all case-insensitive). An address is
 /// included if the preference list is empty (no restriction) or it matches at least one selector.
 /// </summary>
-public static class LocalAddressFilter
+internal static class LocalAddressFilter
 {
     /// <summary>True if <paramref name="address"/> on the given NIC should be gathered under <paramref name="selectors"/>
     /// (empty selectors include everything; otherwise a match on family keyword, literal IP, or NIC name/id/description).</summary>

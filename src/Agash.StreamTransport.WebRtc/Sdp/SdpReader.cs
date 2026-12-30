@@ -220,7 +220,7 @@ public static class SdpReader
             MediaBuilder? bundle =
                 tagged is not null
                 && !ReferenceEquals(m, tagged)
-                && bundleGroup!.Value.Contains(m.Mid ?? "")
+                && bundleGroup!.Value.Contains(m.Mid ?? "", StringComparer.Ordinal)
                     ? tagged
                     : null;
             ImmutableArray<DtlsFingerprint> fingerprints =
@@ -237,7 +237,7 @@ public static class SdpReader
             // holdconn, and a setup value outside RFC 4145's is not SDP this reader can act on. RFC 8842
             // section 4: a tls-id outside its syntax is malformed. A rejected section negotiates nothing,
             // so it needs neither.
-            if (!rejected && (fingerprints.Length == 0 || setup is null) || m.InvalidTlsId)
+            if ((!rejected && (fingerprints.Length == 0 || setup is null)) || m.InvalidTlsId)
             {
                 return false;
             }

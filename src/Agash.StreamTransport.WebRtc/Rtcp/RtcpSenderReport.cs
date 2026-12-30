@@ -9,7 +9,7 @@ namespace Agash.StreamTransport.WebRtc.Rtcp;
 /// pair is the wall-clock-to-RTP mapping a receiver uses to align streams (the anchor the playout clock
 /// consumes when abs-capture-time is absent).
 /// </summary>
-public readonly record struct RtcpSenderReport(
+internal readonly record struct RtcpSenderReport(
     uint Ssrc,
     ulong NtpTimestamp,
     uint RtpTimestamp,

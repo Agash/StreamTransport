@@ -24,7 +24,7 @@ namespace Agash.StreamTransport.WebRtc.Ice;
 /// receive loops, hands the machine datagrams and the time, sends what it asks, raises its events, and
 /// sleeps on the injected clock until the machine next needs the time.
 /// </remarks>
-public sealed partial class IceAgent : IAsyncDisposable
+internal sealed partial class IceAgent : IAsyncDisposable
 {
     /// <summary>
     /// The free bytes a datagram should have in front of it: the largest framing a relay puts there, a

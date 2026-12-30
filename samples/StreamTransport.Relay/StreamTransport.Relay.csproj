@@ -4,6 +4,7 @@
          packages. TURN comes from an external server, such as coturn, that it advertises. -->
     <IsPackable>false</IsPackable>
     <InvariantGlobalization>true</InvariantGlobalization>
+    <EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>
   </PropertyGroup>
 
   <ItemGroup>

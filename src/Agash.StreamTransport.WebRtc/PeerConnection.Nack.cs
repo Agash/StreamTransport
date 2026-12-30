@@ -98,7 +98,7 @@ public sealed partial class PeerConnection
     private void OnMediaSequence(uint mediaSsrc, ushort sequence)
     {
         bool keyframe;
-        List<ushort> missing = _t_missing ??= [];
+        List<ushort> missing = _threadMissing ??= [];
         missing.Clear();
         lock (_nackGate)
         {
@@ -131,7 +131,7 @@ public sealed partial class PeerConnection
             RepairRoundTrip.Ticks / TimeSpan.TicksPerMicrosecond,
             _minimumRequestInterval.Ticks / TimeSpan.TicksPerMicrosecond
         );
-        List<ushort> missing = _t_missing ??= [];
+        List<ushort> missing = _threadMissing ??= [];
         lock (_nackGate)
         {
             foreach ((uint mediaSsrc, MissingPackets stream) in _missingPackets)

@@ -11,7 +11,7 @@ namespace Agash.StreamTransport.WebRtc.Rtp;
 /// The length of the recovered bytes after the fixed 12-byte RTP header, written where the caller asked.
 /// </param>
 [StructLayout(LayoutKind.Auto)]
-public readonly record struct FecRecoveredPacket(
+internal readonly record struct FecRecoveredPacket(
     ushort SequenceNumber,
     byte HeaderBits,
     byte MarkerAndPayloadType,

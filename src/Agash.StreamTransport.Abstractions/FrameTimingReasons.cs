@@ -11,5 +11,5 @@ public enum FrameTimingReasons : byte
     Timer = 1,
 
     /// <summary>Chosen because it is five times the average frame or more.</summary>
-    Size = 2,
+    Size = 1 << 1,
 }

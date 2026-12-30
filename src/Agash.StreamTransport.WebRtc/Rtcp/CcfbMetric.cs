@@ -4,4 +4,4 @@ namespace Agash.StreamTransport.WebRtc.Rtcp;
 /// <param name="Received">Whether the packet was received.</param>
 /// <param name="Ecn">The echoed 2-bit ECN mark.</param>
 /// <param name="ArrivalTimeOffset">Arrival time before the Report Timestamp, in units of 1/1024 s (13 bits); 0x1FFF = unknown.</param>
-public readonly record struct CcfbMetric(bool Received, byte Ecn, ushort ArrivalTimeOffset);
+internal readonly record struct CcfbMetric(bool Received, byte Ecn, ushort ArrivalTimeOffset);

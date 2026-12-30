@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Runtime.Versioning;
 using Agash.StreamTransport.Media;
 using Microsoft.Extensions.Logging;
 using FF = FFmpeg.Interop;
@@ -388,9 +389,9 @@ internal sealed partial class FFmpegVideoEncoder(
 
     private static FF.Rational FrameRate(double framesPerSecond) =>
         framesPerSecond <= 0 ? new FF.Rational(30, 1)
-        : Math.Abs(framesPerSecond - Math.Round(framesPerSecond)) < 1e-6
-            ? new FF.Rational((int)Math.Round(framesPerSecond), 1)
-        : new FF.Rational((int)Math.Round(framesPerSecond * 1000), 1000);
+        : Math.Abs(framesPerSecond - Math.Round(framesPerSecond, MidpointRounding.ToEven)) < 1e-6
+            ? new FF.Rational((int)Math.Round(framesPerSecond, MidpointRounding.ToEven), 1)
+        : new FF.Rational((int)Math.Round(framesPerSecond * 1000, MidpointRounding.ToEven), 1000);
 
     private static int BufferSize(RateTarget rate, EncodeTuning tuning) =>
         (int)Math.Min(int.MaxValue, rate.BitsPerSecond * EncoderSettings.BufferSeconds(tuning));
@@ -606,22 +607,9 @@ internal sealed partial class FFmpegVideoEncoder(
                 format,
                 size
             ),
-            GpuInput.VulkanImport when OperatingSystem.IsLinux() => new VulkanDmaBufInput(
-                CreateDevice(),
-                format,
-                size,
-                modifier => LogDmaBufCopied(_logger, Info.ImplementationName, modifier)
-            ),
-            GpuInput.VaapiMap when OperatingSystem.IsLinux() => new DmaBufInput(
-                CreateDevice(),
-                format,
-                size
-            ),
-            GpuInput.IOSurface when OperatingSystem.IsMacOS() => new IOSurfaceInput(
-                CreateDevice(),
-                format,
-                size
-            ),
+            GpuInput.VulkanImport when OperatingSystem.IsLinux() => VulkanInput(format, size),
+            GpuInput.VaapiMap when OperatingSystem.IsLinux() => VaapiInput(format, size),
+            GpuInput.IOSurface when OperatingSystem.IsMacOS() => SurfaceInput(format, size),
             _ => throw new NotSupportedException(
                 $"{_spec.Backend} does not take {frame.Storage.Kind} frames on this platform."
             ),
@@ -849,12 +837,48 @@ internal sealed partial class FFmpegVideoEncoder(
         FF.PixelFormat software = Formats.ToFFmpeg(format);
         if (!Takes(_codec, software) && _spec.DeviceType is not null)
         {
-            return new UploadInput(CreateDevice(), format, size);
+            return OnDevice(device => new UploadInput(device, format, size));
         }
 
         return _spec.DeviceType is null
             ? new SystemMemoryInput(format)
             : new SystemMemoryInput(format, CreateDevice());
+    }
+
+    [SupportedOSPlatform("linux")]
+    private EncoderInput VulkanInput(PixelFormat format, VideoSize size) =>
+        OnDevice(
+            [SupportedOSPlatform("linux")]
+            (device) =>
+                new VulkanDmaBufInput(device, format, size, modifier =>
+                    LogDmaBufCopied(_logger, Info.ImplementationName, modifier)
+                )
+        );
+
+    [SupportedOSPlatform("linux")]
+    private EncoderInput VaapiInput(PixelFormat format, VideoSize size) =>
+        OnDevice([SupportedOSPlatform("linux")] (device) => new DmaBufInput(device, format, size));
+
+    [SupportedOSPlatform("macos")]
+    private EncoderInput SurfaceInput(PixelFormat format, VideoSize size) =>
+        OnDevice(
+            [SupportedOSPlatform("macos")]
+            (device) => new IOSurfaceInput(device, format, size)
+        );
+
+    // An input owns the device it is made on, once it could be made.
+    private EncoderInput OnDevice(Func<FF.HardwareDevice, EncoderInput> make)
+    {
+        FF.HardwareDevice device = CreateDevice();
+        try
+        {
+            return make(device);
+        }
+        catch
+        {
+            device.Dispose();
+            throw;
+        }
     }
 
     private FF.HardwareDevice CreateDevice() =>

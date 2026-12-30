@@ -4,7 +4,7 @@ namespace Agash.StreamTransport.WebRtc.Rtp;
 
 /// <summary>A set of RTP header extension identifiers, 1 to 255, held as 256 bits by value.</summary>
 [StructLayout(LayoutKind.Auto)]
-public readonly record struct RtpExtensionIdSet
+internal readonly record struct RtpExtensionIdSet
 {
     private readonly ulong _low;
     private readonly ulong _midLow;

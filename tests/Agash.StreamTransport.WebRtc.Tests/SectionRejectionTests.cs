@@ -38,7 +38,7 @@ public sealed class SectionRejectionTests
             section.Codecs[0].EncodingName,
             "a rejected section lists the offered formats"
         );
-        StringAssert.StartsWith(SdpWriter.Write(answer).Split("m=video")[1], " 0 ");
+        Assert.StartsWith(" 0 ", SdpWriter.Write(answer).Split("m=video")[1]);
         Assert.IsEmpty(answerer.NegotiatedMedia);
         Assert.IsEmpty(offerer.NegotiatedMedia);
     }

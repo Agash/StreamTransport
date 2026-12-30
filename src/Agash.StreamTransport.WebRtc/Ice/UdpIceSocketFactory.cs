@@ -11,7 +11,7 @@ namespace Agash.StreamTransport.WebRtc.Ice;
 /// <param name="localAddressPreferences">
 /// The local addresses to gather on, as <see cref="LocalAddressFilter"/> reads them; empty for all of them.
 /// </param>
-public sealed class UdpIceSocketFactory(ImmutableArray<string> localAddressPreferences)
+internal sealed class UdpIceSocketFactory(ImmutableArray<string> localAddressPreferences)
     : IIceSocketFactory
 {
     private readonly ImmutableArray<string> _preferences = localAddressPreferences;

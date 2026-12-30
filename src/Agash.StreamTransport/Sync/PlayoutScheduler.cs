@@ -242,7 +242,7 @@ internal sealed partial class PlayoutScheduler : IAsyncDisposable
                     // (VideoRenderFrames::FrameToRender).
                     while (
                         _stream == PlayoutStream.Video
-                        && _queue.TryPeek(out IPlayoutEntry? later, out Slot laterSlot)
+                        && _queue.TryPeek(out _, out Slot laterSlot)
                         && laterSlot.Release <= now
                     )
                     {

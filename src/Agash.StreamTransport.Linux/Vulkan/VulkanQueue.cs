@@ -82,7 +82,7 @@ internal sealed class VulkanQueue
         try
         {
             BatchSlot slot = FreeSlot();
-            _api.vkResetCommandBuffer(slot.Commands, 0).CheckResult();
+            _api.vkResetCommandBuffer(slot.Commands, VkCommandBufferResetFlags.None).CheckResult();
             _api.vkBeginCommandBuffer(slot.Commands, VkCommandBufferUsageFlags.OneTimeSubmit)
                 .CheckResult();
             _recording = slot;

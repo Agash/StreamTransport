@@ -23,16 +23,16 @@ public static class FlexFec
     /// trail the oldest source packet it protects. One second covers a group spanning several frames at
     /// low frame rates; the receiver keeps 256 protected packets for it.
     /// </summary>
-    public const int RepairWindowMicros = 1_000_000;
+    internal const int RepairWindowMicros = 1_000_000;
 
     /// <summary>The most source packets one repair can protect: the longest mask's 110 bits.</summary>
-    public const int MaxProtected = 110;
+    internal const int MaxProtected = 110;
 
     /// <summary>The longest FEC header: the 10 fixed octets and a 110-bit mask with its two k bits.</summary>
-    public const int MaxHeaderLength = 24;
+    internal const int MaxHeaderLength = 24;
 
     /// <summary>What a repair packet adds beyond the largest packet it protects, at most: its CSRC and FEC header.</summary>
-    public const int MaxRepairOverhead = CsrcLength + MaxHeaderLength;
+    internal const int MaxRepairOverhead = CsrcLength + MaxHeaderLength;
 
     // The protected SSRC, the repair's one CSRC.
     internal const int CsrcLength = 4;
@@ -85,7 +85,7 @@ public static class FlexFec
     /// <summary>The FEC header's length for a repair whose packets reach <paramref name="span"/> past its base.</summary>
     /// <param name="span">One more than the largest offset from the sequence number base: 1 to 110.</param>
     /// <returns>12, 16 or 24 octets.</returns>
-    public static int HeaderLength(int span) =>
+    internal static int HeaderLength(int span) =>
         span switch
         {
             <= 0 or > MaxProtected => throw new ArgumentOutOfRangeException(nameof(span)),
@@ -106,7 +106,7 @@ public static class FlexFec
     /// <param name="protectedSsrc">The protected media's SSRC.</param>
     /// <param name="repair">The FEC header and parity.</param>
     /// <returns>The packet's length.</returns>
-    public static int WriteRepairPacket(
+    internal static int WriteRepairPacket(
         Span<byte> destination,
         byte payloadType,
         ushort sequenceNumber,
@@ -138,7 +138,7 @@ public static class FlexFec
     /// <param name="body">Where the recovered bytes after the fixed header go.</param>
     /// <param name="recovered">The recovered packet's header fields and body length.</param>
     /// <returns>Whether a packet was recovered.</returns>
-    public static bool TryRecover(
+    internal static bool TryRecover(
         ReadOnlySpan<byte> fecBody,
         Func<ushort, FecSourcePacket?> lookup,
         Span<byte> body,

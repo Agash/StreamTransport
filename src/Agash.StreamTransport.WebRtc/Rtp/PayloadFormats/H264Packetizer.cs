@@ -5,7 +5,7 @@ namespace Agash.StreamTransport.WebRtc.Rtp.PayloadFormats;
 /// a STAP-A packet, a NAL unit that fits alone is a single-NAL-unit packet, and a larger one is split into
 /// FU-A fragments.
 /// </summary>
-public sealed class H264Packetizer() : NalUnitPacketizer(nalHeaderSize: 1, fragmentHeaderSize: 2)
+internal sealed class H264Packetizer() : NalUnitPacketizer(nalHeaderSize: 1, fragmentHeaderSize: 2)
 {
     /// <inheritdoc/>
     /// <remarks>STAP-A: the F bit of any unit and the highest NRI, with type 24.</remarks>

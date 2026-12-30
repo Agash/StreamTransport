@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Net.WebSockets;
 using System.Runtime.CompilerServices;
 using Microsoft.Extensions.Logging;
@@ -25,6 +26,10 @@ public sealed partial class WebSocketSignalingTransport(
     TimeProvider? timeProvider = null
 ) : IDuplexSignalingTransport
 {
+    // Far above any session description; a peer that sends more is closed, so none can fill the memory.
+    private const int MaximumMessageBytes = 1024 * 1024;
+    private const int ReceiveBytes = 16 * 1024;
+
     private static readonly TimeSpan _closeTimeout = TimeSpan.FromSeconds(2);
     private readonly TimeProvider _time = timeProvider ?? TimeProvider.System;
 
@@ -57,17 +62,17 @@ public sealed partial class WebSocketSignalingTransport(
         [EnumeratorCancellation] CancellationToken cancellationToken = default
     )
     {
-        byte[] buffer = new byte[64 * 1024];
+        var message = new ArrayBufferWriter<byte>(ReceiveBytes);
         while (socket.State == WebSocketState.Open && !cancellationToken.IsCancellationRequested)
         {
-            await using var message = new MemoryStream();
-            WebSocketReceiveResult result;
+            message.ResetWrittenCount();
+            ValueWebSocketReceiveResult result;
             do
             {
                 try
                 {
                     result = await socket
-                        .ReceiveAsync(buffer, cancellationToken)
+                        .ReceiveAsync(message.GetMemory(ReceiveBytes), cancellationToken)
                         .ConfigureAwait(false);
                 }
                 catch (WebSocketException exception)
@@ -78,25 +83,31 @@ public sealed partial class WebSocketSignalingTransport(
 
                 if (result.MessageType == WebSocketMessageType.Close)
                 {
-                    LogClosedByPeer(result.CloseStatus, result.CloseStatusDescription);
-                    await AnswerCloseAsync().ConfigureAwait(false);
+                    LogClosedByPeer(socket.CloseStatus, socket.CloseStatusDescription);
+                    await CloseOutputAsync(WebSocketCloseStatus.NormalClosure)
+                        .ConfigureAwait(false);
                     yield break;
                 }
 
-                message.Write(buffer, 0, result.Count);
+                message.Advance(result.Count);
+                if (message.WrittenCount > MaximumMessageBytes)
+                {
+                    LogMessageTooBig(MaximumMessageBytes);
+                    await CloseOutputAsync(WebSocketCloseStatus.MessageTooBig)
+                        .ConfigureAwait(false);
+                    yield break;
+                }
             } while (!result.EndOfMessage);
 
             SignalingMessage? parsed;
             try
             {
-                parsed = SignalingJson.Deserialize(
-                    message.GetBuffer().AsSpan(0, (int)message.Length)
-                );
+                parsed = SignalingJson.Deserialize(message.WrittenSpan);
             }
             catch (System.Text.Json.JsonException exception)
             {
                 // A malformed frame is dropped and the connection kept.
-                LogMalformedFrame(exception, message.Length);
+                LogMalformedFrame(exception, message.WrittenCount);
                 continue;
             }
 
@@ -141,11 +152,11 @@ public sealed partial class WebSocketSignalingTransport(
         _sendLock.Dispose();
     }
 
-    // Completes a close the peer started. Without the reply the peer's CloseAsync waits for a frame
-    // that never comes.
-    private async Task AnswerCloseAsync()
+    // Sends the close frame: the reply to a peer's, without which its CloseAsync waits for a frame that never
+    // comes, or the reason this side stops reading.
+    private async Task CloseOutputAsync(WebSocketCloseStatus status)
     {
-        if (socket.State != WebSocketState.CloseReceived)
+        if (socket.State is not (WebSocketState.CloseReceived or WebSocketState.Open))
         {
             return;
         }
@@ -154,19 +165,22 @@ public sealed partial class WebSocketSignalingTransport(
         try
         {
             await socket
-                .CloseOutputAsync(
-                    WebSocketCloseStatus.NormalClosure,
-                    statusDescription: null,
-                    timeout.Token
-                )
+                .CloseOutputAsync(status, statusDescription: null, timeout.Token)
                 .ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is WebSocketException or OperationCanceledException)
         {
-            // Deliberately not logged: the peer has already closed; failing to acknowledge it only
-            // means its close handshake ends by its own timeout.
+            // Deliberately not logged: nothing more is read either way; without the frame the peer's
+            // close handshake ends by its own timeout.
         }
     }
+
+    [LoggerMessage(
+        EventId = 2823,
+        Level = LogLevel.Warning,
+        Message = "A signaling message over {Maximum} bytes ended the connection."
+    )]
+    private partial void LogMessageTooBig(int maximum);
 
     [LoggerMessage(
         EventId = 2820,

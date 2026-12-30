@@ -45,12 +45,7 @@ internal sealed class CpuVideoFrameLease : VideoFrameLease
         }
 
         lease.Reuse(in frame, new CpuImage(layout));
-        if (lease._buffer.Length < offset)
-        {
-            ArrayPool<byte>.Shared.Return(lease._buffer);
-            lease._buffer = ArrayPool<byte>.Shared.Rent(offset);
-        }
-
+        lease._buffer = ArrayPool<byte>.Shared.Rent(offset);
         lease.Fill(in frame, layout, offset);
         return lease;
     }
@@ -63,8 +58,14 @@ internal sealed class CpuVideoFrameLease : VideoFrameLease
         return _buffer.AsSpan(start, end - start);
     }
 
-    // The buffer stays with the lease for the next frame copied.
-    protected override void Release() => _spare.Add(this);
+    // The buffer goes back to the pool, which frees what nothing asks for any more: kept with the lease, the
+    // megabytes of every frame a backlog ever held would stay.
+    protected override void Release()
+    {
+        ArrayPool<byte>.Shared.Return(_buffer);
+        _buffer = [];
+        _spare.Add(this);
+    }
 
     private void Fill(in VideoFrame frame, PlaneLayout layout, int length)
     {

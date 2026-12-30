@@ -9,7 +9,7 @@ namespace Agash.StreamTransport.WebRtc.Rtp.PayloadFormats;
 /// an OBU larger than the room left continues in the next packet. Temporal delimiters, tile lists and
 /// padding are left out, as the format requires.
 /// </summary>
-public sealed class Av1Packetizer : IRtpPacketizer
+internal sealed class Av1Packetizer : IRtpPacketizer
 {
     private const int AggregationHeaderSize = 1;
 

@@ -31,7 +31,9 @@ internal readonly ref struct MediaFoundationType(ComPtr<IMFMediaType> type)
                 return new VideoInputMode(
                     format,
                     new VideoSize((int)(size >> 32), (int)(uint)size),
-                    denominator == 0 ? 30 : Math.Round((double)numerator / denominator, 3)
+                    denominator == 0
+                        ? 30
+                        : Math.Round((double)numerator / denominator, 3, MidpointRounding.ToEven)
                 );
             }
         }

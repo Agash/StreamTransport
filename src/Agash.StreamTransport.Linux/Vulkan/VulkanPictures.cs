@@ -265,7 +265,8 @@ internal static class VulkanPictures
             }
 
             flags |=
-                VkImageCreateFlags.ExtendedUsage | (disjoint ? VkImageCreateFlags.Disjoint : 0);
+                VkImageCreateFlags.ExtendedUsage
+                | (disjoint ? VkImageCreateFlags.Disjoint : VkImageCreateFlags.None);
         }
         else if (SwappedRedBlue(format) is { } swapped)
         {

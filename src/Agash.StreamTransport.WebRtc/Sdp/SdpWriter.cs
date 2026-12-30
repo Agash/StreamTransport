@@ -29,7 +29,7 @@ public static class SdpWriter
 
         if (description.BundleGroup is { Length: > 0 } bundled)
         {
-            sb.Append("a=group:BUNDLE ").Append(string.Join(' ', bundled)).Append("\r\n");
+            sb.Append("a=group:BUNDLE ").AppendJoin(' ', bundled).Append("\r\n");
         }
 
         sb.Append("a=msid-semantic: WMS *\r\n");
@@ -219,7 +219,7 @@ public static class SdpWriter
 
         if (media.Ecn is { } ecn && !ecn.Methods.IsEmpty)
         {
-            sb.Append("a=ecn-capable-rtp: ").Append(string.Join(',', ecn.Methods));
+            sb.Append("a=ecn-capable-rtp: ").AppendJoin(',', ecn.Methods);
             List<string> parameters = [];
             if (ecn.Mode is { } mode)
             {
@@ -233,7 +233,7 @@ public static class SdpWriter
 
             if (parameters.Count > 0)
             {
-                sb.Append(' ').Append(string.Join("; ", parameters));
+                sb.Append(' ').AppendJoin("; ", parameters);
             }
 
             sb.Append("\r\n");

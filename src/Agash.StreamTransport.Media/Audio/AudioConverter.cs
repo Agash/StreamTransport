@@ -1,4 +1,3 @@
-using System.Buffers.Binary;
 using System.Collections.Immutable;
 using System.Numerics.Tensors;
 using System.Runtime.InteropServices;
@@ -42,11 +41,12 @@ public sealed class AudioConverter
     private readonly int _halfTaps;
     private readonly float[]? _table;
 
-    // Mapped input not yet consumed, interleaved at the output channel count, and where in it the next
-    // output sample falls (in input samples).
-    private float[] _history = [];
+    // Mapped input not yet consumed, a lane for each output channel so the filter runs over neighbouring samples,
+    // and where in it the next output sample falls (in input samples).
+    private readonly float[][] _history = [];
     private int _historyFrames;
     private double _position;
+    private float[] _decoded = [];
     private float[] _mapped = [];
     private float[] _resampled = [];
     private byte[] _output = [];
@@ -78,7 +78,12 @@ public sealed class AudioConverter
             _table = Tabulate(Passband * ratio, _halfTaps);
 
             // The first output sample is the first input sample; the history before it is silence.
-            _history = new float[_halfTaps * _outChannels];
+            _history = new float[_outChannels][];
+            foreach (ref float[] lane in _history.AsSpan())
+            {
+                lane = new float[_halfTaps];
+            }
+
             _historyFrames = _halfTaps;
             _position = _halfTaps;
         }
@@ -153,8 +158,7 @@ public sealed class AudioConverter
             return;
         }
 
-        Span<float> mapped = Grow(ref _mapped, frames * _outChannels);
-        Map(frame.Samples, frames, mapped);
+        ReadOnlySpan<float> mapped = Map(Decode(in frame), frames);
 
         if (!_resamples)
         {
@@ -164,9 +168,7 @@ public sealed class AudioConverter
 
         // Appended to the history; the frame starts where the history ended.
         int frameStart = _historyFrames;
-        EnsureHistory(_historyFrames + frames);
-        mapped.CopyTo(_history.AsSpan(_historyFrames * _outChannels));
-        _historyFrames += frames;
+        Append(mapped, frames);
 
         // Every output sample whose look-ahead is in the history.
         int capacity = (int)((_historyFrames - _position) / _step) + 2;
@@ -185,9 +187,11 @@ public sealed class AudioConverter
         int keepFrom = Math.Max(0, (int)Math.Floor(_position) - _halfTaps + 1);
         if (keepFrom > 0)
         {
-            _history
-                .AsSpan(keepFrom * _outChannels, (_historyFrames - keepFrom) * _outChannels)
-                .CopyTo(_history);
+            foreach (float[] lane in _history)
+            {
+                lane.AsSpan(keepFrom, _historyFrames - keepFrom).CopyTo(lane);
+            }
+
             _historyFrames -= keepFrom;
             _position -= keepFrom;
         }
@@ -201,11 +205,6 @@ public sealed class AudioConverter
         MediaTimestamp stamp = frame.Timestamp with { Time = frame.Timestamp.Time + offset };
         Emit(resampled[..(produced * _outChannels)], produced, stamp, consumer);
     }
-
-    private static float Read(ReadOnlySpan<byte> sample, bool s16) =>
-        s16
-            ? BinaryPrimitives.ReadInt16LittleEndian(sample) / 32768f
-            : BinaryPrimitives.ReadSingleLittleEndian(sample);
 
     private static Span<T> Grow<T>(ref T[] buffer, int length)
     {
@@ -283,40 +282,85 @@ public sealed class AudioConverter
         return sum;
     }
 
-    // The input decoded to floats and mapped to the output's channels.
-    private void Map(ReadOnlySpan<byte> samples, int frames, Span<float> mapped)
+    // The frame's samples as floats: themselves, or 16-bit ones scaled to -1..1.
+    private ReadOnlySpan<float> Decode(in AudioFrame frame)
     {
-        int bytes = Input.BytesPerSample;
-        bool s16 = Input.SampleFormat == SampleFormat.S16;
+        if (Input.SampleFormat != SampleFormat.S16)
+        {
+            return frame.Floats;
+        }
+
+        ReadOnlySpan<short> shorts = frame.Shorts;
+        Span<float> decoded = Grow(ref _decoded, shorts.Length);
+        TensorPrimitives.ConvertChecked(shorts, decoded);
+        TensorPrimitives.Multiply(decoded, 1f / 32768, decoded);
+        return decoded;
+    }
+
+    // Interleaved samples mapped to the output's channels.
+    private ReadOnlySpan<float> Map(ReadOnlySpan<float> samples, int frames)
+    {
+        if (_inChannels == _outChannels)
+        {
+            return samples;
+        }
+
+        Span<float> mapped = Grow(ref _mapped, frames * _outChannels);
+        if (_inChannels == 1)
+        {
+            for (int i = 0; i < mapped.Length; i += _outChannels)
+            {
+                float sample = samples[i / _outChannels];
+                for (int c = 0; c < _outChannels; c++)
+                {
+                    mapped[i + c] = sample;
+                }
+            }
+
+            return mapped;
+        }
+
         for (int f = 0; f < frames; f++)
         {
-            int at = f * _inChannels * bytes;
+            ReadOnlySpan<float> from = samples.Slice(f * _inChannels, _inChannels);
             Span<float> to = mapped.Slice(f * _outChannels, _outChannels);
-            if (_inChannels == 1)
+            if (_outChannels == 1)
             {
-                to.Fill(Read(samples[at..], s16));
-            }
-            else if (_outChannels == 1)
-            {
-                float sum = 0;
-                for (int c = 0; c < _inChannels; c++)
-                {
-                    sum += Read(samples[(at + (c * bytes))..], s16);
-                }
-
-                to[0] = sum / _inChannels;
+                to[0] = TensorPrimitives.Sum(from) / _inChannels;
             }
             else
             {
-                for (int c = 0; c < _outChannels; c++)
-                {
-                    to[c] = c < _inChannels ? Read(samples[(at + (c * bytes))..], s16) : 0f;
-                }
+                int kept = Math.Min(_inChannels, _outChannels);
+                from[..kept].CopyTo(to);
+                to[kept..].Clear();
             }
         }
+
+        return mapped;
     }
 
-    // One output sample of every channel, at a fractional input position.
+    private void Append(ReadOnlySpan<float> mapped, int frames)
+    {
+        for (int c = 0; c < _history.Length; c++)
+        {
+            ref float[] lane = ref _history[c];
+            if (lane.Length < _historyFrames + frames)
+            {
+                Array.Resize(ref lane, Math.Max(_historyFrames + frames, lane.Length * 2));
+            }
+
+            Span<float> to = lane.AsSpan(_historyFrames, frames);
+            for (int i = 0; i < to.Length; i++)
+            {
+                to[i] = mapped[(i * _outChannels) + c];
+            }
+        }
+
+        _historyFrames += frames;
+    }
+
+    // One output sample of every channel, at a fractional input position: the filter at the two phases around it,
+    // weighted by how near each is.
     private void Interpolate(double position, Span<float> into)
     {
         int index = (int)Math.Floor(position);
@@ -326,16 +370,13 @@ public sealed class AudioConverter
         int taps = 2 * _halfTaps;
         ReadOnlySpan<float> low = _table.AsSpan(row * taps, taps);
         ReadOnlySpan<float> high = _table.AsSpan((row + 1) * taps, taps);
-        into.Clear();
         int start = index - _halfTaps + 1;
-        for (int k = 0; k < taps; k++)
+        for (int c = 0; c < into.Length; c++)
         {
-            float coefficient = low[k] + ((high[k] - low[k]) * blend);
-            ReadOnlySpan<float> sample = _history.AsSpan((start + k) * _outChannels, _outChannels);
-            for (int c = 0; c < _outChannels; c++)
-            {
-                into[c] += sample[c] * coefficient;
-            }
+            ReadOnlySpan<float> samples = _history[c].AsSpan(start, taps);
+            float before = TensorPrimitives.Dot(samples, low);
+            float after = TensorPrimitives.Dot(samples, high);
+            into[c] = before + ((after - before) * blend);
         }
     }
 
@@ -367,15 +408,6 @@ public sealed class AudioConverter
         }
 
         consumer.OnFrame(new AudioFrame(output, Output, timestamp));
-    }
-
-    private void EnsureHistory(int frames)
-    {
-        int needed = frames * _outChannels;
-        if (_history.Length < needed)
-        {
-            Array.Resize(ref _history, Math.Max(needed, _history.Length * 2));
-        }
     }
 
     private sealed class Feed(AudioConverter converter, IAudioFrameConsumer consumer)

@@ -59,10 +59,8 @@ public static class StreamTransportFFmpegServiceCollectionExtensions
         {
             services.AddSingleton<IVideoDecoderFactory>(provider => new FFmpegVideoDecoderFactory(
                 backend,
-                resolved,
                 Loggers(provider),
-                provider.GetService<IMeterFactory>(),
-                provider.GetService<TimeProvider>()
+                provider.GetService<IMeterFactory>()
             ));
         }
 

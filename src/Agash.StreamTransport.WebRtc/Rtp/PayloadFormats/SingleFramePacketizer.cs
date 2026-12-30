@@ -1,7 +1,7 @@
 namespace Agash.StreamTransport.WebRtc.Rtp.PayloadFormats;
 
 /// <summary>Packetizes a format whose frames each travel whole in one RTP payload.</summary>
-public sealed class SingleFramePacketizer : IRtpPacketizer
+internal sealed class SingleFramePacketizer : IRtpPacketizer
 {
     /// <inheritdoc/>
     /// <exception cref="ArgumentException">The frame is larger than a payload may be.</exception>

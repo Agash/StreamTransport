@@ -18,6 +18,7 @@
     <InvariantGlobalization>true</InvariantGlobalization>
     <!-- The macOS SDK turns metrics off in an optimised app, and this tool prints them. -->
     <MetricsSupport>true</MetricsSupport>
+    <EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>
   </PropertyGroup>
 
   <ItemGroup>

@@ -46,7 +46,7 @@ public sealed class CircuitBreakerSessionTests
         receiver.LocalIceCandidate += (_, item) => sender.AddRemoteIceCandidate(item);
         TaskCompletionSource connected = new(TaskCreationOptions.RunContinuationsAsynchronously);
         int up = 0;
-        void OnState(object? _, PeerConnectionState state)
+        void OnState(object? source, PeerConnectionState state)
         {
             if (state == PeerConnectionState.Connected && Interlocked.Increment(ref up) == 2)
             {

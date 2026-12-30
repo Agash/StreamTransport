@@ -7,7 +7,7 @@ namespace Agash.StreamTransport.WebRtc.Rtp;
 /// identifiers the two sides negotiated in an <see cref="RtpExtensionMap"/>. Allocation-free: parsing
 /// borrows the caller's buffer and writing composes into a caller-supplied span.
 /// </summary>
-public static class RtpPacket
+internal static class RtpPacket
 {
     /// <summary>The fixed RTP header length (no CSRCs, no extension).</summary>
     public const int FixedHeaderLength = 12;

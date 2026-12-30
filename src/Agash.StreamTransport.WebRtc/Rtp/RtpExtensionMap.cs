@@ -17,7 +17,7 @@ namespace Agash.StreamTransport.WebRtc.Rtp;
 /// <param name="Mid">The MID's identifier (RFC 9143 section 15.2).</param>
 /// <param name="AudioLevel">The audio level's identifier (RFC 6464).</param>
 /// <param name="VideoOrientation">The video orientation's identifier (CVO).</param>
-public sealed record RtpExtensionMap(
+internal sealed record RtpExtensionMap(
     int AbsoluteCaptureTime,
     int VideoTiming,
     int PlayoutDelay,
@@ -142,8 +142,6 @@ public sealed record RtpExtensionMap(
                     break;
                 case RtpExtensionUris.VideoOrientation:
                     orientation = extension.Id;
-                    break;
-                default:
                     break;
             }
         }

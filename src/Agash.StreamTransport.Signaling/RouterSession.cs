@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Microsoft.Extensions.Logging;
 
 namespace Agash.StreamTransport.Signaling;
@@ -107,12 +108,11 @@ internal sealed partial class RouterSession(
             _disposed = true;
             if (PeerId is { } id && _room is { } room)
             {
-                room.Remove(id);
+                rooms.Leave(room, id);
                 metrics.PeersActive.Add(-1, SignalingMetrics.Role(_role));
                 LogLeft(id);
                 await room.BroadcastExceptAsync(id, new PeerLeftMessage(id), CancellationToken.None)
                     .ConfigureAwait(false);
-                rooms.RemoveIfEmpty(room.Code);
             }
         }
         finally
@@ -162,10 +162,14 @@ internal sealed partial class RouterSession(
         }
 
         // Publishers create-or-join their room; subscribers may only join an existing one.
-        Room? room =
-            hello.Role == PeerRole.Publisher
-                ? rooms.GetOrCreate(hello.Room)
-                : rooms.Get(hello.Room);
+        PeerId id = rooms.MintPeerId();
+        var peer = new Peer(id, hello.Role, transport);
+        Room? room = rooms.Join(
+            hello.Room,
+            peer,
+            create: hello.Role == PeerRole.Publisher,
+            out ImmutableArray<PeerInfo> others
+        );
 
         if (room is null)
         {
@@ -184,21 +188,21 @@ internal sealed partial class RouterSession(
             return;
         }
 
-        PeerId id = rooms.MintPeerId();
         PeerId = id;
         _room = room;
-
-        var welcome = new WelcomeMessage(
-            id,
-            new RoomState(room.Code, room.Snapshot(), iceServers.GetIceServersForPeer())
-        );
-        await transport.SendAsync(welcome, cancellationToken).ConfigureAwait(false);
-
-        room.Add(new Peer(id, hello.Role, transport));
         _role = hello.Role;
         metrics.PeersActive.Add(1, SignalingMetrics.Role(hello.Role));
         LogJoined(id, hello.Role);
         LogJoinedRoom(id, room.Code.Value);
+
+        await peer.WelcomeAsync(
+                new WelcomeMessage(
+                    id,
+                    new RoomState(room.Code, others, iceServers.GetIceServersForPeer())
+                ),
+                cancellationToken
+            )
+            .ConfigureAwait(false);
         await room.BroadcastExceptAsync(
                 id,
                 new PeerJoinedMessage(new PeerInfo(id, hello.Role)),
@@ -220,8 +224,8 @@ internal sealed partial class RouterSession(
             return;
         }
 
-        ISignalingPeerTransport? targetTransport = _room.TransportFor(target.Value);
-        if (targetTransport is null)
+        Peer? peer = _room.Find(target.Value);
+        if (peer is null)
         {
             // A disconnect that raced the message, or a peer naming one that is not in its room.
             metrics.MessagesDropped.Add(1, SignalingMetrics.Reason("no_target"));
@@ -231,7 +235,7 @@ internal sealed partial class RouterSession(
 
         try
         {
-            await targetTransport.SendAsync(message, cancellationToken).ConfigureAwait(false);
+            await peer.SendAsync(message, cancellationToken).ConfigureAwait(false);
             metrics.MessagesRouted.Add(1, SignalingMetrics.Type(type));
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)

@@ -4,7 +4,7 @@ using Agash.StreamTransport.Media;
 namespace Agash.StreamTransport.WebRtc.Rtp.PayloadFormats;
 
 /// <summary>Depacketizes a format whose frames each travel whole in one RTP payload.</summary>
-public sealed class SingleFrameDepacketizer : IRtpDepacketizer
+internal sealed class SingleFrameDepacketizer : IRtpDepacketizer
 {
     /// <inheritdoc/>
     public bool TryPush(ReadOnlySpan<byte> payload, bool marker, out EncodedFrameBuffer frame)

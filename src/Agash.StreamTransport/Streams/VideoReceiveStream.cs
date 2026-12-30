@@ -28,7 +28,6 @@ internal sealed partial class VideoReceiveStream : IVideoFrameConsumer, IAsyncDi
     private readonly IVideoSink _sink;
     private readonly MediaCodecRegistry _registry;
     private readonly Playout _playout;
-    private readonly TimeProvider _time;
     private readonly MediaClock _clock;
     private readonly StreamTransportMetrics _metrics;
     private readonly ILogger _logger;
@@ -87,7 +86,6 @@ internal sealed partial class VideoReceiveStream : IVideoFrameConsumer, IAsyncDi
         _registry = registry;
         _playout = playout;
         _metrics = metrics;
-        _time = clock.TimeProvider;
         _clock = clock;
         _logger = logger;
         _stamps = new ArrivalStamps(clock);
@@ -350,7 +348,7 @@ internal sealed partial class VideoReceiveStream : IVideoFrameConsumer, IAsyncDi
         {
             _decoder ??= CreateDecoder();
             MediaTime started = _clock.Now;
-            NoteDecodeStart(stamp, started);
+            NoteDecodeStart(stamp);
             _decoder.Decode(in frame, this);
             _metrics.VideoDecodeDuration.Record(
                 (_clock.Now - started).TotalSeconds,
@@ -370,15 +368,15 @@ internal sealed partial class VideoReceiveStream : IVideoFrameConsumer, IAsyncDi
         }
     }
 
-    // The decode start of a timing frame; decoding ends when the decoder hands the frame over (OnFrame),
-    // which a hardware decoder does after Decode returns.
     // The wall clock, read directly as the transport reads it for packet arrivals, so every receive-side
     // stamp of a timing frame is on one clock: an anchored mapping drifts from it by milliseconds.
     private NtpTime WallNow() => NtpTime.From(_clock.TimeProvider.GetUtcNow());
 
-    private void NoteDecodeStart(MediaTimestamp stamp, MediaTime at)
+    // The decode start of a timing frame; decoding ends when the decoder hands the frame over (OnFrame),
+    // which a hardware decoder does after Decode returns.
+    private void NoteDecodeStart(MediaTimestamp stamp)
     {
-        if (_timingSetup is not { } setup)
+        if (_timingSetup is null)
         {
             return;
         }

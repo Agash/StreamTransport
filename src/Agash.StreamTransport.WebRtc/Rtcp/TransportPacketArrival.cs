@@ -9,4 +9,4 @@ namespace Agash.StreamTransport.WebRtc.Rtcp;
 /// when it was not received.
 /// </param>
 [StructLayout(LayoutKind.Auto)]
-public readonly record struct TransportPacketArrival(ushort Sequence, long? ArrivalMicros);
+internal readonly record struct TransportPacketArrival(ushort Sequence, long? ArrivalMicros);

@@ -44,7 +44,7 @@ public sealed class RecoveryPolicy(RecoveryPolicyOptions? options = null)
         }
 
         int frames = Math.Clamp(
-            (int)Math.Round(2 * fps * inputs.RoundTrip.TotalSeconds),
+            (int)Math.Round(2 * fps * inputs.RoundTrip.TotalSeconds, MidpointRounding.ToEven),
             1,
             _options.MaximumFramesSpanned
         );

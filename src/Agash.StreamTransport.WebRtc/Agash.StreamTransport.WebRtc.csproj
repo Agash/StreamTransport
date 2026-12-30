@@ -21,5 +21,6 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Agash.StreamTransport.WebRtc.Tests" />
+    <InternalsVisibleTo Include="Agash.StreamTransport.Codecs.FFmpeg.Tests" />
   </ItemGroup>
 </Project>

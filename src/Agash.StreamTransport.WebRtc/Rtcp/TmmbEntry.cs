@@ -7,4 +7,4 @@ namespace Agash.StreamTransport.WebRtc.Rtcp;
 /// <param name="BitsPerSecond">The maximum bit rate.</param>
 /// <param name="Overhead">The per-packet overhead counted in it, in bytes.</param>
 [StructLayout(LayoutKind.Auto)]
-public readonly record struct TmmbEntry(uint Ssrc, long BitsPerSecond, int Overhead);
+internal readonly record struct TmmbEntry(uint Ssrc, long BitsPerSecond, int Overhead);

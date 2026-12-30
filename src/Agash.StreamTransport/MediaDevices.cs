@@ -200,7 +200,7 @@ public sealed partial class MediaDevices
     }
 
     /// <summary>Opens an audio input by spec, as <see cref="OpenVideoInputAsync"/> names video inputs.</summary>
-    /// <param name="spec">Which input; <c>default</c> for the default microphone.</param>
+    /// <param name="spec">Which input; <see langword="default"/> for the default microphone.</param>
     /// <param name="cancellationToken">Cancels opening.</param>
     /// <returns>The open input.</returns>
     /// <exception cref="InvalidOperationException">No provider has the input, or every one that has it failed.</exception>

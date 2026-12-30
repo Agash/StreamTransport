@@ -74,7 +74,7 @@ public sealed partial class FFmpegVideoInputProvider(
     {
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(request);
-        Dictionary<string, string> options = [];
+        Dictionary<string, string> options = new(StringComparer.Ordinal);
         if (request.Size is { } size)
         {
             options["video_size"] = string.Create(

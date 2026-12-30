@@ -51,6 +51,7 @@ internal sealed partial class TestSignalAudioInput : IAudioInput
         if (!connected)
         {
             _stop?.Cancel();
+            _stop?.Dispose();
             _stop = null;
         }
         else if (_stop is null)

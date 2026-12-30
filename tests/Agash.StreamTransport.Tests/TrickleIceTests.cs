@@ -57,7 +57,7 @@ public sealed class TrickleIceTests
         Assert.AreEqual("EsAw", fragment.UsernameFragment);
         Assert.AreEqual("0", fragment.Mid);
         Assert.HasCount(2, fragment.Candidates);
-        StringAssert.StartsWith(fragment.Candidates[1], "candidate:3471623853 1 udp");
+        Assert.StartsWith("candidate:3471623853 1 udp", fragment.Candidates[1]);
         Assert.IsTrue(fragment.EndOfCandidates);
         Assert.AreEqual("BUNDLE 0 1", fragment.BundleGroup);
     }
@@ -95,7 +95,7 @@ public sealed class TrickleIceTests
 
         string body = TrickleIceFragment.FromFirstSection(offer).Format();
 
-        StringAssert.StartsWith(body, "a=ice-lite\r\n");
+        Assert.StartsWith("a=ice-lite\r\n", body);
         Assert.Contains("a=ice-options:trickle ice2 renomination\r\n", body);
         Assert.IsTrue(TrickleIceFragment.TryParse(body, out TrickleIceFragment read));
         Assert.IsTrue(read.IceLite);

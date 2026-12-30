@@ -34,16 +34,16 @@ public sealed partial class PeerConnection : IAsyncDisposable
     // A compound's feedback entries, kept per thread: the ICE agent may receive on several sockets at
     // once, and a list for each compound would be allocated for every RTCP packet.
     [ThreadStatic]
-    private static List<ushort>? _t_lost;
+    private static List<ushort>? _threadLost;
 
     [ThreadStatic]
-    private static List<ushort>? _t_missing;
+    private static List<ushort>? _threadMissing;
 
     [ThreadStatic]
-    private static List<(uint, byte)>? _t_fir;
+    private static List<(uint, byte)>? _threadFir;
 
     [ThreadStatic]
-    private static List<TmmbEntry>? _t_tmmb;
+    private static List<TmmbEntry>? _threadTmmb;
     private readonly IMeterFactory? _meterFactory;
     private readonly WebRtcMetrics _metrics;
     private readonly PeerConnectionOptions _options;
@@ -296,7 +296,10 @@ public sealed partial class PeerConnection : IAsyncDisposable
         RtpExtensionIdSet bundleConflicts = bundled
             ? RtpExtensionMap.Conflicting(
                 offer
-                    .Media.Where(m => !m.Rejected && offer.BundleGroup!.Value.Contains(m.Mid))
+                    .Media.Where(m =>
+                        !m.Rejected
+                        && offer.BundleGroup!.Value.Contains(m.Mid, StringComparer.Ordinal)
+                    )
                     .SelectMany(static m => m.Extensions)
             )
             : default;
@@ -318,7 +321,7 @@ public sealed partial class PeerConnection : IAsyncDisposable
                 : !remote.RtcpMux ? "offered without rtcp-mux"
                 : answeredKinds.Contains(remote.Kind) ? "a second section of its kind"
                 : !bundled && answeredKinds.Count > 0 ? "not bundled, and only one transport runs"
-                : bundled && !offer.BundleGroup!.Value.Contains(remote.Mid)
+                : bundled && !offer.BundleGroup!.Value.Contains(remote.Mid, StringComparer.Ordinal)
                     ? "outside the offered BUNDLE group, and only one transport runs"
                 : null;
             if (refusal is not null)
@@ -504,7 +507,9 @@ public sealed partial class PeerConnection : IAsyncDisposable
             Media =
             [
                 .. description.Media.Select(m =>
-                    description.BundleGroup is { } group && group.Contains(m.Mid) && m.Mid != tagged
+                    description.BundleGroup is { } group
+                    && group.Contains(m.Mid, StringComparer.Ordinal)
+                    && m.Mid != tagged
                         ? m
                         : m with
                         {
@@ -797,7 +802,7 @@ public sealed partial class PeerConnection : IAsyncDisposable
             return false;
         }
 
-        var queueNumber = (ushort)Interlocked.Increment(ref _queueNumber);
+        ushort queueNumber = (ushort)Interlocked.Increment(ref _queueNumber);
         extensions = WithMid(ssrc, extensions);
 
         // RTP header + optional abs-capture-time + payload, with room to protect it in place and room
@@ -1558,8 +1563,6 @@ public sealed partial class PeerConnection : IAsyncDisposable
                 Settle("ice_failed");
                 SetState(PeerConnectionState.Failed);
                 break;
-            default:
-                break;
         }
     }
 
@@ -1707,9 +1710,9 @@ public sealed partial class PeerConnection : IAsyncDisposable
         }
 
         // Every feedback element of the compound, which may carry several for different SSRCs (RFC 8108).
-        List<ushort> lost = _t_lost ??= [];
-        List<(uint, byte)> fir = _t_fir ??= [];
-        List<TmmbEntry> tmmb = _t_tmmb ??= [];
+        List<ushort> lost = _threadLost ??= [];
+        List<(uint, byte)> fir = _threadFir ??= [];
+        List<TmmbEntry> tmmb = _threadTmmb ??= [];
         lost.Clear();
         fir.Clear();
         tmmb.Clear();

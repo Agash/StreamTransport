@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Collections.Immutable;
 using System.Security.Cryptography;
 using Microsoft.Extensions.Logging;
 
@@ -8,16 +9,27 @@ namespace Agash.StreamTransport.Signaling;
 /// The room registry: creates rooms, mints peer ids, and garbage-collects rooms once their last peer
 /// leaves. Thread-safe; a single registry backs the whole router.
 /// </summary>
-internal sealed partial class RoomRegistry(ILogger logger, SignalingMetrics metrics)
+internal sealed partial class RoomRegistry(
+    ILogger logger,
+    SignalingMetrics metrics,
+    TimeProvider timeProvider
+)
 {
     private readonly ConcurrentDictionary<string, Room> _rooms = new(StringComparer.Ordinal);
+
+    // The rooms made ahead of their publisher, oldest first; guarded by itself.
+    private readonly Queue<(Room Room, long Created)> _reserved = new();
     private long _nextPeerId;
+
+    /// <summary>Gets how long a room made ahead of its publisher waits for somebody to join.</summary>
+    internal static TimeSpan UnusedLifetime { get; } = TimeSpan.FromHours(1);
 
     public PeerId MintPeerId() => new(Interlocked.Increment(ref _nextPeerId));
 
     /// <summary>Create a room with a freshly generated, unique code.</summary>
     public Room Create()
     {
+        CloseUnused();
         while (true)
         {
             RoomCode code = GenerateCode();
@@ -25,47 +37,64 @@ internal sealed partial class RoomRegistry(ILogger logger, SignalingMetrics metr
             if (_rooms.TryAdd(code.Value, room))
             {
                 Opened(room);
+                lock (_reserved)
+                {
+                    _reserved.Enqueue((room, timeProvider.GetTimestamp()));
+                }
+
                 return room;
             }
         }
     }
 
-    public Room? Get(RoomCode code) => _rooms.TryGetValue(code.Value, out Room? room) ? room : null;
-
-    /// <summary>
-    /// Get the room with this code, creating it if absent. Used for a publisher joining: the publisher
-    /// owns its room and may have minted the code itself, or be reconnecting after a transient drop that
-    /// GC'd the room.
-    /// </summary>
-    public Room GetOrCreate(RoomCode code)
+    /// <summary>Puts a peer into the room with this code.</summary>
+    /// <param name="code">The room's code.</param>
+    /// <param name="peer">The peer.</param>
+    /// <param name="create">
+    /// Whether to open the room when there is none. A publisher does: it may have minted the code itself, or be
+    /// reconnecting after its room closed.
+    /// </param>
+    /// <param name="others">The peers that were there before it.</param>
+    /// <returns>The room, or null when there is none and none was to be opened.</returns>
+    public Room? Join(RoomCode code, Peer peer, bool create, out ImmutableArray<PeerInfo> others)
     {
         while (true)
         {
-            if (_rooms.TryGetValue(code.Value, out Room? existing))
+            if (!_rooms.TryGetValue(code.Value, out Room? room))
             {
-                return existing;
+                if (!create)
+                {
+                    others = [];
+                    return null;
+                }
+
+                room = new Room(code, logger, metrics);
+                if (!_rooms.TryAdd(code.Value, room))
+                {
+                    continue;
+                }
+
+                Opened(room);
             }
 
-            var room = new Room(code, logger, metrics);
-            if (_rooms.TryAdd(code.Value, room))
+            if (room.TryJoin(peer, out others))
             {
-                Opened(room);
                 return room;
             }
+
+            // Its last peer just left; a new room takes its place.
+            Remove(room);
         }
     }
 
-    /// <summary>Remove the room if it has no peers left. Idempotent.</summary>
-    public void RemoveIfEmpty(RoomCode code)
+    /// <summary>Takes a peer out of its room, which closes with its last one.</summary>
+    /// <param name="room">The room.</param>
+    /// <param name="id">The peer's id.</param>
+    public void Leave(Room room, PeerId id)
     {
-        if (_rooms.TryGetValue(code.Value, out Room? room) && room.IsEmpty)
+        if (room.Leave(id))
         {
-            // Re-check emptiness under the removal to avoid evicting a room a peer just joined.
-            if (_rooms.TryRemove(new KeyValuePair<string, Room>(code.Value, room)))
-            {
-                metrics.RoomsActive.Add(-1);
-                LogClosed(code.Value);
-            }
+            Remove(room);
         }
     }
 
@@ -92,6 +121,34 @@ internal sealed partial class RoomRegistry(ILogger logger, SignalingMetrics metr
         return new RoomCode(new string(chars));
     }
 
+    // Rooms nobody joined would otherwise stay for good, and a host may offer them to anyone who asks.
+    private void CloseUnused()
+    {
+        lock (_reserved)
+        {
+            while (
+                _reserved.TryPeek(out (Room Room, long Created) oldest)
+                && timeProvider.GetElapsedTime(oldest.Created) >= UnusedLifetime
+            )
+            {
+                _ = _reserved.Dequeue();
+                if (oldest.Room.CloseIfUnused())
+                {
+                    Remove(oldest.Room);
+                }
+            }
+        }
+    }
+
+    private void Remove(Room room)
+    {
+        if (_rooms.TryRemove(new KeyValuePair<string, Room>(room.Code.Value, room)))
+        {
+            metrics.RoomsActive.Add(-1);
+            LogClosed(room.Code.Value);
+        }
+    }
+
     private void Opened(Room room)
     {
         metrics.RoomsActive.Add(1);
@@ -104,7 +161,7 @@ internal sealed partial class RoomRegistry(ILogger logger, SignalingMetrics metr
     [LoggerMessage(
         EventId = 2811,
         Level = LogLevel.Debug,
-        Message = "Room {Room} closed with its last peer."
+        Message = "Room {Room} closed: its last peer left, or nobody joined it."
     )]
     private partial void LogClosed(string room);
 }

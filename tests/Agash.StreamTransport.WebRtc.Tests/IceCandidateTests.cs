@@ -115,7 +115,7 @@ public sealed class IceCandidateTests
             IceCandidateKind.Host
         );
         string sdp = candidate.ToSdp();
-        StringAssert.StartsWith(sdp, "candidate:");
+        Assert.StartsWith("candidate:", sdp);
         Assert.Contains("typ host", sdp);
 
         Assert.IsTrue(IceCandidate.TryParse(sdp, out IceCandidate parsed));

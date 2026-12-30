@@ -8,7 +8,7 @@ namespace Agash.StreamTransport.WebRtc.Rtp;
 /// original payload; everything else in the header, CSRC list and extensions included, is the original's
 /// (section 4). The receiver turns it back into the original packet.
 /// </summary>
-public static class RtxStream
+internal static class RtxStream
 {
     // The original sequence number, the retransmission payload header.
     private const int OriginalSequenceLength = 2;

@@ -151,8 +151,8 @@ public sealed class IceFailureTests
             }
         }
 
-        CollectionAssert.Contains(checkedAddresses.ToList(), fresh.Endpoint);
-        CollectionAssert.DoesNotContain(checkedAddresses.ToList(), old.Endpoint);
+        Assert.Contains(fresh.Endpoint, checkedAddresses);
+        Assert.DoesNotContain(old.Endpoint, checkedAddresses);
     }
 
     // Where checks went over five seconds from the start.

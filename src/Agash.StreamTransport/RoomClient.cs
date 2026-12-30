@@ -179,11 +179,8 @@ public sealed class RoomClient : IMediaRoom
         _cts.Dispose();
     }
 
-    internal ValueTask SendToAsync(
-        PeerId target,
-        SignalingMessage message,
-        CancellationToken cancellationToken
-    ) => _transport.SendAsync(message, cancellationToken);
+    internal ValueTask SendAsync(SignalingMessage message, CancellationToken cancellationToken) =>
+        _transport.SendAsync(message, cancellationToken);
 
     private async Task<RoomClient> StartAsync(
         RoomCode room,
@@ -290,8 +287,6 @@ public sealed class RoomClient : IMediaRoom
                 _welcome.TrySetException(
                     new InvalidOperationException($"Signaling error {error.Code}: {error.Detail}")
                 );
-                break;
-            default:
                 break;
         }
     }

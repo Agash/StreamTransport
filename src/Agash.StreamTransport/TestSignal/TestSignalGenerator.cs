@@ -323,7 +323,12 @@ public sealed class TestSignalGenerator
         uint[] table = new uint[256];
         for (int i = 0; i < table.Length; i++)
         {
-            uint grey = (uint)Math.Clamp((int)Math.Round((i - 16) * 255.0 / 219), 0, 255);
+            uint grey = (uint)
+                Math.Clamp(
+                    (int)Math.Round((i - 16) * 255.0 / 219, MidpointRounding.ToEven),
+                    0,
+                    255
+                );
             uint alpha = i == Background ? 0u : 255u;
             table[i] = grey | (grey << 8) | (grey << 16) | (alpha << 24);
         }

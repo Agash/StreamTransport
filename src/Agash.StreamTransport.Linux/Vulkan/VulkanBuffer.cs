@@ -44,7 +44,8 @@ internal sealed class VulkanBuffer : IDisposable
                 api.vkAllocateMemory(&allocate, out _memory).CheckResult();
                 api.vkBindBufferMemory(buffer, _memory, 0).CheckResult();
                 void* mapped;
-                api.vkMapMemory(_memory, 0, (ulong)size, 0, &mapped).CheckResult();
+                api.vkMapMemory(_memory, 0, (ulong)size, VkMemoryMapFlags.None, &mapped)
+                    .CheckResult();
                 _mapped = (nint)mapped;
             }
         }

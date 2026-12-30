@@ -5,7 +5,7 @@ namespace Agash.StreamTransport.WebRtc.Rtcp;
 /// reporting, once warm, allocates nothing. A block's metrics stay where they are until
 /// <see cref="Clear"/>.
 /// </summary>
-public sealed class CcfbMetricStore
+internal sealed class CcfbMetricStore
 {
     private const int ChunkSize = 1024;
 

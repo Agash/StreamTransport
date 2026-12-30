@@ -435,7 +435,12 @@ public sealed partial class TestSignalAnalyzer
                 return null;
             }
 
-            int height = (int)Math.Round(size.Height * (double)BarcodeWidth / size.Width / 2) * 2;
+            int height =
+                (int)
+                    Math.Round(
+                        size.Height * (double)BarcodeWidth / size.Width / 2,
+                        MidpointRounding.ToEven
+                    ) * 2;
             return new VideoSize(BarcodeWidth, Math.Max(height, 2));
         }
 

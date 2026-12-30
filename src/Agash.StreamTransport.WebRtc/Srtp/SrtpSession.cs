@@ -17,7 +17,7 @@ namespace Agash.StreamTransport.WebRtc.Srtp;
 /// builds a new session. Within a session an outbound index is used once; protecting an index that was
 /// already used throws, because a repeated AES-GCM nonce exposes the authentication key.
 /// </remarks>
-public sealed class SrtpSession : IDisposable
+internal sealed class SrtpSession : IDisposable
 {
     /// <summary>The receive replay window in packets per SSRC (libwebrtc uses the same width).</summary>
     public const int ReplayWindowSize = 1024;

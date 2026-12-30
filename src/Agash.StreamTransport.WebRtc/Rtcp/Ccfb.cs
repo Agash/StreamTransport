@@ -8,7 +8,7 @@ namespace Agash.StreamTransport.WebRtc.Rtcp;
 /// browsers do, it uses <see cref="TransportFeedback"/>. The receiver reports per-packet arrival times and
 /// ECN keyed on the media RTP sequence number; the sender's congestion controller consumes them.
 /// </summary>
-public static class Ccfb
+internal static class Ccfb
 {
     /// <summary>
     /// The ATO for a packet received but whose arrival time is unavailable or after the report time

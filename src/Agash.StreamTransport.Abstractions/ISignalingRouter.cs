@@ -14,6 +14,7 @@ public interface ISignalingRouter
     /// <summary>
     /// Pre-mint an empty room and return its code, for a host that wants to display the code before the
     /// publisher connects. Optional: publishers also create their room implicitly on join.
+    /// A room nobody joins within an hour may be closed; its code then works like any other new one.
     /// </summary>
     RoomCode CreateRoom();
 

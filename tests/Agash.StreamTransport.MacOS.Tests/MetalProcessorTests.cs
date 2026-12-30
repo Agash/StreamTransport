@@ -5,7 +5,7 @@ using Agash.StreamTransport.Media;
 namespace Agash.StreamTransport.MacOS.Tests;
 
 [TestClass]
-public sealed class MetalProcessorTests
+public sealed class MetalProcessorTests(TestContext context)
 {
     private const int Width = 64;
     private const int Height = 32;
@@ -317,7 +317,7 @@ public sealed class MetalProcessorTests
             Process(processor, second, discarder);
         }
 
-        await discarder.WaitForAsync(4);
+        await discarder.WaitForAsync(4, context.CancellationToken);
 
         CollectionAssert.AreEqual(before[0], Download(kept, PixelFormat.Nv12, Width)[0]);
     }
@@ -346,7 +346,11 @@ public sealed class MetalProcessorTests
         // The source runs into the wait: it would be through all of its frames in this time.
         _ = await Task.WhenAny(
             source,
-            Task.Delay(TimeSpan.FromMilliseconds(300), TimeProvider.System, TimeProvider.System)
+            Task.Delay(
+                TimeSpan.FromMilliseconds(300),
+                TimeProvider.System,
+                context.CancellationToken
+            )
         );
         int whileStalled = Volatile.Read(ref taken);
         consumer.Resume();
@@ -608,12 +612,12 @@ public sealed class MetalProcessorTests
 
         public void OnFrame(in VideoFrame frame) => _handed.Release();
 
-        public async Task WaitForAsync(int frames)
+        public async Task WaitForAsync(int frames, CancellationToken cancellationToken)
         {
             for (int i = 0; i < frames; i++)
             {
                 Assert.IsTrue(
-                    await _handed.WaitAsync(TimeSpan.FromSeconds(10), TimeProvider.System),
+                    await _handed.WaitAsync(TimeSpan.FromSeconds(10), cancellationToken),
                     "a frame was never handed on"
                 );
             }

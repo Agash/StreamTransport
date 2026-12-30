@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
 using System.Collections.Immutable;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Agash.StreamTransport.WebRtc.Transport;
 
@@ -11,10 +13,14 @@ namespace Agash.StreamTransport.WebRtc.Transport;
 /// they are live. Reactive consent-loss recovery still runs inside each <see cref="PeerConnection"/>; this is
 /// the fast, proactive trigger on top.
 /// </summary>
-/// <param name="monitor">Reports the network changes.</param>
-public sealed class MobilityEngine(INetworkMonitor monitor) : IDisposable
+/// <param name="monitor">Reports the network changes; the caller disposes it.</param>
+/// <param name="logger">The logging; none when null.</param>
+public sealed partial class MobilityEngine(
+    INetworkMonitor monitor,
+    ILogger<MobilityEngine>? logger = null
+) : IDisposable
 {
-    private readonly INetworkMonitor _monitor = monitor;
+    private readonly ILogger _logger = logger ?? NullLogger<MobilityEngine>.Instance;
     private readonly ConcurrentDictionary<Registration, byte> _recoverers = new();
     private readonly Lock _gate = new();
     private bool _started;
@@ -35,8 +41,8 @@ public sealed class MobilityEngine(INetworkMonitor monitor) : IDisposable
             if (!_started)
             {
                 _started = true;
-                _monitor.NetworksChanged += OnNetworksChanged;
-                _monitor.Start();
+                monitor.NetworksChanged += OnNetworksChanged;
+                monitor.Start();
             }
         }
 
@@ -50,7 +56,7 @@ public sealed class MobilityEngine(INetworkMonitor monitor) : IDisposable
         {
             if (_started)
             {
-                _monitor.NetworksChanged -= OnNetworksChanged;
+                monitor.NetworksChanged -= OnNetworksChanged;
                 _started = false;
             }
         }
@@ -66,6 +72,13 @@ public sealed class MobilityEngine(INetworkMonitor monitor) : IDisposable
         }
     }
 
+    [LoggerMessage(
+        1213,
+        LogLevel.Warning,
+        "A connection could not start recovering after a network change."
+    )]
+    private partial void LogRecoveryFailed(Exception exception);
+
     private sealed class Registration(MobilityEngine owner, Action callback) : IDisposable
     {
         public void InvokeSafely()
@@ -74,9 +87,10 @@ public sealed class MobilityEngine(INetworkMonitor monitor) : IDisposable
             {
                 callback();
             }
-            catch
+            catch (Exception exception) when (exception is not OutOfMemoryException)
             {
-                // One connection's recovery failure must not kill the monitor dispatch or starve other peers.
+                // One connection's failure must not keep the others from recovering.
+                owner.LogRecoveryFailed(exception);
             }
         }
 

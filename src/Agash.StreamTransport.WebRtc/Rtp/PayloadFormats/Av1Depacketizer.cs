@@ -8,7 +8,7 @@ namespace Agash.StreamTransport.WebRtc.Rtp.PayloadFormats;
 /// temporal unit comes out on the marker bit in the low-overhead bitstream format, opened by a temporal
 /// delimiter and with a size field on every OBU. An OBU missing its first or last fragment is dropped.
 /// </summary>
-public sealed class Av1Depacketizer : IRtpDepacketizer
+internal sealed class Av1Depacketizer : IRtpDepacketizer
 {
     private const int InitialSize = 64 * 1024;
 

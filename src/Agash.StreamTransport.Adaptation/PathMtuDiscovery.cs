@@ -95,8 +95,6 @@ public sealed class PathMtuDiscovery
             case PathMtuState.Error:
                 EnterBase();
                 break;
-            default:
-                break;
         }
 
         if ((_pending ?? ChooseSize(now)) is not { } size)
@@ -229,7 +227,7 @@ public sealed class PathMtuDiscovery
     // search is done.
     private int? ChooseSize(TimeSpan now)
     {
-        if (State == PathMtuState.Base || (0 < _lostProbes && _lostProbes < _options.MaximumProbes))
+        if (State == PathMtuState.Base || (_lostProbes > 0 && _lostProbes < _options.MaximumProbes))
         {
             return _lastProbed;
         }

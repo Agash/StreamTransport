@@ -15,7 +15,7 @@ namespace Agash.StreamTransport.WebRtc.Rtcp;
 /// then one receive delta per received packet in 250 µs units: one byte when small and not negative, two
 /// signed bytes otherwise.
 /// </remarks>
-public static class TransportFeedback
+internal static class TransportFeedback
 {
     /// <summary>The feedback message type within RTPFB.</summary>
     public const int Fmt = 15;

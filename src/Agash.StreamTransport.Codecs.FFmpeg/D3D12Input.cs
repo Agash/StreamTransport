@@ -11,12 +11,9 @@ internal sealed class D3D12Input : EncoderInput
 {
     private readonly FF.HardwareDevice _device;
     private readonly FF.HardwareFramePool _pool;
-    private readonly VideoSize _size;
 
     public D3D12Input(D3D12Image image, PixelFormat format, VideoSize size)
     {
-        _size = size;
-
         // SAFETY: the resource of a borrowed frame is alive.
         _device = unsafe(FF.HardwareDevice.FromD3D12Resource(image.Resource));
         _pool = FF.HardwareFramePool.Create(

@@ -28,16 +28,18 @@ public sealed class SignalingRouter : ISignalingRouter
     /// Where the metrics' meter comes from (<see cref="SignalingDiagnostics.MeterName"/>); a meter of the
     /// router's own when null.
     /// </param>
+    /// <param name="timeProvider">The clock unused rooms expire by; the system's when null.</param>
     public SignalingRouter(
         IIceServerProvider? iceServers = null,
         ILoggerFactory? loggerFactory = null,
-        IMeterFactory? meterFactory = null
+        IMeterFactory? meterFactory = null,
+        TimeProvider? timeProvider = null
     )
     {
         _iceServers = iceServers ?? EmptyIceServerProvider.Instance;
         _logger = (loggerFactory ?? NullLoggerFactory.Instance).CreateLogger<SignalingRouter>();
         _metrics = new SignalingMetrics(meterFactory);
-        _rooms = new RoomRegistry(_logger, _metrics);
+        _rooms = new RoomRegistry(_logger, _metrics, timeProvider ?? TimeProvider.System);
     }
 
     /// <inheritdoc/>

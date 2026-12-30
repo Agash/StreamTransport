@@ -8,7 +8,7 @@ namespace Agash.StreamTransport.WebRtc.Rtp;
 /// per sent SSRC.
 /// </summary>
 /// <param name="capacity">How many packets it holds.</param>
-public sealed class RtpSendHistory(int capacity = 512)
+internal sealed class RtpSendHistory(int capacity = 512)
 {
     /// <summary>The longest packet <see cref="TryCopy"/> returns, a full Ethernet MTU.</summary>
     public const int MaximumPacketLength = 1500;

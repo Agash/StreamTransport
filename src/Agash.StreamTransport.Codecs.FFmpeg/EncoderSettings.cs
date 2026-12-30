@@ -32,7 +32,7 @@ internal static class EncoderSettings
         }
 
         double frames = keyframeInterval.TotalSeconds * framesPerSecond;
-        return (int)Math.Clamp(Math.Round(frames), 1, NoKeyframeInterval);
+        return (int)Math.Clamp(Math.Round(frames, MidpointRounding.ToEven), 1, NoKeyframeInterval);
     }
 
     public static ImmutableDictionary<string, string> PrivateOptions(

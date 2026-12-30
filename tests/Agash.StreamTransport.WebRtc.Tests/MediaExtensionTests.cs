@@ -35,7 +35,7 @@ public sealed class MediaExtensionTests
         for (int i = 0; i < floats.Length; i++)
         {
             floats[i] = 0.5f * MathF.Sin(2 * MathF.PI * 1000 * i / 48_000f);
-            shorts[i] = (short)MathF.Round(floats[i] * 32767);
+            shorts[i] = (short)MathF.Round(floats[i] * 32767, MidpointRounding.ToEven);
         }
 
         (double floatSquares, long floatCount) = AudioLevel.Measure(

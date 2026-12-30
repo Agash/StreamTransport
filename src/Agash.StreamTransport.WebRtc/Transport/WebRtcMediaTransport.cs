@@ -218,8 +218,6 @@ internal sealed partial class WebRtcMediaTransport : IMediaTransport, ISignaling
             case LateVideoStep.Replace:
                 LogVideoReplaced(connection.DiscardQueuedVideo());
                 break;
-            default:
-                break;
         }
 
         connection.NoteMediaFrame(frame.Data.Length);

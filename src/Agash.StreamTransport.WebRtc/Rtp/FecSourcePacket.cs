@@ -6,7 +6,7 @@ namespace Agash.StreamTransport.WebRtc.Rtp;
 /// <param name="MarkerAndPayloadType">The RTP header's second octet: the marker bit and the payload type.</param>
 /// <param name="Timestamp">RTP timestamp.</param>
 /// <param name="BodyAfterHeader">Everything after the fixed 12-byte RTP header (CSRC/extensions/payload).</param>
-public readonly record struct FecSourcePacket(
+internal readonly record struct FecSourcePacket(
     ushort SequenceNumber,
     byte HeaderBits,
     byte MarkerAndPayloadType,

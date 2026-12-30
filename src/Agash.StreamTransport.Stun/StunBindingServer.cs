@@ -102,16 +102,9 @@ public sealed partial class StunBindingServer : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await _cts.CancelAsync().ConfigureAwait(false);
-        try
+        if (_loop is { } loop)
         {
-            if (_loop is not null)
-            {
-                await _loop.ConfigureAwait(false);
-            }
-        }
-        catch (Exception)
-        {
-            // Loop teardown races are benign.
+            await loop.ConfigureAwait(false);
         }
 
         _socket.Dispose();

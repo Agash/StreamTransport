@@ -23,7 +23,7 @@ public sealed partial class PeerConnection
     private bool _sendCryptex;
 
     /// <summary>Gets the header extensions the two sides agreed, empty before negotiation completes.</summary>
-    public RtpExtensionMap NegotiatedExtensions => Volatile.Read(ref _extensions);
+    internal RtpExtensionMap NegotiatedExtensions => Volatile.Read(ref _extensions);
 
     /// <summary>
     /// Gets a value indicating whether the peer sets the audio level's V bit: its mapping does not say <c>vad=off</c>, the default
@@ -157,7 +157,7 @@ public sealed partial class PeerConnection
     )
     {
         ImmutableArray<SdpExtension> ours = PlainExtensions(offer.Kind);
-        HashSet<string> encryptedOffered = [];
+        HashSet<string> encryptedOffered = new(StringComparer.Ordinal);
         foreach (SdpExtension offered in offer.Extensions)
         {
             if (

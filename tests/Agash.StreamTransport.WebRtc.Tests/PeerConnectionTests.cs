@@ -336,7 +336,7 @@ public sealed class PeerConnectionTests
             TaskCreationOptions.RunContinuationsAsynchronously
         );
         int connected = 0;
-        void OnState(object? _, PeerConnectionState s)
+        void OnState(object? source, PeerConnectionState s)
         {
             if (s == PeerConnectionState.Connected && Interlocked.Increment(ref connected) == 2)
             {
@@ -635,7 +635,7 @@ public sealed class PeerConnectionTests
             TaskCreationOptions.RunContinuationsAsynchronously
         );
         int connectedCount = 0;
-        void OnState(object? _, PeerConnectionState s)
+        void OnState(object? source, PeerConnectionState s)
         {
             if (
                 s == PeerConnectionState.Connected

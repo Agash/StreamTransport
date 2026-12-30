@@ -5,7 +5,7 @@ using System.Runtime.InteropServices;
 namespace Agash.StreamTransport.WebRtc.Rtcp;
 
 /// <summary>An RTCP Receiver Report (RFC 3550 §6.4.2).</summary>
-public readonly record struct RtcpReceiverReport(
+internal readonly record struct RtcpReceiverReport(
     uint Ssrc,
     ImmutableArray<RtcpReportBlock> ReportBlocks
 )

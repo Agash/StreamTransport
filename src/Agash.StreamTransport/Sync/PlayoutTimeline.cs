@@ -32,7 +32,6 @@ internal sealed class PlayoutTimeline
 
     private const long MaxChangePerSecond = 100_000_000;
 
-    private readonly long _ownMinDelay;
     private readonly long _ownMaxDelay;
     private readonly long _margin;
     private readonly StreamState[] _streams = [new(), new()];
@@ -48,7 +47,7 @@ internal sealed class PlayoutTimeline
     /// <param name="margin">Headroom above the measured jitter.</param>
     public PlayoutTimeline(TimeSpan minDelay, TimeSpan maxDelay, TimeSpan margin)
     {
-        _minDelay = _ownMinDelay = MediaTime.FromTimeSpan(minDelay).Nanoseconds;
+        _minDelay = MediaTime.FromTimeSpan(minDelay).Nanoseconds;
         _maxDelay = _ownMaxDelay = MediaTime.FromTimeSpan(maxDelay).Nanoseconds;
         _margin = MediaTime.FromTimeSpan(margin).Nanoseconds;
     }

@@ -56,7 +56,7 @@ public sealed class PipeWireVideoInputProvider(
         {
             TargetNodeId = uint.Parse(input.Id, CultureInfo.InvariantCulture),
             PreferredSize = request.Size ?? new VideoSize(1920, 1080),
-            PreferredFrameRate = (int)Math.Round(request.FrameRate ?? 30),
+            PreferredFrameRate = (int)Math.Round(request.FrameRate ?? 30, MidpointRounding.ToEven),
         };
         return new VideoInput(new PipeWireVideoSource(context, options, loggerFactory), input);
     }

@@ -7,7 +7,7 @@ namespace Agash.StreamTransport.WebRtc.Rtp.PayloadFormats;
 /// and FU-A, fed in sequence order. The access unit comes out in Annex-B form on the marker bit. A
 /// fragmented NAL unit missing its first or last fragment is dropped.
 /// </summary>
-public sealed class H264Depacketizer : IRtpDepacketizer
+internal sealed class H264Depacketizer : IRtpDepacketizer
 {
     private readonly AnnexBAssembler _assembler = new();
 

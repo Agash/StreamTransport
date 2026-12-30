@@ -1,4 +1,5 @@
 using Agash.StreamTransport.Signaling;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Agash.StreamTransport.Tests;
 
@@ -222,22 +223,118 @@ public sealed class SignalingRouterTests
         Assert.AreEqual(pubId, left.PeerId);
     }
 
+    [TestMethod]
+    public async Task PeersJoiningAtOnce_LearnOfEachOther_AfterTheirWelcome()
+    {
+        var router = new SignalingRouter();
+        var welcome = new TaskCompletionSource();
+        var pubTransport = new CapturingTransport(welcome.Task);
+        var subTransport = new CapturingTransport();
+        await using ISignalingSession publisher = router.Connect(pubTransport);
+        await using ISignalingSession subscriber = router.Connect(subTransport);
+
+        Task publishing = Join(publisher, PeerRole.Publisher);
+        Task subscribing = Join(subscriber, PeerRole.Subscriber);
+        Assert.IsFalse(
+            pubTransport.Any<SignalingMessage>(),
+            "nothing reaches a peer before its welcome."
+        );
+        welcome.SetResult();
+        await Task.WhenAll(publishing, subscribing);
+
+        Assert.HasCount(1, subTransport.Single<WelcomeMessage>().RoomState.Peers);
+        Assert.AreEqual(
+            subscriber.PeerId,
+            pubTransport.Single<PeerJoinedMessage>().Peer.PeerId,
+            "the publisher learns of a peer that joined while it was being welcomed."
+        );
+        Assert.IsInstanceOfType<WelcomeMessage>(pubTransport.First());
+    }
+
+    [TestMethod]
+    public async Task LastPeerLeaving_WhileAnotherIsWelcomed_KeepsTheRoom()
+    {
+        var router = new SignalingRouter();
+        var welcome = new TaskCompletionSource();
+        var thirdTransport = new CapturingTransport();
+        ISignalingSession publisher = router.Connect(new CapturingTransport());
+        await using ISignalingSession subscriber = router.Connect(
+            new CapturingTransport(welcome.Task)
+        );
+        await using ISignalingSession third = router.Connect(thirdTransport);
+
+        await Join(publisher, PeerRole.Publisher);
+        Task joining = Join(subscriber, PeerRole.Subscriber);
+        Task leaving = publisher.DisposeAsync().AsTask();
+        welcome.SetResult();
+        await Task.WhenAll(joining, leaving);
+        await Join(third, PeerRole.Subscriber);
+
+        Assert.AreEqual(
+            subscriber.PeerId,
+            thirdTransport.Single<WelcomeMessage>().RoomState.Peers.Single().PeerId
+        );
+    }
+
+    [TestMethod]
+    public async Task ReservedRoom_NobodyJoins_IsClosed_AndAJoinedOneStays()
+    {
+        FakeTimeProvider time = new();
+        var router = new SignalingRouter(timeProvider: time);
+        RoomCode unused = router.CreateRoom();
+        RoomCode used = router.CreateRoom();
+        await using ISignalingSession publisher = router.Connect(new CapturingTransport());
+        await Join(publisher, PeerRole.Publisher, used);
+
+        time.Advance(TimeSpan.FromHours(1));
+        _ = router.CreateRoom();
+
+        var lateTransport = new CapturingTransport();
+        await using ISignalingSession late = router.Connect(lateTransport);
+        await Join(late, PeerRole.Subscriber, unused);
+        Assert.AreEqual(
+            SignalingErrorCode.RoomNotFound,
+            lateTransport.Single<SignalingErrorMessage>().Code
+        );
+        await Join(late, PeerRole.Subscriber, used);
+        Assert.HasCount(1, lateTransport.Single<WelcomeMessage>().RoomState.Peers);
+    }
+
+    private Task Join(ISignalingSession session, PeerRole role, RoomCode? room = null) =>
+        session
+            .ReceiveAsync(
+                new HelloMessage(SignalingProtocol.Version, role, room ?? _room),
+                TestContext.CancellationToken
+            )
+            .AsTask();
+
     /// <summary>An <see cref="ISignalingPeerTransport"/> that records what the router sends to a peer.</summary>
-    private sealed class CapturingTransport : ISignalingPeerTransport
+    private sealed class CapturingTransport(Task? welcome = null) : ISignalingPeerTransport
     {
         private readonly List<SignalingMessage> _sent = [];
 
-        public ValueTask SendAsync(
+        public async ValueTask SendAsync(
             SignalingMessage message,
             CancellationToken cancellationToken = default
         )
         {
+            if (message is WelcomeMessage && welcome is not null)
+            {
+                await welcome.WaitAsync(cancellationToken);
+            }
+
             lock (_sent)
             {
                 _sent.Add(message);
             }
+        }
 
-            return ValueTask.CompletedTask;
+        public SignalingMessage First()
+        {
+            lock (_sent)
+            {
+                return _sent[0];
+            }
         }
 
         public T Single<T>()

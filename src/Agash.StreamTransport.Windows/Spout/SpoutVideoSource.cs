@@ -97,19 +97,29 @@ public sealed partial class SpoutVideoSource : IVideoSource, IDisposable
             // sender reuse its texture.
             using ComPtr<ID3D12Device> device = D3D12Devices.Create(source._options.Adapter);
             _engine = new D3D12Engine(device, direct: true);
-            _device = SpoutDevice.FromD3D12Device(
-                _engine.Device.Address,
-                _engine.Queue.Address,
-                source._loggers
-            );
-            _receiver = new SpoutReceiver(
-                _device,
-                new SpoutReceiverOptions
-                {
-                    SenderName = source._options.SenderName,
-                    WaitForFrameSync = source._options.WaitForFrameSync,
-                }
-            );
+            try
+            {
+                _device = SpoutDevice.FromD3D12Device(
+                    _engine.Device.Address,
+                    _engine.Queue.Address,
+                    source._loggers
+                );
+                _receiver = new SpoutReceiver(
+                    _device,
+                    new SpoutReceiverOptions
+                    {
+                        SenderName = source._options.SenderName,
+                        WaitForFrameSync = source._options.WaitForFrameSync,
+                    }
+                );
+            }
+            catch
+            {
+                _device?.Dispose();
+                _engine.Dispose();
+                throw;
+            }
+
             source.LogReceiving(_engine.Adapter);
             _running = RunAsync();
         }

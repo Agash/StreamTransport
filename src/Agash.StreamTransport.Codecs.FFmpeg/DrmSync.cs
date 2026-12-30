@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using Agash.StreamTransport.Media;
@@ -68,8 +67,9 @@ internal static partial class DrmSync
                 );
         });
 
+    // The kernel's deadline is on CLOCK_MONOTONIC, which .NET's system clock counts on Linux.
     private static long MonotonicNanoseconds() =>
-        (long)(Stopwatch.GetTimestamp() * (1_000_000_000.0 / Stopwatch.Frequency));
+        TimeProvider.System.GetElapsedTime(0).Ticks * TimeSpan.NanosecondsPerTick;
 
     private static void Check(int result, string call)
     {

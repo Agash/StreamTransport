@@ -16,7 +16,7 @@ namespace Agash.StreamTransport.WebRtc.Ice;
 /// Whether it came over a socket of the ICE session a restart replaced, still open while the peer moves:
 /// the 5-tuple a DTLS association made before the restart lives on (RFC 8842 section 6).
 /// </param>
-public readonly record struct IceDatagram(
+internal readonly record struct IceDatagram(
     Memory<byte> Data,
     IPEndPoint Source,
     byte Ecn,

@@ -8,7 +8,7 @@ namespace Agash.StreamTransport.WebRtc.Rtcp;
 /// highest sequence number received, jitter, and the timestamps used to compute round-trip time.
 /// </summary>
 [StructLayout(LayoutKind.Auto)]
-public readonly record struct RtcpReportBlock(
+internal readonly record struct RtcpReportBlock(
     uint Ssrc,
     byte FractionLost,
     int CumulativeLost,

@@ -54,7 +54,7 @@ public sealed partial class PeerConnection
     {
         if (
             offered is null
-            || !offered.Methods.Contains("rtp")
+            || !offered.Methods.Contains("rtp", StringComparer.Ordinal)
             || LocalEcnCapability is not { } local
         )
         {
@@ -77,7 +77,7 @@ public sealed partial class PeerConnection
 
         bool mayMark =
             theirs is not null
-            && theirs.Methods.Contains("rtp")
+            && theirs.Methods.Contains("rtp", StringComparer.Ordinal)
             && theirs.CanRead
             && LocalEcnCapability is { CanSet: true }
             && _ccfbNegotiated;

@@ -232,7 +232,7 @@ internal sealed class V4l2Device : IDisposable
         {
             Type = _type,
             TimePerFrameNumerator = 1000,
-            TimePerFrameDenominator = (uint)Math.Round(rate * 1000),
+            TimePerFrameDenominator = (uint)Math.Round(rate * 1000, MidpointRounding.ToEven),
         };
         return V4l2Native.Control(Fd, SetParm, ref parm) == 0;
     }

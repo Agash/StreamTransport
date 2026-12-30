@@ -163,7 +163,7 @@ internal static class Bench
 
     private static int Encode(string[] options, IServiceProvider services)
     {
-        Dictionary<string, string> named = [];
+        Dictionary<string, string> named = new(StringComparer.Ordinal);
         for (int i = 0; i + 1 < options.Length; i += 2)
         {
             named[options[i].TrimStart('-')] = options[i + 1];

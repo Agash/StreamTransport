@@ -61,7 +61,7 @@ replaces the UDP sockets, which is how the tests run connections in memory.
 ## Diagnostics
 
 The meter and activity source `Agash.StreamTransport.WebRtc` (`WebRtcDiagnostics`). With DI the meter
-comes from the host's `IMeterFactory`; `PeerConnection` and `IceAgent` take one too. Nothing is
+comes from the host's `IMeterFactory`; `PeerConnection` takes one too. Nothing is
 recorded until something listens.
 
 | Instrument | Unit | What |

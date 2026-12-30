@@ -105,7 +105,6 @@ public sealed class OpusAudioEncoder : IAudioEncoder
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            int channels = Input.Channels;
             int total = frame.SampleCount;
             int taken = 0;
             while (taken < total)

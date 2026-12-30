@@ -6,7 +6,7 @@ namespace Agash.StreamTransport.WebRtc.Rtp.PayloadFormats;
 /// alone is a single-NAL-unit packet, and a larger one is split into fragmentation units. A codec supplies
 /// its aggregation and fragmentation header layouts.
 /// </summary>
-public abstract class NalUnitPacketizer : IRtpPacketizer
+internal abstract class NalUnitPacketizer : IRtpPacketizer
 {
     private const int LengthSize = 2;
 

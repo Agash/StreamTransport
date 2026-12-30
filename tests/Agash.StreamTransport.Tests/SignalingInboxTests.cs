@@ -20,7 +20,7 @@ public sealed class SignalingInboxTests(TestContext context)
             context.CancellationToken
         );
 
-        CollectionAssert.AreEqual(new object[] { _offer, _candidate }, receiver.Received);
+        Assert.AreSequenceEqual(new object[] { _offer, _candidate }, receiver.Received);
     }
 
     // Trickled candidates that overtake their offer are still that offer's.
@@ -37,7 +37,7 @@ public sealed class SignalingInboxTests(TestContext context)
             context.CancellationToken
         );
 
-        CollectionAssert.AreEqual(new object[] { _candidate, _offer }, receiver.Received);
+        Assert.AreSequenceEqual(new object[] { _candidate, _offer }, receiver.Received);
     }
 
     [TestMethod]
@@ -55,7 +55,7 @@ public sealed class SignalingInboxTests(TestContext context)
             context.CancellationToken
         );
 
-        CollectionAssert.AreEqual(new object[] { second }, receiver.Received);
+        Assert.AreSequenceEqual(new object[] { second }, receiver.Received);
     }
 
     [TestMethod]

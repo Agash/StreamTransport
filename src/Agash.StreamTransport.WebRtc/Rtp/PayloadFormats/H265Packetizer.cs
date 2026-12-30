@@ -5,7 +5,7 @@ namespace Agash.StreamTransport.WebRtc.Rtp.PayloadFormats;
 /// a NAL unit that fits alone is a single-NAL-unit packet, and a larger one is split into Fragmentation
 /// Units.
 /// </summary>
-public sealed class H265Packetizer() : NalUnitPacketizer(nalHeaderSize: 2, fragmentHeaderSize: 3)
+internal sealed class H265Packetizer() : NalUnitPacketizer(nalHeaderSize: 2, fragmentHeaderSize: 3)
 {
     /// <inheritdoc/>
     /// <remarks>The F bit of any unit and the lowest LayerId and TemporalId of all of them, with type 48.</remarks>

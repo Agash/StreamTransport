@@ -5,7 +5,7 @@ namespace Agash.StreamTransport.Linux.Vulkan;
 
 /// <summary>
 /// One batch of recorded GPU work, holding the queue until it ends. The batch in progress is the queue's, so a copy
-/// of this view (a <c>using</c> variable is read-only) ends the same batch.
+/// of this view (a <see langword="using"/> variable is read-only) ends the same batch.
 /// </summary>
 /// <param name="engine">The GPU.</param>
 internal readonly ref struct VulkanBatch(VulkanEngine engine)
@@ -286,6 +286,14 @@ internal readonly ref struct VulkanBatch(VulkanEngine engine)
             };
         }
 
-        engine.Api.vkCmdPipelineBarrier(Commands, fromStage, toStage, 0, [], [], barriers[..count]);
+        engine.Api.vkCmdPipelineBarrier(
+            Commands,
+            fromStage,
+            toStage,
+            VkDependencyFlags.None,
+            [],
+            [],
+            barriers[..count]
+        );
     }
 }

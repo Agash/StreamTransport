@@ -34,13 +34,7 @@ public sealed class PipeWireConnection(ILoggerFactory? loggerFactory = null) : I
         {
             if (_context is null)
             {
-                PipeWireContext context = new("streamtransport", _loggers);
-                await context.StartAsync(cancellationToken).ConfigureAwait(false);
-                PipeWireRegistry registry = new(context);
-                await registry
-                    .WaitForInitialEnumerationAsync(cancellationToken)
-                    .ConfigureAwait(false);
-                (_context, _registry) = (context, registry);
+                (_context, _registry) = await OpenAsync(cancellationToken).ConfigureAwait(false);
             }
 
             return (_context, _registry!);
@@ -65,5 +59,31 @@ public sealed class PipeWireConnection(ILoggerFactory? loggerFactory = null) : I
         }
 
         _start.Dispose();
+    }
+
+    // A connection that could not be opened leaves nothing behind, so the next try starts clean.
+    private async Task<(PipeWireContext Context, PipeWireRegistry Registry)> OpenAsync(
+        CancellationToken cancellationToken
+    )
+    {
+        PipeWireContext context = new("streamtransport", _loggers);
+        PipeWireRegistry? registry = null;
+        try
+        {
+            await context.StartAsync(cancellationToken).ConfigureAwait(false);
+            registry = new PipeWireRegistry(context);
+            await registry.WaitForInitialEnumerationAsync(cancellationToken).ConfigureAwait(false);
+            return (context, registry);
+        }
+        catch
+        {
+            if (registry is not null)
+            {
+                await registry.DisposeAsync().ConfigureAwait(false);
+            }
+
+            await context.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
     }
 }

@@ -75,7 +75,7 @@ public sealed partial class V4l2VideoInputProvider : IVideoInputProvider
         HashSet<string> shared =
         [
             .. inputs
-                .GroupBy(static i => i.Name)
+                .GroupBy(static i => i.Name, StringComparer.Ordinal)
                 .Where(static g => g.Count() > 1)
                 .Select(static g => g.Key),
         ];
@@ -192,7 +192,13 @@ public sealed partial class V4l2VideoInputProvider : IVideoInputProvider
             }
 
             // A discrete interval, or the shortest of a range.
-            rates.Add(Math.Round((double)interval.Denominator / interval.Numerator, 3));
+            rates.Add(
+                Math.Round(
+                    (double)interval.Denominator / interval.Numerator,
+                    3,
+                    MidpointRounding.ToEven
+                )
+            );
             if (interval.Type != FrmIvalDiscrete)
             {
                 break;

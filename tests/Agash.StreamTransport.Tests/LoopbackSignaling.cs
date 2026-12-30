@@ -73,8 +73,6 @@ internal sealed class LoopbackSignaling : ISignalingChannel
                 case IceCandidateInit candidate:
                     await _inbox.DeliverAsync(candidate).ConfigureAwait(false);
                     break;
-                default:
-                    break;
             }
         }
     }

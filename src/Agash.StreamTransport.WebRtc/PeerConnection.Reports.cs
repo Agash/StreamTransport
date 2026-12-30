@@ -605,23 +605,21 @@ public sealed partial class PeerConnection
             reporting++;
         }
 
+        // The reception blocks ride on one report; the others report only themselves.
+        for (int i = 0; i < senders.Count; i++)
         {
-            // The reception blocks ride on one report; the others report only themselves.
-            for (int i = 0; i < senders.Count; i++)
-            {
-                (uint ssrc, SendStatistics statistics) = senders[i];
-                uint rtpTimestamp =
-                    statistics.RtpTimestamp
-                    + (uint)((now - statistics.SentMicros) * statistics.ClockRate / 1_000_000);
-                offset += new RtcpSenderReport(
-                    ssrc,
-                    ntp,
-                    rtpTimestamp,
-                    (uint)statistics.Packets,
-                    (uint)statistics.Octets,
-                    i == 0 && !receiverReports ? blocks : []
-                ).Write(destination[offset..]);
-            }
+            (uint ssrc, SendStatistics statistics) = senders[i];
+            uint rtpTimestamp =
+                statistics.RtpTimestamp
+                + (uint)((now - statistics.SentMicros) * statistics.ClockRate / 1_000_000);
+            offset += new RtcpSenderReport(
+                ssrc,
+                ntp,
+                rtpTimestamp,
+                (uint)statistics.Packets,
+                (uint)statistics.Octets,
+                i == 0 && !receiverReports ? blocks : []
+            ).Write(destination[offset..]);
         }
 
         Span<uint> sources = stackalloc uint[Math.Min(31, senders.Count + 1)];

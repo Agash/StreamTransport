@@ -23,7 +23,7 @@ answerer.LocalIceCandidate += (_, item) => offerer.AddRemoteIceCandidate(item);
 
 var connected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 int count = 0;
-void OnState(object? _, PeerConnectionState s)
+void OnState(object? source, PeerConnectionState s)
 {
     if (s == PeerConnectionState.Connected && Interlocked.Increment(ref count) == 2)
     {
