@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Agash.StreamTransport.Media;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -56,6 +57,11 @@ public sealed partial class PipeWireAudioSource : IAudioSource, IDisposable
     /// <summary>Stops capturing and disconnects every consumer.</summary>
     public void Dispose() => _consumers.Dispose();
 
+    [SuppressMessage(
+        "Design",
+        "MA0045",
+        Justification = "Stopping waits for the graph's thread, and this runs where a source or sink is stopped, which is synchronous."
+    )]
     private void Run(bool connected)
     {
         if (connected)
@@ -69,6 +75,11 @@ public sealed partial class PipeWireAudioSource : IAudioSource, IDisposable
         }
     }
 
+    [SuppressMessage(
+        "Design",
+        "MA0045",
+        Justification = "Stopping waits for the graph's thread, and this runs where a source or sink is stopped, which is synchronous."
+    )]
     private PipeWireAudioCapture Start()
     {
         PipeWireAudioCapture capture = new(_context, _options.NodeName);

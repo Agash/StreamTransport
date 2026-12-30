@@ -25,8 +25,10 @@ public sealed class IceMobilityTests
             [IPAddress.Parse("10.0.0.2")]
         );
 
-        Assert.AreEqual(b.Endpoints[0], a.Machine.Selected?.Remote);
-        Assert.AreEqual(a.Endpoints[0], b.Machine.Selected?.Remote);
+        Assert.IsNotNull(a.Machine.Selected);
+        Assert.IsNotNull(b.Machine.Selected);
+        Assert.AreEqual(b.Endpoints[0], a.Machine.Selected.Value.Remote);
+        Assert.AreEqual(a.Endpoints[0], b.Machine.Selected.Value.Remote);
         Assert.IsTrue(board.SendData(a));
         Assert.IsTrue(board.SendData(b));
     }

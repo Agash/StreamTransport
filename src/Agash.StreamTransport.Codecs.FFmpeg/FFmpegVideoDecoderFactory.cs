@@ -286,8 +286,11 @@ public sealed partial class FFmpegVideoDecoderFactory : IVideoDecoderFactory
 
         string key = adapter?.ToString() ?? "default";
         if (
-            !_probes.GetOrAdd((_spec.Backend, format.Codec, key), _ =>
-                CountedProbe(codec, format.Codec, adapter)
+            !_probes.GetOrAdd(
+                (_spec.Backend, format.Codec, key),
+                static (probed, asked) =>
+                    asked.Factory.CountedProbe(asked.Codec, probed.Item2, asked.Adapter),
+                (Factory: this, Codec: codec, Adapter: adapter)
             )
         )
         {
@@ -357,12 +360,12 @@ public sealed partial class FFmpegVideoDecoderFactory : IVideoDecoderFactory
                 && !device.CanVulkanDecode(Formats.ToCodecId(id))
             )
             {
-                LogProbeFailed(
-                    _logger,
-                    codec.Name,
-                    $"the GPU has no Vulkan Video decode for {id}",
-                    exception: null
-                );
+                if (_logger.IsEnabled(LogLevel.Debug))
+                {
+                    string reason = $"the GPU has no Vulkan Video decode for {id}";
+                    LogProbeFailed(_logger, codec.Name, reason, exception: null);
+                }
+
                 return false;
             }
 
@@ -394,17 +397,13 @@ public sealed partial class FFmpegVideoDecoderFactory : IVideoDecoderFactory
             {
                 LogProbeSucceeded(_logger, codec.Name, adapter?.Name ?? "default");
             }
-            else
+            else if (_logger.IsEnabled(LogLevel.Debug))
             {
-                LogProbeFailed(
-                    _logger,
-                    codec.Name,
-                    string.Create(
-                        CultureInfo.InvariantCulture,
-                        $"{frames} of {stream.Length} frames decoded, on the GPU: {hardware}"
-                    ),
-                    exception: null
+                string reason = string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"{frames} of {stream.Length} frames decoded, on the GPU: {hardware}"
                 );
+                LogProbeFailed(_logger, codec.Name, reason, exception: null);
             }
 
             return works;

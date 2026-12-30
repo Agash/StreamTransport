@@ -1,9 +1,11 @@
 using System.Buffers.Binary;
+using System.Collections.Immutable;
 using System.Net;
 using System.Text;
 using Agash.StreamTransport.WebRtc.Rtcp;
 using Agash.StreamTransport.WebRtc.Rtp;
 using Agash.StreamTransport.WebRtc.Sdp;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Agash.StreamTransport.WebRtc.Tests;
 
@@ -91,26 +93,65 @@ public sealed class MidTests
     // without one; a MID naming no section is not decoded; with no MID, a known SSRC or a payload type
     // only one section uses places the stream.
     [TestMethod]
-    public async Task AssociateSection_FollowsMidThenSsrcThenPayloadType()
+    public async Task Associate_FollowsMidThenSsrcThenPayloadType()
     {
         InMemoryIceNetwork network = new();
         await using PeerConnection offerer = Peer(network, "10.0.0.1", 0xA1, 0xB1);
         await using PeerConnection answerer = Peer(network, "10.0.0.2", 0xA2, 0xB2);
         answerer.SetRemoteDescription(offerer.CreateOffer(), SdpType.Offer);
         _ = answerer.CreateAnswer();
+        StreamSections sections = new(new LocalStreams(Lines(0xA2, 0xB2)), NullLogger.Instance);
+        sections.Apply(answerer.Agreement);
         Assert.IsTrue(RtpMid.TryCreate("1", out RtpMid video));
         Assert.IsTrue(RtpMid.TryCreate("9", out RtpMid unknown));
 
-        Assert.AreEqual("1", answerer.AssociateSection(Header(0x5555, 96, 1, video)));
-        Assert.AreEqual("1", answerer.AssociateSection(Header(0x5555, 96, 2)), "follows its SSRC");
-        Assert.IsNull(
-            answerer.AssociateSection(Header(0x6666, 96, 1, unknown)),
-            "names no section"
-        );
-        Assert.AreEqual("0", answerer.AssociateSection(Header(0x7777, 111, 1)), "by payload type");
-        Assert.AreEqual("0", answerer.AssociateSection(Header(0xA1, 111, 1)), "a signalled SSRC");
-        Assert.IsNull(answerer.AssociateSection(Header(0xA1, 96, 2)), "not its section's type");
+        Assert.AreEqual("1", sections.Associate(Header(0x5555, 96, 1, video)));
+        Assert.AreEqual("1", sections.Associate(Header(0x5555, 96, 2)), "follows its SSRC");
+        Assert.IsNull(sections.Associate(Header(0x6666, 96, 1, unknown)), "names no section");
+        Assert.AreEqual("0", sections.Associate(Header(0x7777, 111, 1)), "by payload type");
+        Assert.AreEqual("0", sections.Associate(Header(0xA1, 111, 1)), "a signalled SSRC");
+        Assert.IsNull(sections.Associate(Header(0xA1, 96, 2)), "not its section's type");
     }
+
+    // The offer decides which section is which: when it numbers video first, as a browser may, this side's streams
+    // carry the MID of the section of their kind, whatever its own lines are called.
+    [TestMethod]
+    public async Task WithMid_OfferNumbersVideoFirst_NamesTheSectionOfTheKind()
+    {
+        InMemoryIceNetwork network = new();
+        await using PeerConnection offerer = new(
+            new PeerConnectionOptions
+            {
+                SocketFactory = network.Factory(IPAddress.Parse("10.0.0.1")),
+                Media =
+                [
+                    new MediaLine("0", SdpMediaKind.Video, 0xB1, [_h264]),
+                    new MediaLine("1", SdpMediaKind.Audio, 0xA1, [_opus]),
+                ],
+            },
+            _certificate
+        );
+        await using PeerConnection answerer = Peer(network, "10.0.0.2", 0xA2, 0xB2);
+        answerer.SetRemoteDescription(offerer.CreateOffer(), SdpType.Offer);
+        SdpDescription answer = answerer.CreateAnswer();
+        StreamSections sections = new(new LocalStreams(Lines(0xA2, 0xB2)), NullLogger.Instance);
+        sections.Apply(answerer.Agreement);
+
+        RtpMid? video = sections.WithMid(0xB2, default).Mid;
+        RtpMid? audio = sections.WithMid(0xA2, default).Mid;
+        Assert.IsNotNull(video);
+        Assert.IsNotNull(audio);
+        Assert.AreEqual("0", video.Value.ToString());
+        Assert.AreEqual("1", audio.Value.ToString());
+        Assert.AreEqual(0xB2u, answer.Media[0].Ssrc);
+        Assert.AreEqual(0xA2u, answer.Media[1].Ssrc);
+    }
+
+    private static ImmutableArray<MediaLine> Lines(uint audio, uint video) =>
+        [
+            new MediaLine("0", SdpMediaKind.Audio, audio, [_opus]),
+            new MediaLine("1", SdpMediaKind.Video, video, [_h264]),
+        ];
 
     private static RtpHeader Header(
         uint ssrc,
@@ -129,11 +170,7 @@ public sealed class MidTests
             new PeerConnectionOptions
             {
                 SocketFactory = network.Factory(IPAddress.Parse(address)),
-                Media =
-                [
-                    new MediaLine("0", SdpMediaKind.Audio, audio, [_opus]),
-                    new MediaLine("1", SdpMediaKind.Video, video, [_h264]),
-                ],
+                Media = Lines(audio, video),
             },
             _certificate
         );

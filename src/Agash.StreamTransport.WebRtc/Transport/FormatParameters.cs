@@ -30,24 +30,11 @@ internal static class FormatParameters
     public static ImmutableArray<AlphaLayout> AlphaLayouts(string? value)
     {
         return Parse(value).TryGetValue(AlphaName, out string? list)
-            ?
-            [
-                .. list.Split(
-                        ',',
-                        StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries
-                    )
-                    .Select(static way =>
-                        string.Equals(way, Layer, StringComparison.OrdinalIgnoreCase)
-                            ? AlphaLayout.Layer
-                        : string.Equals(way, SideBySide, StringComparison.OrdinalIgnoreCase)
-                            ? AlphaLayout.PackSideBySide
-                        : string.Equals(way, Stacked, StringComparison.OrdinalIgnoreCase)
-                            ? AlphaLayout.PackStacked
-                        : AlphaLayout.None
-                    )
-                    .Where(static layout => layout != AlphaLayout.None),
-            ]
+            ? [.. Names(list).Select(LayoutNamed).Where(static l => l != AlphaLayout.None)]
             : [];
+
+        static string[] Names(string list) =>
+            list.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     }
 
     /// <summary>The value of <see cref="AlphaName"/> for a list of ways.</summary>
@@ -108,4 +95,21 @@ internal static class FormatParameters
     /// <returns>The combined value.</returns>
     public static string Append(string? value, string name, string parameter) =>
         string.IsNullOrEmpty(value) ? $"{name}={parameter}" : $"{value};{name}={parameter}";
+
+    private static AlphaLayout LayoutNamed(string way)
+    {
+        if (string.Equals(way, Layer, StringComparison.OrdinalIgnoreCase))
+        {
+            return AlphaLayout.Layer;
+        }
+
+        if (string.Equals(way, SideBySide, StringComparison.OrdinalIgnoreCase))
+        {
+            return AlphaLayout.PackSideBySide;
+        }
+
+        return string.Equals(way, Stacked, StringComparison.OrdinalIgnoreCase)
+            ? AlphaLayout.PackStacked
+            : AlphaLayout.None;
+    }
 }

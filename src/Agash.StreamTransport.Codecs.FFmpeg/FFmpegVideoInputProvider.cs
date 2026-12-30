@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Agash.StreamTransport.Media;
 using Microsoft.Extensions.Logging;
@@ -14,7 +15,7 @@ namespace Agash.StreamTransport.Codecs.FFmpeg;
 /// </summary>
 /// <param name="loggerFactory">Where inputs log.</param>
 /// <param name="timeProvider">The clock timing an open, or the system clock.</param>
-public sealed partial class FFmpegVideoInputProvider(
+public sealed class FFmpegVideoInputProvider(
     ILoggerFactory? loggerFactory = null,
     TimeProvider? timeProvider = null
 ) : IVideoInputProvider
@@ -74,6 +75,11 @@ public sealed partial class FFmpegVideoInputProvider(
     }
 
     /// <inheritdoc/>
+    [SuppressMessage(
+        "Design",
+        "MA0045",
+        Justification = "Closes a device that opened after everyone stopped waiting, on whatever thread opened it."
+    )]
     public async ValueTask<IVideoInput> OpenAsync(
         VideoInputInfo input,
         VideoInputRequest request,

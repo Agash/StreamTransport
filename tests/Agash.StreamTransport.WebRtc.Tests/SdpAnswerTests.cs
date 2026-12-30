@@ -108,7 +108,8 @@ public sealed class SdpAnswerTests
 
         Assert.IsFalse(read.Media[1].Rejected);
         Assert.IsTrue(read.Media[1].BundleOnly);
-        Assert.IsTrue(read.Media[2].Rejected is false && read.Media[2].Protocol == "UDP/DTLS/SCTP");
+        Assert.IsFalse(read.Media[2].Rejected);
+        Assert.AreEqual("UDP/DTLS/SCTP", read.Media[2].Protocol);
     }
 
     [TestMethod]

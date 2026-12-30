@@ -305,34 +305,6 @@ public sealed partial class MediaCodecRegistry(
         return false;
     }
 
-    // Two processors in a row, when one of each does its part.
-    private bool TryChain(
-        VideoStreamDescription input,
-        VideoProcessing first,
-        VideoProcessing second,
-        [NotNullWhen(true)] out IVideoProcessor? processor
-    )
-    {
-        processor = null;
-        if (
-            QueryVideoProcessor(input, first) is not { } head
-            || QueryVideoProcessor(head.Output, second) is null
-            || !TryCreateVideoProcessor(input, first, out IVideoProcessor? converter)
-        )
-        {
-            return false;
-        }
-
-        if (!TryCreateVideoProcessor(head.Output, second, out IVideoProcessor? onward))
-        {
-            converter.Dispose();
-            return false;
-        }
-
-        processor = new ChainedVideoProcessor(converter, onward);
-        return true;
-    }
-
     /// <summary>What the best audio encoder for a format would take, without making one.</summary>
     /// <param name="format">The codec format.</param>
     /// <returns>The encoder's information, or null when nothing encodes the format.</returns>
@@ -417,6 +389,34 @@ public sealed partial class MediaCodecRegistry(
 
         decoder = null;
         return false;
+    }
+
+    // Two processors in a row, when one of each does its part.
+    private bool TryChain(
+        VideoStreamDescription input,
+        VideoProcessing first,
+        VideoProcessing second,
+        [NotNullWhen(true)] out IVideoProcessor? processor
+    )
+    {
+        processor = null;
+        if (
+            QueryVideoProcessor(input, first) is not { } head
+            || QueryVideoProcessor(head.Output, second) is null
+            || !TryCreateVideoProcessor(input, first, out IVideoProcessor? converter)
+        )
+        {
+            return false;
+        }
+
+        if (!TryCreateVideoProcessor(head.Output, second, out IVideoProcessor? onward))
+        {
+            converter.Dispose();
+            return false;
+        }
+
+        processor = new ChainedVideoProcessor(converter, onward);
+        return true;
     }
 
     // The encoders for a format, best first: those that take frames on the GPU ahead of those that take

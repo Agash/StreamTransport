@@ -8,6 +8,8 @@ public sealed class AlphaLayerCeilingTests
 {
     private static readonly VideoSize _size = new(1920, 1080);
 
+    public TestContext TestContext { get; set; }
+
     [TestMethod]
     public void For_RateAboveWhatIsNeeded_IsTheRate() =>
         Assert.AreEqual(
@@ -240,6 +242,4 @@ public sealed class AlphaLayerCeilingTests
             }
         }
     }
-
-    public TestContext TestContext { get; set; }
 }

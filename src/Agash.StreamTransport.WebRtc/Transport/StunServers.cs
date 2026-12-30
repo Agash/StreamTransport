@@ -97,9 +97,9 @@ internal static class StunServers
             rest = rest[..queryStart];
         }
 
-        int portStart = rest.StartsWith('[')
+        int portStart = rest.StartsWith('[', StringComparison.Ordinal)
             ? rest.IndexOf("]:", StringComparison.Ordinal) + 1
-            : rest.LastIndexOf(':');
+            : rest.LastIndexOf(':', StringComparison.Ordinal);
         if (
             portStart > 0
             && int.TryParse(

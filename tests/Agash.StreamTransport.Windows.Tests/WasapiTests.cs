@@ -10,6 +10,8 @@ namespace Agash.StreamTransport.Windows.Tests;
 [OSCondition(OperatingSystems.Windows)]
 public sealed class WasapiTests
 {
+    public TestContext TestContext { get; set; }
+
     [TestMethod]
     public void Ring_ReadsInOrderAndDropsTheOldestWhenFull()
     {
@@ -35,7 +37,8 @@ public sealed class WasapiTests
     public async Task SinkToLoopbackSource_CarriesTheToneWithCaptureTimes()
     {
         using WasapiAudioSink sink = new();
-        TimeSpan latency;
+        TimeSpan latency = default;
+        COMException? missing = null;
         try
         {
             await sink.Started.WaitAsync(
@@ -48,8 +51,12 @@ public sealed class WasapiTests
         }
         catch (COMException exception)
         {
-            Assert.Inconclusive($"No audio output: {exception.Message}");
-            return;
+            missing = exception;
+        }
+
+        if (missing is not null)
+        {
+            Assert.Inconclusive($"No audio output: {missing.Message}");
         }
 
         Assert.IsTrue(
@@ -158,6 +165,4 @@ public sealed class WasapiTests
             }
         }
     }
-
-    public TestContext TestContext { get; set; }
 }

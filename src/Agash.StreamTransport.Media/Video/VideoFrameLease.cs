@@ -1,4 +1,6 @@
+#pragma warning disable IDE0380 // The modifier makes the callers vouch for what they pass (see the safety notes); the rule only looks at the body.
 using System.Buffers;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
@@ -16,6 +18,11 @@ namespace Agash.StreamTransport.Media;
 /// <param name="color">How samples map to colours.</param>
 /// <param name="orientation">How to turn the buffer upright.</param>
 /// <param name="duration">How long the frame is shown.</param>
+[SuppressMessage(
+    "Design",
+    "CA1063",
+    Justification = "A derived lease lets go of its buffer in Release, which runs once the last holder has gone."
+)]
 public abstract class VideoFrameLease(
     VideoStorage storage,
     VideoFormat format,
@@ -127,6 +134,13 @@ public abstract class VideoFrameLease(
         }
     }
 
+    /// <summary>The pin of a plane that never moves, being native memory: the lease alone keeps it.</summary>
+    /// <param name="plane">The plane.</param>
+    /// <returns>Its first byte.</returns>
+    /// <safety>The plane is native memory, or an array allocated as pinned.</safety>
+    protected static unsafe MemoryHandle PinNative(ReadOnlySpan<byte> plane) =>
+        unsafe(new MemoryHandle(Unsafe.AsPointer(ref MemoryMarshal.GetReference(plane))));
+
     /// <summary>
     /// A plane of a CPU frame, from its first row, at the stride <see cref="Storage"/> gives; a lease
     /// on a CPU frame overrides it.
@@ -149,13 +163,6 @@ public abstract class VideoFrameLease(
         pin = default;
         return false;
     }
-
-    /// <summary>The pin of a plane that never moves, being native memory: the lease alone keeps it.</summary>
-    /// <param name="plane">The plane.</param>
-    /// <returns>Its first byte.</returns>
-    /// <safety>The plane is native memory, or an array allocated as pinned.</safety>
-    protected static unsafe MemoryHandle PinNative(ReadOnlySpan<byte> plane) =>
-        unsafe(new MemoryHandle(Unsafe.AsPointer(ref MemoryMarshal.GetReference(plane))));
 
     /// <summary>
     /// Arms a released lease for another frame: it takes the frame's description and one holder again.
@@ -204,10 +211,7 @@ public abstract class VideoFrameLease(
             do
             {
                 holders = Volatile.Read(ref owner._holders);
-                if (holders == 0)
-                {
-                    throw new ObjectDisposedException(owner.GetType().Name);
-                }
+                ObjectDisposedException.ThrowIf(holders == 0, owner);
             } while (
                 Interlocked.CompareExchange(ref owner._holders, holders + 1, holders) != holders
             );

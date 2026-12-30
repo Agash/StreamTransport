@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Diagnostics.CodeAnalysis;
 
 namespace Agash.StreamTransport.Adaptation;
 
@@ -10,6 +11,11 @@ namespace Agash.StreamTransport.Adaptation;
 /// </param>
 /// <param name="Length">The packet's length.</param>
 /// <param name="Class">What it carries.</param>
+[SuppressMessage(
+    "Performance",
+    "CA1819",
+    Justification = "The pooled buffer itself is handed on, to be sent and returned."
+)]
 public readonly record struct PacedPacket(byte[] Buffer, int Length, TrafficClass Class)
 {
     /// <summary>

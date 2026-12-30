@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Text;
 using Agash.StreamTransport.Http;
@@ -317,6 +318,7 @@ public sealed class TrickleIceTests
     [DataRow("http://whip.example/live", false, false)]
     [DataRow("http://whip.example/live", true, true)]
     [DataRow("ftp://whip.example/live", true, false)]
+    [SuppressMessage("Design", "CA1054", Justification = "Tests the text of one.")]
     public void RequireSecure_AcceptsHttpsLoopbackOrAnExplicitOptIn(
         string url,
         bool allowInsecure,

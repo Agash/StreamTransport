@@ -150,10 +150,10 @@ internal sealed class InMemoryIceNetwork
                     .Reader.ReadAsync(cancellationToken)
                     .ConfigureAwait(false);
             }
-            catch (ChannelClosedException)
+            catch (ChannelClosedException exception)
             {
                 // As a closed socket does.
-                throw new ObjectDisposedException(nameof(FakeSocket));
+                throw new ObjectDisposedException(nameof(FakeSocket), exception);
             }
 
             data.CopyTo(buffer.Span);

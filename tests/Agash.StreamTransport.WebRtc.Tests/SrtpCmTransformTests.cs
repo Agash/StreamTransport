@@ -7,10 +7,10 @@ namespace Agash.StreamTransport.WebRtc.Tests;
 public sealed class SrtpCmTransformTests
 {
     private const string ReferencePlaintext =
-        "800F1234DECAFBADCAFEBABE" + "ABABABABABABABABABABABABABABABAB";
+        "800F1234DECAFBADCAFEBABEABABABABABABABABABABABABABABABAB";
 
     private const string ReferenceProtected =
-        "800F1234DECAFBADCAFEBABE" + "4E55DC4CE79978D88CA4D215949D2402" + "B78D6ACC99EA179B8DBB";
+        "800F1234DECAFBADCAFEBABE4E55DC4CE79978D88CA4D215949D2402B78D6ACC99EA179B8DBB";
 
     // The master key and salt of the RFC 3711 appendix B.3 derivation and the libsrtp driver test.
     private static readonly byte[] _masterKey = Convert.FromHexString(
@@ -41,9 +41,7 @@ public sealed class SrtpCmTransformTests
         _ = transform.ProtectRtp(0, buffer, 12 + 48, cryptex: false);
 
         Assert.AreEqual(
-            "E03EAD0935C95E80E166B16DD92B4EB4"
-                + "D23513162B02D0F72A43A2FE4A5F97AB"
-                + "41E95B3BB0A2E8DD477901E4FCA894C0",
+            "E03EAD0935C95E80E166B16DD92B4EB4D23513162B02D0F72A43A2FE4A5F97AB41E95B3BB0A2E8DD477901E4FCA894C0",
             Convert.ToHexString(buffer, 12, 48)
         );
     }

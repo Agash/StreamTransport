@@ -17,7 +17,6 @@ internal sealed partial class AudioReceiveStream : IAudioFrameConsumer, IAsyncDi
     private static readonly TimeSpan _maxConcealment = TimeSpan.FromMilliseconds(120);
 
     private readonly AudioCodecFormat _format;
-    private readonly IAudioSink _sink;
     private readonly IAudioFrameConsumer _toSink;
     private readonly IAudioDecoder _decoder;
     private readonly Playout _playout;
@@ -55,7 +54,6 @@ internal sealed partial class AudioReceiveStream : IAudioFrameConsumer, IAsyncDi
     {
         _format = format;
         _metrics = metrics;
-        _sink = sink;
         _playout = playout;
         _logger = logger;
         _stamps = new ArrivalStamps(clock);

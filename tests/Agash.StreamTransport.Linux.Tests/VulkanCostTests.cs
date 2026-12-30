@@ -56,7 +56,7 @@ public sealed class VulkanCostTests
     }
 
     [TestMethod]
-    public unsafe void Nv12ToRgba_ReadBackIntoPageAlignedMemory()
+    public void Nv12ToRgba_ReadBackIntoPageAlignedMemory()
     {
         // Mapped memory, as a PipeWire memfd buffer is: the GPU copies into it where it imports host
         // memory, with no staging and no CPU copy.

@@ -120,7 +120,7 @@ public sealed class MediaExtensionTests
     [TestMethod]
     public void Extmap_KeepsItsAttributes()
     {
-        SdpExtension? read = SdpReader.ParseExtmap(
+        SdpExtension? read = SdpAttributes.ParseExtmap(
             "6/sendonly urn:ietf:params:rtp-hdrext:ssrc-audio-level vad=on"
         );
 
@@ -171,7 +171,10 @@ public sealed class MediaExtensionTests
                 .Extensions.Single(static e => e.Uri == RtpExtensionUris.AudioLevel)
                 .Attributes
         );
-        Assert.IsTrue(answerer.PeerSignalsVoiceActivity, "the offer left vad at its default, on");
+        Assert.IsTrue(
+            answerer.Agreement.PeerSignalsVoiceActivity,
+            "the offer left vad at its default, on"
+        );
     }
 
     private static PeerConnection Peer(string address, uint ssrc, SdpCodec codec) =>

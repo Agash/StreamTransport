@@ -10,8 +10,8 @@ internal static class Cadence
         TimeSpan timeout
     )
     {
-        using CancellationTokenSource expiry = new(timeout);
-        using PeriodicTimer timer = new(period);
+        using CancellationTokenSource expiry = new(timeout, TimeProvider.System);
+        using PeriodicTimer timer = new(period, TimeProvider.System);
         try
         {
             do

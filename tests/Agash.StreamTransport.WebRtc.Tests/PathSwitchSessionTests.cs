@@ -208,10 +208,11 @@ public sealed class PathSwitchSessionTests
         );
         // ! The test fails here when there is none.
         mediaPath = sender.SelectedPath!.Value.Local.Address;
+        using CancellationTokenSource limit = new(TimeSpan.FromSeconds(5), TimeProvider.System);
         using var media = CancellationTokenSource.CreateLinkedTokenSource(
-            TestContext.CancellationToken
+            TestContext.CancellationToken,
+            limit.Token
         );
-        media.CancelAfter(TimeSpan.FromSeconds(5));
         await SendAsync(sender, media.Token);
         if (!Repaired())
         {

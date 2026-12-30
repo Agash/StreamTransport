@@ -287,7 +287,7 @@ public sealed class IceNominationTests
                 buffer,
                 StunMessageClass.Request,
                 StunMethod.Binding,
-                Guid.NewGuid().ToByteArray()[..StunHeader.TransactionIdLength]
+                Guid.NewGuid().ToByteArray().AsSpan(0, StunHeader.TransactionIdLength)
             );
             writer.AddAttribute(
                 StunAttributeType.Username,

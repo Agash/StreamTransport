@@ -14,6 +14,8 @@ public sealed class RoomClientControlTests
 {
     private static readonly RoomCode _room = new("ctrlroom");
 
+    public TestContext TestContext { get; set; }
+
     [TestMethod]
     public async Task ControlMessage_RoundTripsThroughRouter_WithFromStamped()
     {
@@ -191,6 +193,4 @@ public sealed class RoomClientControlTests
             }
         }
     }
-
-    public TestContext TestContext { get; set; }
 }

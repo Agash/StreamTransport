@@ -180,10 +180,10 @@ internal sealed class CcfbReceiveTracker
         return extended;
     }
 
+    private readonly record struct Entry(bool Received, long ArrivalMicros, byte Ecn);
+
     private static class Ecn
     {
         public const byte Ce = 0x03;
     }
-
-    private readonly record struct Entry(bool Received, long ArrivalMicros, byte Ecn);
 }

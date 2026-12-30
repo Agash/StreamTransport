@@ -6,6 +6,8 @@ namespace Agash.StreamTransport.Tests;
 [TestClass]
 public sealed class TestSignalTests
 {
+    public TestContext TestContext { get; set; }
+
     [TestMethod]
     [Timeout(20_000, CooperativeCancellation = true)]
     public async Task Signal_StraightIntoTheAnalyzer_IsAlignedAndQuick()
@@ -310,6 +312,4 @@ public sealed class TestSignalTests
             }
         }
     }
-
-    public TestContext TestContext { get; set; }
 }

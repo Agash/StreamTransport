@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Buffers.Binary;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
@@ -137,6 +138,7 @@ internal sealed partial class TurnAllocation : IIceSocket
     /// <param name="cancellationToken">Cancels the allocation.</param>
     /// <returns>The allocation.</returns>
     /// <exception cref="TurnException">The server refused the allocation.</exception>
+    [SuppressMessage("Design", "MA0045", Justification = "The timer calls back synchronously.")]
     public static async Task<TurnAllocation> AllocateAsync(
         TurnServer server,
         IPEndPoint endpoint,
@@ -1545,6 +1547,14 @@ internal sealed partial class TurnAllocation : IIceSocket
     // Which challenges a request has answered.
     private readonly record struct Challenge(bool Unauthorized, bool StaleNonce);
 
+    /// <summary>A datagram that waits for its peer's permission, in a pooled buffer.</summary>
+    private readonly record struct WaitingDatagram(
+        IPEndPoint Destination,
+        byte[] Data,
+        int Length,
+        IpMarking Marking
+    );
+
     // The long-term credential state after a challenge (RFC 8489 section 9.2), swapped whole so a request
     // never mixes a nonce with another realm's key.
     private sealed record Credentials(
@@ -1600,14 +1610,6 @@ internal sealed partial class TurnAllocation : IIceSocket
             );
         }
     }
-
-    /// <summary>A datagram that waits for its peer's permission, in a pooled buffer.</summary>
-    private readonly record struct WaitingDatagram(
-        IPEndPoint Destination,
-        byte[] Data,
-        int Length,
-        IpMarking Marking
-    );
 
     private sealed class Permission
     {

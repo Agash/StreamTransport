@@ -5,7 +5,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="../Agash.StreamTransport.WebRtc/Agash.StreamTransport.WebRtc.csproj" />
     <ProjectReference Include="../Agash.StreamTransport.Adaptation/Agash.StreamTransport.Adaptation.csproj" />
+    <ProjectReference Include="../Agash.StreamTransport.WebRtc/Agash.StreamTransport.WebRtc.csproj" />
   </ItemGroup>
 </Project>

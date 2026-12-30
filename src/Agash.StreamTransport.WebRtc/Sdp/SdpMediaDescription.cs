@@ -62,6 +62,9 @@ public sealed record SdpMediaDescription
     /// </summary>
     public string Protocol { get; init; } = "UDP/TLS/RTP/SAVPF";
 
+    /// <summary>Gets a value indicating whether the section carries RTP; a data channel's does not.</summary>
+    public bool IsRtp => Protocol.Contains("RTP", StringComparison.Ordinal);
+
     /// <summary>
     /// Gets or initializes the <c>m=</c> line's formats as written, for a section whose formats are not RTP payload types
     /// (a data channel's <c>webrtc-datachannel</c>); empty for RTP sections, which list

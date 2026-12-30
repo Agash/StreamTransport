@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Diagnostics.CodeAnalysis;
 
 namespace Agash.StreamTransport;
 
@@ -12,17 +13,13 @@ namespace Agash.StreamTransport;
 /// Point-to-point needs no room: a media session runs over any <see cref="ISignalingChannel"/>. Rooms
 /// serve the multi-peer case.
 /// </remarks>
+[SuppressMessage(
+    "Design",
+    "CA1003",
+    Justification = "The event hands over one value, and EventHandler<T> takes any type: a class around it would only be unwrapped again."
+)]
 public interface IMediaRoom : IAsyncDisposable
 {
-    /// <summary>Gets this peer's id within the room.</summary>
-    PeerId Self { get; }
-
-    /// <summary>Gets the other peers currently present, kept live as peers join and leave.</summary>
-    ImmutableArray<PeerInfo> Peers { get; }
-
-    /// <summary>Gets the ICE servers to use for connections in this room (STUN, plus any TURN with credentials).</summary>
-    ImmutableArray<IceServer> IceServers { get; }
-
     /// <summary>Raised when another peer joins.</summary>
     event EventHandler<PeerInfo>? PeerJoined;
 
@@ -34,6 +31,15 @@ public interface IMediaRoom : IAsyncDisposable
     /// SDP/ICE, so a control sent before an offer is observed before that offer on the far side).
     /// </summary>
     event EventHandler<PeerControlMessage>? ControlReceived;
+
+    /// <summary>Gets this peer's id within the room.</summary>
+    PeerId Self { get; }
+
+    /// <summary>Gets the other peers currently present, kept live as peers join and leave.</summary>
+    ImmutableArray<PeerInfo> Peers { get; }
+
+    /// <summary>Gets the ICE servers to use for connections in this room (STUN, plus any TURN with credentials).</summary>
+    ImmutableArray<IceServer> IceServers { get; }
 
     /// <summary>The signaling channel for the session with <paramref name="peer"/>; created on first use.</summary>
     ISignalingChannel ChannelFor(PeerId peer);

@@ -42,11 +42,9 @@ public sealed class PacerTests
 
         Assert.IsNull(queue.Next(TimeSpan.Zero).Packet, "video waits for budget");
         queue.Enqueue(Packet(TrafficClass.Audio, 100), TimeSpan.Zero);
-        Assert.AreEqual(
-            TrafficClass.Audio,
-            queue.Next(TimeSpan.Zero).Packet?.Class,
-            "audio does not"
-        );
+        PacedPacket? audio = queue.Next(TimeSpan.Zero).Packet;
+        Assert.IsNotNull(audio, "audio does not");
+        Assert.AreEqual(TrafficClass.Audio, audio.Value.Class);
     }
 
     // Retransmissions go before queued video, and FEC repair after it.
@@ -154,7 +152,7 @@ public sealed class PacerTests
             queue.Enqueue(Packet(TrafficClass.Video, 1000), TimeSpan.Zero);
         }
 
-        Assert.IsTrue(Run(queue, TimeSpan.Zero).All(static p => p.At == TimeSpan.Zero));
+        Assert.DoesNotContain(static p => p.At != TimeSpan.Zero, Run(queue, TimeSpan.Zero));
     }
 
     [TestMethod]
@@ -243,7 +241,9 @@ public sealed class PacerTests
         PacedPacket unsent = queue.Next(turn).Packet!.Value;
         queue.Refund(unsent);
 
-        Assert.AreEqual(TrafficClass.Video, queue.Next(turn).Packet?.Class);
+        PacedPacket? again = queue.Next(turn).Packet;
+        Assert.IsNotNull(again);
+        Assert.AreEqual(TrafficClass.Video, again.Value.Class);
     }
 
     [TestMethod]
@@ -319,6 +319,7 @@ public sealed class PacerTests
 
         public ValueTask<bool> Send(PacedPacket packet, CancellationToken cancellationToken)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (Interlocked.Increment(ref _attempts) == 1 && failFirst)
             {
                 throw new InvalidOperationException("The socket closed.");
@@ -352,7 +353,7 @@ public sealed class PacerTests
                 _waiting.Add((count, reached));
             }
 
-            return reached.Task.WaitAsync(_guard);
+            return reached.Task.WaitAsync(_guard, TimeProvider.System);
         }
     }
 }

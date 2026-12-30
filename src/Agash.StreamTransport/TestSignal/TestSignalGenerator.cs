@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using Agash.StreamTransport.Media;
 
@@ -14,6 +15,11 @@ namespace Agash.StreamTransport.TestSignal;
 /// shows, so the flash and the click are aligned exactly at the source and any offset a receiver sees was
 /// added on the way.
 /// </remarks>
+[SuppressMessage(
+    "Security",
+    "CA5394",
+    Justification = "Random grain makes the picture hard to compress; it protects nothing."
+)]
 public sealed class TestSignalGenerator
 {
     /// <summary>The bits of wall time in the barcode: milliseconds since the Unix epoch, modulo 2^40.</summary>
@@ -104,64 +110,6 @@ public sealed class TestSignalGenerator
         DateTimeOffset near,
         out DateTimeOffset sent
     ) => TryReadBarcode(luma, stride, 1, size, near, out sent);
-
-    // The same of any picture whose luma, or a grey picture's channel, is every step bytes.
-    internal static bool TryReadBarcode(
-        ReadOnlySpan<byte> luma,
-        int stride,
-        int step,
-        VideoSize size,
-        DateTimeOffset near,
-        out DateTimeOffset sent
-    )
-    {
-        sent = default;
-        int cell = size.Width / BarcodeBits;
-        int row = Math.Max(1, size.Height / 48) / 2;
-        if (cell < 2 || luma.Length <= (row * stride) + (((BarcodeBits * cell) - 1) * step))
-        {
-            return false;
-        }
-
-        ulong bits = 0;
-        for (int bit = 0; bit < BarcodeBits; bit++)
-        {
-            int sum = 0;
-            int start = (bit * cell) + (cell / 4);
-            for (int x = start; x < start + (cell / 2); x++)
-            {
-                sum += luma[(row * stride) + (x * step)];
-            }
-
-            // Cells are drawn at 16 and 235; anything near the middle is not a cell.
-            int mean = sum / (cell / 2);
-            if (mean is > 80 and < 170)
-            {
-                return false;
-            }
-
-            if (mean >= 170)
-            {
-                bits |= 1UL << (BarcodeBits - 1 - bit);
-            }
-        }
-
-        // Restore the high bits from the receiver's own clock, choosing the closest candidate.
-        const long Mask = (1L << BarcodeBits) - 1;
-        long nearMs = near.ToUnixTimeMilliseconds();
-        long candidate = (nearMs & ~Mask) | (long)bits;
-        if (candidate - nearMs > Mask / 2)
-        {
-            candidate -= Mask + 1;
-        }
-        else if (nearMs - candidate > Mask / 2)
-        {
-            candidate += Mask + 1;
-        }
-
-        sent = DateTimeOffset.FromUnixTimeMilliseconds(candidate);
-        return true;
-    }
 
     /// <summary>
     /// Whether a received BGRA picture still has the alpha <see cref="DrawBgra"/> gave it: the barcode
@@ -304,6 +252,64 @@ public sealed class TestSignalGenerator
                 row[x] = bgra[source[x]];
             }
         }
+    }
+
+    // The same of any picture whose luma, or a grey picture's channel, is every step bytes.
+    internal static bool TryReadBarcode(
+        ReadOnlySpan<byte> luma,
+        int stride,
+        int step,
+        VideoSize size,
+        DateTimeOffset near,
+        out DateTimeOffset sent
+    )
+    {
+        sent = default;
+        int cell = size.Width / BarcodeBits;
+        int row = Math.Max(1, size.Height / 48) / 2;
+        if (cell < 2 || luma.Length <= (row * stride) + (((BarcodeBits * cell) - 1) * step))
+        {
+            return false;
+        }
+
+        ulong bits = 0;
+        for (int bit = 0; bit < BarcodeBits; bit++)
+        {
+            int sum = 0;
+            int start = (bit * cell) + (cell / 4);
+            for (int x = start; x < start + (cell / 2); x++)
+            {
+                sum += luma[(row * stride) + (x * step)];
+            }
+
+            // Cells are drawn at 16 and 235; anything near the middle is not a cell.
+            int mean = sum / (cell / 2);
+            if (mean is > 80 and < 170)
+            {
+                return false;
+            }
+
+            if (mean >= 170)
+            {
+                bits |= 1UL << (BarcodeBits - 1 - bit);
+            }
+        }
+
+        // Restore the high bits from the receiver's own clock, choosing the closest candidate.
+        const long Mask = (1L << BarcodeBits) - 1;
+        long nearMs = near.ToUnixTimeMilliseconds();
+        long candidate = (nearMs & ~Mask) | (long)bits;
+        if (candidate - nearMs > Mask / 2)
+        {
+            candidate -= Mask + 1;
+        }
+        else if (nearMs - candidate > Mask / 2)
+        {
+            candidate += Mask + 1;
+        }
+
+        sent = DateTimeOffset.FromUnixTimeMilliseconds(candidate);
+        return true;
     }
 
     private static byte[] BuildGrain()

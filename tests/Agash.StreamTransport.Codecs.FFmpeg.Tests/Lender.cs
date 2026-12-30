@@ -1,3 +1,4 @@
+#pragma warning disable IDE0032 // Interlocked counts these from several threads, which a property cannot be passed to.
 using System.Buffers;
 using Agash.StreamTransport.Media;
 

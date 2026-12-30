@@ -20,6 +20,7 @@ internal sealed class TestGpu : IDisposable
 
     public static TestGpu Open()
     {
+        COMException missing;
         try
         {
             using ComPtr<ID3D12Device> device = D3D12Devices.Create(adapter: null);
@@ -27,9 +28,11 @@ internal sealed class TestGpu : IDisposable
         }
         catch (COMException exception)
         {
-            Assert.Inconclusive($"No Direct3D 12 device: 0x{exception.HResult:X8}.");
-            throw;
+            missing = exception;
         }
+
+        Assert.Inconclusive($"No Direct3D 12 device: 0x{missing.HResult:X8}.");
+        throw missing;
     }
 
     // A texture holding the given planes, each tightly packed row by row, as a frame states it.

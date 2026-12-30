@@ -11,15 +11,15 @@ public sealed class OpusAudioEncoderFactory(OpusOptions? options = null) : IAudi
     public static AudioConstraints Constraints { get; } =
         new([48_000, 24_000, 16_000, 12_000, 8_000], [SampleFormat.F32, SampleFormat.S16], 2);
 
-    // After Constraints, which it reads during type initialisation.
-    private static AudioEncoderInfo Info { get; } = new("libopus", Constraints);
-
     /// <inheritdoc/>
     public int Rank => 100;
 
     /// <inheritdoc/>
     public ImmutableArray<AudioCodecFormat> SupportedFormats { get; } =
     [new AudioCodecFormat(AudioCodecId.Opus)];
+
+    // After Constraints, which it reads during type initialisation.
+    private static AudioEncoderInfo Info { get; } = new("libopus", Constraints);
 
     /// <inheritdoc/>
     public AudioEncoderInfo? QueryCapabilities(AudioCodecFormat format)

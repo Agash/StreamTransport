@@ -177,6 +177,26 @@ public sealed class SdpTests
         Assert.AreEqual(111, audio.Codecs[0].PayloadType);
     }
 
+    // RFC 8866 section 6.7: a direction at session level holds for the media descriptions that state none.
+    // RFC 8840 section 8.1: end-of-candidates at session level holds for the whole session.
+    [TestMethod]
+    public void Parse_SessionLevelDirectionAndEndOfCandidates_HoldForMediaWithoutTheirOwn()
+    {
+        const string Sdp =
+            "v=0\r\no=- 1 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n"
+            + "a=sendonly\r\na=end-of-candidates\r\n"
+            + "a=ice-ufrag:sess\r\na=ice-pwd:sesspasswordsesspassword00\r\n"
+            + "a=fingerprint:sha-256 00:01:02:03:04:05:06:07:08:09:0A:0B:0C:0D:0E:0F:10:11:12:13:14:15:16:17:18:19:1A:1B:1C:1D:1E:1F\r\n"
+            + "m=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=mid:0\r\na=rtpmap:111 opus/48000/2\r\n"
+            + "m=video 9 UDP/TLS/RTP/SAVPF 96\r\na=mid:1\r\na=inactive\r\na=rtpmap:96 H264/90000\r\n";
+
+        Assert.IsTrue(SdpReader.TryParse(Sdp, out SdpDescription? parsed));
+        Assert.AreEqual(SdpDirection.SendOnly, parsed.Media[0].Direction);
+        Assert.AreEqual(SdpDirection.Inactive, parsed.Media[1].Direction);
+        Assert.IsTrue(parsed.Media[0].EndOfCandidates);
+        Assert.IsTrue(parsed.Media[1].EndOfCandidates);
+    }
+
     [TestMethod]
     public void WriteThenParse_MultipleCodecsPerMLine_PreservesAllInPreferenceOrder()
     {

@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Agash.StreamTransport.Windows.Tests;
 
 [TestClass]
+[OSCondition(OperatingSystems.Windows)]
 public sealed class ServiceCollectionTests
 {
     [TestMethod]

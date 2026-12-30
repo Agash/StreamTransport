@@ -475,26 +475,44 @@ public sealed partial class ScreamCongestionController : ICongestionController
             _lastCongestionDetected = t;
         }
 
-        bool isLoss = false;
-        bool isCe = false;
-        bool isVirtualCe = false;
-        double l4sAlphaV = 0;
+        CongestionSignal signal = DetectCongestion(t);
+        if (signal != CongestionSignal.None)
+        {
+            if (_refWndIUpdateAllowed)
+            {
+                _refWndI = ReferenceWindow;
+                _refWndIUpdateAllowed = false;
+            }
+
+            ReduceReferenceWindow(signal, t, scl);
+        }
+
+        _lossDetected = false;
+        _unitsMarked = false;
+        Increase(t, scl);
+        _bytesNewlyAcked = 0;
+        _bytesNewlyAckedCe = 0;
+    }
+
+    // What the reference window answers this time: loss before marks before delay, one of them.
+    private CongestionSignal DetectCongestion(double t)
+    {
         // Section 4.2.1: at most one reduction a smoothed round trip. The reactions to marks and delay may come
         // each virtual round trip because they are scaled down for it; the one to loss is not, so losses of
         // the same round trip are one event, as in the reference implementation.
         if (_lossDetected && t - _lastLossReaction >= SmoothedRtt)
         {
-            // Section 4.5.2: back off only for loss above link-layer noise, or with a queue behind it.
-            isLoss = _lossRate > _options.LossRateThreshold || _qdelayAvg > _qdelayTarget / 4;
             if (_lossRate > LossRateThresholdPolicer && _qdelayAvg < _qdelayTarget / 4)
             {
                 // Heavy loss with no queue: a rate policer. Cap the window just under where it dropped.
                 _maxPolicedRefWnd = ReferenceWindow * BetaLossPolicer;
             }
 
-            if (isLoss)
+            // Section 4.5.2: back off only for loss above link-layer noise, or with a queue behind it.
+            if (_lossRate > _options.LossRateThreshold || _qdelayAvg > _qdelayTarget / 4)
             {
                 _lossEventRate = (0.95 * _lossEventRate) + 0.05;
+                return CongestionSignal.Loss;
             }
         }
         else
@@ -502,45 +520,29 @@ public sealed partial class ScreamCongestionController : ICongestionController
             _lossEventRate *= 0.95;
         }
 
-        if (!isLoss && _unitsMarked && EcnMode != EcnMode.None)
+        if (_unitsMarked && EcnMode != EcnMode.None)
         {
-            isCe = true;
             ClassifyBottleneck();
-        }
-        else if (!isLoss && !isCe && _qdelayAvg > _qdelayTarget / 2)
-        {
-            // Pseudo-L4S: queue delay mimics marking from half the target to the target.
-            l4sAlphaV = Math.Clamp((_qdelayAvg - (_qdelayTarget / 2)) / (_qdelayTarget / 2), 0, 1);
-            isVirtualCe = true;
+            return CongestionSignal.Marks;
         }
 
-        if ((isLoss || isCe || isVirtualCe) && _refWndIUpdateAllowed)
-        {
-            _refWndI = ReferenceWindow;
-            _refWndIUpdateAllowed = false;
-        }
+        return _qdelayAvg > _qdelayTarget / 2 ? CongestionSignal.QueueDelay : CongestionSignal.None;
+    }
 
+    private void ReduceReferenceWindow(CongestionSignal signal, double t, double scl)
+    {
         // Section 4.5.3: when the target is already well below what got through, a rising round trip has
         // cut the rate; reducing the window as well would undershoot.
         double undershoot =
             _targetBitrate < _ackedBitrate * AckedBitrateMargin ? BackoffScaleLowTargetRate : 1;
-        if (isLoss)
+        double l4sAlpha = _l4sAlpha;
+        switch (signal)
         {
-            ReferenceWindow *= _options.LossBeta;
-            _lastLossReaction = t;
-        }
-
-        if (isCe)
-        {
-            if (EcnMode == EcnMode.L4s)
-            {
-                double backoff = _l4sAlpha / 2 / Math.Max(1, SmoothedRtt / _virtualRtt);
-                if (_qdelay < _qdelayTarget * 0.25)
-                {
-                    backoff *= Math.Max(0.25, scl);
-                    backoff *= Math.Max(0.25, _refWndDelayScale);
-                }
-
+            case CongestionSignal.Loss:
+                ReferenceWindow *= _options.LossBeta;
+                _lastLossReaction = t;
+                break;
+            case CongestionSignal.Marks when EcnMode == EcnMode.L4s:
                 if (t - _lastReaction > 100 * Math.Max(_virtualRtt, SmoothedRtt))
                 {
                     // Long uncongested and source limited: the window may have grown far above what is
@@ -551,45 +553,34 @@ public sealed partial class ScreamCongestionController : ICongestionController
                     );
                 }
 
-                ReferenceWindow *= 1 - (backoff * undershoot);
-            }
-            else
-            {
+                double nearEmpty =
+                    _qdelay < _qdelayTarget * 0.25
+                        ? Math.Max(0.25, scl) * Math.Max(0.25, _refWndDelayScale)
+                        : 1;
+                ReferenceWindow *= 1 - (ScalableBackoff(l4sAlpha) * nearEmpty * undershoot);
+                break;
+            case CongestionSignal.Marks:
                 ReferenceWindow *= _options.EcnBeta;
-            }
-        }
-
-        if (isVirtualCe)
-        {
-            double backoff = l4sAlphaV / 2 / Math.Max(1, SmoothedRtt / _virtualRtt);
-            ReferenceWindow *= 1 - (backoff * undershoot);
+                break;
+            default:
+                // Pseudo-L4S: queue delay mimics marking from half the target to the target.
+                l4sAlpha = Math.Clamp(
+                    (_qdelayAvg - (_qdelayTarget / 2)) / (_qdelayTarget / 2),
+                    0,
+                    1
+                );
+                ReferenceWindow *= 1 - (ScalableBackoff(l4sAlpha) * undershoot);
+                break;
         }
 
         ReferenceWindow = Math.Max(_options.MinReferenceWindow, ReferenceWindow);
-        if (isLoss || isCe || isVirtualCe)
-        {
-            _lastReaction = t;
-            string cause = (isLoss, isCe) switch
-            {
-                (true, _) => "loss",
-                (_, true) => "ce",
-                _ => "queue delay",
-            };
-            LogReaction(
-                cause,
-                (long)ReferenceWindow,
-                _qdelayAvg * 1000,
-                _lossRate,
-                isVirtualCe ? l4sAlphaV : _l4sAlpha
-            );
-        }
-
-        _lossDetected = false;
-        _unitsMarked = false;
-        Increase(t, scl);
-        _bytesNewlyAcked = 0;
-        _bytesNewlyAckedCe = 0;
+        _lastReaction = t;
+        LogReaction(signal, (long)ReferenceWindow, _qdelayAvg * 1000, _lossRate, l4sAlpha);
     }
+
+    // The scalable reduction for a marked fraction, spread over the virtual round trips of a real one.
+    private double ScalableBackoff(double fraction) =>
+        fraction / 2 / Math.Max(1, SmoothedRtt / _virtualRtt);
 
     // RFC 9331 section 4.3 item 3: monitor for a classic ECN AQM and answer it classically, which also means
     // marking ECT(0), so the scalable response never meets a classic queue. Switches back only on a path
@@ -903,7 +894,7 @@ public sealed partial class ScreamCongestionController : ICongestionController
         "SCReAM backs off on {Cause}: window {Window} B, queue delay {QueueDelayMs:0.0} ms, loss rate {LossRate:0.0000}, alpha {Alpha:0.000}."
     )]
     private partial void LogReaction(
-        string cause,
+        CongestionSignal cause,
         long window,
         double queueDelayMs,
         double lossRate,

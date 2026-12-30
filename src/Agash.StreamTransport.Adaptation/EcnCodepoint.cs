@@ -1,6 +1,13 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace Agash.StreamTransport.Adaptation;
 
 /// <summary>The two ECN bits of an IP header (RFC 3168 section 5).</summary>
+[SuppressMessage(
+    "Design",
+    "CA1028",
+    Justification = "The value is the number the protocol puts on the wire, in its width."
+)]
 public enum EcnCodepoint : byte
 {
     /// <summary>Not ECN-capable.</summary>

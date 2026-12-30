@@ -227,6 +227,26 @@ internal sealed class TestTurnServer : IAsyncDisposable
         );
     }
 
+    private static async Task<Stream> OpenAsync(TcpClient client, X509Certificate2? certificate)
+    {
+        if (certificate is null)
+        {
+            return client.GetStream();
+        }
+
+        SslStream tls = new(client.GetStream());
+        try
+        {
+            await tls.AuthenticateAsServerAsync(certificate);
+            return tls;
+        }
+        catch
+        {
+            await tls.DisposeAsync();
+            throw;
+        }
+    }
+
     private async Task UdpLoopAsync()
     {
         byte[] buffer = new byte[4096];
@@ -278,26 +298,6 @@ internal sealed class TestTurnServer : IAsyncDisposable
             }
 
             _ = ServeStreamAsync(client, certificate);
-        }
-    }
-
-    private static async Task<Stream> OpenAsync(TcpClient client, X509Certificate2? certificate)
-    {
-        if (certificate is null)
-        {
-            return client.GetStream();
-        }
-
-        SslStream tls = new(client.GetStream());
-        try
-        {
-            await tls.AuthenticateAsServerAsync(certificate);
-            return tls;
-        }
-        catch
-        {
-            await tls.DisposeAsync();
-            throw;
         }
     }
 
@@ -420,22 +420,7 @@ internal sealed class TestTurnServer : IAsyncDisposable
         _allocations.TryGetValue(key, out Allocation? allocation);
         if (request.Class == StunMessageClass.Indication && request.Method == StunMethod.Send)
         {
-            if (
-                allocation is not null
-                && request.TryGetXorAddress(StunAttributeType.XorPeerAddress, out IPEndPoint? peer)
-                && request.TryFindAttribute(StunAttributeType.Data, out ReadOnlySpan<byte> data)
-                && allocation.Permissions.ContainsKey(peer.Address)
-            )
-            {
-                Interlocked.Increment(ref SendIndications);
-                forward = (data.ToArray(), peer, allocation);
-            }
-            else
-            {
-                // RFC 8656 section 11.2: no permission, no relaying.
-                Interlocked.Increment(ref RefusedSends);
-            }
-
+            forward = Forwarded(request, allocation);
             return null;
         }
 
@@ -465,106 +450,120 @@ internal sealed class TestTurnServer : IAsyncDisposable
             return Error(request, 438, _freshNonce);
         }
 
-        switch (request.Method)
+        return request.Method switch
         {
-            case StunMethod.Allocate:
-            {
-                if (Interlocked.Decrement(ref _mismatches) >= 0)
-                {
-                    return Error(request, 437, _nonce);
-                }
-
-                if (allocation is null)
-                {
-                    var relay = new Socket(
-                        client.AddressFamily,
-                        SocketType.Dgram,
-                        ProtocolType.Udp
-                    );
-                    // ! A bound socket has a local end point.
-                    relay.Bind(new IPEndPoint(((IPEndPoint)_udp.LocalEndPoint!).Address, 0));
-                    allocation = new Allocation(relay, reply);
-                    _allocations[key] = allocation;
-                    _loops.Add(RelayLoopAsync(allocation, reply));
-                    Interlocked.Increment(ref Allocations);
-                }
-
-                return Success(request, (ref w) =>
-                {
-                    // ! A bound socket has a local end point.
-                    w.AddXorAddress(
-                        StunAttributeType.XorRelayedAddress,
-                        (IPEndPoint)allocation.Relay.LocalEndPoint!
-                    );
-                    w.AddXorMappedAddress(client);
-                    w.AddUInt32(StunAttributeType.Lifetime, _lifetime);
-                });
-            }
-
+            StunMethod.Allocate => Allocate(request, key, client, reply, allocation),
+            StunMethod.Refresh when allocation is not null => Refresh(request, key),
+            StunMethod.CreatePermission when allocation is not null => Permit(request, allocation),
+            StunMethod.ChannelBind when allocation is not null => BindChannel(request, allocation),
             // RFC 8656 section 8.2: a Refresh for no allocation is a 437.
-            case StunMethod.Refresh when allocation is null:
-                return Error(request, 437, _nonce);
+            _ => Error(request, 437, _nonce),
+        };
+    }
 
-            case StunMethod.Refresh:
-            {
-                Interlocked.Increment(ref Refreshes);
-                _ = _refreshed.TrySetResult();
-                request.TryGetUInt32(StunAttributeType.Lifetime, out uint lifetime);
-                if (lifetime == 0 && _allocations.TryRemove(key, out Allocation? released))
-                {
-                    Interlocked.Increment(ref Deallocations);
-                    _ = _deallocated.TrySetResult();
-                    released.Relay.Dispose();
-                }
-
-                uint granted = lifetime == 0 ? 0 : _lifetime;
-                return Success(request, (ref w) =>
-                    w.AddUInt32(StunAttributeType.Lifetime, granted)
-                );
-            }
-
-            case StunMethod.CreatePermission when allocation is not null:
-            {
-                Interlocked.Increment(ref CreatePermissions);
-                if (
-                    request.TryGetXorAddress(StunAttributeType.XorPeerAddress, out IPEndPoint? peer)
-                )
-                {
-                    allocation.Permissions[peer.Address] = true;
-                }
-
-                return Success(request, static (ref _) => { });
-            }
-
-            case StunMethod.ChannelBind when allocation is not null:
-            {
-                if (
-                    !request.TryGetUInt32(StunAttributeType.ChannelNumber, out uint number)
-                    || !request.TryGetXorAddress(
-                        StunAttributeType.XorPeerAddress,
-                        out IPEndPoint? peer
-                    )
-                )
-                {
-                    return Error(request, 400, _nonce);
-                }
-
-                if (Interlocked.Increment(ref ChannelBinds) >= 2)
-                {
-                    _ = _channelRebound.TrySetResult();
-                }
-
-                _ = _channelBound.TrySetResult();
-                ushort channel = (ushort)(number >> 16);
-                allocation.Channels[channel] = peer;
-                allocation.ChannelsByPeer[peer] = channel;
-                allocation.Permissions[peer.Address] = true;
-                return Success(request, static (ref _) => { });
-            }
-
-            default:
-                return Error(request, 437, _nonce);
+    // RFC 8656 section 11.2: no permission, no relaying.
+    private (byte[] Data, IPEndPoint Peer, Allocation Allocation)? Forwarded(
+        StunMessageReader indication,
+        Allocation? allocation
+    )
+    {
+        if (
+            allocation is not null
+            && indication.TryGetXorAddress(StunAttributeType.XorPeerAddress, out IPEndPoint? peer)
+            && indication.TryFindAttribute(StunAttributeType.Data, out ReadOnlySpan<byte> data)
+            && allocation.Permissions.ContainsKey(peer.Address)
+        )
+        {
+            Interlocked.Increment(ref SendIndications);
+            return (data.ToArray(), peer, allocation);
         }
+
+        Interlocked.Increment(ref RefusedSends);
+        return null;
+    }
+
+    private byte[] Allocate(
+        StunMessageReader request,
+        object key,
+        IPEndPoint client,
+        Func<ReadOnlyMemory<byte>, ValueTask<int>> reply,
+        Allocation? allocation
+    )
+    {
+        if (Interlocked.Decrement(ref _mismatches) >= 0)
+        {
+            return Error(request, 437, _nonce);
+        }
+
+        if (allocation is null)
+        {
+            var relay = new Socket(client.AddressFamily, SocketType.Dgram, ProtocolType.Udp);
+            // ! A bound socket has a local end point.
+            relay.Bind(new IPEndPoint(((IPEndPoint)_udp.LocalEndPoint!).Address, 0));
+            allocation = new Allocation(relay, reply);
+            _allocations[key] = allocation;
+            _loops.Add(RelayLoopAsync(allocation, reply));
+            Interlocked.Increment(ref Allocations);
+        }
+
+        // ! A bound socket has a local end point.
+        var relayed = (IPEndPoint)allocation.Relay.LocalEndPoint!;
+        return Success(request, (ref w) =>
+        {
+            w.AddXorAddress(StunAttributeType.XorRelayedAddress, relayed);
+            w.AddXorMappedAddress(client);
+            w.AddUInt32(StunAttributeType.Lifetime, _lifetime);
+        });
+    }
+
+    private byte[] Refresh(StunMessageReader request, object key)
+    {
+        Interlocked.Increment(ref Refreshes);
+        _ = _refreshed.TrySetResult();
+        request.TryGetUInt32(StunAttributeType.Lifetime, out uint lifetime);
+        if (lifetime == 0 && _allocations.TryRemove(key, out Allocation? released))
+        {
+            Interlocked.Increment(ref Deallocations);
+            _ = _deallocated.TrySetResult();
+            released.Relay.Dispose();
+        }
+
+        uint granted = lifetime == 0 ? 0 : _lifetime;
+        return Success(request, (ref w) => w.AddUInt32(StunAttributeType.Lifetime, granted));
+    }
+
+    private byte[] Permit(StunMessageReader request, Allocation allocation)
+    {
+        Interlocked.Increment(ref CreatePermissions);
+        if (request.TryGetXorAddress(StunAttributeType.XorPeerAddress, out IPEndPoint? peer))
+        {
+            allocation.Permissions[peer.Address] = true;
+        }
+
+        return Success(request, static (ref _) => { });
+    }
+
+    private byte[] BindChannel(StunMessageReader request, Allocation allocation)
+    {
+        if (
+            !request.TryGetUInt32(StunAttributeType.ChannelNumber, out uint number)
+            || !request.TryGetXorAddress(StunAttributeType.XorPeerAddress, out IPEndPoint? peer)
+        )
+        {
+            return Error(request, 400, _nonce);
+        }
+
+        if (Interlocked.Increment(ref ChannelBinds) >= 2)
+        {
+            _ = _channelRebound.TrySetResult();
+        }
+
+        _ = _channelBound.TrySetResult();
+        ushort channel = (ushort)(number >> 16);
+        allocation.Channels[channel] = peer;
+        allocation.ChannelsByPeer[peer] = channel;
+        allocation.Permissions[peer.Address] = true;
+        return Success(request, static (ref _) => { });
     }
 
     private async Task RelayLoopAsync(

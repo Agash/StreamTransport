@@ -8,6 +8,8 @@ public sealed class SignalingRouterTests
 {
     private static readonly RoomCode _room = new("room42");
 
+    public TestContext TestContext { get; set; }
+
     [TestMethod]
     public async Task Publisher_JoiningUnknownRoom_CreatesItAndIsWelcomed()
     {
@@ -361,6 +363,4 @@ public sealed class SignalingRouterTests
             }
         }
     }
-
-    public TestContext TestContext { get; set; }
 }

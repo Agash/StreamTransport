@@ -1,8 +1,8 @@
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Agash.StreamTransport.Media;
 using Microsoft.Extensions.DependencyInjection;
-using FF = FFmpeg.Interop;
 
 namespace StreamTransport.Cli;
 
@@ -40,7 +40,7 @@ internal static class Bench
         args switch
         {
             ["decode", string file] => Decode(file, services),
-            ["encode", .. string[] options] => Encode(options, services),
+            ["encode", .. string[] options] => Encode(CommandOptions.Read(options), services),
             ["transcode", string file] => Transcode(file, services),
             _ => Fail(),
         };
@@ -53,11 +53,11 @@ internal static class Bench
 
     private static int Decode(string file, IServiceProvider services)
     {
-        (VideoCodecId codec, List<(byte[] Data, bool Keyframe)> units) = Read(file);
+        var recording = Recording.Read(file);
         Console.WriteLine(
-            $"{file}: {units.Count} {codec} access units, {units.Count(static u => u.Keyframe)} keyframes"
+            $"{file}: {recording.Units.Count} {recording.Codec} access units, {recording.Units.Count(static u => u.Keyframe)} keyframes"
         );
-        VideoCodecFormat format = new(codec);
+        VideoCodecFormat format = new(recording.Codec);
         VideoConstraints output = new([.. _storages], [PixelFormat.Nv12], Device: null);
         foreach (IVideoDecoderFactory factory in services.GetServices<IVideoDecoderFactory>())
         {
@@ -69,17 +69,8 @@ internal static class Bench
             using IVideoDecoder decoder = factory.Create(format, output);
             Counter frames = new();
             Measurement measurement = Measure(
-                units.Count,
-                i =>
-                    decoder.Decode(
-                        new EncodedVideoFrame(
-                            units[i].Data,
-                            codec,
-                            units[i].Keyframe,
-                            MediaTimestamp.Observed(new MediaTime(i * 16_666_667L))
-                        ),
-                        frames
-                    ),
+                recording.Units.Count,
+                i => decoder.Decode(recording.Unit(i), frames),
                 () => decoder.Flush(frames)
             );
             Console.WriteLine($"{info.ImplementationName, -48} {measurement} {frames.Count} out");
@@ -90,8 +81,8 @@ internal static class Bench
 
     private static int Transcode(string file, IServiceProvider services)
     {
-        (VideoCodecId codec, List<(byte[] Data, bool Keyframe)> units) = Read(file);
-        VideoCodecFormat format = new(codec);
+        var recording = Recording.Read(file);
+        VideoCodecFormat format = new(recording.Codec);
         // The decoder a pipeline would pick: the best ranked that gives the encoder's storage.
         IVideoDecoderFactory[] decoders =
         [
@@ -101,95 +92,81 @@ internal static class Bench
         ];
         foreach (IVideoEncoderFactory encoders in services.GetServices<IVideoEncoderFactory>())
         {
-            if (encoders.QueryCapabilities(format, device: null) is not { } encoderInfo)
+            if (encoders.QueryCapabilities(format, device: null) is not { } encoder)
             {
                 continue;
             }
 
-            GpuIdentity? gpu = encoderInfo.Input.Device;
-            foreach (
-                VideoStorageKind storage in encoderInfo.Input.Storages.Where(static kind =>
-                    kind != VideoStorageKind.Cpu
-                )
-            )
+            foreach (VideoStorageKind storage in encoder.Input.Storages)
             {
-                VideoConstraints output = new([storage], [PixelFormat.Nv12], gpu);
+                VideoConstraints between = new([storage], [PixelFormat.Nv12], encoder.Input.Device);
                 if (
-                    decoders.FirstOrDefault(d => d.QueryCapabilities(format, output) is not null)
-                    is not { } decoderFactory
+                    storage != VideoStorageKind.Cpu
+                    && Array.Find(decoders, d => d.QueryCapabilities(format, between) is not null)
+                        is { } decoder
                 )
                 {
-                    continue;
+                    Transcode(recording, decoder, encoders, between);
                 }
-
-                // ! A backend that cannot decode ends the bench here.
-                VideoDecoderInfo decoderInfo = decoderFactory.QueryCapabilities(format, output)!;
-                using IVideoDecoder decoder = decoderFactory.Create(format, output);
-                using IVideoEncoder encoder = encoders.Create(
-                    new VideoEncoderConfiguration(
-                        format,
-                        new VideoSize(1920, 1080),
-                        new RateTarget(8_000_000, 60)
-                    ),
-                    gpu
-                );
-                Counter encoded = new();
-                Relay relay = new(encoder, encoded);
-                Measurement measurement = Measure(
-                    units.Count,
-                    i =>
-                        decoder.Decode(
-                            new EncodedVideoFrame(
-                                units[i].Data,
-                                codec,
-                                units[i].Keyframe,
-                                MediaTimestamp.Observed(new MediaTime(i * 16_666_667L))
-                            ),
-                            relay
-                        ),
-                    () =>
-                    {
-                        decoder.Flush(relay);
-                        encoder.Flush(encoded);
-                    }
-                );
-                Console.WriteLine(
-                    $"{decoderInfo.ImplementationName} -> {encoderInfo.ImplementationName} ({storage}) {measurement} {encoded.Count} out"
-                );
             }
         }
 
         return 0;
     }
 
-    private static int Encode(string[] options, IServiceProvider services)
+    private static void Transcode(
+        Recording recording,
+        IVideoDecoderFactory decoders,
+        IVideoEncoderFactory encoders,
+        VideoConstraints between
+    )
     {
-        Dictionary<string, string> named = [with(StringComparer.Ordinal)];
-        for (int i = 0; i + 1 < options.Length; i += 2)
-        {
-            named[options[i].TrimStart('-')] = options[i + 1];
-        }
+        VideoCodecFormat format = new(recording.Codec);
+        using IVideoDecoder decoder = decoders.Create(format, between);
+        using IVideoEncoder encoder = encoders.Create(
+            new VideoEncoderConfiguration(
+                format,
+                recording.Size,
+                new RateTarget(8_000_000, recording.FramesPerSecond)
+            ),
+            between.Device
+        );
+        Counter encoded = new();
+        Relay relay = new(encoder, encoded);
+        Measurement measurement = Measure(
+            recording.Units.Count,
+            i => decoder.Decode(recording.Unit(i), relay),
+            () =>
+            {
+                decoder.Flush(relay);
+                encoder.Flush(encoded);
+            }
+        );
+        Console.WriteLine(
+            $"{decoder.Info.ImplementationName} -> {encoder.Info.ImplementationName} ({between.Storages[0]}) {measurement} {encoded.Count} out"
+        );
+    }
 
-        VideoCodecId codec = named.TryGetValue("codec", out string? name)
-            ? CodecOption(name)
-            : VideoCodecId.H264;
-        VideoSize size = named.TryGetValue("size", out string? text)
-            ? SizeOption(text)
-            : new VideoSize(1920, 1080);
-        double fps = named.TryGetValue("fps", out string? rate)
-            ? double.Parse(rate, CultureInfo.InvariantCulture)
-            : 60;
-        int count = named.TryGetValue("frames", out string? frames)
-            ? int.Parse(frames, CultureInfo.InvariantCulture)
-            : 600;
-
-        byte[][] pictures = named.TryGetValue("input", out string? inputFile)
-            ? RawPictures(inputFile, size)
-            : Pictures(size, (int)fps);
+    private static int Encode(CommandOptions options, IServiceProvider services)
+    {
+        VideoSize size = options.Size("size") ?? new VideoSize(1920, 1080);
+        double fps = options.Number("fps") ?? 60;
+        EncodeRun run = options.Complete(
+            new EncodeRun(
+                options.Codec("codec") ?? VideoCodecId.H264,
+                size,
+                fps,
+                (int)(options.Number("frames") ?? 600),
+                options.Text("input") is { } file
+                    ? RawPictures(file, size)
+                    : Pictures(size, (int)fps)
+            )
+        );
         foreach (IVideoEncoderFactory factory in services.GetServices<IVideoEncoderFactory>())
         {
             if (
-                factory.QueryCapabilities(new VideoCodecFormat(codec), device: null) is not { } info
+                factory.QueryCapabilities(new VideoCodecFormat(run.Codec), device: null)
+                is not { } info
             )
             {
                 continue;
@@ -208,48 +185,59 @@ internal static class Bench
             }
 
             byte[][] given =
-                input == PixelFormat.Nv12 ? pictures : [.. pictures.Select(p => ToI420(p, size))];
-
-            foreach (bool changing in new[] { false, true })
-            {
-                using IVideoEncoder encoder = factory.Create(
-                    new VideoEncoderConfiguration(
-                        new VideoCodecFormat(codec),
-                        size,
-                        new RateTarget(8_000_000, fps)
-                    ),
-                    device: null
-                );
-                Counter units = new();
-                Measurement measurement = Measure(count, i =>
-                {
-                    // The rate swings by two fifths every second, as congestion control moves it.
-                    if (changing && i > 0 && i % (int)fps == 0)
-                    {
-                        encoder.Reconfigure(
-                            new RateTarget(i / (int)fps % 2 == 1 ? 4_800_000 : 8_000_000, fps)
-                        );
-                    }
-
-                    VideoFrame frame = new(
-                        new CpuImage(PlaneLayout.Packed(input, size)),
-                        new VideoFormat(input, size.Width, size.Height),
-                        MediaTimestamp.Observed(new MediaTime((long)(i * 1e9 / fps))),
-                        given[i % given.Length]
-                    );
-                    encoder.Encode(in frame, default, units);
-                });
-                encoder.Flush(units);
-                Console.WriteLine(
-                    string.Create(
-                        CultureInfo.InvariantCulture,
-                        $"{info.ImplementationName, -48} {(changing ? "rate changing" : "steady"), -13} {measurement} {units.Keyframes} keyframes ({info.RateChange})"
-                    )
-                );
-            }
+                input == PixelFormat.Nv12
+                    ? run.Pictures
+                    : [.. run.Pictures.Select(p => ToI420(p, size))];
+            Encode(run, factory, input, given, changing: false);
+            Encode(run, factory, input, given, changing: true);
         }
 
         return 0;
+    }
+
+    private static void Encode(
+        EncodeRun run,
+        IVideoEncoderFactory factory,
+        PixelFormat input,
+        byte[][] pictures,
+        bool changing
+    )
+    {
+        using IVideoEncoder encoder = factory.Create(
+            new VideoEncoderConfiguration(
+                new VideoCodecFormat(run.Codec),
+                run.Size,
+                new RateTarget(8_000_000, run.FramesPerSecond)
+            ),
+            device: null
+        );
+        int second = Math.Max(1, (int)run.FramesPerSecond);
+        Counter units = new();
+        Measurement measurement = Measure(run.Frames, i =>
+        {
+            // The rate swings by two fifths every second, as congestion control moves it.
+            if (changing && i > 0 && i % second == 0)
+            {
+                encoder.Reconfigure(
+                    new RateTarget(i / second % 2 == 1 ? 4_800_000 : 8_000_000, run.FramesPerSecond)
+                );
+            }
+
+            VideoFrame frame = new(
+                new CpuImage(PlaneLayout.Packed(input, run.Size)),
+                new VideoFormat(input, run.Size.Width, run.Size.Height),
+                MediaTimestamp.Observed(new MediaTime((long)(i * 1e9 / run.FramesPerSecond))),
+                pictures[i % pictures.Length]
+            );
+            encoder.Encode(in frame, default, units);
+        });
+        encoder.Flush(units);
+        Console.WriteLine(
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"{encoder.Info.ImplementationName, -48} {(changing ? "rate changing" : "steady"), -13} {measurement} {units.Keyframes} keyframes ({encoder.Info.RateChange})"
+            )
+        );
     }
 
     // Runs the step once per frame, after a few unmeasured ones that open the codec.
@@ -287,50 +275,6 @@ internal static class Bench
         );
     }
 
-    // A recording's access units, read into memory first so the decoders are timed and not the disk.
-    private static (VideoCodecId Codec, List<(byte[] Data, bool Keyframe)> Units) Read(string file)
-    {
-        string? format = Path.GetExtension(file).ToUpperInvariant() switch
-        {
-            ".H264" or ".264" => "h264",
-            ".H265" or ".265" or ".HEVC" => "hevc",
-            ".OBU" => "obu",
-            _ => null,
-        };
-        using var reader = FF.MediaReader.Open(file, format: format);
-        FF.MediaStream video = reader.FindBestStream(FF.MediaType.Video)
-            ?? throw new InvalidOperationException($"{file} has no video.");
-        FF.CodecId id = video.CodecId;
-        VideoCodecId codec;
-        if (id == FF.CodecId.H264)
-        {
-            codec = VideoCodecId.H264;
-        }
-        else if (id == FF.CodecId.Hevc)
-        {
-            codec = VideoCodecId.H265;
-        }
-        else if (id == FF.CodecId.Av1)
-        {
-            codec = VideoCodecId.AV1;
-        }
-        else
-        {
-            throw new NotSupportedException($"{file} is {id}.");
-        }
-
-        List<(byte[], bool)> units = [];
-        foreach (FF.Packet packet in reader.ReadPackets())
-        {
-            if (packet.StreamIndex == video.Index)
-            {
-                units.Add((packet.Data.ToArray(), packet.IsKeyFrame));
-            }
-        }
-
-        return (codec, units);
-    }
-
     // NV12's interleaved chroma split into I420's two planes.
     private static byte[] ToI420(byte[] nv12, VideoSize size)
     {
@@ -348,6 +292,11 @@ internal static class Bench
     }
 
     // Raw NV12 frames back to back, as many as the file holds.
+    [SuppressMessage(
+        "Design",
+        "MA0045",
+        Justification = "The benchmark reads its input before it starts measuring."
+    )]
     private static byte[][] RawPictures(string path, VideoSize size)
     {
         int frame = size.Width * size.Height * 3 / 2;
@@ -394,22 +343,14 @@ internal static class Bench
         return pictures;
     }
 
-    private static VideoCodecId CodecOption(string name) =>
-        name.ToUpperInvariant() switch
-        {
-            "H264" => VideoCodecId.H264,
-            "H265" or "HEVC" => VideoCodecId.H265,
-            "AV1" => VideoCodecId.AV1,
-            _ => throw new FormatException($"--codec {name}: h264, h265 or av1."),
-        };
-
-    private static VideoSize SizeOption(string text) =>
-        text.Split('x') is [string w, string h]
-            ? new VideoSize(
-                int.Parse(w, CultureInfo.InvariantCulture),
-                int.Parse(h, CultureInfo.InvariantCulture)
-            )
-            : throw new FormatException($"--size {text}: WIDTHxHEIGHT.");
+    // What bench encode was asked for.
+    private sealed record EncodeRun(
+        VideoCodecId Codec,
+        VideoSize Size,
+        double FramesPerSecond,
+        int Frames,
+        byte[][] Pictures
+    );
 
     // Decoded frames straight into the encoder, as a relay re-encodes them.
     private sealed class Relay(IVideoEncoder encoder, IEncodedVideoConsumer units)

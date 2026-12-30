@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
@@ -186,6 +187,16 @@ internal sealed class EcnUdpSocket : IIceSocket, IValueTaskSource<IceReceiveResu
 
     // Completes the receive from a finished wake-up: the datagram taken, or the wake-up's or socket's
     // fault; false when the queue was empty after all.
+    [SuppressMessage(
+        "Design",
+        "MA0045",
+        Justification = "Called once the wake-up has completed: its result is there."
+    )]
+    [SuppressMessage(
+        "Usage",
+        "VSTHRD002",
+        Justification = "Called once the wake-up has completed: its result is there."
+    )]
     private bool Take(ConfiguredValueTaskAwaitable<bool>.ConfiguredValueTaskAwaiter wake)
     {
         try

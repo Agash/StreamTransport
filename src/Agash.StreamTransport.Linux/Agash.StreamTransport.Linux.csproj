@@ -5,11 +5,11 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="../Agash.StreamTransport.Media/Agash.StreamTransport.Media.csproj" />
     <ProjectReference
       Include="$(PipeWireNetMediaProject)"
       Condition="'$(UseLocalPipeWireNet)' == 'true'"
     />
+    <ProjectReference Include="../Agash.StreamTransport.Media/Agash.StreamTransport.Media.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -15,13 +15,15 @@ namespace Microsoft.Extensions.DependencyInjection;
 public static class StreamTransportServiceCollectionExtensions
 {
     /// <summary>
-    /// Registers media sessions over WebRTC: the WebRTC stack with its payload formats, the codec
-    /// registry built from every registered encoder, decoder and processor factory, network mobility, and
-    /// the <see cref="IMediaSessionFactory"/>. Codecs come from their own packages' registrations, such as
-    /// <c>AddFFmpegCodecs()</c> and <c>AddOpusCodecs()</c>, or from the host's own factories.
+    /// Registers media sessions: the codec registry built from every registered encoder, decoder and
+    /// processor factory, the devices, the test signal, the system <see cref="TimeProvider"/> unless one is
+    /// registered, and the <see cref="IMediaSessionFactory"/>. What sessions run over is an
+    /// <see cref="IMediaTransportFactory"/>, such as <c>AddStreamTransportWebRtc()</c>'s. Codecs come from
+    /// their own packages' registrations, such as <c>AddFFmpegCodecs()</c> and <c>AddOpusCodecs()</c>, or from
+    /// the host's own factories.
     /// </summary>
     /// <param name="services">The service collection.</param>
-    /// <returns>The service collection.</returns>
+    /// <returns>The same collection, for further calls.</returns>
     public static IServiceCollection AddStreamTransport(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
@@ -29,6 +31,7 @@ public static class StreamTransportServiceCollectionExtensions
         // The registry, devices and sessions log through ILogger<T>, which logging registers; it keeps a
         // logger factory the host registered already, as AddHttpClient does.
         services.AddLogging();
+        services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<MediaCodecRegistry>();
         services.TryAddSingleton<MediaDevices>();
         services.TryAddSingleton<TestSignalGenerator>();

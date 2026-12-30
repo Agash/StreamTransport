@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Agash.StreamTransport.Linux.Tests;
 
 [TestClass]
+[OSCondition(OperatingSystems.Linux)]
 public sealed class ServiceCollectionTests
 {
     [TestMethod]

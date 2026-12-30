@@ -36,6 +36,8 @@ public sealed class WhipMobilityTests
         ReceivingTimeout = TimeSpan.FromMilliseconds(500),
     };
 
+    public TestContext TestContext { get; set; }
+
     // Wi-Fi goes and a modem comes up in one change, as when a backpack leaves a venue's network: the
     // publisher binds the modem, sends its candidate to the server by PATCH, and media carries on there.
     [TestMethod]
@@ -310,6 +312,4 @@ public sealed class WhipMobilityTests
 
         public void Dispose() { }
     }
-
-    public TestContext TestContext { get; set; }
 }

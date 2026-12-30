@@ -20,7 +20,7 @@ public static class StreamTransportLinuxServiceCollectionExtensions
     /// connection. They are reached through <c>MediaDevices</c>. Calling it again registers nothing more.
     /// </summary>
     /// <param name="services">The service collection.</param>
-    /// <returns>The service collection.</returns>
+    /// <returns>The same collection, for further calls.</returns>
     public static IServiceCollection AddLinuxMedia(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);

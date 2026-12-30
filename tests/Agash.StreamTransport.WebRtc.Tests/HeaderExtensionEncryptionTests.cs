@@ -133,8 +133,8 @@ public sealed class HeaderExtensionEncryptionTests
         receiver.SetRemoteDescription(sender.CreateOffer(), SdpType.Offer);
         sender.SetRemoteDescription(receiver.CreateAnswer(), SdpType.Answer);
         Assert.IsTrue(
-            sender.NegotiatedExtensions.Encrypted.Contains(
-                sender.NegotiatedExtensions.AbsoluteCaptureTime
+            sender.Agreement.Extensions.Encrypted.Contains(
+                sender.Agreement.Extensions.AbsoluteCaptureTime
             )
         );
 
@@ -160,7 +160,7 @@ public sealed class HeaderExtensionEncryptionTests
         byte[] packet = wire.First(p =>
             BinaryPrimitives.ReadUInt16BigEndian(p.AsSpan(12)) == 0xBEDE
         );
-        int id = sender.NegotiatedExtensions.AbsoluteCaptureTime;
+        int id = sender.Agreement.Extensions.AbsoluteCaptureTime;
         int at = packet.AsSpan(16).IndexOf((byte)((id << 4) | 7));
         Assert.IsGreaterThanOrEqualTo(0, at, "the element header is in the clear");
         Assert.AreNotEqual(

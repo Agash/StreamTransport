@@ -215,7 +215,7 @@ public sealed class DtlsReassociationTests
     private async Task FlowsAsync(PeerConnection from, PeerConnection to, uint ssrc)
     {
         TaskCompletionSource arrived = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        void OnRtp(object? _, ReceivedRtpPacket packet)
+        void OnRtp(object? sender, ReceivedRtpPacket packet)
         {
             if (packet.Header.Ssrc == ssrc)
             {

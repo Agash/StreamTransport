@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using Vortice.Vulkan;
 
@@ -147,6 +148,11 @@ internal sealed class ComputeKernel<TParameters>
         }
     }
 
+    [SuppressMessage(
+        "Design",
+        "MA0045",
+        Justification = "The resource is part of the loaded assembly; reading it is a copy in memory."
+    )]
     private static byte[] Resource(string name)
     {
         using Stream stream = typeof(VulkanEngine).Assembly.GetManifestResourceStream(name)

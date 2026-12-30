@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Reflection;
 using Agash.StreamTransport.Media;
@@ -8,6 +9,11 @@ using Microsoft.Extensions.Logging;
 namespace Agash.StreamTransport.Tests;
 
 [TestClass]
+[SuppressMessage(
+    "ApiDesign",
+    "RS0030",
+    Justification = "Reads every assembly to find an event id used twice, which only reflection can."
+)]
 public sealed class LoggingTests
 {
     [TestMethod]

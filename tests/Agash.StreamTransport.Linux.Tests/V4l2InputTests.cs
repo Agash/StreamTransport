@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Collections.Immutable;
+using System.Diagnostics.CodeAnalysis;
 using Agash.StreamTransport.Linux.V4l2;
 using Agash.StreamTransport.Linux.Vulkan;
 using Agash.StreamTransport.Media;
@@ -73,14 +74,16 @@ public sealed class V4l2InputTests
         // ! The test fails here when there is none.
         Assert.AreEqual(format, input.Mode!.Value.PixelFormat);
         Assert.AreEqual(new VideoSize(1280, 720), input.Mode.Value.Size);
-        Assert.IsTrue(consumer.Frames.All(f => f.Format.PixelFormat == format));
-        Assert.IsTrue(
-            consumer.Frames.All(f => f.Kind == TimestampKind.Capture),
+        Assert.DoesNotContain(f => f.Format.PixelFormat != format, consumer.Frames);
+        Assert.DoesNotContain(
+            static f => f.Kind != TimestampKind.Capture,
+            consumer.Frames,
             "driver timestamps are capture times"
         );
         MediaTime now = MediaClock.System.Now;
-        Assert.IsTrue(
-            consumer.Frames.All(f => now - f.Time < TimeSpan.FromSeconds(5)),
+        Assert.DoesNotContain(
+            f => now - f.Time >= TimeSpan.FromSeconds(5),
+            consumer.Frames,
             "capture times are on the media clock"
         );
         TimeSpan[] gaps =
@@ -94,8 +97,9 @@ public sealed class V4l2InputTests
             6.0,
             "frames come at the requested rate"
         );
-        Assert.IsTrue(
-            consumer.Frames.All(static f => f.Bytes > 0 && f.Luma > 0),
+        Assert.DoesNotContain(
+            static f => f.Bytes <= 0 || f.Luma <= 0,
+            consumer.Frames,
             "the planes are the picture"
         );
         foreach (VideoFrameLease kept in consumer.Kept)
@@ -211,12 +215,17 @@ public sealed class V4l2InputTests
     public async Task Capture_SharedBuffers_ImportOnTheGpuAsTheMappedPictureReads()
     {
         ImmutableArray<VideoInputInfo> vivid = await Vivid();
-        VulkanEngine engine;
+        VulkanEngine? engine = null;
         try
         {
             engine = VulkanEngine.For(device: null);
         }
         catch (InvalidOperationException)
+        {
+            // Deliberately not logged: the test says so below.
+        }
+
+        if (engine is null)
         {
             Assert.Inconclusive("No Vulkan GPU imports DMA-BUFs here.");
             return;
@@ -345,6 +354,11 @@ public sealed class V4l2InputTests
     }
 
     // Disconnects in its first frame.
+    [SuppressMessage(
+        "Usage",
+        "VSTHRD002",
+        Justification = "The test sets the connection right after connecting; the capture thread waits for it to disconnect within a frame."
+    )]
     private sealed class Leaver : IVideoFrameConsumer
     {
         public TaskCompletionSource<IDisposable> Connection { get; } = new();
@@ -363,6 +377,11 @@ public sealed class V4l2InputTests
     }
 
     // Converts a few lent DMA-BUFs to BGRA in memory and keeps the last result.
+    [SuppressMessage(
+        "Design",
+        "CA1031",
+        Justification = "What the processor threw becomes the result the test awaits."
+    )]
     private sealed class Converter(IVideoProcessor processor) : IVideoFrameConsumer
     {
         private readonly Keeper _keeper = new();

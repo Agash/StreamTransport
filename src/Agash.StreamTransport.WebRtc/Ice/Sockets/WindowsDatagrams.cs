@@ -1,3 +1,4 @@
+#pragma warning disable IDE0380 // The modifier makes the callers vouch for what they pass (see the safety notes); the rule only looks at the body.
 using System.Net;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
@@ -32,7 +33,19 @@ internal sealed partial class WindowsDatagrams : NativeDatagrams
     private const int SocketError = -1;
 
     // WSAID_WSARECVMSG.
-    private static readonly Guid _receiveMessageId = new("f689d7c8-6f1f-436b-8a53-e54fe351c322");
+    private static readonly Guid _receiveMessageId = new(
+        0xF689D7C8,
+        0x6F1F,
+        0x436B,
+        0x8A,
+        0x53,
+        0xE5,
+        0x4F,
+        0xE3,
+        0x51,
+        0xC3,
+        0x22
+    );
 
     // Whether a datagram takes its whole traffic class. Asked of an IPv6 socket: an IPv4 one accepts the option
     // and ignores it where the system does not support it.
@@ -70,9 +83,6 @@ internal sealed partial class WindowsDatagrams : NativeDatagrams
     // WSARecvMsg is not exported: a socket is asked for it.
     private readonly nint _receiveMessage;
 
-    /// <summary>Gets a value indicating whether this Windows takes a DSCP with a datagram.</summary>
-    public static bool MarksDatagrams => _marksDatagrams.Value;
-
     /// <summary>Initializes a new instance of the <see cref="WindowsDatagrams"/> class: the datagrams of a socket.</summary>
     /// <param name="socket">The socket.</param>
     public WindowsDatagrams(Socket socket)
@@ -86,6 +96,9 @@ internal sealed partial class WindowsDatagrams : NativeDatagrams
         _ = socket.IOControl(GetExtensionFunction, _receiveMessageId.ToByteArray(), function);
         _receiveMessage = (nint)BitConverter.ToInt64(function);
     }
+
+    /// <summary>Gets a value indicating whether this Windows takes a DSCP with a datagram.</summary>
+    public static bool MarksDatagrams => _marksDatagrams.Value;
 
     /// <inheritdoc/>
     public override bool TryReceive(Span<byte> buffer, out ReceivedDatagram datagram)

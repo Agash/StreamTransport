@@ -115,7 +115,11 @@ public sealed class MediaFoundationTests
         Encoding encoding = new(video);
         using (input.Connect(encoding, encoder.Input))
         {
-            await encoding.Enough.Task.WaitAsync(_frameWait, TestContext.CancellationToken);
+            await encoding.Enough.Task.WaitAsync(
+                _frameWait,
+                TimeProvider.System,
+                TestContext.CancellationToken
+            );
         }
 
         video.Flush(encoding);
@@ -231,6 +235,13 @@ public sealed class MediaFoundationTests
         );
     }
 
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct Seen(
+        VideoStorageKind Storage,
+        VideoFormat Format,
+        GpuIdentity? Device
+    );
+
     // Hands frames to an encoder as a send stream does, from the reader's thread.
     private sealed class Encoding(IVideoEncoder encoder)
         : IVideoFrameConsumer,
@@ -281,13 +292,6 @@ public sealed class MediaFoundationTests
         }
     }
 
-    [StructLayout(LayoutKind.Auto)]
-    private readonly record struct Seen(
-        VideoStorageKind Storage,
-        VideoFormat Format,
-        GpuIdentity? Device
-    );
-
     private sealed class Frames(int keep = 0) : IVideoFrameConsumer
     {
         private readonly Channel<Seen> _seen = Channel.CreateUnbounded<Seen>();
@@ -321,8 +325,11 @@ public sealed class MediaFoundationTests
 
         public async Task<Seen> NextAsync(CancellationToken cancellationToken)
         {
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeout.CancelAfter(_frameWait);
+            using CancellationTokenSource limit = new(_frameWait, TimeProvider.System);
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(
+                cancellationToken,
+                limit.Token
+            );
             return await _seen.Reader.ReadAsync(timeout.Token);
         }
 

@@ -16,11 +16,17 @@ public sealed class DontFragmentTests
     {
         var ip = IPAddress.Parse(address);
         using Socket socket = new(ip.AddressFamily, SocketType.Dgram, ProtocolType.Udp);
+        bool bound = true;
         try
         {
             socket.Bind(new IPEndPoint(ip, 0));
         }
         catch (SocketException)
+        {
+            bound = false;
+        }
+
+        if (!bound)
         {
             Assert.Inconclusive($"{address} cannot be bound here.");
         }

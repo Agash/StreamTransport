@@ -20,6 +20,8 @@ public sealed class RtxNegotiationTests
         ["nack", "nack pli"]
     );
 
+    public TestContext TestContext { get; set; }
+
     [TestMethod]
     public void Sdp_FidGroup_PairsTheMediaAndRtxSsrcs()
     {
@@ -237,6 +239,4 @@ public sealed class RtxNegotiationTests
                 },
             ],
         };
-
-    public TestContext TestContext { get; set; }
 }

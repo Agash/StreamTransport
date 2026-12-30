@@ -314,19 +314,18 @@ public sealed class VulkanProcessorTests
         VideoStreamDescription bgra = Description(PixelFormat.Bgra, Width);
         VideoConstraints nv12 = new([VideoStorageKind.DmaBuf], [PixelFormat.Nv12]);
 
-        Assert.AreEqual(
-            VideoStorageKind.DmaBuf,
-            _factory
-                .QueryCapabilities(
-                    bgra with
-                    {
-                        Storage = VideoStorageKind.Cpu,
-                    },
-                    new VideoProcessing(nv12, Alpha: AlphaLayout.PackStacked)
-                )
-                ?.Output.Storage,
+        VideoProcessorInfo? packed = _factory.QueryCapabilities(
+            bgra with
+            {
+                Storage = VideoStorageKind.Cpu,
+            },
+            new VideoProcessing(nv12, Alpha: AlphaLayout.PackStacked)
+        );
+        Assert.IsNotNull(
+            packed,
             "RGB in memory is converted and packed on the GPU for a consumer there"
         );
+        Assert.AreEqual(VideoStorageKind.DmaBuf, packed.Output.Storage);
         Assert.IsNull(
             _factory.QueryCapabilities(
                 bgra with
@@ -337,16 +336,12 @@ public sealed class VulkanProcessorTests
             ),
             "a consumer in memory is left to a processor in memory"
         );
-        Assert.AreEqual(
-            VideoStorageKind.Cpu,
-            _factory
-                .QueryCapabilities(
-                    bgra,
-                    new VideoProcessing(VideoConstraints.Cpu(PixelFormat.Nv12))
-                )
-                ?.Output.Storage,
-            "a consumer in memory gets the result read back"
+        VideoProcessorInfo? readBack = _factory.QueryCapabilities(
+            bgra,
+            new VideoProcessing(VideoConstraints.Cpu(PixelFormat.Nv12))
         );
+        Assert.IsNotNull(readBack, "a consumer in memory gets the result read back");
+        Assert.AreEqual(VideoStorageKind.Cpu, readBack.Output.Storage);
         Assert.IsNull(
             _factory.QueryCapabilities(
                 bgra,

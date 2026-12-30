@@ -6,6 +6,8 @@ namespace Agash.StreamTransport.Tests;
 [TestClass]
 public sealed class WakeSignalTests
 {
+    public TestContext TestContext { get; set; }
+
     [TestMethod]
     public async Task Signal_BeforeTheWait_IsTakenAtOnce()
     {
@@ -16,10 +18,8 @@ public sealed class WakeSignalTests
         ValueTask<bool> first = wake.WaitAsync(CancellationToken.None);
         Assert.IsTrue(first.IsCompletedSuccessfully, "a pending signal completes the wait at once");
         Assert.IsTrue(await first);
-        Assert.IsFalse(
-            wake.WaitAsync(CancellationToken.None).IsCompleted,
-            "two signals before a wait are one"
-        );
+        ValueTask<bool> second = wake.WaitAsync(CancellationToken.None);
+        Assert.IsFalse(second.IsCompleted, "two signals before a wait are one");
     }
 
     [TestMethod]
@@ -135,7 +135,9 @@ public sealed class WakeSignalTests
         await stop.CancelAsync();
 
         _ = await Assert.ThrowsExactlyAsync<OperationCanceledException>(async () => await waiting);
-        _ = Assert.ThrowsExactly<OperationCanceledException>(() => wake.WaitAsync(stop.Token));
+        _ = await Assert.ThrowsExactlyAsync<OperationCanceledException>(async () =>
+            await wake.WaitAsync(stop.Token)
+        );
     }
 
     [TestMethod]
@@ -195,6 +197,4 @@ public sealed class WakeSignalTests
 
         Assert.AreEqual(0, GC.GetAllocatedBytesForCurrentThread() - before);
     }
-
-    public TestContext TestContext { get; set; }
 }

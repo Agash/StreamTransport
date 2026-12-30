@@ -12,15 +12,15 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="../../src/Agash.StreamTransport.WebRtc/Agash.StreamTransport.WebRtc.csproj" />
-    <ProjectReference Include="../../src/Agash.StreamTransport.WebRtc.DependencyInjection/Agash.StreamTransport.WebRtc.DependencyInjection.csproj" />
+    <ProjectReference Include="../../src/Agash.StreamTransport/Agash.StreamTransport.csproj" />
     <ProjectReference Include="../../src/Agash.StreamTransport.Abstractions/Agash.StreamTransport.Abstractions.csproj" />
     <ProjectReference Include="../../src/Agash.StreamTransport.AspNetCore/Agash.StreamTransport.AspNetCore.csproj" />
-    <ProjectReference Include="../../src/Agash.StreamTransport/Agash.StreamTransport.csproj" />
     <ProjectReference Include="../../src/Agash.StreamTransport.Codecs.FFmpeg/Agash.StreamTransport.Codecs.FFmpeg.csproj" />
     <ProjectReference Include="../../src/Agash.StreamTransport.Codecs.Opus/Agash.StreamTransport.Codecs.Opus.csproj" />
     <ProjectReference Include="../../src/Agash.StreamTransport.Signaling/Agash.StreamTransport.Signaling.csproj" />
     <ProjectReference Include="../../src/Agash.StreamTransport.Stun/Agash.StreamTransport.Stun.csproj" />
+    <ProjectReference Include="../../src/Agash.StreamTransport.WebRtc/Agash.StreamTransport.WebRtc.csproj" />
+    <ProjectReference Include="../../src/Agash.StreamTransport.WebRtc.DependencyInjection/Agash.StreamTransport.WebRtc.DependencyInjection.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -228,10 +228,10 @@ internal sealed class PathSimulator(ScreamCongestionController controller, int s
         _returning.Sort(static (a, b) => a.Due.CompareTo(b.Due));
         while (_returning.Count > 0 && _returning[0].Due <= Now)
         {
-            (TimeSpan Due, PacketReport[] Reports) next = _returning[0];
+            (_, PacketReport[] reports) = _returning[0];
             _returning.RemoveAt(0);
             _observations.Clear();
-            TimeSpan? roundTrip = _tracker.OnFeedback(next.Reports, Now, _observations);
+            TimeSpan? roundTrip = _tracker.OnFeedback(reports, Now, _observations);
             Lost += _observations.Count(static o => o.Outcome == PacketOutcome.Lost);
             _ = controller.OnFeedback(_observations.ToArray(), roundTrip, Now);
         }

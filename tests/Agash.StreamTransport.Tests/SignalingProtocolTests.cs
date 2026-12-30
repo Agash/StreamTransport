@@ -84,7 +84,9 @@ public sealed class SignalingProtocolTests
         Assert.AreEqual("1000600", turn.Username, "username is the unix expiry (now + lifetime).");
 
         string expected = Convert.ToBase64String(
+#pragma warning disable CA5350 // coturn's shared-secret credentials are HMAC-SHA1.
             HMACSHA1.HashData(Encoding.UTF8.GetBytes(Secret), Encoding.UTF8.GetBytes("1000600"))
+#pragma warning restore CA5350
         );
         Assert.AreEqual(expected, turn.Credential);
         Assert.Contains(

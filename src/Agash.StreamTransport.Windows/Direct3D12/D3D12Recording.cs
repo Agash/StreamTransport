@@ -44,9 +44,9 @@ internal readonly ref struct D3D12Recording(ComPtr<ID3D12GraphicsCommandList> li
 
     /// <summary>Copies one subresource to another.</summary>
     /// <param name="destination">The texture copied into.</param>
-    /// <param name="destinationSubresource">Its subresource.</param>
+    /// <param name="destinationSubresource">The subresource of <paramref name="destination"/>.</param>
     /// <param name="source">The texture copied from.</param>
-    /// <param name="sourceSubresource">Its subresource.</param>
+    /// <param name="sourceSubresource">The subresource of <paramref name="source"/>.</param>
     public void Copy(
         ComPtr<ID3D12Resource> destination,
         uint destinationSubresource,

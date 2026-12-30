@@ -5,8 +5,8 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="../Agash.StreamTransport.Media/Agash.StreamTransport.Media.csproj" />
     <ProjectReference Include="$(Spout2NetProject)" Condition="'$(UseLocalSpout2Net)' == 'true'" />
+    <ProjectReference Include="../Agash.StreamTransport.Media/Agash.StreamTransport.Media.csproj" />
   </ItemGroup>
 
   <ItemGroup>

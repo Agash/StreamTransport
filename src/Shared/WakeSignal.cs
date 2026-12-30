@@ -78,7 +78,7 @@ internal sealed class WakeSignal : IValueTaskSource<bool>, IThreadPoolWorkItem
     /// <param name="cancellationToken">Stops the wait.</param>
     /// <returns>A task that completes, with true, when signalled.</returns>
     public ValueTask<bool> WaitAsync(CancellationToken cancellationToken) =>
-        Wait(deadline: null, Timeout.InfiniteTimeSpan, cancellationToken);
+        WaitCoreAsync(deadline: null, Timeout.InfiniteTimeSpan, cancellationToken);
 
     /// <summary>Waits for a signal or for a deadline, whichever comes first.</summary>
     /// <param name="deadline">When to stop waiting, on the loop's clock.</param>
@@ -96,7 +96,7 @@ internal sealed class WakeSignal : IValueTaskSource<bool>, IThreadPoolWorkItem
         TimeSpan remaining = deadline - _now!();
         return remaining <= TimeSpan.Zero
             ? new ValueTask<bool>(TakePending())
-            : Wait(deadline, remaining, cancellationToken);
+            : WaitCoreAsync(deadline, remaining, cancellationToken);
     }
 
     // A signal's completion, on the pool.
@@ -114,7 +114,7 @@ internal sealed class WakeSignal : IValueTaskSource<bool>, IThreadPoolWorkItem
     ) => _core.OnCompleted(continuation, state, token, flags);
 
     // A pending signal is taken at once; otherwise the loop waits, with a deadline when one is given.
-    private ValueTask<bool> Wait(
+    private ValueTask<bool> WaitCoreAsync(
         TimeSpan? deadline,
         TimeSpan remaining,
         CancellationToken cancellationToken
@@ -129,7 +129,9 @@ internal sealed class WakeSignal : IValueTaskSource<bool>, IThreadPoolWorkItem
         _core.Reset();
         if (cancellationToken.CanBeCanceled && cancellationToken != _registeredFor)
         {
+#pragma warning disable CA1849, VSTHRD103 // A callback that is running only finds that its token was replaced.
             _registration.Dispose();
+#pragma warning restore CA1849, VSTHRD103
             _registeredFor = cancellationToken;
             // ! The state is the object the callback was registered with.
             _registration = cancellationToken.UnsafeRegister(

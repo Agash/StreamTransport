@@ -98,7 +98,10 @@ public sealed class IceFailureTests
                 sent += transmit.Destination.Equals(server) ? 1 : 0;
             }
 
-            while (machine.TryPollEvent(out _)) { }
+            while (machine.TryPollEvent(out _))
+            {
+                // The call itself is the work.
+            }
         }
 
         Assert.AreEqual(7, sent);
@@ -171,7 +174,10 @@ public sealed class IceFailureTests
                 destinations.Add(transmit.Destination);
             }
 
-            while (machine.TryPollEvent(out _)) { }
+            while (machine.TryPollEvent(out _))
+            {
+                // The call itself is the work.
+            }
         }
 
         return destinations;
@@ -201,7 +207,10 @@ public sealed class IceFailureTests
         while (machine.NextTimeout is { } next && next <= limit)
         {
             machine.HandleTimeout(next);
-            while (machine.TryPollTransmit(out _)) { }
+            while (machine.TryPollTransmit(out _))
+            {
+                // The call itself is the work.
+            }
 
             while (machine.TryPollEvent(out IceEvent iceEvent))
             {

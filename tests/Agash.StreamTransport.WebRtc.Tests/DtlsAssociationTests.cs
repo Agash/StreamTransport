@@ -26,7 +26,10 @@ public sealed class DtlsAssociationTests
 
         string? tlsId = offer.Media[0].TlsId;
         Assert.IsNotNull(tlsId);
-        Assert.IsTrue(SdpReader.IsTlsId(tlsId), "20 to 255 characters of the attribute's alphabet");
+        Assert.IsTrue(
+            SdpAttributes.IsTlsId(tlsId),
+            "20 to 255 characters of the attribute's alphabet"
+        );
         Assert.IsGreaterThanOrEqualTo(24, tlsId.Length, "at least 120 random bits");
         Assert.IsTrue(offer.Media.Skip(1).All(static m => m.TlsId is null));
         Assert.Contains($"a=tls-id:{tlsId}\r\n", SdpWriter.Write(offer));

@@ -89,6 +89,21 @@ public readonly record struct MediaTime(long Nanoseconds) : IComparable<MediaTim
     public TimeSpan ToTimeSpan() =>
         TimeSpan.FromTicks(Nanoseconds / (NanosecondsPerSecond / TimeSpan.TicksPerSecond));
 
+    /// <summary>A later time.</summary>
+    /// <param name="duration">How much later.</param>
+    /// <returns>The sum.</returns>
+    public MediaTime Add(TimeSpan duration) => this + duration;
+
+    /// <summary>An earlier time.</summary>
+    /// <param name="duration">How much earlier.</param>
+    /// <returns>The difference.</returns>
+    public MediaTime Subtract(TimeSpan duration) => this - duration;
+
+    /// <summary>The span since another time.</summary>
+    /// <param name="earlier">The earlier time.</param>
+    /// <returns>The span, negative when <paramref name="earlier"/> is later.</returns>
+    public TimeSpan Subtract(MediaTime earlier) => this - earlier;
+
     /// <inheritdoc/>
     public int CompareTo(MediaTime other) => Nanoseconds.CompareTo(other.Nanoseconds);
 }

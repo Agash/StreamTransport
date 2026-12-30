@@ -34,13 +34,6 @@ internal sealed class AlphaLayerCeiling(double scale = 1)
         private set;
     } = scale;
 
-    /// <summary>The ceiling for a rate: the rate itself, unless the encoder needs more.</summary>
-    /// <param name="rate">The rate asked for.</param>
-    /// <param name="size">The picture size.</param>
-    /// <returns>Bits per second.</returns>
-    public long For(in RateTarget rate, VideoSize size) =>
-        Math.Max(rate.BitsPerSecond, (long)(Scale * Guess(size, rate.FramesPerSecond)));
-
     /// <summary>The lowest an encoder's ceiling may be some time after a higher one.</summary>
     /// <param name="ceiling">The ceiling it had.</param>
     /// <param name="passed">How long ago, on the clock of its frames.</param>
@@ -52,6 +45,13 @@ internal sealed class AlphaLayerCeiling(double scale = 1)
     /// </remarks>
     public static long Fallen(long ceiling, TimeSpan passed) =>
         (long)(ceiling * Math.Pow(0.5, passed / TimeSpan.FromSeconds(2)));
+
+    /// <summary>The ceiling for a rate: the rate itself, unless the encoder needs more.</summary>
+    /// <param name="rate">The rate asked for.</param>
+    /// <param name="size">The picture size.</param>
+    /// <returns>Bits per second.</returns>
+    public long For(in RateTarget rate, VideoSize size) =>
+        Math.Max(rate.BitsPerSecond, (long)(Scale * Guess(size, rate.FramesPerSecond)));
 
     /// <summary>Raises what the encoder is taken to need, after it refused a frame.</summary>
     /// <param name="ceiling">The ceiling it refused the frame under.</param>

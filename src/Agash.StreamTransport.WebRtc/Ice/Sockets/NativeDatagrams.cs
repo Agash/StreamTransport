@@ -101,13 +101,6 @@ internal abstract class NativeDatagrams : IDisposable
         }
     }
 
-    /// <summary>Sends one datagram without a traffic class.</summary>
-    /// <param name="payload">The datagram.</param>
-    /// <param name="destination">Where it goes.</param>
-    /// <exception cref="SocketException">The send failed.</exception>
-    protected void SendUnmarked(ReadOnlySpan<byte> payload, IPEndPoint destination) =>
-        _ = Socket.SendTo(payload, SocketFlags.None, _destinations.Of(destination));
-
     /// <summary>
     /// Ends the receive in progress and any later one; the socket itself is its owner's to close, after this.
     /// </summary>
@@ -135,6 +128,13 @@ internal abstract class NativeDatagrams : IDisposable
         BinaryPrimitives.WriteInt32LittleEndian(bytes, value);
         socket.SetRawSocketOption(level, option, bytes);
     }
+
+    /// <summary>Sends one datagram without a traffic class.</summary>
+    /// <param name="payload">The datagram.</param>
+    /// <param name="destination">Where it goes.</param>
+    /// <exception cref="SocketException">The send failed.</exception>
+    protected void SendUnmarked(ReadOnlySpan<byte> payload, IPEndPoint destination) =>
+        _ = Socket.SendTo(payload, SocketFlags.None, _destinations.Of(destination));
 
     /// <summary>Ends the receive in progress, where closing the socket does not.</summary>
     /// <param name="disposing">Whether it is disposed, rather than finalized.</param>

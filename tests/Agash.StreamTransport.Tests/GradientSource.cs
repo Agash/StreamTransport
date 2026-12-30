@@ -73,7 +73,7 @@ internal sealed class GradientSource(TimeSpan interval, VideoOrientation orienta
             CancellationToken cancellationToken
         )
         {
-            using PeriodicTimer timer = new(interval);
+            using PeriodicTimer timer = new(interval, TimeProvider.System);
             byte[] pixels = new byte[PlaneLayout.PackedSize(format, Size)];
             for (int index = 0; await timer.WaitForNextTickAsync(cancellationToken); index++)
             {

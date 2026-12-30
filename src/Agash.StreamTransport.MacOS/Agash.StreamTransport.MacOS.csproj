@@ -18,8 +18,8 @@
   </PropertyGroup>
 
   <ItemGroup Condition="'$(BuildMacOS)' == 'true'">
-    <ProjectReference Include="../Agash.StreamTransport.Media/Agash.StreamTransport.Media.csproj" />
     <ProjectReference Include="$(SyphonNetProject)" Condition="'$(UseLocalSyphonNet)' == 'true'" />
+    <ProjectReference Include="../Agash.StreamTransport.Media/Agash.StreamTransport.Media.csproj" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(BuildMacOS)' == 'true'">

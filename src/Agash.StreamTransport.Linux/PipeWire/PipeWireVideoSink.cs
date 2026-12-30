@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Diagnostics.CodeAnalysis;
 using Agash.StreamTransport.Linux.Vulkan;
 using Agash.StreamTransport.Media;
 using Microsoft.Extensions.Logging;
@@ -397,6 +398,11 @@ public sealed partial class PipeWireVideoSink : IVideoSink, IDisposable
         pixels != _offered[0] || color == _color;
 
     // A node of the frame's size, colour and storage, offering its format first; called holding the lock.
+    [SuppressMessage(
+        "Design",
+        "MA0045",
+        Justification = "Stopping waits for the graph's thread, and this runs where a source or sink is stopped, which is synchronous."
+    )]
     private void Restart(VideoFormat format, VideoColor color, bool gpu, GpuIdentity? device)
     {
         _output?.Dispose();

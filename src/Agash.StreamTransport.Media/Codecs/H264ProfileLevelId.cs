@@ -126,7 +126,7 @@ public readonly record struct H264ProfileLevelId(H264Profile Profile, int Level)
             }
         }
 
-        return string.Create(CultureInfo.InvariantCulture, $"{idc:x2}{flags:x2}{level:x2}");
+        return $"{idc:x2}{flags:x2}{level:x2}";
     }
 
     private static bool Fits(byte flags, string pattern)

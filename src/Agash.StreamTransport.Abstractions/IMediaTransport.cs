@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Agash.StreamTransport.Adaptation;
 using Agash.StreamTransport.Media;
 
@@ -8,16 +9,15 @@ namespace Agash.StreamTransport;
 /// frames and hands over received ones. It adapts to the path itself (pacing, congestion control, loss
 /// recovery) and reports the capacity the media should fit.
 /// </summary>
+[SuppressMessage(
+    "Design",
+    "CA1003",
+    Justification = "The event hands over one value, and EventHandler<T> takes any type: a class around it would only be unwrapped again."
+)]
 public interface IMediaTransport : IAsyncDisposable
 {
-    /// <summary>Gets where the connection stands.</summary>
-    TransportState State { get; }
-
     /// <summary>Raised when <see cref="State"/> changes.</summary>
     event EventHandler<TransportState>? StateChanged;
-
-    /// <summary>Gets the path's capacity now.</summary>
-    CapacityEstimate Capacity { get; }
 
     /// <summary>Raised when the capacity changes.</summary>
     event EventHandler<CapacityEstimate>? CapacityChanged;
@@ -27,6 +27,12 @@ public interface IMediaTransport : IAsyncDisposable
 
     /// <summary>Raised when the circuit breaker opens, reduces or closes.</summary>
     event EventHandler<CircuitBreakerState>? CircuitBreakerChanged;
+
+    /// <summary>Gets where the connection stands.</summary>
+    TransportState State { get; }
+
+    /// <summary>Gets the path's capacity now.</summary>
+    CapacityEstimate Capacity { get; }
 
     /// <summary>Gets the network path media takes, once one is chosen.</summary>
     MediaRoute? Route { get; }

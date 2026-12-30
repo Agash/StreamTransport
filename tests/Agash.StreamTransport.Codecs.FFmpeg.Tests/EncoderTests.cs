@@ -154,7 +154,7 @@ public sealed class EncoderTests
     ) =>
         Assert.AreEqual(
             expected,
-            FFmpegVideoEncoder.WorthReopening(
+            ReopenPolicy.WorthReopening(
                 opened,
                 target,
                 TimeSpan.MaxValue,
@@ -177,7 +177,7 @@ public sealed class EncoderTests
     ) =>
         Assert.AreEqual(
             expected,
-            FFmpegVideoEncoder.WorthReopening(
+            ReopenPolicy.WorthReopening(
                 opened,
                 target,
                 TimeSpan.FromSeconds(2.2),
@@ -194,7 +194,7 @@ public sealed class EncoderTests
     public void WorthReopening_ARise_OnlyOnceItHasLasted(double risingSeconds, bool expected) =>
         Assert.AreEqual(
             expected,
-            FFmpegVideoEncoder.WorthReopening(
+            ReopenPolicy.WorthReopening(
                 1_000_000,
                 1_400_000,
                 TimeSpan.MaxValue,
@@ -211,7 +211,7 @@ public sealed class EncoderTests
     public void WorthReopening_AnEncoderFarBelowItsRate_IsLeftOpen(long target, bool expected) =>
         Assert.AreEqual(
             expected,
-            FFmpegVideoEncoder.WorthReopening(
+            ReopenPolicy.WorthReopening(
                 1_000_000,
                 target,
                 TimeSpan.MaxValue,
@@ -226,7 +226,7 @@ public sealed class EncoderTests
     [DataRow(30.0, 5.0)]
     [DataRow(120.0, 2.0)]
     public void KeyframeSettle_CoversTheFrameSizeDeviationsDecay(double fps, double seconds) =>
-        Assert.AreEqual(TimeSpan.FromSeconds(seconds), FFmpegVideoEncoder.KeyframeSettle(fps));
+        Assert.AreEqual(TimeSpan.FromSeconds(seconds), ReopenPolicy.KeyframeSettle(fps));
 
     [TestMethod]
     [DynamicData(nameof(Cases))]
@@ -485,10 +485,8 @@ public sealed class EncoderTests
         ImmutableArray<FFmpegVideoEncoderFactory> factories = FFmpegVideoEncoderFactory.CreateAll();
 
         Assert.IsNotEmpty(factories);
-        Assert.AreSequenceEqual(
-            factories.Select(static f => f.Rank).OrderByDescending(static r => r).ToList(),
-            [.. factories.Select(static f => f.Rank)]
-        );
+        ImmutableArray<int> ranks = [.. factories.Select(static f => f.Rank)];
+        Assert.AreSequenceEqual([.. ranks.OrderDescending()], ranks);
         Assert.AreEqual(EncoderBackend.Software, factories[^1].Backend);
     }
 
@@ -606,9 +604,9 @@ public sealed class EncoderTests
                     H264Profile.ConstrainedHigh,
                     H264Profile.High,
                 ];
-        CollectionAssert.Contains(
-            taken,
+        Assert.Contains(
             written,
+            taken,
             $"{info.ImplementationName} wrote {written} for {accepted.Profile}."
         );
     }

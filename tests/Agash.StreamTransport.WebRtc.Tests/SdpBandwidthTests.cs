@@ -67,7 +67,12 @@ public sealed class SdpBandwidthTests
     [DataRow("b=AS")]
     public void Read_AMalformedValue_FailsTheDescription(string line)
     {
-        Assert.IsFalse(SdpReader.TryParse(Description.Replace("b=AS:2000", line), out _));
+        Assert.IsFalse(
+            SdpReader.TryParse(
+                Description.Replace("b=AS:2000", line, StringComparison.Ordinal),
+                out _
+            )
+        );
     }
 
     [TestMethod]

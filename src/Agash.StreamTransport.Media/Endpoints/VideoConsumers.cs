@@ -16,7 +16,7 @@ public sealed class VideoConsumers(
 ) : FrameConsumers<IVideoFrameConsumer, VideoConstraints>(run, failed, close)
 {
     /// <summary>A call of one consumer with a frame made for it.</summary>
-    /// <typeparam name="TState">What the call makes the frame of.</typeparam>
+    /// <typeparam name="TState">The type of what the call makes the frame of.</typeparam>
     /// <param name="state">What the call makes the frame of.</param>
     /// <param name="consumer">The consumer.</param>
     /// <param name="constraints">What it accepts.</param>
@@ -43,7 +43,7 @@ public sealed class VideoConsumers(
         base.Deliver(in frame, static (in f, consumer, _) => consumer.OnFrame(in f));
 
     /// <summary>Calls each consumer with a frame made for what it accepts.</summary>
-    /// <typeparam name="TState">What the call makes the frame of.</typeparam>
+    /// <typeparam name="TState">The type of what the call makes the frame of.</typeparam>
     /// <param name="state">What the call makes the frame of.</param>
     /// <param name="render">The call.</param>
     public void Deliver<TState>(in TState state, Renderer<TState> render)

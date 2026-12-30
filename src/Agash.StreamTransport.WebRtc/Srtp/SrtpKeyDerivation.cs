@@ -61,8 +61,7 @@ internal static class SrtpKeyDerivation
         counter[7] ^= label;
 
         using var aes = Aes.Create();
-        aes.Mode = CipherMode.ECB;
-        aes.Key = masterKey.ToArray();
+        aes.SetKey(masterKey);
 
         int blocks = (outputLength + 15) / 16;
         byte[] output = new byte[blocks * 16];

@@ -13,11 +13,6 @@ public sealed class RateTests(TestContext context)
     private const long Target = 4_000_000;
     private static readonly VideoSize _size = new(1280, 720);
 
-    public static IEnumerable<object[]> Cases =>
-        from row in Backends.EncoderCodecs
-        from movement in Enum.GetValues<Movement>()
-        select new object[] { row.Backend, row.Codec, movement };
-
     // How the target moves: not at all, a few percent with every frame, or in the falls and climbs of a
     // congested path.
     public enum Movement
@@ -26,6 +21,11 @@ public sealed class RateTests(TestContext context)
         Wobble,
         Swing,
     }
+
+    public static IEnumerable<object[]> Cases =>
+        from row in Backends.EncoderCodecs
+        from movement in Enum.GetValues<Movement>()
+        select new object[] { row.Backend, row.Codec, movement };
 
     [TestMethod]
     [DynamicData(nameof(Cases))]

@@ -5,6 +5,7 @@ namespace Agash.StreamTransport.Linux.Tests;
 
 /// <summary>What videodev2.h's V4L2_MAP_*_DEFAULT macros make of a format that leaves its colour unsaid.</summary>
 [TestClass]
+[OSCondition(OperatingSystems.Linux)]
 public sealed class V4l2ColorTests
 {
     [TestMethod]

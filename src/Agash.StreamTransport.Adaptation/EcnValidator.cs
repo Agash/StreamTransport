@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace Agash.StreamTransport.Adaptation;
 
 /// <summary>
@@ -10,6 +12,11 @@ namespace Agash.StreamTransport.Adaptation;
 /// </summary>
 /// <param name="retryInterval">How long after a failure it tries again; two minutes when null.</param>
 /// <remarks>Not thread-safe: the transport serializes calls.</remarks>
+[SuppressMessage(
+    "Design",
+    "CA1003",
+    Justification = "The event hands over one value, and EventHandler<T> takes any type: a class around it would only be unwrapped again."
+)]
 public sealed class EcnValidator(TimeSpan? retryInterval = null)
 {
     // While testing, one packet in this many is marked (RFC 6679 section 7.2.1: a small fraction, never all).

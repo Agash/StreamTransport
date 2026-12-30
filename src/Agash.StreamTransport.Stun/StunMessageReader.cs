@@ -462,7 +462,9 @@ public readonly ref struct StunMessageReader
         message[..miStart].CopyTo(buffer);
         int adjustedBody = miStart - StunHeader.Length + 24;
         BinaryPrimitives.WriteUInt16BigEndian(buffer[2..], (ushort)adjustedBody);
+#pragma warning disable CA5350 // RFC 8489 section 14.5: MESSAGE-INTEGRITY is HMAC-SHA1.
         HMACSHA1.HashData(key, buffer, destination);
+#pragma warning restore CA5350
         if (rented is not null)
         {
             ArrayPool<byte>.Shared.Return(rented);

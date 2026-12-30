@@ -15,7 +15,7 @@ namespace StreamTransport.Cli;
 /// taking a publisher into an output (or measuring it), and a page at <c>/</c> that plays and publishes
 /// from a browser, all in one ASP.NET Core host.
 /// </summary>
-internal static class Serve
+internal static partial class Serve
 {
     // Plays WHEP into a video element, and publishes WHIP from a canvas and WebAudio drawing the test
     // signal on whole wall-clock seconds; window.report() reads the connections' statistics.
@@ -140,50 +140,26 @@ internal static class Serve
             )
         );
         app.MapWhip("/whip/{name}", async (context, cancellationToken) =>
-        {
-            // ! The route has this parameter.
-            string name = (string)context.Request.RouteValues["name"]!;
-            if (analyzer is not null)
-            {
-                return new HttpMediaSetup(
+            analyzer is null
+                // ! The route has this parameter.
+                ? await PlayAsync(
+                    (string)context.Request.RouteValues["name"]!,
+                    devices,
+                    command.Session,
+                    cancellationToken
+                )
+                : new HttpMediaSetup(
                     new MediaEndpoints
                     {
                         VideoSink = analyzer.WrapVideo(),
                         AudioSink = analyzer.WrapAudio(),
                     },
                     command.Session
-                );
-            }
-
-            IVideoOutput output = await devices.CreateVideoOutputAsync(
-                provider: null,
-                name,
-                cancellationToken
-            );
-            IAudioOutput speaker = await devices.CreateAudioOutputAsync(
-                provider: null,
-                name: null,
-                cancellationToken
-            );
-            return new HttpMediaSetup(
-                new MediaEndpoints { VideoSink = output, AudioSink = speaker },
-                command.Session
-            )
-            {
-                Ended = () =>
-                {
-                    output.Dispose();
-                    speaker.Dispose();
-                    return ValueTask.CompletedTask;
-                },
-            };
-        });
+                )
+        );
 
         await app.StartAsync(stop);
-        log.LogInformation(
-            "Serving WHEP at /whep, WHIP at /whip/{{name}} and a test page at / on {Urls}; Ctrl+C stops.",
-            command.Relay
-        );
+        LogServing(log, command.Relay);
         using PeriodicTimer every = new(TimeSpan.FromSeconds(5), TimeProvider.System);
         try
         {
@@ -191,7 +167,8 @@ internal static class Serve
             {
                 if (analyzer is not null)
                 {
-                    log.LogInformation("WHIP test signal: {Measurement}.", analyzer.Measure());
+                    TestSignalMeasurement measured = analyzer.Measure();
+                    LogMeasurement(log, measured);
                 }
             }
         }
@@ -203,4 +180,60 @@ internal static class Serve
         await app.StopAsync(CancellationToken.None);
         return 0;
     }
+
+    // A publisher into a shared output of its own name and the default speakers, both let go of when it ends.
+    private static async Task<HttpMediaSetup> PlayAsync(
+        string name,
+        MediaDevices devices,
+        MediaSessionOptions session,
+        CancellationToken cancellationToken
+    )
+    {
+        IVideoOutput output = await devices.CreateVideoOutputAsync(
+            provider: null,
+            name,
+            cancellationToken
+        );
+        IAudioOutput speaker;
+        try
+        {
+            speaker = await devices.CreateAudioOutputAsync(
+                provider: null,
+                name: null,
+                cancellationToken
+            );
+        }
+        catch
+        {
+            output.Dispose();
+            throw;
+        }
+
+        return new HttpMediaSetup(
+            new MediaEndpoints { VideoSink = output, AudioSink = speaker },
+            session
+        )
+        {
+            Ended = () =>
+            {
+                output.Dispose();
+                speaker.Dispose();
+                return ValueTask.CompletedTask;
+            },
+        };
+    }
+
+    [LoggerMessage(
+        EventId = 10,
+        Level = LogLevel.Information,
+        Message = "Serving WHEP at /whep, WHIP at /whip/{{name}} and a test page at / on {Urls}; Ctrl+C stops."
+    )]
+    private static partial void LogServing(ILogger logger, Uri urls);
+
+    [LoggerMessage(
+        EventId = 11,
+        Level = LogLevel.Information,
+        Message = "WHIP test signal: {Measurement}."
+    )]
+    private static partial void LogMeasurement(ILogger logger, TestSignalMeasurement measurement);
 }

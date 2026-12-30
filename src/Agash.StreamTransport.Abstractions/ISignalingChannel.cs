@@ -9,6 +9,13 @@ namespace Agash.StreamTransport;
 /// </summary>
 public interface ISignalingChannel : IAsyncDisposable
 {
+    /// <summary>
+    /// Gets a value indicating whether candidates travel on their own as they are gathered (trickle ICE). A channel that carries
+    /// one description each way and nothing else (WHIP, WHEP) says false, and a session then sends its
+    /// description once every candidate is in it.
+    /// </summary>
+    bool SupportsTrickle => true;
+
     /// <summary>Send a session description (offer or answer) to the remote peer.</summary>
     Task SendDescriptionAsync(
         SessionDescription description,
@@ -33,11 +40,4 @@ public interface ISignalingChannel : IAsyncDisposable
         ISignalingReceiver receiver,
         CancellationToken cancellationToken = default
     );
-
-    /// <summary>
-    /// Gets a value indicating whether candidates travel on their own as they are gathered (trickle ICE). A channel that carries
-    /// one description each way and nothing else (WHIP, WHEP) says false, and a session then sends its
-    /// description once every candidate is in it.
-    /// </summary>
-    bool SupportsTrickle => true;
 }

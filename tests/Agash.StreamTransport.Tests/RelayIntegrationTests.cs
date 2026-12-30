@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
@@ -24,6 +25,8 @@ namespace Agash.StreamTransport.Tests;
 [TestCategory("Integration")]
 public sealed class RelayIntegrationTests
 {
+    public TestContext TestContext { get; set; }
+
     // RFC 8827 section 6: the signaling link carries the fingerprints the media's authentication rests on,
     // so plain ws goes only to loopback unless the caller allows it.
     [TestMethod]
@@ -162,6 +165,11 @@ public sealed class RelayIntegrationTests
     }
 
     /// <summary>A minimal WebSocket signaling relay over <see cref="HttpListener"/>, backed by the room router.</summary>
+    [SuppressMessage(
+        "Design",
+        "CA1031",
+        Justification = "A test relay: a peer or listener that goes away must not take the others with it."
+    )]
     private sealed class InProcessRelay : IAsyncDisposable
     {
         private readonly HttpListener _listener;
@@ -247,7 +255,7 @@ public sealed class RelayIntegrationTests
                     }
                     catch (Exception ex)
                     {
-                        Console.Error.WriteLine($"Relay peer handling failed: {ex}");
+                        await Console.Error.WriteLineAsync($"Relay peer handling failed: {ex}");
                     }
                 });
             }
@@ -278,6 +286,4 @@ public sealed class RelayIntegrationTests
             }
         }
     }
-
-    public TestContext TestContext { get; set; }
 }

@@ -12,6 +12,11 @@ namespace Agash.StreamTransport.Media;
 /// </summary>
 [StructLayout(LayoutKind.Auto)]
 [Union]
+[SuppressMessage(
+    "Usage",
+    "CA2225",
+    Justification = "The constructors taking an image do the same."
+)]
 public readonly struct VideoStorage : IUnion, IEquatable<VideoStorage>
 {
     private readonly CpuImage _cpu;

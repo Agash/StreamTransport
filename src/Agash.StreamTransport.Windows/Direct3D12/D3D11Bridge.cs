@@ -1,3 +1,4 @@
+#pragma warning disable IDE0380 // The modifier makes the callers vouch for what they pass (see the safety notes); the rule only looks at the body.
 using System.Collections.Concurrent;
 using Agash.StreamTransport.Media;
 using Agash.StreamTransport.Windows.Native;

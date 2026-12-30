@@ -18,7 +18,19 @@ internal sealed class WasapiClient : IDisposable
     private const uint Stereo = 0x3;
 
     // KSDATAFORMAT_SUBTYPE_IEEE_FLOAT, from ksmedia.h.
-    private static readonly Guid _floatSubFormat = new("00000003-0000-0010-8000-00aa00389b71");
+    private static readonly Guid _floatSubFormat = new(
+        0x00000003,
+        0x0000,
+        0x0010,
+        0x80,
+        0x00,
+        0x00,
+        0xAA,
+        0x00,
+        0x38,
+        0x9B,
+        0x71
+    );
 
     private readonly ComPtr<IAudioClient> _client;
     private readonly AutoResetEvent _ready = new(initialState: false);

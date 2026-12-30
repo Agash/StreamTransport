@@ -9,8 +9,8 @@
 
   <ItemGroup>
     <ProjectReference Include="../../src/Agash.StreamTransport/Agash.StreamTransport.csproj" />
-    <ProjectReference Include="../../src/Agash.StreamTransport.Linux/Agash.StreamTransport.Linux.csproj" />
     <ProjectReference Include="../../src/Agash.StreamTransport.Codecs.FFmpeg/Agash.StreamTransport.Codecs.FFmpeg.csproj" />
+    <ProjectReference Include="../../src/Agash.StreamTransport.Linux/Agash.StreamTransport.Linux.csproj" />
   </ItemGroup>
 
   <ItemGroup>

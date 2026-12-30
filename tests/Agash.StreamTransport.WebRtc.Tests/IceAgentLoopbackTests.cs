@@ -13,6 +13,8 @@ namespace Agash.StreamTransport.WebRtc.Tests;
 [TestCategory("Integration")]
 public sealed class IceAgentLoopbackTests
 {
+    public TestContext TestContext { get; set; }
+
     [TestMethod]
     [Timeout(20_000, CooperativeCancellation = true)]
     public async Task TwoAgents_OverLoopback_ConnectAndCarryData()
@@ -88,6 +90,4 @@ public sealed class IceAgentLoopbackTests
         );
         Assert.AreSequenceEqual(payload, got);
     }
-
-    public TestContext TestContext { get; set; }
 }

@@ -170,11 +170,11 @@ public readonly ref struct VideoFrame
     /// <param name="plane0">The first plane: luma, or the packed pixels.</param>
     /// <param name="stride0">Bytes from one row of <paramref name="plane0"/> to the next.</param>
     /// <param name="plane1">The second plane, if the format has one.</param>
-    /// <param name="stride1">Its row pitch.</param>
+    /// <param name="stride1">Bytes from one row of <paramref name="plane1"/> to the next.</param>
     /// <param name="plane2">The third plane, if the format has one.</param>
-    /// <param name="stride2">Its row pitch.</param>
+    /// <param name="stride2">Bytes from one row of <paramref name="plane2"/> to the next.</param>
     /// <param name="plane3">The fourth plane, alpha, if the format has one.</param>
-    /// <param name="stride3">Its row pitch.</param>
+    /// <param name="stride3">Bytes from one row of <paramref name="plane3"/> to the next.</param>
     /// <param name="color">How samples map to colours.</param>
     /// <param name="orientation">How to turn the buffer upright.</param>
     /// <param name="duration">How long the frame is shown; zero when unknown.</param>

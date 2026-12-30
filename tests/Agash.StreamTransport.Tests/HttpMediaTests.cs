@@ -323,12 +323,12 @@ public sealed class HttpMediaTests
             "application/trickle-ice-sdpfrag"
         );
         using HttpResponseMessage patch = await http.PatchAsync(
-            "/whip/x/abc",
+            new Uri("/whip/x/abc", UriKind.Relative),
             candidate,
             TestContext.CancellationToken
         );
         using HttpResponseMessage delete = await http.DeleteAsync(
-            "/whip/x/abc",
+            new Uri("/whip/x/abc", UriKind.Relative),
             TestContext.CancellationToken
         );
         using HttpResponseMessage resourceOptions = await SendAsync(
@@ -440,7 +440,8 @@ public sealed class HttpMediaTests
         using HttpResponseMessage whip = await SendAsync(http, HttpMethod.Head, "/whip");
 
         Assert.AreEqual(HttpStatusCode.OK, whep.StatusCode);
-        Assert.AreEqual("application/sdp", whep.Content.Headers.ContentType?.MediaType);
+        Assert.IsNotNull(whep.Content.Headers.ContentType);
+        Assert.AreEqual("application/sdp", whep.Content.Headers.ContentType.MediaType);
         Assert.AreEqual(
             "<urn:ietf:params:whep>; rel=\"profile\"",
             whep.Headers.GetValues("Link").Single()
@@ -863,6 +864,14 @@ public sealed class HttpMediaTests
         return app;
     }
 
+    // ! The test fails here when there is none.
+    private static Uri Address(WebApplication app) =>
+        new(
+            app.Services.GetRequiredService<IServer>()
+                .Features.Get<IServerAddressesFeature>()!
+                .Addresses.First()
+        );
+
     private async Task<HttpResponseMessage> PostAsync(
         HttpClient http,
         string path,
@@ -871,7 +880,11 @@ public sealed class HttpMediaTests
     )
     {
         using StringContent content = new(body, Encoding.UTF8, mediaType);
-        return await http.PostAsync(path, content, TestContext.CancellationToken);
+        return await http.PostAsync(
+            new Uri(path, UriKind.Relative),
+            content,
+            TestContext.CancellationToken
+        );
     }
 
     private async Task<HttpResponseMessage> SendAsync(
@@ -883,14 +896,6 @@ public sealed class HttpMediaTests
         using HttpRequestMessage request = new(method, path);
         return await http.SendAsync(request, TestContext.CancellationToken);
     }
-
-    // ! The test fails here when there is none.
-    private static Uri Address(WebApplication app) =>
-        new(
-            app.Services.GetRequiredService<IServer>()
-                .Features.Get<IServerAddressesFeature>()!
-                .Addresses.First()
-        );
 
     // A video sink that shows frames 100 ms after it takes them, as a compositor or display does.
     private sealed class LatentVideoSink : IVideoSink

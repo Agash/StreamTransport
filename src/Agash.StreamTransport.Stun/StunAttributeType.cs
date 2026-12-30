@@ -1,9 +1,17 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace Agash.StreamTransport.Stun;
 
 /// <summary>
 /// STUN attribute type code points (RFC 8489 §14 and the related ICE/TURN registries). Values below
 /// <c>0x8000</c> are comprehension-required; values at or above are comprehension-optional.
 /// </summary>
+[SuppressMessage(
+    "Design",
+    "CA1028",
+    Justification = "The value is the number the protocol puts on the wire, in its width."
+)]
+[SuppressMessage("Design", "CA1008", Justification = "STUN assigns no meaning to zero.")]
 public enum StunAttributeType : ushort
 {
     /// <summary>MAPPED-ADDRESS (the unobfuscated address, for servers that omit XOR-MAPPED-ADDRESS; RFC 8489 §14.1).</summary>

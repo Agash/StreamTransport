@@ -26,6 +26,8 @@ public sealed class PeerConnectionTests
     // Both peers may share one identity: each authenticates the other by the fingerprint it signalled.
     private static readonly RtcCertificate _certificate = RtcCertificate.Generate();
 
+    public TestContext TestContext { get; set; }
+
     [TestMethod]
     [Timeout(90_000, CooperativeCancellation = true)]
     public async Task OfferAnswer_ConnectsAndDeliversEncryptedRtp()
@@ -720,6 +722,4 @@ public sealed class PeerConnectionTests
         );
         Assert.AreEqual(0xAAAA_0001u, requestedSsrc);
     }
-
-    public TestContext TestContext { get; set; }
 }

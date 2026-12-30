@@ -274,7 +274,7 @@ public sealed class RtpExtensionTests
             ],
             [.. answer.Media[0].Extensions]
         );
-        Assert.AreEqual(new RtpExtensionMap(7, 11, 0, Mid: 3), answerer.NegotiatedExtensions);
+        Assert.AreEqual(new RtpExtensionMap(7, 11, 0, Mid: 3), answerer.Agreement.Extensions);
     }
 
     // RFC 8285 section 5: one identifier, one extension. An id an offer maps to two extensions means
@@ -306,7 +306,7 @@ public sealed class RtpExtensionTests
             [new SdpExtension(11, RtpExtensionUris.VideoTiming)],
             [.. answer.Media[0].Extensions]
         );
-        Assert.AreEqual(new RtpExtensionMap(0, 11, 0), answerer.NegotiatedExtensions);
+        Assert.AreEqual(new RtpExtensionMap(0, 11, 0), answerer.Agreement.Extensions);
     }
 
     [TestMethod]
@@ -349,7 +349,7 @@ public sealed class RtpExtensionTests
             SdpType.Answer
         );
 
-        Assert.AreEqual(new RtpExtensionMap(1, 0, 0), offerer.NegotiatedExtensions);
+        Assert.AreEqual(new RtpExtensionMap(1, 0, 0), offerer.Agreement.Extensions);
     }
 
     private static SdpDescription Description(

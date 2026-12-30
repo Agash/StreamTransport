@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Diagnostics;
 using System.Globalization;
 using Microsoft.Extensions.Logging;
 
@@ -12,10 +11,10 @@ namespace Agash.StreamTransport.Tests;
 internal sealed class CapturingLoggerFactory : ILoggerFactory
 {
     private readonly ConcurrentQueue<string> _entries = new();
-    private readonly Stopwatch _clock = Stopwatch.StartNew();
+    private readonly long _started = TimeProvider.System.GetTimestamp();
 
     public ILogger CreateLogger(string categoryName) =>
-        new CapturingLogger(categoryName, _entries, _clock);
+        new CapturingLogger(categoryName, _entries, _started);
 
     public void AddProvider(ILoggerProvider provider) { }
 
@@ -27,10 +26,12 @@ internal sealed class CapturingLoggerFactory : ILoggerFactory
     private sealed class CapturingLogger(
         string category,
         ConcurrentQueue<string> entries,
-        Stopwatch clock
+        long started
     ) : ILogger
     {
-        private readonly string _shortCategory = category[(category.LastIndexOf('.') + 1)..];
+        private readonly string _shortCategory = category[
+            (category.LastIndexOf('.', StringComparison.Ordinal) + 1)..
+        ];
 
         public IDisposable? BeginScope<TState>(TState state)
             where TState : notnull => null;
@@ -52,7 +53,7 @@ internal sealed class CapturingLoggerFactory : ILoggerFactory
 
             string line = string.Create(
                 CultureInfo.InvariantCulture,
-                $"{clock.ElapsedMilliseconds, 6}ms [{logLevel.ToString()[0]}] {_shortCategory}: {formatter(state, exception)}"
+                $"{TimeProvider.System.GetElapsedTime(started).TotalMilliseconds, 6:0}ms [{logLevel.ToString()[0]}] {_shortCategory}: {formatter(state, exception)}"
             );
             if (exception is not null)
             {

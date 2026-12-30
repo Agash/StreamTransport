@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace Agash.StreamTransport.Media;
 
 /// <summary>The consumers connected to an <see cref="IAudioSource"/>.</summary>
@@ -26,5 +28,10 @@ public sealed class AudioConsumers(Action<bool> run, Action<Exception> failed, A
         Deliver(in frame, static (in f, consumer, _) => consumer.OnFrame(in f));
 
     /// <summary>Audio consumers take a source's one format.</summary>
+    [SuppressMessage(
+        "Design",
+        "CA1034",
+        Justification = "Stands for the constraints audio consumers have none of; it is only this type's type argument."
+    )]
     public readonly record struct Anything;
 }

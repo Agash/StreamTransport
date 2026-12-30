@@ -37,4 +37,9 @@ public readonly record struct NtpTime(ulong Value)
         ulong remainder = (ulong)(nanoseconds % NanosecondsPerSecond);
         return new NtpTime((seconds << 32) | ((remainder << 32) / NanosecondsPerSecond));
     }
+
+    /// <summary>A later instant.</summary>
+    /// <param name="duration">How much later.</param>
+    /// <returns>The sum.</returns>
+    public NtpTime Add(TimeSpan duration) => this + duration;
 }

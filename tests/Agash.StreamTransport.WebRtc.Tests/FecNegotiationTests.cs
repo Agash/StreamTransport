@@ -170,8 +170,10 @@ public sealed class FecNegotiationTests
             int index = BinaryPrimitives.ReadInt32BigEndian(packet.Payload.Span);
             if (
                 packet.Header.Timestamp != (uint)(index / Packets) * 3000
+                || packet.Header.Mid != "0"
                 || !packet.Payload.Span.SequenceEqual(Payload(index))
-                || packet.Header.Extensions.VideoTiming is null != (index % Packets != Packets - 1)
+                || (packet.Header.Extensions.VideoTiming is null)
+                    != (index % Packets != Packets - 1)
             )
             {
                 wrong.Enqueue(
@@ -208,7 +210,7 @@ public sealed class FecNegotiationTests
                 last
                     ? new RtpExtensionValues(
                         AbsoluteCaptureTimeNtp: sender.NtpNow,
-                        VideoTiming: new VideoTiming()
+                        VideoTiming: default(VideoTiming)
                     )
                     : default
             );

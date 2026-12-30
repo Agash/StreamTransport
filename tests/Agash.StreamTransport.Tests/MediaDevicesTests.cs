@@ -8,6 +8,8 @@ namespace Agash.StreamTransport.Tests;
 [TestClass]
 public sealed class MediaDevicesTests
 {
+    public TestContext TestContext { get; set; }
+
     [TestMethod]
     public async Task HostProvider_RegisteredInDi_IsListedAndOpenedBySpec()
     {
@@ -228,6 +230,7 @@ public sealed class MediaDevicesTests
         "CA2000",
         Justification = "Goes to the caller, which disposes it."
     )]
+    [SuppressMessage("Performance", "CA1812", Justification = "The container creates it.")]
     private sealed class FakeVideoOutputProvider : IVideoOutputProvider
     {
         public string Name => "ndi";
@@ -255,6 +258,4 @@ public sealed class MediaDevicesTests
     {
         public void Dispose() { }
     }
-
-    public TestContext TestContext { get; set; }
 }

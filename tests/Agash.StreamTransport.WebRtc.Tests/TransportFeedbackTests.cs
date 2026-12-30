@@ -275,7 +275,7 @@ public sealed class TransportFeedbackTests
         Assert.IsFalse(answer.Media[0].CongestionControlFeedback);
         receiver.SetRemoteDescription(answer, SdpType.Answer);
 
-        Assert.AreNotEqual(0, sender.NegotiatedExtensions.TransportSequence);
+        Assert.AreNotEqual(0, sender.Agreement.Extensions.TransportSequence);
         byte[] payload = new byte[800];
         uint rtp = 0;
         await Cadence.SendUntilAsync(

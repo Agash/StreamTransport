@@ -85,7 +85,7 @@ public static class StreamTransportWebRtcServiceCollectionExtensions
     /// </summary>
     /// <param name="services">The service collection.</param>
     /// <param name="format">The format.</param>
-    /// <returns>The service collection.</returns>
+    /// <returns>The same collection, for further calls.</returns>
     public static IServiceCollection AddRtpPayloadFormat(
         this IServiceCollection services,
         RtpPayloadFormat format

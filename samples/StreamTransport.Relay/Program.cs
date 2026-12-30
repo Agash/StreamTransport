@@ -1,3 +1,4 @@
+#pragma warning disable CA1506 // The program is the host: it registers the services and maps the endpoints.
 using System.Collections.Immutable;
 using System.Diagnostics.Metrics;
 using System.Globalization;
@@ -6,6 +7,8 @@ using System.Runtime.InteropServices;
 using Agash.StreamTransport;
 using Agash.StreamTransport.Signaling;
 using Agash.StreamTransport.Stun;
+using Microsoft.AspNetCore.Connections;
+using StreamTransport.Relay;
 
 // StreamTransport.Relay - a self-hostable WebRTC signaling relay with an embedded STUN server.
 //
@@ -56,11 +59,11 @@ if (!stunDisabled)
 {
     StunBindingServer stun = app.Services.GetRequiredService<StunBindingServer>();
     stun.Start();
-    app.Logger.LogInformation("STUN server listening on UDP {Endpoint}", stun.ListenEndPoint);
+    RelayLog.StunListening(app.Logger, stun.ListenEndPoint);
 }
 else
 {
-    app.Logger.LogInformation("Embedded STUN disabled; expecting an external STUN/TURN (coturn).");
+    RelayLog.StunDisabled(app.Logger);
 }
 
 app.MapGet("/health", () => Results.Ok("ok"));
@@ -100,12 +103,13 @@ app.Map("/ws", async (HttpContext context, ISignalingRouter router, ILoggerFacto
         // Client disconnected; fall through to cleanup.
     }
     catch (Exception ex)
+        when (ex is WebSocketException or IOException or ConnectionAbortedException)
     {
-        logger.LogDebug(ex, "signaling socket faulted");
+        RelayLog.SocketFaulted(logger, ex);
     }
 });
 
-app.Logger.LogInformation("StreamTransport relay listening on {Urls}", urls);
+RelayLog.Listening(app.Logger, urls);
 await app.RunAsync();
 
 static string? Env(string name)

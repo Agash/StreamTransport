@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using System.Globalization;
 using Agash.StreamTransport.Media;
 
 namespace Agash.StreamTransport.Codecs.FFmpeg;
@@ -162,9 +161,7 @@ internal static class EncoderSettings
             ' ',
             options
                 .OrderBy(static o => o.Key, StringComparer.Ordinal)
-                .Select(static o =>
-                    string.Create(CultureInfo.InvariantCulture, $"{o.Key}={o.Value}")
-                )
+                .Select(static o => $"{o.Key}={o.Value}")
         );
 
     private static ImmutableDictionary<string, string> Options(

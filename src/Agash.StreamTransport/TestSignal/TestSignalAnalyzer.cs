@@ -208,6 +208,54 @@ public sealed partial class TestSignalAnalyzer
         DateTimeOffset? received
     ) => Observe(luma, stride, 1, size, at, received);
 
+    /// <summary>Notes audio starting at <paramref name="at"/>: a click where it turns loud after silence.</summary>
+    /// <param name="samples">Interleaved samples in [-1, 1].</param>
+    /// <param name="channels">The channels interleaved; the first is read.</param>
+    /// <param name="sampleRate">The sample rate.</param>
+    /// <param name="at">When the first sample plays: its arrival, or its presentation time in a recording.</param>
+    public void ObserveAudio(
+        ReadOnlySpan<float> samples,
+        int channels,
+        int sampleRate,
+        MediaTime at
+    )
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(channels);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(sampleRate);
+        int count = samples.Length / channels;
+        int onset = -1;
+        for (int i = 0; i < count; i++)
+        {
+            bool loud = Math.Abs(samples[i * channels]) > ClickThreshold;
+            if (loud && !_clicking && _silentSamples > sampleRate / 10 && onset < 0)
+            {
+                onset = i;
+            }
+
+            _clicking = loud || (_clicking && _silentSamples < sampleRate / 100);
+            _silentSamples = loud ? 0 : _silentSamples + 1;
+        }
+
+        if (onset >= 0)
+        {
+            lock (_gate)
+            {
+                _clicks.Add(at + new ClockRate(sampleRate).ToTimeSpan(onset));
+            }
+        }
+    }
+
+    [LoggerMessage(
+        2950,
+        LogLevel.Warning,
+        "No processor reads {Format} {Storage} frames back into memory, so the test signal in them is not measured; the output still shows them."
+    )]
+    private static partial void LogNotReadBack(
+        ILogger logger,
+        PixelFormat format,
+        VideoStorageKind storage
+    );
+
     private void Observe(
         ReadOnlySpan<byte> luma,
         int stride,
@@ -280,54 +328,6 @@ public sealed partial class TestSignalAnalyzer
             _flashing = flash;
         }
     }
-
-    /// <summary>Notes audio starting at <paramref name="at"/>: a click where it turns loud after silence.</summary>
-    /// <param name="samples">Interleaved samples in [-1, 1].</param>
-    /// <param name="channels">The channels interleaved; the first is read.</param>
-    /// <param name="sampleRate">The sample rate.</param>
-    /// <param name="at">When the first sample plays: its arrival, or its presentation time in a recording.</param>
-    public void ObserveAudio(
-        ReadOnlySpan<float> samples,
-        int channels,
-        int sampleRate,
-        MediaTime at
-    )
-    {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(channels);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(sampleRate);
-        int count = samples.Length / channels;
-        int onset = -1;
-        for (int i = 0; i < count; i++)
-        {
-            bool loud = Math.Abs(samples[i * channels]) > ClickThreshold;
-            if (loud && !_clicking && _silentSamples > sampleRate / 10 && onset < 0)
-            {
-                onset = i;
-            }
-
-            _clicking = loud || (_clicking && _silentSamples < sampleRate / 100);
-            _silentSamples = loud ? 0 : _silentSamples + 1;
-        }
-
-        if (onset >= 0)
-        {
-            lock (_gate)
-            {
-                _clicks.Add(at + new ClockRate(sampleRate).ToTimeSpan(onset));
-            }
-        }
-    }
-
-    [LoggerMessage(
-        2950,
-        LogLevel.Warning,
-        "No processor reads {Format} {Storage} frames back into memory, so the test signal in them is not measured; the output still shows them."
-    )]
-    private static partial void LogNotReadBack(
-        ILogger logger,
-        PixelFormat format,
-        VideoStorageKind storage
-    );
 
     private void OnVideo(in VideoFrame frame)
     {

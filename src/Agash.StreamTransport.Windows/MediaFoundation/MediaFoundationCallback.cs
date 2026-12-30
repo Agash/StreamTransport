@@ -1,3 +1,4 @@
+#pragma warning disable IDE0380 // The modifier makes the callers vouch for what they pass (see the safety notes); the rule only looks at the body.
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Agash.StreamTransport.Windows.Native;
@@ -13,9 +14,31 @@ internal sealed class MediaFoundationCallback : IDisposable
     private const int Ok = 0;
     private const int NoInterface = unchecked((int)0x80004002);
 
-    private static readonly Guid _unknown = new("00000000-0000-0000-c000-000000000046");
+    private static readonly Guid _unknown = new(
+        0x00000000,
+        0x0000,
+        0x0000,
+        0xC0,
+        0x00,
+        0x00,
+        0x00,
+        0x00,
+        0x00,
+        0x00,
+        0x46
+    );
     private static readonly Guid _sourceReaderCallback = new(
-        "deec8d99-fa1d-4d82-84c2-2c8969944867"
+        0xDEEC8D99,
+        0xFA1D,
+        0x4D82,
+        0x84,
+        0xC2,
+        0x2C,
+        0x89,
+        0x69,
+        0x94,
+        0x48,
+        0x67
     );
 
     // Native code keeps the table's address: a field of this kind is never moved.

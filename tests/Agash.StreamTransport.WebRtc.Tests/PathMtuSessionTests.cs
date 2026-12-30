@@ -21,6 +21,8 @@ public sealed class PathMtuSessionTests
         ["nack", "nack pli"]
     );
 
+    private delegate bool Loss(ReadOnlySpan<byte> datagram);
+
     public TestContext TestContext { get; set; }
 
     [TestMethod]
@@ -255,8 +257,6 @@ public sealed class PathMtuSessionTests
         public CapacityEstimate OnTick(TimeSpan now) => _inner.OnTick(now);
     }
 
-    private delegate bool Loss(ReadOnlySpan<byte> datagram);
-
     // A sender and a receiver with RTX and congestion-control feedback, on a network that drops datagrams
     // above the limit.
     private sealed class Session : IAsyncDisposable
@@ -320,15 +320,24 @@ public sealed class PathMtuSessionTests
         // guard runs out.
         public async Task SendUntilAsync(Func<bool> condition, CancellationToken cancellationToken)
         {
-            using var guard = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            guard.CancelAfter(TimeSpan.FromSeconds(40));
+            using CancellationTokenSource limit = new(
+                TimeSpan.FromSeconds(40),
+                TimeProvider.System
+            );
+            using var guard = CancellationTokenSource.CreateLinkedTokenSource(
+                cancellationToken,
+                limit.Token
+            );
             await SendAsync(condition, guard.Token);
         }
 
         public async Task SendForAsync(TimeSpan duration, CancellationToken cancellationToken)
         {
-            using var guard = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            guard.CancelAfter(duration);
+            using CancellationTokenSource limit = new(duration, TimeProvider.System);
+            using var guard = CancellationTokenSource.CreateLinkedTokenSource(
+                cancellationToken,
+                limit.Token
+            );
             await SendAsync(static () => false, guard.Token);
         }
 

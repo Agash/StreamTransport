@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Agash.StreamTransport.Media;
 using Agash.StreamTransport.Tests;
 using Agash.StreamTransport.WebRtc.Transport;
@@ -16,6 +17,8 @@ public sealed class GpuAlphaSessionTests
 {
     private const int Width = 320;
     private const int Height = 240;
+
+    public TestContext TestContext { get; set; }
 
     [TestMethod]
     [Timeout(90_000, CooperativeCancellation = true)]
@@ -145,6 +148,11 @@ public sealed class GpuAlphaSessionTests
             }
         }
 
+        [SuppressMessage(
+            "Usage",
+            "VSTHRD002",
+            Justification = "Disconnecting is synchronous and must not return while a frame is out."
+        )]
         private sealed class Stopper(CancellationTokenSource stop, Task loop) : IDisposable
         {
             public void Dispose()
@@ -219,6 +227,4 @@ public sealed class GpuAlphaSessionTests
             protected override void Release() { }
         }
     }
-
-    public TestContext TestContext { get; set; }
 }

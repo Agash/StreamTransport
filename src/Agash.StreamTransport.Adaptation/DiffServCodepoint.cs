@@ -1,6 +1,13 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace Agash.StreamTransport.Adaptation;
 
 /// <summary>The Differentiated Services codepoints WebRTC uses (RFC 8837 section 5, after RFC 4594).</summary>
+[SuppressMessage(
+    "Design",
+    "CA1028",
+    Justification = "The value is the number the protocol puts on the wire, in its width."
+)]
 public enum DiffServCodepoint : byte
 {
     /// <summary>Default forwarding, best effort (RFC 2474).</summary>

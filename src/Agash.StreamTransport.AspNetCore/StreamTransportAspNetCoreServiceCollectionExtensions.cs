@@ -16,7 +16,7 @@ public static class StreamTransportAspNetCoreServiceCollectionExtensions
     /// ended at shutdown. Media sessions themselves come from <c>AddStreamTransport()</c>.
     /// </summary>
     /// <param name="services">The service collection.</param>
-    /// <returns>The service collection.</returns>
+    /// <returns>The same collection, for further calls.</returns>
     public static IServiceCollection AddHttpMediaEndpoints(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);

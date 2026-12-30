@@ -1,4 +1,4 @@
-using System.Diagnostics;
+#pragma warning disable CA1506 // The smoke test touches one of everything on purpose.
 using System.Globalization;
 using Agash.StreamTransport.Adaptation;
 using Agash.StreamTransport.WebRtc;
@@ -42,14 +42,14 @@ answerer.RtpReceived += (_, packet) => received.TrySetResult(packet.Payload.ToAr
 var controller = new ScreamCongestionController();
 _ = controller.OnTick(TimeSpan.Zero);
 
-var sw = Stopwatch.StartNew();
+long started = TimeProvider.System.GetTimestamp();
 SdpDescription offer = offerer.CreateOffer();
 answerer.SetRemoteDescription(offer, SdpType.Offer);
 offerer.SetRemoteDescription(answerer.CreateAnswer(), SdpType.Answer);
 
 try
 {
-    await Task.WhenAll(connected.Task, AwaitFirstRtp())
+    await Task.WhenAll(connected.Task, AwaitFirstRtpAsync())
         .WaitAsync(TimeSpan.FromSeconds(20), TimeProvider.System);
 }
 catch (TimeoutException)
@@ -61,12 +61,12 @@ catch (TimeoutException)
 Console.WriteLine(
     string.Create(
         CultureInfo.InvariantCulture,
-        $"NATIVE-AOT-OK: connected + encrypted RTP delivered in {sw.ElapsedMilliseconds} ms (controller {controller.Current.TargetBitsPerSecond} bps)"
+        $"NATIVE-AOT-OK: connected + encrypted RTP delivered in {TimeProvider.System.GetElapsedTime(started).TotalMilliseconds:0} ms (controller {controller.Current.TargetBitsPerSecond} bps)"
     )
 );
 return 0;
 
-async Task AwaitFirstRtp()
+async Task AwaitFirstRtpAsync()
 {
     await connected.Task.ConfigureAwait(false);
     byte[] payload = [0xCA, 0xFE, 0xBA, 0xBE];

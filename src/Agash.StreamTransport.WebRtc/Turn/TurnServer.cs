@@ -28,7 +28,7 @@ public sealed record TurnServer(
     public const int DefaultTlsPort = 5349;
 
     /// <summary>
-    /// Gets or initializes validates the server's TLS certificate for <see cref="TurnTransport.Tls"/>; the platform's chain
+    /// Gets the check of the server's TLS certificate for <see cref="TurnTransport.Tls"/>; the platform's chain
     /// and host-name validation when null.
     /// </summary>
     public RemoteCertificateValidationCallback? CertificateValidation { get; init; }
@@ -42,6 +42,7 @@ public sealed record TurnServer(
     /// <param name="credential">The credential password.</param>
     /// <param name="server">The parsed server.</param>
     /// <returns>Whether <paramref name="uri"/> is a TURN URI this client supports.</returns>
+    [SuppressMessage("Design", "CA1054", Justification = "Parses the text of one.")]
     public static bool TryParse(
         string uri,
         string username,

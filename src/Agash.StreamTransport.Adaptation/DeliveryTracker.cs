@@ -114,7 +114,7 @@ public sealed class DeliveryTracker
     public TimeSpan? OnFeedback(
         ReadOnlySpan<PacketReport> reports,
         TimeSpan now,
-        List<PacketObservation> observations
+        ICollection<PacketObservation> observations
     )
     {
         ArgumentNullException.ThrowIfNull(observations);
@@ -224,7 +224,7 @@ public sealed class DeliveryTracker
     /// <summary>Declares lost the missing packets whose reordering window has passed, without new feedback.</summary>
     /// <param name="now">Now, on the sender's monotonic clock.</param>
     /// <param name="observations">Where newly lost packets go.</param>
-    public void OnTick(TimeSpan now, List<PacketObservation> observations)
+    public void OnTick(TimeSpan now, ICollection<PacketObservation> observations)
     {
         ArgumentNullException.ThrowIfNull(observations);
         DetectLosses(now, observations);
@@ -232,7 +232,7 @@ public sealed class DeliveryTracker
 
     private static TimeSpan Max(TimeSpan a, TimeSpan b) => a > b ? a : b;
 
-    private void DetectLosses(TimeSpan now, List<PacketObservation> observations)
+    private void DetectLosses(TimeSpan now, ICollection<PacketObservation> observations)
     {
         DetectUnreported(now, observations);
 
@@ -278,7 +278,7 @@ public sealed class DeliveryTracker
     // and the reordering window have passed since it was sent. RACK's window is at least a quarter of the
     // round trip (section 6.2, step 4). Packets wait in sending order, so the first that is not yet due
     // ends the scan. One no feedback mentioned by then is unreported.
-    private void DetectUnreported(TimeSpan now, List<PacketObservation> observations)
+    private void DetectUnreported(TimeSpan now, ICollection<PacketObservation> observations)
     {
         TimeSpan window = Allowance(withFloor: true);
         while (_unreported.TryPeek(out long id))

@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.ExceptionServices;
 using Agash.StreamTransport.Media;
 using FFmpeg.Interop.Native;
@@ -23,7 +24,6 @@ internal sealed partial class FFmpegVideoDecoder : IVideoDecoder, IVideoFrameRet
     // decoding while the last one finishes. Two in flight is enough to overlap them, and the decoder's
     // pool has a surface more for each.
     private const int InFlight = 2;
-    private static readonly FF.Rational _timeBase = new(1, 90_000);
 
     private readonly FF.Decoder _decoder;
     private readonly FF.HardwareDevice? _device;
@@ -84,7 +84,7 @@ internal sealed partial class FFmpegVideoDecoder : IVideoDecoder, IVideoFrameRet
             {
                 HardwareDevice = device,
                 LowDelay = true,
-                PacketTimeBase = _timeBase,
+                PacketTimeBase = CodecTime.Base,
                 DrmModifiers = drmModifiers,
                 ExtraHardwareFrames =
                     heldFrames + (output == VideoStorageKind.DmaBuf ? InFlight : 0),
@@ -109,9 +109,7 @@ internal sealed partial class FFmpegVideoDecoder : IVideoDecoder, IVideoFrameRet
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             ThrowDeliveryFault();
-            long pts = (long)(
-                (Int128)frame.Timestamp.Time.Nanoseconds * _timeBase.Denominator / 1_000_000_000
-            );
+            long pts = CodecTime.ToPts(frame.Timestamp.Time);
             if (pts <= _lastPts)
             {
                 pts = _lastPts + 1;
@@ -121,7 +119,7 @@ internal sealed partial class FFmpegVideoDecoder : IVideoDecoder, IVideoFrameRet
             _timestamps.Add(pts, frame.Timestamp);
             _packet.CopyFrom(frame.Data);
             _packet.PresentationTimestamp = pts;
-            _packet.TimeBase = _timeBase;
+            _packet.TimeBase = CodecTime.Base;
             foreach (FF.Frame decoded in _decoder.Decode(_packet))
             {
                 Deliver(decoded, consumer);
@@ -225,7 +223,7 @@ internal sealed partial class FFmpegVideoDecoder : IVideoDecoder, IVideoFrameRet
 
     private void Deliver(FF.Frame decoded, IVideoFrameConsumer consumer)
     {
-        MediaTimestamp timestamp = _timestamps.Take(decoded.PresentationTimestamp ?? _lastPts);
+        MediaTimestamp timestamp = _timestamps.Find(decoded.PresentationTimestamp ?? _lastPts);
         // Decoded pictures are Y'CbCr; a stream tagged RGB (a sender that signalled its source's sRGB)
         // is read as BT.709, so conversions downstream still have a matrix to use.
         VideoColor color = Formats.FromFFmpeg(decoded).ConvertedTo(PixelFormat.Nv12);
@@ -309,6 +307,11 @@ internal sealed partial class FFmpegVideoDecoder : IVideoDecoder, IVideoFrameRet
 
     // Queues a decoded surface for the worker, waiting while two are already on their way.
     [System.Runtime.Versioning.SupportedOSPlatform("linux")]
+    [SuppressMessage(
+        "Design",
+        "MA0045",
+        Justification = "Decoding runs on the decoder's own thread, which waits for a free slot."
+    )]
     private void Hand(
         FF.Frame decoded,
         MediaTimestamp timestamp,
@@ -344,6 +347,11 @@ internal sealed partial class FFmpegVideoDecoder : IVideoDecoder, IVideoFrameRet
 
     // The worker: maps each surface in order, hands it over, and gives the slot back.
     [System.Runtime.Versioning.SupportedOSPlatform("linux")]
+    [SuppressMessage(
+        "Design",
+        "MA0045",
+        Justification = "A thread of its own, which waits for frames."
+    )]
     private void Deliver()
     {
         while (true)
@@ -370,7 +378,7 @@ internal sealed partial class FFmpegVideoDecoder : IVideoDecoder, IVideoFrameRet
             {
                 // The next Decode or Flush throws it, where a failed frame asks for a keyframe.
                 LogDeliveryFailed(exception);
-                _ = Interlocked.CompareExchange(ref _deliveryFault, exception, comparand: null);
+                _ = LazyInitializer.EnsureInitialized(ref _deliveryFault, () => exception);
             }
             finally
             {
@@ -509,35 +517,4 @@ internal sealed partial class FFmpegVideoDecoder : IVideoDecoder, IVideoFrameRet
         VideoColor Color,
         IVideoFrameConsumer Consumer
     );
-
-    // Capture timestamps by the pts the packets went into FFmpeg with.
-    private sealed class TimestampRing
-    {
-        private readonly (long Pts, MediaTimestamp Timestamp)[] _entries = new (
-            long,
-            MediaTimestamp
-        )[64];
-        private int _next;
-
-        public void Add(long pts, MediaTimestamp timestamp)
-        {
-            _entries[_next] = (pts, timestamp);
-            _next = (_next + 1) % _entries.Length;
-        }
-
-        public MediaTimestamp Take(long pts)
-        {
-            foreach ((long entryPts, MediaTimestamp timestamp) in _entries)
-            {
-                if (entryPts == pts)
-                {
-                    return timestamp;
-                }
-            }
-
-            return MediaTimestamp.Observed(
-                new MediaTime(pts * 1_000_000_000 / _timeBase.Denominator)
-            );
-        }
-    }
 }

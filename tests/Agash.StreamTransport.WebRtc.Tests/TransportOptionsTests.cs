@@ -31,7 +31,7 @@ public sealed class TransportOptionsTests
     [TestMethod]
     public void PathFailover_SetsTheReceivingTimeoutAndKeepsAStandbyFresh()
     {
-        IceTimings? timings = WebRtcMediaTransport.IceTimingsFor(
+        IceTimings? timings = ConnectionOptions.IceTimingsFor(
             new WebRtcTransportOptions { PathFailover = TimeSpan.FromSeconds(1) }
         );
 
@@ -49,7 +49,7 @@ public sealed class TransportOptionsTests
             ReceivingTimeout = TimeSpan.FromMilliseconds(700),
         };
 
-        IceTimings? timings = WebRtcMediaTransport.IceTimingsFor(
+        IceTimings? timings = ConnectionOptions.IceTimingsFor(
             new WebRtcTransportOptions { PathFailover = TimeSpan.FromSeconds(3), IceTimings = own }
         );
 
@@ -58,5 +58,5 @@ public sealed class TransportOptionsTests
 
     [TestMethod]
     public void NoFailoverOrTimings_LeavesICEsDefaults() =>
-        Assert.IsNull(WebRtcMediaTransport.IceTimingsFor(new WebRtcTransportOptions()));
+        Assert.IsNull(ConnectionOptions.IceTimingsFor(new WebRtcTransportOptions()));
 }

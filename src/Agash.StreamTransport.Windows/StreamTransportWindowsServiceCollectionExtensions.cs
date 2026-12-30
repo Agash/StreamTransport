@@ -20,7 +20,7 @@ public static class StreamTransportWindowsServiceCollectionExtensions
     /// <c>MediaDevices</c>. Calling it again registers nothing more.
     /// </summary>
     /// <param name="services">The service collection.</param>
-    /// <returns>The service collection.</returns>
+    /// <returns>The same collection, for further calls.</returns>
     public static IServiceCollection AddWindowsMedia(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);

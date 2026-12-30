@@ -63,7 +63,7 @@ public sealed class MediaSessionCloseTests(TestContext context)
     {
         ServiceCollection services = new();
         services.AddSingleton(transports);
-        services.AddStreamTransport();
+        services.AddStreamTransport().AddFFmpegCodecs();
         return services.BuildServiceProvider();
     }
 

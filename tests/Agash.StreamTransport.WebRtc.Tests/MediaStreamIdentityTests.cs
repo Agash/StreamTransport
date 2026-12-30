@@ -80,11 +80,12 @@ public sealed class MediaStreamIdentityTests
                 m.Kind == SdpMediaKind.Audio
             );
             Assert.IsNotNull(video.RemoteTrack?.StreamId);
-            Assert.AreEqual(video.RemoteTrack.StreamId, audio.RemoteTrack?.StreamId);
-            Assert.AreNotEqual(video.RemoteTrack.TrackId, audio.RemoteTrack?.TrackId);
+            Assert.IsNotNull(audio.RemoteTrack);
+            Assert.AreEqual(video.RemoteTrack.StreamId, audio.RemoteTrack.StreamId);
+            Assert.AreNotEqual(video.RemoteTrack.TrackId, audio.RemoteTrack.TrackId);
             Assert.IsNotNull(video.RemoteCname);
             Assert.AreEqual(video.RemoteCname, audio.RemoteCname);
-            Assert.IsTrue(WebRtcMediaTransport.Synchronized(video, audio));
+            Assert.IsTrue(MediaAgreement.Synchronized(video, audio));
         }
     }
 
@@ -108,7 +109,7 @@ public sealed class MediaStreamIdentityTests
         NegotiatedMediaInfo video = Info(SdpMediaKind.Video, videoCname, videoStream);
         NegotiatedMediaInfo audio = Info(SdpMediaKind.Audio, audioCname, audioStream);
 
-        Assert.AreEqual(expected, WebRtcMediaTransport.Synchronized(video, audio));
+        Assert.AreEqual(expected, MediaAgreement.Synchronized(video, audio));
     }
 
     private static NegotiatedMediaInfo Info(SdpMediaKind kind, string? cname, string? stream) =>

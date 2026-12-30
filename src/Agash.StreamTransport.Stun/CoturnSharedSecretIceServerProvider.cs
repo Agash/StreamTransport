@@ -68,7 +68,9 @@ public sealed class CoturnSharedSecretIceServerProvider : IIceServerProvider
             ? expiry.ToString(CultureInfo.InvariantCulture)
             : string.Create(CultureInfo.InvariantCulture, $"{expiry}:{_user}");
 
+#pragma warning disable CA5350 // coturn's shared-secret credentials are HMAC-SHA1.
         byte[] mac = HMACSHA1.HashData(_secret, Encoding.UTF8.GetBytes(username));
+#pragma warning restore CA5350
         return (username, Convert.ToBase64String(mac));
     }
 }

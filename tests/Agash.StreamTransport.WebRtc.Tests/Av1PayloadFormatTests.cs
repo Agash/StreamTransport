@@ -65,7 +65,7 @@ public sealed class Av1PayloadFormatTests
         Assert.AreEqual(0x50, packets[0][0], "Z=0 Y=1 W=1");
         Assert.AreEqual(0xD0, packets[1][0], "Z=1 Y=1 W=1");
         Assert.AreEqual(0x90, packets[^1][0], "Z=1 Y=0 W=1");
-        Assert.IsTrue(packets.All(static p => p.Length <= 1000));
+        Assert.DoesNotContain(static p => p.Length > 1000, packets);
     }
 
     [TestMethod]
@@ -116,7 +116,7 @@ public sealed class Av1PayloadFormatTests
         List<byte[]> packets = Packetize(unit, maxPayloadSize);
         byte[] assembled = Depacketize(packets);
 
-        Assert.IsTrue(packets.All(p => p.Length <= maxPayloadSize));
+        Assert.DoesNotContain(p => p.Length > maxPayloadSize, packets);
         Assert.AreSequenceEqual(unit, assembled);
         Assert.AreEqual(
             RtpPayloadTraits.SequenceStart

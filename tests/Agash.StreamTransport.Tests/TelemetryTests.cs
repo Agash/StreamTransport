@@ -8,6 +8,8 @@ namespace Agash.StreamTransport.Tests;
 [TestClass]
 public sealed class TelemetryTests
 {
+    public TestContext TestContext { get; set; }
+
     [TestMethod]
     [Timeout(60_000, CooperativeCancellation = true)]
     public async Task Session_ReportsItsMediaAndConnectToTheHostsMeterAndTracing()
@@ -109,6 +111,4 @@ public sealed class TelemetryTests
             )
         );
     }
-
-    public TestContext TestContext { get; set; }
 }

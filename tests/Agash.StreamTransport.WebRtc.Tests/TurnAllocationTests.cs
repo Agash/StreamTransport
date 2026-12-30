@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Net.Sockets;
 using System.Threading.Channels;
@@ -726,6 +727,7 @@ public sealed class TurnAllocationTests
     )]
     [DataRow("turn:[2001:db8::1]:3478?transport=udp", "2001:db8::1", 3478, TurnTransport.Udp)]
     [DataRow("TURN:192.0.2.1", "192.0.2.1", 3478, TurnTransport.Udp)]
+    [SuppressMessage("Design", "CA1054", Justification = "Tests the text of one.")]
     public void TryParse_TurnUris_ReadHostPortAndTransport(
         string uri,
         string host,
@@ -747,6 +749,7 @@ public sealed class TurnAllocationTests
     [DataRow("turn:turn.example.com:0")]
     [DataRow("turn:")]
     [DataRow("turn:host?transport=sctp")]
+    [SuppressMessage("Design", "CA1054", Justification = "Tests the text of one.")]
     public void TryParse_UnsupportedUris_AreRejected(string uri) =>
         Assert.IsFalse(TurnServer.TryParse(uri, "u", "p", out _));
 
@@ -848,7 +851,9 @@ public sealed class TurnAllocationTests
             TestTurnServer.Password
         )
         {
+#pragma warning disable CA5359 // The test server's certificate is self-signed.
             CertificateValidation = static (_, _, _, _) => true,
+#pragma warning restore CA5359
         };
         return TurnAllocation.AllocateAsync(
             turn,
@@ -894,10 +899,11 @@ public sealed class TurnAllocationTests
     private async Task<byte[]> ReceiveAsync(Socket peer)
     {
         byte[] buffer = new byte[64];
+        using CancellationTokenSource limit = new(TimeSpan.FromSeconds(5), TimeProvider.System);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(
-            TestContext.CancellationToken
+            TestContext.CancellationToken,
+            limit.Token
         );
-        timeout.CancelAfter(TimeSpan.FromSeconds(5));
         SocketReceiveFromResult arrived = await peer.ReceiveFromAsync(
             buffer,
             SocketFlags.None,

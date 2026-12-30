@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Agash.StreamTransport.Windows.Native;
 using static Agash.StreamTransport.Windows.Native.D3D12_DESCRIPTOR_HEAP_TYPE;
 
@@ -280,6 +281,11 @@ internal sealed class D3D12Shaders : IDisposable
         }
     }
 
+    [SuppressMessage(
+        "Design",
+        "MA0045",
+        Justification = "The resource is part of the loaded assembly; reading it is a copy in memory."
+    )]
     private ComPtr<ID3D12PipelineState> CreatePipeline(string shader)
     {
         using Stream stream = typeof(D3D12Shaders).Assembly.GetManifestResourceStream(shader)

@@ -25,14 +25,14 @@ internal static partial class DrmSync
     {
         int drm = Device(device);
         Check(
-            drmSyncobjFDToHandle(drm, sync.AcquireSyncobj, out uint handle),
+            SyncobjFromDescriptor(drm, sync.AcquireSyncobj, out uint handle),
             "drmSyncobjFDToHandle"
         );
         try
         {
             ulong point = sync.AcquirePoint;
             long deadline = MonotonicNanoseconds() + (long)(timeout.TotalMilliseconds * 1_000_000);
-            int result = drmSyncobjTimelineWait(
+            int result = WaitTimeline(
                 drm,
                 ref handle,
                 ref point,
@@ -50,7 +50,7 @@ internal static partial class DrmSync
         }
         finally
         {
-            _ = drmSyncobjDestroy(drm, handle);
+            _ = DestroySyncobj(drm, handle);
         }
     }
 
@@ -96,11 +96,11 @@ internal static partial class DrmSync
     )]
     private static safe partial int Open(string path, int flags);
 
-    [LibraryImport("libdrm.so.2", SetLastError = true)]
-    private static safe partial int drmSyncobjFDToHandle(int fd, int objectFd, out uint handle);
+    [LibraryImport("libdrm.so.2", EntryPoint = "drmSyncobjFDToHandle", SetLastError = true)]
+    private static safe partial int SyncobjFromDescriptor(int fd, int objectFd, out uint handle);
 
-    [LibraryImport("libdrm.so.2", SetLastError = true)]
-    private static safe partial int drmSyncobjTimelineWait(
+    [LibraryImport("libdrm.so.2", EntryPoint = "drmSyncobjTimelineWait", SetLastError = true)]
+    private static safe partial int WaitTimeline(
         int fd,
         ref uint handles,
         ref ulong points,
@@ -110,6 +110,6 @@ internal static partial class DrmSync
         out uint firstSignaled
     );
 
-    [LibraryImport("libdrm.so.2")]
-    private static safe partial int drmSyncobjDestroy(int fd, uint handle);
+    [LibraryImport("libdrm.so.2", EntryPoint = "drmSyncobjDestroy")]
+    private static safe partial int DestroySyncobj(int fd, uint handle);
 }

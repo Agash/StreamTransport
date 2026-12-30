@@ -78,7 +78,7 @@ public sealed class RtpRtcpTests
     {
         byte[] packet = [0xA0, 96, 0, 1, 0, 0, 0, 2, 0, 0, 0, 3, 0x41, 0x42, 0, 0, 3];
         Assert.IsTrue(RtpPacket.TryParse(packet, out _, out ReadOnlySpan<byte> payload));
-        Assert.AreSequenceEqual(new byte[] { 0x41, 0x42 }, payload.ToArray());
+        Assert.AreSequenceEqual("AB"u8.ToArray(), payload.ToArray());
 
         packet[^1] = 6;
         Assert.IsFalse(RtpPacket.TryParse(packet, out _, out _));

@@ -44,7 +44,7 @@ public sealed class SignalingInbox
             Delivery[] waiting = [.. _waiting];
             _waiting.Clear();
             _descriptionWaits = false;
-            handedOver = InTurn(receiver, waiting, cancellationToken);
+            handedOver = InTurnAsync(receiver, waiting, cancellationToken);
         }
 
         Connection connection = new(this, receiver);
@@ -98,7 +98,7 @@ public sealed class SignalingInbox
         {
             if (_receiver is { } receiver)
             {
-                return new ValueTask(InTurn(receiver, [delivery], cancellationToken));
+                return new ValueTask(InTurnAsync(receiver, [delivery], cancellationToken));
             }
 
             // A second description starts the negotiation over, with candidates of its own. Those that came before
@@ -123,7 +123,7 @@ public sealed class SignalingInbox
     }
 
     // Under _gate: after everything delivered before.
-    private Task InTurn(
+    private Task InTurnAsync(
         ISignalingReceiver receiver,
         Delivery[] deliveries,
         CancellationToken cancellationToken

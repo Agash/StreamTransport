@@ -15,7 +15,7 @@ public static class StreamTransportOpusServiceCollectionExtensions
     /// <summary>Registers the Opus encoder and decoder factories. Calling it again registers nothing more.</summary>
     /// <param name="services">The service collection.</param>
     /// <param name="options">Opus settings for every encoder; defaults when null.</param>
-    /// <returns>The service collection.</returns>
+    /// <returns>The same collection, for further calls.</returns>
     public static IServiceCollection AddOpusCodecs(
         this IServiceCollection services,
         OpusOptions? options = null

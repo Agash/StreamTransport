@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
@@ -301,18 +302,25 @@ public sealed class ParserFuzzTests
         }
     }
 
+    [SuppressMessage(
+        "Design",
+        "CA1031",
+        Justification = "A parser may throw nothing at all, whatever it is."
+    )]
     private static void Run(Action<byte[]> target, byte[] input)
     {
         long start = TimeProvider.System.GetTimestamp();
+        Exception? thrown = null;
         try
         {
             target(input);
         }
         catch (Exception exception)
         {
-            Assert.Fail($"{exception} for input {Convert.ToHexString(input)}");
+            thrown = exception;
         }
 
+        Assert.IsNull(thrown, $"for input {Convert.ToHexString(input)}");
         Assert.IsLessThan(
             1000,
             TimeProvider.System.GetElapsedTime(start).TotalMilliseconds,

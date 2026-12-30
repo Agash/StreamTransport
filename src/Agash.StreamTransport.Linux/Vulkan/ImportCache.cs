@@ -141,20 +141,6 @@ internal sealed class ImportCache(VulkanEngine engine)
         _idle.Clear();
     }
 
-    /// <summary>A kept import.</summary>
-    /// <param name="images">Its planes.</param>
-    internal sealed class Entry(VulkanImage[] images)
-    {
-        /// <summary>Gets its planes.</summary>
-        public VulkanImage[] Images { get; } = images;
-
-        /// <summary>Gets or sets how many hold it.</summary>
-        public int Holds { get; set; }
-
-        /// <summary>Gets or sets when it was last asked for, in uses of the cache.</summary>
-        public long LastUse { get; set; }
-    }
-
     /// <summary>A held import.</summary>
     /// <param name="Cache">Where it is kept.</param>
     /// <param name="Entry">What is held.</param>
@@ -184,4 +170,18 @@ internal sealed class ImportCache(VulkanEngine engine)
         VideoSize CodedSize,
         VkImageUsageFlags Usage
     );
+
+    /// <summary>A kept import.</summary>
+    /// <param name="images">Its planes.</param>
+    internal sealed class Entry(VulkanImage[] images)
+    {
+        /// <summary>Gets its planes.</summary>
+        public VulkanImage[] Images { get; } = images;
+
+        /// <summary>Gets or sets how many hold it.</summary>
+        public int Holds { get; set; }
+
+        /// <summary>Gets or sets when it was last asked for, in uses of the cache.</summary>
+        public long LastUse { get; set; }
+    }
 }

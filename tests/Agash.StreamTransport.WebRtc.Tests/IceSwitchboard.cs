@@ -132,7 +132,10 @@ internal sealed class IceSwitchboard
     public void Run(TimeSpan duration)
     {
         TimeSpan end = Now + duration;
-        while (Step(end)) { }
+        while (Step(end))
+        {
+            // The call itself is the work.
+        }
 
         Now = end;
     }

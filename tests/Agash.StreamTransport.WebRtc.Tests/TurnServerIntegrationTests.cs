@@ -13,6 +13,8 @@ namespace Agash.StreamTransport.WebRtc.Tests;
 [TestCategory("Integration")]
 public sealed class TurnServerIntegrationTests
 {
+    public TestContext TestContext { get; set; }
+
     [TestMethod]
     [DataRow(TurnTransport.Udp)]
     [DataRow(TurnTransport.Tcp)]
@@ -93,9 +95,9 @@ public sealed class TurnServerIntegrationTests
         return new TurnServer(parts[0], port, transport, parts[3], parts[4])
         {
             // The lab server's certificate is self-signed.
+#pragma warning disable CA5359 // The test server's certificate is self-signed.
             CertificateValidation = static (_, _, _, _) => true,
+#pragma warning restore CA5359
         };
     }
-
-    public TestContext TestContext { get; set; }
 }

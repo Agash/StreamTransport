@@ -16,6 +16,8 @@ public sealed class PipeWireLoopbackTests
     private const int Width = 64;
     private const int Height = 32;
 
+    public TestContext TestContext { get; set; }
+
     [TestMethod]
     [TestCategory("Integration")]
     [Timeout(30_000, CooperativeCancellation = true)]
@@ -209,8 +211,7 @@ public sealed class PipeWireLoopbackTests
                 while (!keeper.Kept.IsCompleted && await frames.WaitForNextTickAsync(expiry.Token))
                 {
                     keeper.Drawn |=
-                        VideoRenderResult.Rendered
-                        == sink.Render(
+                        sink.Render(
                             drawn,
                             new Drawing(
                                 processor,
@@ -224,7 +225,7 @@ public sealed class PipeWireLoopbackTests
                             ),
                             static (in target, scoped in drawing) =>
                                 drawing.Processor.TryProcess(in drawing.Frame, in target)
-                        );
+                        ) == VideoRenderResult.Rendered;
                 }
             }
 
@@ -504,6 +505,4 @@ public sealed class PipeWireLoopbackTests
             }
         }
     }
-
-    public TestContext TestContext { get; set; }
 }

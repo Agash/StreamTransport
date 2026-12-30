@@ -14,6 +14,8 @@ namespace Agash.StreamTransport.WebRtc.Tests;
 [TestClass]
 public sealed class EcnLoopbackTests
 {
+    public TestContext TestContext { get; set; }
+
     [TestMethod]
     [DataRow(false, (byte)0x01, DisplayName = "IPv4 ECT(1)")]
     [DataRow(false, (byte)0x02, DisplayName = "IPv4 ECT(0)")]
@@ -146,8 +148,8 @@ public sealed class EcnLoopbackTests
             SocketType.Dgram,
             ProtocolType.Udp
         );
-        _ = sender.SendTo(new byte[9000], socket.LocalEndPoint);
-        _ = sender.SendTo([7], socket.LocalEndPoint);
+        _ = await sender.SendToAsync(new byte[9000], socket.LocalEndPoint);
+        _ = await sender.SendToAsync(new byte[] { 7 }, socket.LocalEndPoint);
 
         IceReceiveResult result = await socket.ReceiveAsync(new byte[16], CancellationToken.None);
 
@@ -192,6 +194,4 @@ public sealed class EcnLoopbackTests
             $"expected ECN codepoint 0b{Convert.ToString(codepoint, 2).PadLeft(2, '0')} read back from the control message"
         );
     }
-
-    public TestContext TestContext { get; set; }
 }

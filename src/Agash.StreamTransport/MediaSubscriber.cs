@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -7,6 +8,11 @@ namespace Agash.StreamTransport;
 /// Receives a room's publisher into sinks: when a publisher is in the room, the subscriber answers its
 /// offer in a session of its own, and drops the session when the publisher leaves.
 /// </summary>
+[SuppressMessage(
+    "Design",
+    "CA1003",
+    Justification = "The event hands over one value, and EventHandler<T> takes any type: a class around it would only be unwrapped again."
+)]
 public sealed partial class MediaSubscriber : IAsyncDisposable
 {
     private readonly IMediaRoom _room;

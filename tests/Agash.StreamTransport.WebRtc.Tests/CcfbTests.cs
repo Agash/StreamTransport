@@ -146,7 +146,7 @@ public sealed class CcfbTests
             Ccfb.TryParse(buffer.AsSpan(0, length), out _, out _, parsed, new CcfbMetricStore())
         );
 
-        IReadOnlyList<CcfbMetric> m = parsed[0].Metrics.ToArray();
+        CcfbMetric[] m = parsed[0].Metrics.ToArray();
         Assert.AreEqual(Ccfb.ArrivalTimeUnknown, m[0].ArrivalTimeOffset);
         Assert.AreEqual(1, m[1].Ecn);
         Assert.AreEqual(2, m[2].Ecn);

@@ -6,7 +6,7 @@ namespace Agash.StreamTransport.Linux.V4l2;
 
 // The V4L2 uAPI (linux/videodev2.h) as the 64-bit kernel lays it out. Every field that shares its bytes with another
 // is a plain number or pointer, of which any bits are a value.
-internal static partial class V4l2Native
+internal static class V4l2Native
 {
     public const uint BufTypeVideoCapture = 1;
     public const uint BufTypeVideoCaptureMplane = 9;
@@ -114,16 +114,22 @@ internal static partial class V4l2Native
     [StructLayout(LayoutKind.Sequential)]
     public struct Capability
     {
-        public fixed byte Driver[16];
+        public InlineArray16<byte> Driver;
         public CardName Card;
-        public fixed byte BusInfo[32];
+        public Bytes32 BusInfo;
         public uint Version;
         public uint Capabilities;
         public uint DeviceCaps;
-        public fixed uint Reserved[3];
+        public InlineArray3<uint> Reserved;
 
         public readonly uint Effective =>
             (Capabilities & CapDeviceCaps) != 0 ? DeviceCaps : Capabilities;
+    }
+
+    [InlineArray(32)]
+    public struct Bytes32
+    {
+        private byte _first;
     }
 
     // char card[32]: UTF-8, ended by a zero.
@@ -146,10 +152,10 @@ internal static partial class V4l2Native
         public uint Index;
         public uint Type;
         public uint Flags;
-        public fixed byte Description[32];
+        public Bytes32 Description;
         public uint PixelFormat;
         public uint MbusCode;
-        public fixed uint Reserved[3];
+        public InlineArray3<uint> Reserved;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -174,7 +180,7 @@ internal static partial class V4l2Native
     {
         public uint SizeImage;
         public uint BytesPerLine;
-        public fixed ushort Reserved[6];
+        public InlineArray6<ushort> Reserved;
     }
 
     [InlineArray(MaxPlanes)]
@@ -197,7 +203,7 @@ internal static partial class V4l2Native
         public byte YcbcrEncoding;
         public byte Quantization;
         public byte TransferFunction;
-        public fixed byte Reserved[7];
+        public InlineArray7<byte> Reserved;
     }
 
     [StructLayout(LayoutKind.Explicit, Size = 208)]
@@ -221,7 +227,7 @@ internal static partial class V4l2Native
         public uint Memory;
         public uint Capabilities;
         public byte Flags;
-        public fixed byte Reserved[3];
+        public InlineArray3<byte> Reserved;
     }
 
     [StructLayout(LayoutKind.Explicit, Size = 64)]
@@ -288,7 +294,7 @@ internal static partial class V4l2Native
         public uint Plane;
         public uint Flags;
         public int Fd;
-        public fixed uint Reserved[11];
+        public InlineArray11<uint> Reserved;
     }
 
     [StructLayout(LayoutKind.Explicit, Size = 204)]

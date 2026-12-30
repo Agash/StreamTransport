@@ -226,8 +226,14 @@ public sealed class EcnSessionTests
         public async Task SendUntilAsync(Func<bool> condition, CancellationToken cancellationToken)
         {
             using PeriodicTimer frames = new(TimeSpan.FromMilliseconds(10), TimeProvider.System);
-            using var guard = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            guard.CancelAfter(TimeSpan.FromSeconds(20));
+            using CancellationTokenSource limit = new(
+                TimeSpan.FromSeconds(20),
+                TimeProvider.System
+            );
+            using var guard = CancellationTokenSource.CreateLinkedTokenSource(
+                cancellationToken,
+                limit.Token
+            );
             uint timestamp = 0;
             try
             {

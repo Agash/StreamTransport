@@ -234,7 +234,6 @@ public sealed class D3D12ProcessorTests
         D3D12Image texture = gpu.Upload(DXGI_FORMAT.DXGI_FORMAT_NV12, Width, Height, luma, chroma);
 
         Kept output = Run(
-            gpu,
             texture,
             PixelFormat.Nv12,
             new VideoStreamDescription(
@@ -270,19 +269,18 @@ public sealed class D3D12ProcessorTests
         );
         VideoConstraints nv12 = new([VideoStorageKind.D3D12], [PixelFormat.Nv12]);
 
-        Assert.AreEqual(
-            VideoStorageKind.D3D12,
-            _factory
-                .QueryCapabilities(
-                    bgra with
-                    {
-                        Storage = VideoStorageKind.Cpu,
-                    },
-                    new VideoProcessing(nv12, Alpha: AlphaLayout.PackStacked)
-                )
-                ?.Output.Storage,
+        VideoProcessorInfo? packed = _factory.QueryCapabilities(
+            bgra with
+            {
+                Storage = VideoStorageKind.Cpu,
+            },
+            new VideoProcessing(nv12, Alpha: AlphaLayout.PackStacked)
+        );
+        Assert.IsNotNull(
+            packed,
             "RGB in memory is converted and packed on the GPU for a consumer there"
         );
+        Assert.AreEqual(VideoStorageKind.D3D12, packed.Output.Storage);
         Assert.IsNull(
             _factory.QueryCapabilities(
                 bgra with
@@ -293,16 +291,12 @@ public sealed class D3D12ProcessorTests
             ),
             "a consumer in memory is left to a processor in memory"
         );
-        Assert.AreEqual(
-            VideoStorageKind.Cpu,
-            _factory
-                .QueryCapabilities(
-                    bgra,
-                    new VideoProcessing(VideoConstraints.Cpu(PixelFormat.Nv12))
-                )
-                ?.Output.Storage,
-            "a consumer in memory gets the result read back"
+        VideoProcessorInfo? readBack = _factory.QueryCapabilities(
+            bgra,
+            new VideoProcessing(VideoConstraints.Cpu(PixelFormat.Nv12))
         );
+        Assert.IsNotNull(readBack, "a consumer in memory gets the result read back");
+        Assert.AreEqual(VideoStorageKind.Cpu, readBack.Output.Storage);
         Assert.IsNull(
             _factory.QueryCapabilities(
                 bgra,
@@ -684,7 +678,6 @@ public sealed class D3D12ProcessorTests
                 : DXGI_FORMAT.DXGI_FORMAT_R8G8B8A8_UNORM;
         D3D12Image texture = gpu.Upload(dxgi, Width, Height, pixels);
         return Run(
-            gpu,
             texture,
             format,
             new VideoStreamDescription(
@@ -717,7 +710,6 @@ public sealed class D3D12ProcessorTests
     }
 
     private static Kept Run(
-        TestGpu gpu,
         D3D12Image texture,
         PixelFormat format,
         VideoStreamDescription description,

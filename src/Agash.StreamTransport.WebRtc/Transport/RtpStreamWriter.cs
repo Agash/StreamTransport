@@ -92,7 +92,7 @@ internal sealed class RtpStreamWriter(
                             VideoTiming.Delta(timed.EncodeStart),
                             VideoTiming.Delta(timed.EncodeFinish),
                             VideoTiming.Delta(
-                                PeerConnection.NtpDifference(captured.Value, connection.NtpNow)
+                                ConnectionClock.NtpDifference(captured.Value, connection.NtpNow)
                             ),
                             0,
                             0,

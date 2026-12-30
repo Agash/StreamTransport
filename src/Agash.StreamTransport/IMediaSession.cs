@@ -1,17 +1,17 @@
+using System.Diagnostics.CodeAnalysis;
 using Agash.StreamTransport.Adaptation;
 using Agash.StreamTransport.Media;
 
 namespace Agash.StreamTransport;
 
 /// <summary>A media session with one peer.</summary>
+[SuppressMessage(
+    "Design",
+    "CA1003",
+    Justification = "The event hands over one value, and EventHandler<T> takes any type: a class around it would only be unwrapped again."
+)]
 public interface IMediaSession : IAsyncDisposable
 {
-    /// <summary>Gets a task that completes when media can flow and faults when the session fails to connect.</summary>
-    Task Connected { get; }
-
-    /// <summary>Gets where the transport's connection stands.</summary>
-    TransportState State { get; }
-
     /// <summary>Raised when <see cref="State"/> changes.</summary>
     event EventHandler<TransportState>? StateChanged;
 
@@ -33,6 +33,12 @@ public interface IMediaSession : IAsyncDisposable
     /// a handler must return quickly.
     /// </summary>
     event EventHandler<VideoFrameTimingReport>? VideoFrameTimed;
+
+    /// <summary>Gets a task that completes when media can flow and faults when the session fails to connect.</summary>
+    Task Connected { get; }
+
+    /// <summary>Gets where the transport's connection stands.</summary>
+    TransportState State { get; }
 
     /// <summary>Gets the transport's counters and estimates: capacity, loss, recovery, the circuit breaker.</summary>
     TransportStatistics Transport { get; }

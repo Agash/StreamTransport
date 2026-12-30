@@ -11,6 +11,8 @@ public sealed class SpoutTests
     private const int Width = 64;
     private const int Height = 32;
 
+    public TestContext TestContext { get; set; }
+
     [TestMethod]
     [Timeout(30_000, CooperativeCancellation = true)]
     public async Task SinkToSource_KeptFrameHoldsThePicture()
@@ -289,6 +291,4 @@ public sealed class SpoutTests
             }
         }
     }
-
-    public TestContext TestContext { get; set; }
 }

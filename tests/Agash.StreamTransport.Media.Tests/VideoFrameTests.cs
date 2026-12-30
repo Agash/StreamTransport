@@ -65,17 +65,18 @@ public sealed class VideoFrameTests
         );
 
     [TestMethod]
-    public void Retain_GpuFrameWithoutRetainer_IsRefused() =>
-        _ = Assert.ThrowsExactly<NotSupportedException>(static () =>
-        {
-            VideoFrame frame = new(
+    public void Retain_GpuFrameWithoutRetainer_IsRefused()
+    {
+        _ = Assert.ThrowsExactly<NotSupportedException>(static () => _ = Texture().Retain());
+
+        static VideoFrame Texture() =>
+            new(
                 // SAFETY: nothing here reads the texture.
                 unsafe(new D3D11Image(1, 0, GpuIdentity.FromAdapterLuid(1))),
                 new VideoFormat(PixelFormat.Bgra, 2, 2),
                 MediaTimestamp.Captured(MediaTime.Zero)
             );
-            _ = frame.Retain();
-        });
+    }
 
     [TestMethod]
     public void Constraints_Accepts_ChecksStorageFormatAndDevice()

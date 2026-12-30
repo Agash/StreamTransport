@@ -121,7 +121,12 @@ public sealed class RtcpReportTests
         Assert.Contains("a=rtcp-rsize", text);
         Assert.IsTrue(SdpReader.TryParse(text, out SdpDescription? read));
         Assert.IsTrue(read.Media[0].RtcpReducedSize);
-        Assert.IsTrue(SdpReader.TryParse(text.Replace("a=rtcp-rsize\r\n", ""), out read));
+        Assert.IsTrue(
+            SdpReader.TryParse(
+                text.Replace("a=rtcp-rsize\r\n", "", StringComparison.Ordinal),
+                out read
+            )
+        );
         Assert.IsFalse(read.Media[0].RtcpReducedSize);
     }
 
@@ -134,14 +139,23 @@ public sealed class RtcpReportTests
         Assert.IsTrue(SdpReader.TryParse(text, out SdpDescription? read));
         Assert.IsTrue(read.Media[0].CongestionControlFeedback);
 
-        string perCodec = text.Replace("a=rtcp-fb:* ack ccfb", "a=rtcp-fb:96 ack ccfb");
+        string perCodec = text.Replace(
+            "a=rtcp-fb:* ack ccfb",
+            "a=rtcp-fb:96 ack ccfb",
+            StringComparison.Ordinal
+        );
         Assert.IsTrue(SdpReader.TryParse(perCodec, out read));
         Assert.IsTrue(
             read.Media[0].CongestionControlFeedback,
             "a per-codec listing means the same"
         );
 
-        Assert.IsTrue(SdpReader.TryParse(text.Replace("a=rtcp-fb:* ack ccfb\r\n", ""), out read));
+        Assert.IsTrue(
+            SdpReader.TryParse(
+                text.Replace("a=rtcp-fb:* ack ccfb\r\n", "", StringComparison.Ordinal),
+                out read
+            )
+        );
         Assert.IsFalse(read.Media[0].CongestionControlFeedback);
     }
 
@@ -178,7 +192,8 @@ public sealed class RtcpReportTests
         string text = SdpWriter.Write(offerer.CreateOffer());
         if (!offered)
         {
-            text = text.Replace("a=rtcp-rsize\r\n", "").Replace("a=rtcp-fb:* ack ccfb\r\n", "");
+            text = text.Replace("a=rtcp-rsize\r\n", "", StringComparison.Ordinal)
+                .Replace("a=rtcp-fb:* ack ccfb\r\n", "", StringComparison.Ordinal);
         }
 
         Assert.IsTrue(SdpReader.TryParse(text, out SdpDescription? offer));

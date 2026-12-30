@@ -9,6 +9,7 @@ using FF = FFmpeg.Interop;
 namespace Agash.StreamTransport.Linux.Tests;
 
 [TestClass]
+[OSCondition(OperatingSystems.Linux)]
 [TestCategory("RequiresGpu")]
 [SuppressMessage("Reliability", "CA2000", Justification = "The input owns the device it is given.")]
 public sealed class VulkanDmaBufInputTests

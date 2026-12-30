@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Agash.StreamTransport.Media;
 
 namespace Agash.StreamTransport.Codecs.FFmpeg;
 
@@ -23,4 +24,25 @@ public sealed class FFmpegCodecOptions
         string,
         ImmutableDictionary<string, string>
     > EncoderOptions { get; init; } = [];
+
+    /// <summary>
+    /// An encoder's private options: the built-in real-time settings, then the profile's, then the application's.
+    /// </summary>
+    /// <param name="encoder">FFmpeg's name for the encoder.</param>
+    /// <param name="tuning">What it is tuned for.</param>
+    /// <param name="profile">The profile's options.</param>
+    /// <returns>The options.</returns>
+    internal ImmutableDictionary<string, string> For(
+        string encoder,
+        EncodeTuning tuning,
+        ImmutableDictionary<string, string> profile
+    )
+    {
+        ImmutableDictionary<string, string> options = EncoderSettings
+            .PrivateOptions(encoder, tuning)
+            .SetItems(profile);
+        return EncoderOptions.TryGetValue(encoder, out ImmutableDictionary<string, string>? own)
+            ? options.SetItems(own)
+            : options;
+    }
 }

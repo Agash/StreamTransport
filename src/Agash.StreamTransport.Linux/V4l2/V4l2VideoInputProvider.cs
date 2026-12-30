@@ -75,6 +75,7 @@ public sealed partial class V4l2VideoInputProvider : IVideoInputProvider
         // Two devices of one model share a card name; their paths tell them apart.
         HashSet<string> shared =
         [
+            with(StringComparer.Ordinal),
             .. inputs
                 .GroupBy(static i => i.Name, StringComparer.Ordinal)
                 .Where(static g => g.Count() > 1)

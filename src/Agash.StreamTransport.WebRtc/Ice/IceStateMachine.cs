@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Buffers.Binary;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Net;
 using System.Security.Cryptography;
@@ -1109,6 +1110,11 @@ internal sealed partial class IceStateMachine
         }
     }
 
+    [SuppressMessage(
+        "Security",
+        "CA5394",
+        Justification = "RFC 7675 section 5.1 spreads the checks; the period protects nothing."
+    )]
     private TimeSpan ConsentPeriod() =>
         _timings.ConsentInterval * (0.8 + (0.4 * _random.NextDouble()));
 

@@ -63,10 +63,9 @@ public sealed class FrameTimingTrackerTests
         MediaTime next = _start + TimeSpan.FromMilliseconds(40);
         tracker.EncodeStarted(next, next);
 
-        Assert.AreEqual(
-            FrameTimingReasons.Size,
-            tracker.EncodeFinished(next, 25_000, 1_000_000, 25, next)?.Reasons
-        );
+        FrameSendTiming? timing = tracker.EncodeFinished(next, 25_000, 1_000_000, 25, next);
+        Assert.IsNotNull(timing);
+        Assert.AreEqual(FrameTimingReasons.Size, timing.Value.Reasons);
     }
 
     // A frame whose start was not recorded (a stream switched encoders mid-frame) has no timing.

@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace Agash.StreamTransport.WebRtc.Sdp;
 
 /// <summary>
@@ -11,6 +13,16 @@ namespace Agash.StreamTransport.WebRtc.Sdp;
 /// The extension's own attributes after the URI, as written (<c>vad=off</c> for the audio level); null
 /// for none.
 /// </param>
+[SuppressMessage(
+    "Design",
+    "CA1054",
+    Justification = "An identifier compared as text, never followed."
+)]
+[SuppressMessage(
+    "Design",
+    "CA1056",
+    Justification = "An identifier compared as text, never followed."
+)]
 public readonly record struct SdpExtension(
     int Id,
     string Uri,

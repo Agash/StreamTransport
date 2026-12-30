@@ -29,7 +29,7 @@ public sealed class H265PayloadFormatTests
             nalPayload[i] = (byte)i;
         }
 
-        byte[] au = BuildAccessUnit((nalType: 19, nalPayload)); // type 19 = IDR_W_RADL
+        byte[] au = BuildAccessUnit((NalType: 19, nalPayload)); // type 19 = IDR_W_RADL
         List<byte[]> packets = Packetize(au, maxPayloadSize: 100);
 
         Assert.IsGreaterThan(1, packets.Count, "a 302-byte NAL at MTU 100 must fragment");
@@ -178,8 +178,8 @@ public sealed class H265PayloadFormatTests
         return list;
     }
 
-    private static byte[] BuildAccessUnit((int nalType, byte[] payload) nal) =>
-        Concat([0, 0, 0, 1], NalHeader(nal.nalType), nal.payload);
+    private static byte[] BuildAccessUnit((int NalType, byte[] Payload) nal) =>
+        Concat([0, 0, 0, 1], NalHeader(nal.NalType), nal.Payload);
 
     private static byte[] MakeNal(int nalType, int length)
     {

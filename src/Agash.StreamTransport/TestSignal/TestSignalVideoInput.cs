@@ -54,6 +54,8 @@ internal sealed partial class TestSignalVideoInput : IVideoInput
     /// <inheritdoc/>
     public VideoInputMode? Mode => _mode;
 
+    private TimeSpan Period => TimeSpan.FromSeconds(1 / (_mode.FrameRate ?? 30));
+
     /// <inheritdoc/>
     public IDisposable Connect(IVideoFrameConsumer consumer, VideoConstraints constraints) =>
         _consumers.Connect(consumer, constraints);
@@ -75,8 +77,6 @@ internal sealed partial class TestSignalVideoInput : IVideoInput
             new Thread(() => Push(pace)) { IsBackground = true, Name = "Test signal" }.Start();
         }
     }
-
-    private TimeSpan Period => TimeSpan.FromSeconds(1 / (_mode.FrameRate ?? 30));
 
     private void Push(Pace pace)
     {

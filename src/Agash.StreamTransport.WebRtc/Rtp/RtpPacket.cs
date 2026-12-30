@@ -101,19 +101,6 @@ internal static class RtpPacket
         return offset + payload.Length;
     }
 
-    /// <summary>
-    /// How long a well-formed packet's header is: the fixed header, its CSRC list and its extension block.
-    /// </summary>
-    /// <param name="packet">A packet <see cref="TryParse(ReadOnlySpan{byte}, out RtpHeader, out ReadOnlySpan{byte})"/> accepts.</param>
-    /// <returns>The octets before the payload.</returns>
-    internal static int HeaderLength(ReadOnlySpan<byte> packet)
-    {
-        int length = FixedHeaderLength + ((packet[0] & 0x0F) * 4);
-        return (packet[0] & 0x10) == 0
-            ? length
-            : length + 4 + (BinaryPrimitives.ReadUInt16BigEndian(packet[(length + 2)..]) * 4);
-    }
-
     /// <summary>Parses an RTP packet, ignoring its header extensions.</summary>
     /// <param name="packet">The packet.</param>
     /// <param name="header">Its header fields.</param>
@@ -200,5 +187,18 @@ internal static class RtpPacket
         payload = packet[offset..end];
         header = new RtpHeader(marker, payloadType, sequenceNumber, timestamp, ssrc, extensions);
         return true;
+    }
+
+    /// <summary>
+    /// How long a well-formed packet's header is: the fixed header, its CSRC list and its extension block.
+    /// </summary>
+    /// <param name="packet">A packet <see cref="TryParse(ReadOnlySpan{byte}, out RtpHeader, out ReadOnlySpan{byte})"/> accepts.</param>
+    /// <returns>The octets before the payload.</returns>
+    internal static int HeaderLength(ReadOnlySpan<byte> packet)
+    {
+        int length = FixedHeaderLength + ((packet[0] & 0x0F) * 4);
+        return (packet[0] & 0x10) == 0
+            ? length
+            : length + 4 + (BinaryPrimitives.ReadUInt16BigEndian(packet[(length + 2)..]) * 4);
     }
 }

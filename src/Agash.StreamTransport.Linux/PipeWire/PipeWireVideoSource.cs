@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Agash.StreamTransport.Linux.Vulkan;
 using Agash.StreamTransport.Media;
@@ -83,6 +84,11 @@ public sealed partial class PipeWireVideoSource : IVideoSource, IDisposable
         );
 
     // The stream is negotiated for the first consumer and serves those that join it.
+    [SuppressMessage(
+        "Design",
+        "MA0045",
+        Justification = "Stopping waits for the graph's thread, and this runs where a source or sink is stopped, which is synchronous."
+    )]
     private void Run(ImmutableArray<VideoConstraints> connected)
     {
         if (!connected.IsEmpty)
@@ -96,6 +102,11 @@ public sealed partial class PipeWireVideoSource : IVideoSource, IDisposable
         }
     }
 
+    [SuppressMessage(
+        "Design",
+        "MA0045",
+        Justification = "Stopping waits for the graph's thread, and this runs where a source or sink is stopped, which is synchronous."
+    )]
     private PipeWireVideoCapture Start(VideoConstraints constraints)
     {
         List<PipeWireFormat> preferred = [];

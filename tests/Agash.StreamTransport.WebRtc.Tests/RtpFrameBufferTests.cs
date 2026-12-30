@@ -11,11 +11,11 @@ namespace Agash.StreamTransport.WebRtc.Tests;
 [TestClass]
 public sealed class RtpFrameBufferTests
 {
-    private const int Vps = 32,
-        Sps = 33,
-        Pps = 34,
-        IdrWRadl = 19,
-        TrailR = 1;
+    private const int Vps = 32;
+    private const int Sps = 33;
+    private const int Pps = 34;
+    private const int IdrWRadl = 19;
+    private const int TrailR = 1;
 
     [TestMethod]
     public void AssemblesCompleteKeyframe_InOrder()

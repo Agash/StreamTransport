@@ -21,7 +21,7 @@ public static class StreamTransportFFmpegServiceCollectionExtensions
     /// </summary>
     /// <param name="services">The service collection.</param>
     /// <param name="options">Shared options; the container's logging is used when they name none.</param>
-    /// <returns>The service collection.</returns>
+    /// <returns>The same collection, for further calls.</returns>
     public static IServiceCollection AddFFmpegCodecs(
         this IServiceCollection services,
         FFmpegCodecOptions? options = null

@@ -455,8 +455,10 @@ internal sealed partial class VideoReceiveStream : IVideoFrameConsumer, IAsyncDi
 
         // A packed frame is unpacked from the decoder's own 4:2:0: converted to the sink's RGB first, its
         // alpha half would be colour.
-        VideoConstraints[] outputs = _setup.Alpha.IsPacked()
-            ?
+        VideoConstraints[] outputs;
+        if (_setup.Alpha.IsPacked())
+        {
+            outputs =
             [
                 .. UnpackedOnTheGpu(sink),
                 sink with
@@ -467,8 +469,11 @@ internal sealed partial class VideoReceiveStream : IVideoFrameConsumer, IAsyncDi
                 {
                     HeldFrames = HeldFrames,
                 },
-            ]
-            :
+            ];
+        }
+        else
+        {
+            outputs =
             [
                 sink,
                 sink with
@@ -480,6 +485,8 @@ internal sealed partial class VideoReceiveStream : IVideoFrameConsumer, IAsyncDi
                     HeldFrames = HeldFrames,
                 },
             ];
+        }
+
         foreach (VideoConstraints output in outputs)
         {
             if (_registry.TryCreateVideoDecoder(_setup.Format, output, out IVideoDecoder? decoder))

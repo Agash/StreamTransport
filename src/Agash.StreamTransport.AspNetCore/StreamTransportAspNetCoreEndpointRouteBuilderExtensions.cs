@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Text;
 using Agash.StreamTransport;
 using Agash.StreamTransport.AspNetCore;
@@ -65,14 +66,18 @@ public static class StreamTransportAspNetCoreEndpointRouteBuilderExtensions
         ArgumentNullException.ThrowIfNull(handler);
         RouteGroupBuilder group = endpoints.MapGroup(pattern);
         group.MapPost("", context => OfferAsync(context, handler, protocol));
-        group.MapMethods("", [HttpMethods.Options], Options);
+        group.MapMethods("", [HttpMethods.Options], OptionsAsync);
         group.MapMethods(
             "",
             [HttpMethods.Get, HttpMethods.Head],
-            protocol == "WHEP" ? WhepProfile : NoContent
+            protocol == "WHEP" ? WhepProfileAsync : NoContentAsync
         );
-        group.MapMethods("/{resource}", [HttpMethods.Get, HttpMethods.Head], ResourceNoContent);
-        group.MapMethods("/{resource}", [HttpMethods.Options], ResourceOptions);
+        group.MapMethods(
+            "/{resource}",
+            [HttpMethods.Get, HttpMethods.Head],
+            ResourceNoContentAsync
+        );
+        group.MapMethods("/{resource}", [HttpMethods.Options], ResourceOptionsAsync);
         group.MapDelete("/{resource}", DeleteAsync);
         group.MapMethods("/{resource}", [HttpMethods.Patch], TrickleAsync);
         return group;
@@ -273,7 +278,10 @@ public static class StreamTransportAspNetCoreEndpointRouteBuilderExtensions
 
         if (protocol == "WHIP" && rejected > 0)
         {
-            return $"{rejected} offered section(s) have no codec or setting this endpoint takes.";
+            return string.Create(
+                CultureInfo.InvariantCulture,
+                $"{rejected} offered section(s) have no codec or setting this endpoint takes."
+            );
         }
 
         return accepted == 0
@@ -303,10 +311,9 @@ public static class StreamTransportAspNetCoreEndpointRouteBuilderExtensions
         return read > MaxOfferBytes ? null : Encoding.UTF8.GetString(buffer, 0, read);
     }
 
-    // RFC 9725 section 4.2: 200 with Accept-Post, and the ICE servers (section 4.6).
     // RFC 9725 section 4.2: the endpoint takes SDP offers. ICE servers go with the 201 to the POST (section
     // 4.6); a CORS preflight, which asks only what the endpoint allows, gets no TURN credentials minted.
-    private static Task Options(HttpContext context)
+    private static Task OptionsAsync(HttpContext context)
     {
         context.Response.StatusCode = StatusCodes.Status200OK;
         context.Response.Headers.Allow = "OPTIONS, POST, GET, HEAD";
@@ -321,7 +328,7 @@ public static class StreamTransportAspNetCoreEndpointRouteBuilderExtensions
 
     // RFC 9725 section 4.1: endpoints and sessions have no representation, so GET is a 2xx with no
     // content; an unknown session is not found.
-    private static Task NoContent(HttpContext context)
+    private static Task NoContentAsync(HttpContext context)
     {
         context.Response.StatusCode = StatusCodes.Status204NoContent;
         return Task.CompletedTask;
@@ -329,7 +336,7 @@ public static class StreamTransportAspNetCoreEndpointRouteBuilderExtensions
 
     // WHEP section 4.2: a player finds a WHEP endpoint by HEAD, which answers 200 with application/sdp
     // and the WHEP profile link; GET answers the same, without a body either way.
-    private static Task WhepProfile(HttpContext context)
+    private static Task WhepProfileAsync(HttpContext context)
     {
         context.Response.StatusCode = StatusCodes.Status200OK;
         context.Response.ContentType = "application/sdp";
@@ -338,7 +345,7 @@ public static class StreamTransportAspNetCoreEndpointRouteBuilderExtensions
         return Task.CompletedTask;
     }
 
-    private static Task ResourceNoContent(HttpContext context)
+    private static Task ResourceNoContentAsync(HttpContext context)
     {
         // ! The route has this parameter.
         context.Response.StatusCode = context
@@ -351,7 +358,7 @@ public static class StreamTransportAspNetCoreEndpointRouteBuilderExtensions
 
     // What the session resource takes, for a browser's preflight before PATCH or DELETE (RFC 5789 section
     // 3.1).
-    private static Task ResourceOptions(HttpContext context)
+    private static Task ResourceOptionsAsync(HttpContext context)
     {
         context.Response.StatusCode = StatusCodes.Status200OK;
         context.Response.Headers.Allow = "OPTIONS, GET, HEAD, PATCH, DELETE";

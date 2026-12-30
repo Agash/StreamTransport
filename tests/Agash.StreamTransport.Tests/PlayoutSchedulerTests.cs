@@ -16,6 +16,8 @@ public sealed class PlayoutSchedulerTests
 {
     private static readonly TimeSpan _fixed = TimeSpan.FromMilliseconds(200);
 
+    public TestContext TestContext { get; set; }
+
     [TestMethod]
     public void Timeline_CoCapturedFramesOfBothStreams_ReleaseTogether()
     {
@@ -414,7 +416,7 @@ public sealed class PlayoutSchedulerTests
                 _waiting.Add((count, reached));
             }
 
-            return reached.Task.WaitAsync(_guard);
+            return reached.Task.WaitAsync(_guard, TimeProvider.System);
         }
 
         private void Record(int id)
@@ -475,6 +477,4 @@ public sealed class PlayoutSchedulerTests
 
         public void Dispose() => Disposed = true;
     }
-
-    public TestContext TestContext { get; set; }
 }

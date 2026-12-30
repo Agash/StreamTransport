@@ -16,6 +16,8 @@ public sealed class MediaSessionTests
             ["AV1"],
         ];
 
+    public TestContext TestContext { get; set; }
+
     [TestMethod]
     [Timeout(60_000, CooperativeCancellation = true)]
     [DynamicData(nameof(Codecs))]
@@ -432,6 +434,4 @@ public sealed class MediaSessionTests
         public IDisposable Connect(IAudioFrameConsumer consumer) =>
             throw new InvalidOperationException("The system has no audio input device.");
     }
-
-    public TestContext TestContext { get; set; }
 }

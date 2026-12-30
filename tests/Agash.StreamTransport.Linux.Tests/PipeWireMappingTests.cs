@@ -7,6 +7,7 @@ using PixelFormat = Agash.StreamTransport.Media.PixelFormat;
 namespace Agash.StreamTransport.Linux.Tests;
 
 [TestClass]
+[OSCondition(OperatingSystems.Linux)]
 public sealed class PipeWireMappingTests
 {
     private static readonly MediaTime _now = new(1_000_000_000_000);

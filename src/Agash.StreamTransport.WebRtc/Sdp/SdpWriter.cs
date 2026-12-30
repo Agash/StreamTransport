@@ -66,6 +66,82 @@ public static class SdpWriter
 
     private static void WriteMedia(StringBuilder sb, SdpMediaDescription media)
     {
+        WriteMediaLine(sb, media);
+        sb.Append("c=IN IP4 0.0.0.0\r\n");
+        WriteBandwidth(sb, media.Bandwidth);
+        sb.Append("a=rtcp:9 IN IP4 0.0.0.0\r\n");
+        Flag(sb, media.RtcpMux, "rtcp-mux");
+        Flag(sb, media.RtcpMuxOnly, "rtcp-mux-only");
+        Flag(sb, media.Cryptex, "cryptex");
+        Flag(sb, media.BundleOnly, "bundle-only");
+        Flag(sb, media.RtcpReducedSize, "rtcp-rsize");
+        sb.Append(CultureInfo.InvariantCulture, $"a=ice-ufrag:{media.IceUfrag}\r\n");
+        sb.Append(CultureInfo.InvariantCulture, $"a=ice-pwd:{media.IcePwd}\r\n");
+        if (media.IceOptions != IceOptions.None)
+        {
+            sb.Append(
+                CultureInfo.InvariantCulture,
+                $"a=ice-options:{IceOptionsText.Format(media.IceOptions)}\r\n"
+            );
+        }
+
+        foreach (DtlsFingerprint fingerprint in media.Fingerprints)
+        {
+            sb.Append(CultureInfo.InvariantCulture, $"a=fingerprint:{fingerprint}\r\n");
+        }
+
+        sb.Append(CultureInfo.InvariantCulture, $"a=setup:{SetupText(media.Setup)}\r\n");
+        if (media.TlsId is { } tlsId)
+        {
+            sb.Append(CultureInfo.InvariantCulture, $"a=tls-id:{tlsId}\r\n");
+        }
+
+        sb.Append(CultureInfo.InvariantCulture, $"a=mid:{media.Mid}\r\n");
+        sb.Append(CultureInfo.InvariantCulture, $"a={DirectionText(media.Direction)}\r\n");
+        if (media.MediaStreamId is { } stream && media.TrackId is { } track)
+        {
+            sb.Append(CultureInfo.InvariantCulture, $"a=msid:{stream} {track}\r\n");
+        }
+
+        foreach (SdpCodec codec in media.Codecs)
+        {
+            WriteCodec(sb, codec, media.TransportWideFeedback);
+        }
+
+        Flag(sb, media.CongestionControlFeedback, "rtcp-fb:* ack ccfb");
+        Flag(sb, media.ExtmapAllowMixed, "extmap-allow-mixed");
+        foreach (SdpExtension extension in media.Extensions)
+        {
+            WriteExtension(sb, extension);
+        }
+
+        if (media.Ecn is { } ecn && !ecn.Methods.IsEmpty)
+        {
+            WriteEcn(sb, ecn);
+        }
+
+        foreach (IceCandidate candidate in media.Candidates)
+        {
+            sb.Append(CultureInfo.InvariantCulture, $"a={candidate.ToSdp()}\r\n");
+        }
+
+        Flag(sb, media.EndOfCandidates, "end-of-candidates");
+        if (media.Ssrc is { } ssrc)
+        {
+            WriteSources(sb, media, ssrc);
+        }
+    }
+
+    private static void Flag(StringBuilder sb, bool stated, string attribute)
+    {
+        if (stated)
+        {
+            sb.Append("a=").Append(attribute).Append("\r\n");
+        }
+    }
+
+    private static void WriteMediaLine(StringBuilder sb, SdpMediaDescription media)
+    {
         string kind = media.Kind switch
         {
             SdpMediaKind.Audio => "audio",
@@ -97,189 +173,114 @@ public static class SdpWriter
         }
 
         sb.Append("\r\n");
-        sb.Append("c=IN IP4 0.0.0.0\r\n");
-        WriteBandwidth(sb, media.Bandwidth);
-        sb.Append("a=rtcp:9 IN IP4 0.0.0.0\r\n");
-        if (media.RtcpMux)
+    }
+
+    private static void WriteCodec(StringBuilder sb, SdpCodec codec, bool transportWideFeedback)
+    {
+        sb.Append(
+            CultureInfo.InvariantCulture,
+            $"a=rtpmap:{codec.PayloadType} {codec.EncodingName}/{codec.ClockRate}"
+        );
+        if (codec.Channels is { } channels)
         {
-            sb.Append("a=rtcp-mux\r\n");
+            sb.Append(CultureInfo.InvariantCulture, $"/{channels}");
         }
 
-        if (media.RtcpMuxOnly)
-        {
-            sb.Append("a=rtcp-mux-only\r\n");
-        }
-
-        if (media.Cryptex)
-        {
-            sb.Append("a=cryptex\r\n");
-        }
-
-        if (media.BundleOnly)
-        {
-            sb.Append("a=bundle-only\r\n");
-        }
-
-        if (media.RtcpReducedSize)
-        {
-            sb.Append("a=rtcp-rsize\r\n");
-        }
-
-        sb.Append(CultureInfo.InvariantCulture, $"a=ice-ufrag:{media.IceUfrag}\r\n");
-        sb.Append(CultureInfo.InvariantCulture, $"a=ice-pwd:{media.IcePwd}\r\n");
-        if (media.IceOptions != IceOptions.None)
+        sb.Append("\r\n");
+        foreach (string feedback in codec.RtcpFeedback)
         {
             sb.Append(
                 CultureInfo.InvariantCulture,
-                $"a=ice-options:{IceOptionsText.Format(media.IceOptions)}\r\n"
+                $"a=rtcp-fb:{codec.PayloadType} {feedback}\r\n"
             );
         }
 
-        foreach (DtlsFingerprint fingerprint in media.Fingerprints)
-        {
-            sb.Append(CultureInfo.InvariantCulture, $"a=fingerprint:{fingerprint}\r\n");
-        }
-
-        sb.Append(CultureInfo.InvariantCulture, $"a=setup:{SetupText(media.Setup)}\r\n");
-        if (media.TlsId is { } tlsId)
-        {
-            sb.Append(CultureInfo.InvariantCulture, $"a=tls-id:{tlsId}\r\n");
-        }
-
-        sb.Append(CultureInfo.InvariantCulture, $"a=mid:{media.Mid}\r\n");
-        sb.Append(CultureInfo.InvariantCulture, $"a={DirectionText(media.Direction)}\r\n");
-        if (media.MediaStreamId is { } stream && media.TrackId is { } track)
-        {
-            sb.Append(CultureInfo.InvariantCulture, $"a=msid:{stream} {track}\r\n");
-        }
-
-        foreach (SdpCodec codec in media.Codecs)
+        if (transportWideFeedback)
         {
             sb.Append(
                 CultureInfo.InvariantCulture,
-                $"a=rtpmap:{codec.PayloadType} {codec.EncodingName}/{codec.ClockRate}"
+                $"a=rtcp-fb:{codec.PayloadType} transport-cc\r\n"
             );
-            if (codec.Channels is { } channels)
-            {
-                sb.Append(CultureInfo.InvariantCulture, $"/{channels}");
-            }
-
-            sb.Append("\r\n");
-            foreach (string feedback in codec.RtcpFeedback)
-            {
-                sb.Append(
-                    CultureInfo.InvariantCulture,
-                    $"a=rtcp-fb:{codec.PayloadType} {feedback}\r\n"
-                );
-            }
-
-            if (media.TransportWideFeedback)
-            {
-                sb.Append(
-                    CultureInfo.InvariantCulture,
-                    $"a=rtcp-fb:{codec.PayloadType} transport-cc\r\n"
-                );
-            }
-
-            if (!string.IsNullOrEmpty(codec.FormatParameters))
-            {
-                sb.Append(
-                    CultureInfo.InvariantCulture,
-                    $"a=fmtp:{codec.PayloadType} {codec.FormatParameters}\r\n"
-                );
-            }
         }
 
-        if (media.CongestionControlFeedback)
+        if (!string.IsNullOrEmpty(codec.FormatParameters))
         {
-            sb.Append("a=rtcp-fb:* ack ccfb\r\n");
+            sb.Append(
+                CultureInfo.InvariantCulture,
+                $"a=fmtp:{codec.PayloadType} {codec.FormatParameters}\r\n"
+            );
+        }
+    }
+
+    private static void WriteExtension(StringBuilder sb, SdpExtension extension)
+    {
+        sb.Append(CultureInfo.InvariantCulture, $"a=extmap:{extension.Id}");
+        if (extension.Direction is { } direction)
+        {
+            sb.Append('/').Append(DirectionText(direction));
         }
 
-        if (media.ExtmapAllowMixed)
+        sb.Append(' ').Append(extension.Uri);
+        if (extension.Attributes is { Length: > 0 } attributes)
         {
-            sb.Append("a=extmap-allow-mixed\r\n");
+            sb.Append(' ').Append(attributes);
         }
 
-        foreach (SdpExtension extension in media.Extensions)
+        sb.Append("\r\n");
+    }
+
+    private static void WriteEcn(StringBuilder sb, SdpEcnCapability ecn)
+    {
+        sb.Append("a=ecn-capable-rtp: ").AppendJoin(',', ecn.Methods);
+        List<string> parameters = [];
+        if (ecn.Mode is { } mode)
         {
-            sb.Append(CultureInfo.InvariantCulture, $"a=extmap:{extension.Id}");
-            if (extension.Direction is { } direction)
-            {
-                sb.Append('/').Append(DirectionText(direction));
-            }
-
-            sb.Append(' ').Append(extension.Uri);
-            if (extension.Attributes is { Length: > 0 } attributes)
-            {
-                sb.Append(' ').Append(attributes);
-            }
-
-            sb.Append("\r\n");
+            parameters.Add($"mode={mode}");
         }
 
-        if (media.Ecn is { } ecn && !ecn.Methods.IsEmpty)
+        if (ecn.Ect is { } ect)
         {
-            sb.Append("a=ecn-capable-rtp: ").AppendJoin(',', ecn.Methods);
-            List<string> parameters = [];
-            if (ecn.Mode is { } mode)
-            {
-                parameters.Add($"mode={mode}");
-            }
-
-            if (ecn.Ect is { } ect)
-            {
-                parameters.Add($"ect={ect}");
-            }
-
-            if (parameters.Count > 0)
-            {
-                sb.Append(' ').AppendJoin("; ", parameters);
-            }
-
-            sb.Append("\r\n");
+            parameters.Add($"ect={ect}");
         }
 
-        foreach (Ice.IceCandidate candidate in media.Candidates)
+        if (parameters.Count > 0)
         {
-            sb.Append(CultureInfo.InvariantCulture, $"a={candidate.ToSdp()}\r\n");
+            sb.Append(' ').AppendJoin("; ", parameters);
         }
 
-        if (media.EndOfCandidates)
+        sb.Append("\r\n");
+    }
+
+    private static void WriteSources(StringBuilder sb, SdpMediaDescription media, uint ssrc)
+    {
+        string cname = media.Cname ?? "streamtransport";
+        if (media.RtxSsrc is { } rtx)
         {
-            sb.Append("a=end-of-candidates\r\n");
+            sb.Append(CultureInfo.InvariantCulture, $"a=ssrc-group:FID {ssrc} {rtx}\r\n");
         }
 
-        if (media.Ssrc is { } ssrc)
+        if (media.FecSsrc is { } fec)
         {
-            string cname = media.Cname ?? "streamtransport";
-            if (media.RtxSsrc is { } rtx)
-            {
-                sb.Append(CultureInfo.InvariantCulture, $"a=ssrc-group:FID {ssrc} {rtx}\r\n");
-            }
+            sb.Append(CultureInfo.InvariantCulture, $"a=ssrc-group:FEC-FR {ssrc} {fec}\r\n");
+        }
 
-            if (media.FecSsrc is { } fec)
-            {
-                sb.Append(CultureInfo.InvariantCulture, $"a=ssrc-group:FEC-FR {ssrc} {fec}\r\n");
-            }
+        sb.Append(CultureInfo.InvariantCulture, $"a=ssrc:{ssrc} cname:{cname}\r\n");
+        if (media.PreviousSsrcs.Length > 0)
+        {
+            sb.Append(
+                CultureInfo.InvariantCulture,
+                $"a=ssrc:{ssrc} previous-ssrc:{string.Join(' ', media.PreviousSsrcs)}\r\n"
+            );
+        }
 
-            sb.Append(CultureInfo.InvariantCulture, $"a=ssrc:{ssrc} cname:{cname}\r\n");
-            if (media.PreviousSsrcs.Length > 0)
-            {
-                sb.Append(
-                    CultureInfo.InvariantCulture,
-                    $"a=ssrc:{ssrc} previous-ssrc:{string.Join(' ', media.PreviousSsrcs)}\r\n"
-                );
-            }
+        if (media.RtxSsrc is { } rtxSsrc)
+        {
+            sb.Append(CultureInfo.InvariantCulture, $"a=ssrc:{rtxSsrc} cname:{cname}\r\n");
+        }
 
-            if (media.RtxSsrc is { } rtxSsrc)
-            {
-                sb.Append(CultureInfo.InvariantCulture, $"a=ssrc:{rtxSsrc} cname:{cname}\r\n");
-            }
-
-            if (media.FecSsrc is { } fecSsrc)
-            {
-                sb.Append(CultureInfo.InvariantCulture, $"a=ssrc:{fecSsrc} cname:{cname}\r\n");
-            }
+        if (media.FecSsrc is { } fecSsrc)
+        {
+            sb.Append(CultureInfo.InvariantCulture, $"a=ssrc:{fecSsrc} cname:{cname}\r\n");
         }
     }
 

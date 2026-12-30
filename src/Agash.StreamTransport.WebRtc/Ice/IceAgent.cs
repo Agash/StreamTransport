@@ -51,10 +51,7 @@ internal sealed partial class IceAgent : IAsyncDisposable
     private readonly bool _includeLoopback;
     private readonly IIceSocketFactory _socketFactory;
     private readonly IceTransportPolicy _policy;
-    private readonly List<TurnServer> _turnServers = [];
-
-    // Servers not to allocate on again before the time given (RFC 8656 section 7.4).
-    private readonly Dictionary<TurnServer, TimeSpan> _turnHolds = [];
+    private readonly RelayGatherer _relays;
     private readonly WakeSignal _wake;
     private readonly Lock _gate = new();
     private readonly Dictionary<int, LocalSocket> _sockets = [];
@@ -78,7 +75,6 @@ internal sealed partial class IceAgent : IAsyncDisposable
     private Task? _timerLoop;
     private int _nextHandle;
     private int _generation;
-    private int _pendingRelays;
     private TaskCompletionSource _gathered = new(
         TaskCreationOptions.RunContinuationsAsynchronously
     );
@@ -130,6 +126,8 @@ internal sealed partial class IceAgent : IAsyncDisposable
             _logger,
             _metrics
         );
+        _relays = new RelayGatherer(_time, _metrics, _logger);
+        _relays.Settled += (_, _) => CheckGathered();
         _wake = new WakeSignal(_time, () => Now);
     }
 
@@ -280,10 +278,7 @@ internal sealed partial class IceAgent : IAsyncDisposable
     public void AddTurnServer(TurnServer server)
     {
         ArgumentNullException.ThrowIfNull(server);
-        lock (_gate)
-        {
-            _turnServers.Add(server);
-        }
+        _relays.Add(server);
     }
 
     /// <summary>
@@ -363,21 +358,15 @@ internal sealed partial class IceAgent : IAsyncDisposable
     /// <param name="marking">Its DSCP and ECN codepoint.</param>
     /// <param name="cancellationToken">Cancels the send.</param>
     /// <returns>A task that completes when the datagram is handed to the socket.</returns>
-    public async ValueTask SendInPlaceAsync(
+    public ValueTask SendInPlaceAsync(
         Memory<byte> buffer,
         int offset,
         int length,
         IpMarking marking,
         CancellationToken cancellationToken
-    )
-    {
-        if (Volatile.Read(ref _selection) is not { } selection)
-        {
-            return;
-        }
-
-        await selection
-            .Socket.Socket.SendInPlaceAsync(
+    ) =>
+        Volatile.Read(ref _selection) is { } selection
+            ? selection.Socket.Socket.SendInPlaceAsync(
                 buffer,
                 offset,
                 length,
@@ -385,8 +374,7 @@ internal sealed partial class IceAgent : IAsyncDisposable
                 marking,
                 cancellationToken
             )
-            .ConfigureAwait(false);
-    }
+            : ValueTask.CompletedTask;
 
     /// <summary>
     /// Sends a media or DTLS datagram over the selected pair. While no pair is selected (during a
@@ -397,21 +385,14 @@ internal sealed partial class IceAgent : IAsyncDisposable
     /// <param name="marking">Its DSCP and ECN codepoint; none by default.</param>
     /// <param name="cancellationToken">Cancels the send.</param>
     /// <returns>A task that completes when the datagram is handed to the socket.</returns>
-    public async ValueTask SendAsync(
+    public ValueTask SendAsync(
         ReadOnlyMemory<byte> data,
         IpMarking marking = default,
         CancellationToken cancellationToken = default
-    )
-    {
-        if (Volatile.Read(ref _selection) is not { } selection)
-        {
-            return;
-        }
-
-        await selection
-            .Socket.Socket.SendAsync(data, selection.Remote, marking, cancellationToken)
-            .ConfigureAwait(false);
-    }
+    ) =>
+        Volatile.Read(ref _selection) is { } selection
+            ? selection.Socket.Socket.SendAsync(data, selection.Remote, marking, cancellationToken)
+            : ValueTask.CompletedTask;
 
     /// <summary>
     /// Sends a datagram over the standby pair, a valid pair on another local interface than the selected
@@ -463,7 +444,7 @@ internal sealed partial class IceAgent : IAsyncDisposable
     {
         lock (_gate)
         {
-            Regather(_cts?.Token ?? CancellationToken.None);
+            Regather();
             _machine.TriggerRecovery();
         }
 
@@ -496,8 +477,16 @@ internal sealed partial class IceAgent : IAsyncDisposable
     /// <param name="newLocalCredentials">The new credentials.</param>
     public void Restart(IceCredentials newLocalCredentials)
     {
+        CancellationToken stopping;
         lock (_gate)
         {
+            if (_cts is null)
+            {
+                // Closed: sockets bound now would never be let go of.
+                return;
+            }
+
+            stopping = _cts.Token;
             _retiring.AddRange(_sockets.Values);
             _carrying = _selection;
             _retireTimer?.Dispose();
@@ -505,21 +494,18 @@ internal sealed partial class IceAgent : IAsyncDisposable
             _sockets.Clear();
             _generation++;
             _machine.Restart(newLocalCredentials);
-            Gather(_cts?.Token ?? CancellationToken.None);
-        }
-
-        lock (_gate)
-        {
             if (_gathered.Task.IsCompleted)
             {
                 _gathered = new TaskCompletionSource(
                     TaskCreationOptions.RunContinuationsAsynchronously
                 );
             }
+
+            Gather(stopping);
         }
 
         Report();
-        StartRelays(_cts?.Token ?? CancellationToken.None);
+        StartRelays(stopping);
         _wake.Signal();
     }
 
@@ -552,27 +538,6 @@ internal sealed partial class IceAgent : IAsyncDisposable
 
         cts.Dispose();
     }
-
-    // RFC 8656 section 7.4: how long a refusal keeps the client off the server. A mismatch that
-    // survived three client ports keeps it off two minutes, a full server one minute; refused
-    // credentials, a forbidden or malformed request and an unsupported family or transport are not
-    // retried, as nothing this agent can change would make them succeed.
-    private static TimeSpan? HoldFor(int code) =>
-        code switch
-        {
-            437 => TimeSpan.FromMinutes(2),
-            486 or 508 => TimeSpan.FromMinutes(1),
-            400 or 401 or 403 or 440 or 441 or 442 => Timeout.InfiniteTimeSpan,
-            _ => null,
-        };
-
-    private static string TransportName(TurnTransport transport) =>
-        transport switch
-        {
-            TurnTransport.Udp => "udp",
-            TurnTransport.Tcp => "tcp",
-            _ => "tls",
-        };
 
     // Binds a socket per usable local address and hands each to the machine. Called holding the lock.
     private void Gather(CancellationToken cancellationToken)
@@ -608,9 +573,9 @@ internal sealed partial class IceAgent : IAsyncDisposable
     // candidate known, so a peer that can reach it learns it from the checks alone), and an address that
     // went away loses its socket and pairs. Relayed endpoints are left alone; their allocation fails over
     // by consent. Called holding the lock, after the agent started.
-    private void Regather(CancellationToken cancellationToken)
+    private void Regather()
     {
-        if (_policy == IceTransportPolicy.Relay || _cts is null)
+        if (_policy == IceTransportPolicy.Relay || _cts is not { } stopping)
         {
             return;
         }
@@ -640,169 +605,33 @@ internal sealed partial class IceAgent : IAsyncDisposable
         {
             if (!bound.Contains(address))
             {
-                Bind(address, cancellationToken);
+                Bind(address, stopping.Token);
             }
         }
     }
 
-    // Allocates on every TURN server in the background; each relay joins as a local endpoint when ready.
+    // Allocates on the TURN servers in the background; each relay joins as a local endpoint when it is ready.
     private void StartRelays(CancellationToken cancellationToken)
     {
         int generation;
-        TurnServer[] servers;
         lock (_gate)
         {
             generation = _generation;
-            servers = [.. _turnServers];
         }
 
-        foreach (TurnServer server in servers)
-        {
-            TimeSpan until;
-            lock (_gate)
-            {
-                until = _turnHolds.GetValueOrDefault(server);
-            }
-
-            if (until > Now)
-            {
-                LogTurnHeld(server.Host, until - Now);
-                continue;
-            }
-
-            _ = Interlocked.Increment(ref _pendingRelays);
-            _ = TrackAsync(AllocateRelaysAsync(server, generation, cancellationToken));
-        }
-
+        _relays.Start(
+            allocation => AddRelay(allocation, generation, cancellationToken),
+            cancellationToken
+        );
         CheckGathered();
     }
 
-    private async Task TrackAsync(Task allocation)
-    {
-        try
-        {
-            await allocation.ConfigureAwait(false);
-        }
-        finally
-        {
-            _ = Interlocked.Decrement(ref _pendingRelays);
-            CheckGathered();
-        }
-    }
-
-    // Gathering is complete when no reflexive query or relay allocation is outstanding.
-    private void CheckGathered()
-    {
-        lock (_gate)
-        {
-            if (_machine.PendingGathers == 0 && Volatile.Read(ref _pendingRelays) == 0)
-            {
-                _ = _gathered.TrySetResult();
-            }
-        }
-    }
-
-    // One allocation per address family the server resolves to, IPv6 first.
-    private async Task AllocateRelaysAsync(
-        TurnServer server,
+    private void AddRelay(
+        TurnAllocation allocation,
         int generation,
         CancellationToken cancellationToken
     )
     {
-        IPAddress[] addresses;
-        try
-        {
-            addresses = IPAddress.TryParse(server.Host, out IPAddress? literal)
-                ? [literal]
-                : await Dns.GetHostAddressesAsync(server.Host, cancellationToken)
-                    .ConfigureAwait(false);
-        }
-        catch (SocketException exception)
-        {
-            LogTurnUnresolved(exception, server.Host);
-            return;
-        }
-        catch (OperationCanceledException)
-        {
-            // Deliberately not logged: the agent stopped while resolving.
-            return;
-        }
-
-        IEnumerable<IPAddress> perFamily = addresses
-            .Where(static a =>
-                a.AddressFamily is AddressFamily.InterNetworkV6 or AddressFamily.InterNetwork
-            )
-            .GroupBy(static a => a.AddressFamily)
-            .OrderByDescending(static g => g.Key == AddressFamily.InterNetworkV6)
-            .Select(static g => g.First());
-        await Task.WhenAll(
-                perFamily.Select(address =>
-                    AllocateRelayAsync(
-                        server,
-                        new IPEndPoint(address, server.Port),
-                        generation,
-                        cancellationToken
-                    )
-                )
-            )
-            .ConfigureAwait(false);
-    }
-
-    [SuppressMessage(
-        "Reliability",
-        "CA2000",
-        Justification = "It becomes one of the sockets the agent disposes, or is disposed here when the agent moved on."
-    )]
-    private async Task AllocateRelayAsync(
-        TurnServer server,
-        IPEndPoint endpoint,
-        int generation,
-        CancellationToken cancellationToken
-    )
-    {
-        TurnAllocation allocation;
-        try
-        {
-            allocation = await TurnAllocation
-                .AllocateAsync(server, endpoint, _time, _logger, cancellationToken)
-                .ConfigureAwait(false);
-            _metrics.TurnAllocations.Add(
-                1,
-                WebRtcMetrics.Transport(TransportName(server.Transport)),
-                WebRtcMetrics.Outcome("allocated")
-            );
-        }
-        catch (OperationCanceledException)
-        {
-            // Deliberately not logged: the agent stopped while allocating.
-            return;
-        }
-        catch (Exception exception)
-            when (exception
-                    is TurnException
-                        or SocketException
-                        or IOException
-                        or System.Security.Authentication.AuthenticationException
-            )
-        {
-            _metrics.TurnAllocations.Add(
-                1,
-                WebRtcMetrics.Transport(TransportName(server.Transport)),
-                WebRtcMetrics.Outcome(exception is TurnException ? "refused" : "unreachable")
-            );
-            LogTurnFailed(exception, server.Host, endpoint);
-            if (exception is TurnException { Code: var code } && HoldFor(code) is { } hold)
-            {
-                lock (_gate)
-                {
-                    _turnHolds[server] =
-                        hold == Timeout.InfiniteTimeSpan ? TimeSpan.MaxValue : Now + hold;
-                }
-            }
-
-            return;
-        }
-
         lock (_gate)
         {
             if (cancellationToken.IsCancellationRequested || generation != _generation)
@@ -825,6 +654,18 @@ internal sealed partial class IceAgent : IAsyncDisposable
 
         Report();
         _wake.Signal();
+    }
+
+    // Gathering is complete when no reflexive query or relay allocation is outstanding.
+    private void CheckGathered()
+    {
+        lock (_gate)
+        {
+            if (_machine.PendingGathers == 0 && !_relays.IsGathering)
+            {
+                _ = _gathered.TrySetResult();
+            }
+        }
     }
 
     // Sends what the machine asks, then sleeps until it next needs the time or until a call from outside
@@ -964,7 +805,7 @@ internal sealed partial class IceAgent : IAsyncDisposable
         // Most reports carry no events and leave the selection as it was; neither allocates then.
         List<IceEvent>? events = null;
         bool pathChanged;
-        bool restartCompleted = false;
+        bool restartCompleted;
         lock (_gate)
         {
             while (_machine.TryPollEvent(out IceEvent iceEvent))
@@ -972,86 +813,17 @@ internal sealed partial class IceAgent : IAsyncDisposable
                 (events ??= []).Add(iceEvent);
             }
 
-            Selection? previous = _selection;
-            Selection? next =
-                _machine.Selected is { } pair
-                && _sockets.TryGetValue(pair.Local, out LocalSocket? chosen)
-                    ? Selection.Reuse(
-                        previous,
-                        chosen,
-                        pair.Remote,
-                        pair.LocalKind,
-                        pair.RemoteKind
-                    )
-                    : null;
-
-            // Until a restart selects a pair, the previous generation's carries on; once one is selected
-            // the old sockets stay open to receive what the peer sends before it moves.
-            if (_retiring.Count > 0)
-            {
-                if (next is null && _machine.State != IceConnectionState.Failed)
-                {
-                    next = _carrying;
-                }
-                else if (next is null)
-                {
-                    RetireLocked();
-                }
-                else if (_carrying is not null)
-                {
-                    restartCompleted = true;
-                    _carrying = null;
-                    // ! The state is the object the callback was registered with.
-                    _retireTimer = _time.CreateTimer(
-                        static state => ((IceAgent)state!).Retire(),
-                        this,
-                        RestartOverlap,
-                        Timeout.InfiniteTimeSpan
-                    );
-                }
-            }
-
-            pathChanged =
-                !ReferenceEquals(previous?.Socket, next?.Socket)
-                || !Equals(previous?.Remote, next?.Remote);
-            Volatile.Write(ref _selection, next);
-            Volatile.Write(
-                ref _standby,
-                _machine.Standby(Now) is { } standby
-                && _sockets.TryGetValue(standby.Local, out LocalSocket? other)
-                    ? Selection.Reuse(
-                        _standby,
-                        other,
-                        standby.Remote,
-                        IceCandidateKind.Host,
-                        IceCandidateKind.Host
-                    )
-                    : null
-            );
+            (pathChanged, restartCompleted) = PublishSelection();
         }
 
         if (pathChanged)
         {
-            try
-            {
-                SelectedPathChanged?.Invoke(this, SelectedPath);
-            }
-            catch (Exception exception) when (exception is not OutOfMemoryException)
-            {
-                LogEventHandlerFailed(exception);
-            }
+            Raise(static agent => agent.SelectedPathChanged?.Invoke(agent, agent.SelectedPath));
         }
 
         if (restartCompleted)
         {
-            try
-            {
-                RestartCompleted?.Invoke(this, EventArgs.Empty);
-            }
-            catch (Exception exception) when (exception is not OutOfMemoryException)
-            {
-                LogEventHandlerFailed(exception);
-            }
+            Raise(static agent => agent.RestartCompleted?.Invoke(agent, EventArgs.Empty));
         }
 
         if (events is null)
@@ -1061,25 +833,104 @@ internal sealed partial class IceAgent : IAsyncDisposable
 
         foreach (IceEvent iceEvent in events)
         {
-            // A subscriber that throws is logged; the loop that reported keeps running.
-            try
+            if (iceEvent.Candidate is { } candidate)
             {
-                if (iceEvent.Candidate is { } candidate)
-                {
-                    LocalCandidateGathered?.Invoke(this, candidate);
-                }
-                else if (
-                    Interlocked.Exchange(ref _state, (int)iceEvent.State) != (int)iceEvent.State
-                )
-                {
-                    StateChanged?.Invoke(this, iceEvent.State);
-                }
+                Raise(agent => agent.LocalCandidateGathered?.Invoke(agent, candidate));
             }
-            catch (Exception exception) when (exception is not OutOfMemoryException)
+            else if (Interlocked.Exchange(ref _state, (int)iceEvent.State) != (int)iceEvent.State)
             {
-                LogEventHandlerFailed(exception);
+                Raise(agent => agent.StateChanged?.Invoke(agent, iceEvent.State));
             }
         }
+    }
+
+    // A subscriber that throws is logged; the loop that reported keeps running.
+    private void Raise(Action<IceAgent> raise)
+    {
+        try
+        {
+            raise(this);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            LogEventHandlerFailed(exception);
+        }
+    }
+
+    // Publishes the pair media goes over and the standby one. Called holding the lock.
+    private (bool PathChanged, bool RestartCompleted) PublishSelection()
+    {
+        Selection? previous = _selection;
+        Selection? next = _machine.Selected is { } pair
+            ? Select(previous, pair.Local, pair.Remote, pair.LocalKind, pair.RemoteKind)
+            : null;
+
+        // Until a restart selects a pair, the previous generation's carries on; once one is selected the old sockets
+        // stay open to receive what the peer sends before it moves.
+        bool restartCompleted = false;
+        if (_retiring.Count > 0)
+        {
+            if (next is null && _machine.State != IceConnectionState.Failed)
+            {
+                next = _carrying;
+            }
+            else if (next is null)
+            {
+                RetireLocked();
+            }
+            else if (_carrying is not null)
+            {
+                restartCompleted = true;
+                _carrying = null;
+                // ! The state is the object the callback was registered with.
+                _retireTimer = _time.CreateTimer(
+                    static state => ((IceAgent)state!).Retire(),
+                    this,
+                    RestartOverlap,
+                    Timeout.InfiniteTimeSpan
+                );
+            }
+        }
+
+        Selection? standby = _machine.Standby(Now) is { } spare
+            ? Select(
+                _standby,
+                spare.Local,
+                spare.Remote,
+                IceCandidateKind.Host,
+                IceCandidateKind.Host
+            )
+            : null;
+        Volatile.Write(ref _selection, next);
+        Volatile.Write(ref _standby, standby);
+        bool pathChanged =
+            !ReferenceEquals(previous?.Socket, next?.Socket)
+            || !Equals(previous?.Remote, next?.Remote);
+        return (pathChanged, restartCompleted);
+    }
+
+    // The current selection when it is this pair, so an unchanged one allocates nothing.
+    private Selection? Select(
+        Selection? current,
+        int local,
+        IPEndPoint remote,
+        IceCandidateKind localKind,
+        IceCandidateKind remoteKind
+    )
+    {
+        if (!_sockets.TryGetValue(local, out LocalSocket? socket))
+        {
+            return null;
+        }
+
+        return
+            current is not null
+            && ReferenceEquals(current.Socket, socket)
+            && current.Remote.Equals(remote)
+            && current.LocalKind == localKind
+            && current.RemoteKind == remoteKind
+            ? current
+            : new Selection(socket, remote, localKind, remoteKind);
     }
 
     private void Retire()
@@ -1200,27 +1051,6 @@ internal sealed partial class IceAgent : IAsyncDisposable
     private partial void LogDataHandlerFailed(Exception exception, IPEndPoint source);
 
     [LoggerMessage(
-        EventId = 1112,
-        Level = LogLevel.Warning,
-        Message = "TURN server {Server} did not resolve"
-    )]
-    private partial void LogTurnUnresolved(Exception exception, string server);
-
-    [LoggerMessage(
-        EventId = 1113,
-        Level = LogLevel.Warning,
-        Message = "TURN allocation on {Server} at {Endpoint} failed; no relayed candidate from it"
-    )]
-    private partial void LogTurnFailed(Exception exception, string server, IPEndPoint endpoint);
-
-    [LoggerMessage(
-        EventId = 1187,
-        Level = LogLevel.Information,
-        Message = "TURN server {Server} refused an allocation earlier; not asking it again for {Remaining}"
-    )]
-    private partial void LogTurnHeld(string server, TimeSpan remaining);
-
-    [LoggerMessage(
         EventId = 1114,
         Level = LogLevel.Warning,
         Message = "The connection behind {Local} closed"
@@ -1250,22 +1080,5 @@ internal sealed partial class IceAgent : IAsyncDisposable
         IPEndPoint Remote,
         IceCandidateKind LocalKind,
         IceCandidateKind RemoteKind
-    )
-    {
-        // The selection there is, when it is this one.
-        public static Selection Reuse(
-            Selection? current,
-            LocalSocket socket,
-            IPEndPoint remote,
-            IceCandidateKind localKind,
-            IceCandidateKind remoteKind
-        ) =>
-            current is not null
-            && ReferenceEquals(current.Socket, socket)
-            && current.Remote.Equals(remote)
-            && current.LocalKind == localKind
-            && current.RemoteKind == remoteKind
-                ? current
-                : new Selection(socket, remote, localKind, remoteKind);
-    }
+    );
 }

@@ -87,6 +87,7 @@ public static class StunLongTermCredential
         string password
     )
     {
+        ArgumentNullException.ThrowIfNull(password);
         byte[] input = Encoding.UTF8.GetBytes(
             $"{username}:{OpaqueString(Encoding.UTF8.GetString(realm))}:{OpaqueString(password)}"
         );
@@ -103,17 +104,16 @@ public static class StunLongTermCredential
     /// <param name="username">The username.</param>
     /// <param name="realm">The REALM value.</param>
     /// <param name="destination">32 bytes.</param>
-    public static void Userhash(
-        string username,
-        ReadOnlySpan<byte> realm,
-        Span<byte> destination
-    ) =>
-        SHA256.HashData(
+    public static void Userhash(string username, ReadOnlySpan<byte> realm, Span<byte> destination)
+    {
+        ArgumentNullException.ThrowIfNull(username);
+        _ = SHA256.HashData(
             Encoding.UTF8.GetBytes(
                 $"{OpaqueString(username)}:{OpaqueString(Encoding.UTF8.GetString(realm))}"
             ),
             destination
         );
+    }
 
     // RFC 8265 section 4.2 (OpaqueString): non-ASCII spaces become ASCII spaces, then NFC.
     private static string OpaqueString(string value)

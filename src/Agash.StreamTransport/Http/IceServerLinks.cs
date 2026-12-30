@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using System.Text;
 
 namespace Agash.StreamTransport.Http;
 
@@ -15,21 +14,7 @@ public static class IceServerLinks
     public static IEnumerable<string> Format(IEnumerable<IceServer> servers)
     {
         ArgumentNullException.ThrowIfNull(servers);
-        foreach (IceServer server in servers)
-        {
-            foreach (string url in server.Urls)
-            {
-                StringBuilder link = new($"<{url}>; rel=\"ice-server\"");
-                if (server.Username is { } username && server.Credential is { } credential)
-                {
-                    link.Append(
-                        $"; username=\"{Escape(username)}\"; credential=\"{Escape(credential)}\"; credential-type=\"password\""
-                    );
-                }
-
-                yield return link.ToString();
-            }
-        }
+        return servers.SelectMany(static server => server.Urls.Select(url => Format(server, url)));
     }
 
     /// <summary>The ICE servers among link values; links of other relations are skipped.</summary>
@@ -45,7 +30,10 @@ public static class IceServerLinks
             {
                 string[] parts = Split(link, ';');
                 string target = parts[0].Trim();
-                if (!target.StartsWith('<') || !target.EndsWith('>'))
+                if (
+                    !target.StartsWith('<', StringComparison.Ordinal)
+                    || !target.EndsWith('>', StringComparison.Ordinal)
+                )
                 {
                     continue;
                 }
@@ -79,6 +67,11 @@ public static class IceServerLinks
     }
 
     // Splits on a separator outside quotes and angle brackets.
+    private static string Format(IceServer server, string url) =>
+        server is { Username: { } username, Credential: { } credential }
+            ? $"<{url}>; rel=\"ice-server\"; username=\"{Escape(username)}\"; credential=\"{Escape(credential)}\"; credential-type=\"password\""
+            : $"<{url}>; rel=\"ice-server\"";
+
     private static string[] Split(string value, char separator)
     {
         List<string> parts = [];

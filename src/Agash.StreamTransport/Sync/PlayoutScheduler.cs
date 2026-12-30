@@ -124,6 +124,17 @@ internal sealed partial class PlayoutScheduler : IAsyncDisposable
     )]
     private partial void LogVideoBehind(int dropped);
 
+    // When an entry is released, and, among entries released together, the capture order.
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct Slot(MediaTime Release, NtpTime Capture) : IComparable<Slot>
+    {
+        public int CompareTo(Slot other)
+        {
+            int byRelease = Release.CompareTo(other.Release);
+            return byRelease != 0 ? byRelease : Capture.Value.CompareTo(other.Capture.Value);
+        }
+    }
+
     // One stream's queue and the loop that plays it.
     private sealed class Lane : IAsyncDisposable
     {
@@ -192,6 +203,11 @@ internal sealed partial class PlayoutScheduler : IAsyncDisposable
             _wake.Dispose();
         }
 
+        [SuppressMessage(
+            "Design",
+            "MA0045",
+            Justification = "A thread of its own, which waits for the next frame to be due."
+        )]
         private void Run()
         {
             MediaThreads.Raise();
@@ -299,17 +315,6 @@ internal sealed partial class PlayoutScheduler : IAsyncDisposable
                     }
                 }
             }
-        }
-    }
-
-    // When an entry is released, and, among entries released together, the capture order.
-    [StructLayout(LayoutKind.Auto)]
-    private readonly record struct Slot(MediaTime Release, NtpTime Capture) : IComparable<Slot>
-    {
-        public int CompareTo(Slot other)
-        {
-            int byRelease = Release.CompareTo(other.Release);
-            return byRelease != 0 ? byRelease : Capture.Value.CompareTo(other.Capture.Value);
         }
     }
 }

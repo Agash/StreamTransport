@@ -14,6 +14,8 @@ public sealed class IceAgentTests
 {
     private static readonly TimeSpan _patience = TimeSpan.FromSeconds(10);
 
+    public TestContext TestContext { get; set; }
+
     [TestMethod]
     [Timeout(30_000, CooperativeCancellation = true)]
     public async Task TwoAgents_Connect_AndCarryDataBothWays()
@@ -63,7 +65,11 @@ public sealed class IceAgentTests
 
         // Five consent timeouts: a side whose checks went unanswered would have changed state by now.
         await Assert.ThrowsExactlyAsync<TimeoutException>(() =>
-            left.Task.WaitAsync(quick.ConsentTimeout * 5, TestContext.CancellationToken)
+            left.Task.WaitAsync(
+                quick.ConsentTimeout * 5,
+                TimeProvider.System,
+                TestContext.CancellationToken
+            )
         );
         Assert.AreEqual(path, agents.A.SelectedPath);
         Assert.AreEqual(IceConnectionState.Connected, agents.B.State);
@@ -170,7 +176,7 @@ public sealed class IceAgentTests
             .WaitAsync(_patience, TimeProvider.System, TestContext.CancellationToken);
 
         Assert.AreEqual(fresh, agents.A.LocalCredentials);
-        Assert.AreNotEqual(before, agents.A.SelectedPath?.Local, "the restart bound new sockets.");
+        Assert.AreNotEqual(before, LocalOf(agents.A), "the restart bound new sockets.");
         byte[] payload = [0x11];
         await agents.A.SendAsync(payload, cancellationToken: TestContext.CancellationToken);
         Assert.AreSequenceEqual(
@@ -196,11 +202,7 @@ public sealed class IceAgentTests
         // restarted checks cannot succeed, and media still has to get through both ways.
         var fresh = IceCredentials.Generate();
         agents.A.Restart(fresh);
-        Assert.AreEqual(
-            before,
-            agents.A.SelectedPath?.Local,
-            "the old path is still the one in use."
-        );
+        Assert.AreEqual(before, LocalOf(agents.A), "the old path is still the one in use.");
         byte[] payload = [0x12];
         await agents.A.SendAsync(payload, cancellationToken: TestContext.CancellationToken);
         Assert.AreSequenceEqual(
@@ -224,11 +226,7 @@ public sealed class IceAgentTests
             .AConnected.ReadAsync(TestContext.CancellationToken)
             .AsTask()
             .WaitAsync(_patience, TimeProvider.System, TestContext.CancellationToken);
-        Assert.AreNotEqual(
-            before,
-            agents.A.SelectedPath?.Local,
-            "the restart moved to new sockets."
-        );
+        Assert.AreNotEqual(before, LocalOf(agents.A), "the restart moved to new sockets.");
 
         // Data over the new pair ends the overlap, and the old socket closes.
         await agents.B.SendAsync(payload, cancellationToken: TestContext.CancellationToken);
@@ -238,7 +236,11 @@ public sealed class IceAgentTests
             .WaitAsync(_patience, TimeProvider.System, TestContext.CancellationToken);
         await network
             .WhenClosed(before)
-            .WaitAsync(IceAgent.RestartOverlap + _patience, TestContext.CancellationToken);
+            .WaitAsync(
+                IceAgent.RestartOverlap + _patience,
+                TimeProvider.System,
+                TestContext.CancellationToken
+            );
     }
 
     [TestMethod]
@@ -362,12 +364,21 @@ public sealed class IceAgentTests
         Assert.AreEqual(IceConnectionState.New, agent.State);
     }
 
+    private static IPEndPoint LocalOf(IceAgent agent)
+    {
+        IcePath? path = agent.SelectedPath;
+        Assert.IsNotNull(path);
+        return path.Value.Local;
+    }
+
     // Reads until the datagram carrying the tag arrives.
     private static async Task ReadTaggedAsync(ChannelReader<byte[]> reader, byte tag)
     {
-        while (
-            (await reader.ReadAsync().AsTask().WaitAsync(_patience, TimeProvider.System))[1] != tag
-        ) { }
+        byte[] datagram;
+        do
+        {
+            datagram = await reader.ReadAsync().AsTask().WaitAsync(_patience, TimeProvider.System);
+        } while (datagram[1] != tag);
     }
 
     // A controlling agent A and a controlled agent B trickling to each other, recording what they report.
@@ -456,6 +467,4 @@ public sealed class IceAgentTests
             }
         }
     }
-
-    public TestContext TestContext { get; set; }
 }

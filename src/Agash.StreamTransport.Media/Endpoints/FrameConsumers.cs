@@ -52,7 +52,7 @@ public abstract class FrameConsumers<TConsumer, TWanted> : IDisposable
     }
 
     /// <summary>A call of one consumer.</summary>
-    /// <typeparam name="TState">What the call needs.</typeparam>
+    /// <typeparam name="TState">The type of what the call needs.</typeparam>
     /// <param name="state">What the call needs.</param>
     /// <param name="consumer">The consumer.</param>
     /// <param name="wanted">What it asked for.</param>

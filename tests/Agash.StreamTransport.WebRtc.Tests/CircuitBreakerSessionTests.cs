@@ -21,6 +21,8 @@ public sealed class CircuitBreakerSessionTests
         ["nack", "nack pli"]
     );
 
+    public TestContext TestContext { get; set; }
+
     [TestMethod]
     [Timeout(90_000, CooperativeCancellation = true)]
     public async Task ForwardPathOutage_CeasesMedia_ThenResumesOnceThePathWorks()
@@ -146,9 +148,7 @@ public sealed class CircuitBreakerSessionTests
             sender.SentBytes(TrafficClass.Video),
             "media flows again"
         );
-        stop.Cancel();
+        await stop.CancelAsync();
         await media;
     }
-
-    public TestContext TestContext { get; set; }
 }
