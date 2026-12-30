@@ -17,9 +17,9 @@ public sealed partial class PeerConnection
     private EcnCodepoint _ecnAgreed;
 
     /// <summary>Raised when the path's ECN validation state changes.</summary>
-    public event Action<EcnState>? EcnStateChanged;
+    public event EventHandler<EcnState>? EcnStateChanged;
 
-    /// <summary>Where the path's ECN support stands: disabled until agreed, then tested, then used or failed.</summary>
+    /// <summary>Gets where the path's ECN support stands: disabled until agreed, then tested, then used or failed.</summary>
     public EcnState EcnState
     {
         get
@@ -125,13 +125,13 @@ public sealed partial class PeerConnection
         }
     }
 
-    private void OnEcnState(EcnState state)
+    private void OnEcnState(object? sender, EcnState state)
     {
         _controller?.UseEcn(
             state is EcnState.Testing or EcnState.Capable ? _ecnAgreed : EcnCodepoint.NotEct
         );
         LogEcnState(_logger, state);
-        EcnStateChanged?.Invoke(state);
+        EcnStateChanged?.Invoke(this, state);
     }
 
     [LoggerMessage(
@@ -142,7 +142,7 @@ public sealed partial class PeerConnection
     private static partial void LogEcnState(ILogger logger, EcnState state);
 
     // A new path may not carry what the old one did.
-    private void OnPathChanged(IcePath? path)
+    private void OnPathChanged(object? sender, IcePath? path)
     {
         if (path is { } next)
         {

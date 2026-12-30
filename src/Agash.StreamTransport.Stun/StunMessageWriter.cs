@@ -14,6 +14,7 @@ public ref struct StunMessageWriter
     private readonly Span<byte> _buffer;
 
     /// <summary>
+    /// Initializes a new instance of the <see cref="StunMessageWriter"/> struct.
     /// Writes the 20-byte STUN header into <paramref name="buffer"/> with a zero body length, which is
     /// kept current as attributes are appended.
     /// </summary>
@@ -42,7 +43,7 @@ public ref struct StunMessageWriter
         Length = StunHeader.Length;
     }
 
-    /// <summary>The total length of the message written so far, including the header.</summary>
+    /// <summary>Gets the total length of the message written so far, including the header.</summary>
     public int Length { get; private set; }
 
     /// <summary>Appends a raw attribute, padding the value to a 4-byte boundary (RFC 8489 §14).</summary>

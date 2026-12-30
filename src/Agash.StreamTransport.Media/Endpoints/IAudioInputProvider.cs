@@ -5,10 +5,10 @@ namespace Agash.StreamTransport.Media;
 /// <summary>A family of audio inputs: devices of a platform audio API, loopback, network streams.</summary>
 public interface IAudioInputProvider
 {
-    /// <summary>The provider's name, used in input specs.</summary>
+    /// <summary>Gets the provider's name, used in input specs.</summary>
     string Name { get; }
 
-    /// <summary>How strongly this provider is preferred for an input several find; higher wins.</summary>
+    /// <summary>Gets how strongly this provider is preferred for an input several find; higher wins.</summary>
     int Rank { get; }
 
     /// <summary>The inputs present now.</summary>

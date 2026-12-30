@@ -1,7 +1,3 @@
-using System.Collections.Immutable;
-using Agash.StreamTransport.Media;
-using FF = FFmpeg.Interop;
-
 namespace Agash.StreamTransport.Codecs.FFmpeg;
 
 // How a backend takes frames of a GPU storage without a copy through memory: each is an encoder input

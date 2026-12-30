@@ -24,7 +24,7 @@ public sealed class FecNegotiationTests
         96,
         "H264",
         90000,
-        null,
+        Channels: null,
         "packetization-mode=1;profile-level-id=42e01f",
         ["nack", "nack pli"]
     );
@@ -56,9 +56,9 @@ public sealed class FecNegotiationTests
         string text = SdpWriter.Write(description);
         Assert.IsTrue(SdpReader.TryParse(text, out SdpDescription read));
 
-        StringAssert.Contains(text, "a=ssrc-group:FEC-FR 2863267841 2863267843");
-        StringAssert.Contains(text, "a=rtpmap:100 flexfec/90000");
-        StringAssert.Contains(text, "a=fmtp:100 repair-window=1000000");
+        Assert.Contains("a=ssrc-group:FEC-FR 2863267841 2863267843", text);
+        Assert.Contains("a=rtpmap:100 flexfec/90000", text);
+        Assert.Contains("a=fmtp:100 repair-window=1000000", text);
         Assert.AreEqual(SenderVideo, read.Media[0].Ssrc);
         Assert.AreEqual(SenderFec, read.Media[0].FecSsrc);
         Assert.IsTrue(FlexFec.IsFlexFec(read.Media[0].Codecs[1]));
@@ -163,18 +163,18 @@ public sealed class FecNegotiationTests
         );
         ConcurrentDictionary<ushort, byte> arrived = new();
         ConcurrentQueue<string> wrong = new();
-        receiver.RtpReceived += (header, payload) =>
+        receiver.RtpReceived += (_, packet) =>
         {
-            arrived.TryAdd(header.SequenceNumber, 0);
-            int index = BinaryPrimitives.ReadInt32BigEndian(payload.Span);
+            arrived.TryAdd(packet.Header.SequenceNumber, 0);
+            int index = BinaryPrimitives.ReadInt32BigEndian(packet.Payload.Span);
             if (
-                header.Timestamp != (uint)(index / packets) * 3000
-                || !payload.Span.SequenceEqual(Payload(index))
-                || header.Extensions.VideoTiming is null != (index % packets != packets - 1)
+                packet.Header.Timestamp != (uint)(index / packets) * 3000
+                || !packet.Payload.Span.SequenceEqual(Payload(index))
+                || packet.Header.Extensions.VideoTiming is null != (index % packets != packets - 1)
             )
             {
                 wrong.Enqueue(
-                    $"packet {header.SequenceNumber}, lost on the way: {dropped.ContainsKey(header.SequenceNumber)}"
+                    $"packet {packet.Header.SequenceNumber}, lost on the way: {dropped.ContainsKey(packet.Header.SequenceNumber)}"
                 );
             }
         };
@@ -238,11 +238,11 @@ public sealed class FecNegotiationTests
 
     private static async Task ConnectAsync(PeerConnection a, PeerConnection b, SdpDescription offer)
     {
-        a.LocalIceCandidate += b.AddRemoteIceCandidate;
-        b.LocalIceCandidate += a.AddRemoteIceCandidate;
+        a.LocalIceCandidate += (_, item) => b.AddRemoteIceCandidate(item);
+        b.LocalIceCandidate += (_, item) => a.AddRemoteIceCandidate(item);
         TaskCompletionSource connected = new(TaskCreationOptions.RunContinuationsAsynchronously);
         int up = 0;
-        void OnState(PeerConnectionState state)
+        void OnState(object? _, PeerConnectionState state)
         {
             if (state == PeerConnectionState.Connected && Interlocked.Increment(ref up) == 2)
             {

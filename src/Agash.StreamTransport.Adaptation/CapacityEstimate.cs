@@ -15,7 +15,7 @@ public readonly record struct CapacityEstimate(
     TimeSpan MinimumRoundTrip = default
 )
 {
-    /// <summary>The queue the round trip shows above its floor.</summary>
+    /// <summary>Gets the queue the round trip shows above its floor.</summary>
     public TimeSpan QueueDelay =>
         MinimumRoundTrip > TimeSpan.Zero && SmoothedRoundTrip > MinimumRoundTrip
             ? SmoothedRoundTrip - MinimumRoundTrip

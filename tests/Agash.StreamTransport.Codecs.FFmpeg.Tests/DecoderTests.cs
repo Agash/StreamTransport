@@ -82,7 +82,7 @@ public sealed class DecoderTests
         foreach ((byte[] data, MediaTimestamp timestamp) in stream)
         {
             decoder.Decode(
-                new EncodedVideoFrame(data, VideoCodecId.H264, false, timestamp),
+                new EncodedVideoFrame(data, VideoCodecId.H264, keyframe: false, timestamp),
                 keeper
             );
         }
@@ -150,7 +150,7 @@ public sealed class DecoderTests
         Relay relay = new(encoder, collector);
         foreach ((byte[] data, MediaTimestamp timestamp) in Streams.Encode(codec, FrameCount))
         {
-            decoder.Decode(new EncodedVideoFrame(data, codec, false, timestamp), relay);
+            decoder.Decode(new EncodedVideoFrame(data, codec, keyframe: false, timestamp), relay);
         }
 
         decoder.Flush(relay);
@@ -160,7 +160,10 @@ public sealed class DecoderTests
 
         // What does not know its GPU says so: a processor would look for one that is made up.
         Assert.AreEqual(decoderInfo.Output.Device, relay.Device);
-        var decoded = Reference.Decode(codec, collector.Units.Select(static u => u.Data));
+        List<(int Width, int Height, double MeanLuma)> decoded = Reference.Decode(
+            codec,
+            collector.Units.Select(static u => u.Data)
+        );
         Assert.HasCount(FrameCount, decoded);
         for (int i = 0; i < FrameCount; i++)
         {
@@ -177,7 +180,7 @@ public sealed class DecoderTests
         // after the last access unit still delivers every one, in decode order.
         FFmpegVideoDecoderFactory factory = new(backend);
         VideoCodecFormat format = new(VideoCodecId.H264);
-        VideoConstraints dmaBuf = new([VideoStorageKind.DmaBuf], [PixelFormat.Nv12], null);
+        VideoConstraints dmaBuf = new([VideoStorageKind.DmaBuf], [PixelFormat.Nv12], Device: null);
         if (factory.QueryCapabilities(format, dmaBuf) is null)
         {
             Assert.Inconclusive($"{backend} gives no DMA-BUF frames on this machine.");
@@ -193,13 +196,13 @@ public sealed class DecoderTests
             foreach ((byte[] data, MediaTimestamp timestamp) in stream)
             {
                 decoder.Decode(
-                    new EncodedVideoFrame(data, VideoCodecId.H264, false, timestamp),
+                    new EncodedVideoFrame(data, VideoCodecId.H264, keyframe: false, timestamp),
                     stamps
                 );
             }
         }
 
-        CollectionAssert.AreEqual(
+        Assert.AreSequenceEqual(
             stream.Select(static unit => unit.Timestamp).ToArray(),
             stamps.Values.ToArray()
         );

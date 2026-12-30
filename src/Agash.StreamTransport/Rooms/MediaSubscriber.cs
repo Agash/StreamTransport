@@ -19,7 +19,7 @@ public sealed partial class MediaSubscriber : IAsyncDisposable
     private (PeerId Peer, IMediaSession Session)? _current;
     private bool _started;
 
-    /// <summary>A subscriber into sinks over a room joined as subscriber.</summary>
+    /// <summary>Initializes a new instance of the <see cref="MediaSubscriber"/> class: a subscriber into sinks over a room joined as subscriber.</summary>
     /// <param name="room">The room.</param>
     /// <param name="sessions">Makes the session.</param>
     /// <param name="sinks">Where received media goes; sources are ignored.</param>
@@ -55,9 +55,9 @@ public sealed partial class MediaSubscriber : IAsyncDisposable
     }
 
     /// <summary>Raised when a session with a publisher starts; its <see cref="IMediaSession.Connected"/> follows.</summary>
-    public event Action<IMediaSession>? SessionStarted;
+    public event EventHandler<IMediaSession>? SessionStarted;
 
-    /// <summary>The session with the publisher, when there is one.</summary>
+    /// <summary>Gets the session with the publisher, when there is one.</summary>
     public IMediaSession? Session
     {
         get
@@ -70,7 +70,7 @@ public sealed partial class MediaSubscriber : IAsyncDisposable
     }
 
     /// <summary>
-    /// How much later received audio plays than its synced slot, as <see cref="IMediaSession.AudioOutputOffset"/>;
+    /// Gets or sets how much later received audio plays than its synced slot, as <see cref="IMediaSession.AudioOutputOffset"/>;
     /// applied to the current session and every later one.
     /// </summary>
     public TimeSpan? AudioOutputOffset
@@ -99,7 +99,7 @@ public sealed partial class MediaSubscriber : IAsyncDisposable
         _room.PeerLeft += OnPeerLeft;
         foreach (PeerInfo peer in _room.Peers)
         {
-            OnPeerJoined(peer);
+            Receive(peer);
         }
     }
 
@@ -124,7 +124,9 @@ public sealed partial class MediaSubscriber : IAsyncDisposable
         _stop.Dispose();
     }
 
-    private void OnPeerJoined(PeerInfo peer)
+    private void OnPeerJoined(object? sender, PeerInfo peer) => Receive(peer);
+
+    private void Receive(PeerInfo peer)
     {
         if (peer.Role != PeerRole.Publisher)
         {
@@ -158,7 +160,7 @@ public sealed partial class MediaSubscriber : IAsyncDisposable
         try
         {
             await session.StartAsync(_stop.Token).ConfigureAwait(false);
-            SessionStarted?.Invoke(session);
+            SessionStarted?.Invoke(this, session);
         }
         catch (OperationCanceledException) when (_stop.IsCancellationRequested)
         {
@@ -167,11 +169,13 @@ public sealed partial class MediaSubscriber : IAsyncDisposable
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             LogStartFailed(exception, peer);
-            OnPeerLeft(peer);
+            End(peer);
         }
     }
 
-    private void OnPeerLeft(PeerId peer)
+    private void OnPeerLeft(object? sender, PeerId peer) => End(peer);
+
+    private void End(PeerId peer)
     {
         IMediaSession? session = null;
         lock (_gate)

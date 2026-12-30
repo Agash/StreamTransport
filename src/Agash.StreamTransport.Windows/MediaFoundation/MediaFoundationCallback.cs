@@ -25,7 +25,7 @@ internal sealed class MediaFoundationCallback : IDisposable
     private readonly ComObject* _object;
     private bool _disposed;
 
-    /// <summary>A callback.</summary>
+    /// <summary>Initializes a new instance of the <see cref="MediaFoundationCallback"/> class: a callback.</summary>
     /// <param name="answered">Takes each answer; nothing may escape into native code, so it handles its failures.</param>
     /// <param name="flushed">Told when a flush is done.</param>
     public MediaFoundationCallback(Action<MediaFoundationAnswer> answered, Action flushed)
@@ -48,7 +48,7 @@ internal sealed class MediaFoundationCallback : IDisposable
         }
     }
 
-    /// <summary>The COM object, for a reader that adds a reference of its own.</summary>
+    /// <summary>Gets the COM object, for a reader that adds a reference of its own.</summary>
     public void* Pointer
     {
         get

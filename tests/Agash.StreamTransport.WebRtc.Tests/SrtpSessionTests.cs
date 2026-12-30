@@ -10,7 +10,7 @@ public sealed class SrtpSessionTests
     [TestMethod]
     public void Profiles_OfferGcmFirstAndCmLast()
     {
-        CollectionAssert.AreEqual(
+        Assert.AreSequenceEqual(
             new[]
             {
                 SrtpProtectionProfile.AeadAes128Gcm,
@@ -266,7 +266,10 @@ public sealed class SrtpSessionTests
             RandomNumberGenerator.GetBytes(keyLength),
             RandomNumberGenerator.GetBytes(saltLength)
         );
-        return (new SrtpSession(keying, true), new SrtpSession(keying, false));
+        return (
+            new SrtpSession(keying, isDtlsClient: true),
+            new SrtpSession(keying, isDtlsClient: false)
+        );
     }
 
     private static byte[] Rtp(uint ssrc, int seq, out int length)

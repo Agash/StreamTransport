@@ -156,7 +156,7 @@ public sealed class V4l2InputTests
 
         for (int i = 0; i < before.Length; i++)
         {
-            CollectionAssert.AreEqual(before[i], first.Kept[i].Frame.GetPlane(0).ToArray());
+            Assert.AreSequenceEqual(before[i], first.Kept[i].Frame.GetPlane(0).ToArray());
             first.Kept[i].Dispose();
         }
 
@@ -213,7 +213,7 @@ public sealed class V4l2InputTests
         VulkanEngine engine;
         try
         {
-            engine = VulkanEngine.For(null);
+            engine = VulkanEngine.For(device: null);
         }
         catch (InvalidOperationException)
         {
@@ -258,8 +258,9 @@ public sealed class V4l2InputTests
         Assert.IsNotNull(gpu.Result);
         Assert.AreEqual(PixelFormat.Bgra, gpu.Result.Frame.Format.PixelFormat);
         ReadOnlySpan<byte> pixels = gpu.Result.Frame.GetPlane(0);
-        Assert.IsTrue(
-            pixels.ToArray().Any(static b => b is > 16 and < 240),
+        Assert.Contains(
+            static b => b is > 16 and < 240,
+            pixels.ToArray(),
             "the imported picture has content"
         );
         gpu.Result.Dispose();

@@ -16,16 +16,16 @@ internal sealed class InMemoryIceNetwork
     private readonly Lock _gate = new();
     private int _nextPort = 50_000;
 
-    /// <summary>Decides which datagrams the network loses: true drops one.</summary>
+    /// <summary>Gets or sets decides which datagrams the network loses: true drops one.</summary>
     public Func<IPEndPoint, IPEndPoint, byte[], bool>? Drop { get; set; }
 
     /// <summary>
-    /// What the network does to a datagram's ECN codepoint on the way, given the datagram: a middlebox that
+    /// Gets or sets what the network does to a datagram's ECN codepoint on the way, given the datagram: a middlebox that
     /// clears or rewrites it, or a test that records it. The codepoint arrives as sent when null.
     /// </summary>
     public Func<byte[], EcnCodepoint, EcnCodepoint>? Remark { get; set; }
 
-    /// <summary>Sees each datagram's DSCP as it is sent, given the datagram.</summary>
+    /// <summary>Gets or sets sees each datagram's DSCP as it is sent, given the datagram.</summary>
     public Action<byte[], DiffServCodepoint>? Marked { get; set; }
 
     /// <summary>A socket factory that offers <paramref name="addresses"/> as this agent's local interfaces.</summary>

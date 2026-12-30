@@ -47,7 +47,7 @@ public sealed partial class FFmpegVideoEncoderFactory : IVideoEncoderFactory
     private readonly AlphaLayerCeiling _alphaCeiling;
     private readonly ILogger _logger;
 
-    /// <summary>A factory for one backend.</summary>
+    /// <summary>Initializes a new instance of the <see cref="FFmpegVideoEncoderFactory"/> class: a factory for one backend.</summary>
     /// <param name="backend">The backend.</param>
     /// <param name="options">Shared options; defaults when null.</param>
     /// <param name="loggerFactory">Logging; none when null.</param>
@@ -86,17 +86,17 @@ public sealed partial class FFmpegVideoEncoderFactory : IVideoEncoderFactory
         _logger = _loggerFactory.CreateLogger<FFmpegVideoEncoderFactory>();
     }
 
-    /// <summary>The backend.</summary>
+    /// <summary>Gets the backend.</summary>
     public EncoderBackend Backend => _spec.Backend;
 
     /// <inheritdoc/>
     public int Rank => _spec.Rank;
 
-    /// <summary>Whether the backend runs on a GPU or media engine.</summary>
+    /// <summary>Gets a value indicating whether the backend runs on a GPU or media engine.</summary>
     public bool IsHardwareAccelerated => _spec.IsHardware;
 
     /// <summary>
-    /// The GPU surfaces the backend encodes from without a copy through memory, where its hardware is
+    /// Gets the GPU surfaces the backend encodes from without a copy through memory, where its hardware is
     /// present; empty for a backend that takes frames in memory only.
     /// </summary>
     public ImmutableArray<VideoStorageKind> GpuStorages =>
@@ -367,7 +367,12 @@ public sealed partial class FFmpegVideoEncoderFactory : IVideoEncoderFactory
         ImmutableArray<PixelFormat> candidates = FormatsFor(codec, adapter);
         if (candidates.IsEmpty)
         {
-            LogProbeFailed(_logger, codec.Name, "it takes none of the Media pixel formats", null);
+            LogProbeFailed(
+                _logger,
+                codec.Name,
+                "it takes none of the Media pixel formats",
+                exception: null
+            );
             return null;
         }
 
@@ -573,7 +578,7 @@ public sealed partial class FFmpegVideoEncoderFactory : IVideoEncoderFactory
                     _logger,
                     codec.Name,
                     $"the {type} driver has no encoder for it",
-                    null
+                    exception: null
                 );
                 return [];
             }

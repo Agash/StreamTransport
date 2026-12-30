@@ -193,7 +193,7 @@ public sealed class AlphaPackingTests
         {
             ReadOnlySpan<byte> line = luma.Slice(row * image.Planes[0].Stride, Width * 2);
             Assert.AreEqual(nv12[row * Width], line[0], 1, "the colour stays on the left");
-            Assert.IsTrue(line[Width..].IndexOfAnyExcept((byte)235) < 0, $"row {row} is opaque");
+            Assert.IsLessThan(0, line[Width..].IndexOfAnyExcept((byte)235), $"row {row} is opaque");
         }
 
         Assert.AreEqual(128, lease.Frame.GetPlane(1)[Width]);

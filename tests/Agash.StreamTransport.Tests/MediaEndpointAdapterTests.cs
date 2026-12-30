@@ -21,7 +21,7 @@ public sealed class MediaEndpointAdapterTests
         VideoRenderResult result = output.Render(
             new VideoFormat(PixelFormat.Bgra, 4, 4),
             0,
-            static (in VideoTarget _, scoped in int _) => true
+            static (in _, scoped in _) => true
         );
         Assert.AreEqual(VideoRenderResult.Rendered, result);
         Assert.AreEqual(1, sink.Rendered);

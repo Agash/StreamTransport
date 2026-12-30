@@ -1,6 +1,3 @@
-using System.Buffers;
-using System.Collections.Immutable;
-
 namespace Agash.StreamTransport.Media;
 
 /// <summary>
@@ -9,7 +6,7 @@ namespace Agash.StreamTransport.Media;
 /// </summary>
 public interface IVideoEncoder : IDisposable
 {
-    /// <summary>What the encoder takes and can do.</summary>
+    /// <summary>Gets what the encoder takes and can do.</summary>
     VideoEncoderInfo Info { get; }
 
     /// <summary>Encodes a frame.</summary>

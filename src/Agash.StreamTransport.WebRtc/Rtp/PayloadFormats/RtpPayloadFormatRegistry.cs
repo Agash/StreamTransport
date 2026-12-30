@@ -13,12 +13,12 @@ public sealed class RtpPayloadFormatRegistry
 {
     private readonly FrozenDictionary<string, RtpPayloadFormat> _byName;
 
-    /// <summary>A registry of the given formats.</summary>
+    /// <summary>Initializes a new instance of the <see cref="RtpPayloadFormatRegistry"/> class: a registry of the given formats.</summary>
     /// <param name="formats">The formats; a later one with the same encoding name wins.</param>
     public RtpPayloadFormatRegistry(IEnumerable<RtpPayloadFormat> formats)
     {
         ArgumentNullException.ThrowIfNull(formats);
-        Dictionary<string, RtpPayloadFormat> byName = new(StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, RtpPayloadFormat> byName = [with(StringComparer.OrdinalIgnoreCase)];
         foreach (RtpPayloadFormat format in formats)
         {
             ArgumentNullException.ThrowIfNull(format, nameof(formats));
@@ -29,7 +29,7 @@ public sealed class RtpPayloadFormatRegistry
         Formats = [.. _byName.Values];
     }
 
-    /// <summary>The formats this library implements: H.264, H.265, AV1 and Opus.</summary>
+    /// <summary>Gets the formats this library implements: H.264, H.265, AV1 and Opus.</summary>
     public static RtpPayloadFormatRegistry BuiltIn { get; } =
         new([
             H264PayloadFormat.Instance,
@@ -38,7 +38,7 @@ public sealed class RtpPayloadFormatRegistry
             OpusPayloadFormat.Instance,
         ]);
 
-    /// <summary>Every registered format.</summary>
+    /// <summary>Gets every registered format.</summary>
     public ImmutableArray<RtpPayloadFormat> Formats { get; }
 
     /// <summary>Finds the format with an encoding name.</summary>

@@ -115,10 +115,10 @@ internal sealed partial class TurnAllocation : IIceSocket
         Failed,
     }
 
-    /// <summary>The relayed transport address peers send to.</summary>
+    /// <summary>Gets the relayed transport address peers send to.</summary>
     public IPEndPoint LocalEndPoint { get; private set; }
 
-    /// <summary>The client's address as the server saw it, the relayed candidate's related address.</summary>
+    /// <summary>Gets the client's address as the server saw it, the relayed candidate's related address.</summary>
     public IPEndPoint MappedAddress { get; private set; }
 
     private TimeSpan Now => _time.GetElapsedTime(_origin);
@@ -770,7 +770,7 @@ internal sealed partial class TurnAllocation : IIceSocket
             using Response owned = received;
             if (!StunMessageReader.TryParse(owned.Span, out StunMessageReader message))
             {
-                return new Outcome(false, 0, null);
+                return new Outcome(Succeeded: false, 0, Lifetime: null);
             }
 
             if (message.Class == StunMessageClass.SuccessResponse)
@@ -778,16 +778,16 @@ internal sealed partial class TurnAllocation : IIceSocket
                 if (!VerifyIntegrity(message))
                 {
                     LogUnverifiedResponse(method, _server.Host);
-                    return new Outcome(false, 0, null);
+                    return new Outcome(Succeeded: false, 0, Lifetime: null);
                 }
 
-                return new Outcome(true, 0, Lifetime(message));
+                return new Outcome(Succeeded: true, 0, Lifetime(message));
             }
 
             if (!HandleChallenge(message, ref challenge, out int code))
             {
                 LogRequestRefused(method, code, _server.Host);
-                return new Outcome(false, code, null);
+                return new Outcome(Succeeded: false, code, Lifetime: null);
             }
         }
     }
@@ -1215,7 +1215,7 @@ internal sealed partial class TurnAllocation : IIceSocket
     // nothing more is sent.
     private void Fail(string reason)
     {
-        if (Interlocked.CompareExchange(ref _gone, reason, null) is not null)
+        if (Interlocked.CompareExchange(ref _gone, reason, comparand: null) is not null)
         {
             return;
         }
@@ -1522,7 +1522,7 @@ internal sealed partial class TurnAllocation : IIceSocket
     // server did not answer or the answer did not verify).
     private readonly record struct Outcome(bool Succeeded, int Code, TimeSpan? Lifetime)
     {
-        public static Outcome TimedOut => new(false, 0, null);
+        public static Outcome TimedOut => new(Succeeded: false, 0, Lifetime: null);
     }
 
     // Which challenges a request has answered.
@@ -1543,7 +1543,7 @@ internal sealed partial class TurnAllocation : IIceSocket
         public static readonly Credentials None = new(
             [],
             [],
-            false,
+            Anonymous: false,
             [],
             [],
             [],

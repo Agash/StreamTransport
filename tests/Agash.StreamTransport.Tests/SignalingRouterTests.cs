@@ -1,5 +1,4 @@
 using Agash.StreamTransport.Signaling;
-using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Agash.StreamTransport.Tests;
 
@@ -16,15 +15,15 @@ public sealed class SignalingRouterTests
         await using ISignalingSession session = router.Connect(transport);
 
         await session.ReceiveAsync(
-            new HelloMessage(SignalingProtocol.Version, PeerRole.Publisher, Room)
+            new HelloMessage(SignalingProtocol.Version, PeerRole.Publisher, Room),
+            TestContext.CancellationToken
         );
 
         WelcomeMessage welcome = transport.Single<WelcomeMessage>();
         Assert.AreEqual(Room, welcome.RoomState.Code);
         Assert.AreEqual(welcome.PeerId, session.PeerId);
-        Assert.AreEqual(
-            0,
-            welcome.RoomState.Peers.Length,
+        Assert.IsEmpty(
+            welcome.RoomState.Peers,
             "the publisher is the only peer and is not listed to itself."
         );
     }
@@ -37,7 +36,8 @@ public sealed class SignalingRouterTests
         await using ISignalingSession session = router.Connect(transport);
 
         await session.ReceiveAsync(
-            new HelloMessage(SignalingProtocol.Version, PeerRole.Subscriber, Room)
+            new HelloMessage(SignalingProtocol.Version, PeerRole.Subscriber, Room),
+            TestContext.CancellationToken
         );
 
         SignalingErrorMessage error = transport.Single<SignalingErrorMessage>();
@@ -53,7 +53,8 @@ public sealed class SignalingRouterTests
         await using ISignalingSession session = router.Connect(transport);
 
         await session.ReceiveAsync(
-            new HelloMessage(SignalingProtocol.Version + 1, PeerRole.Publisher, Room)
+            new HelloMessage(SignalingProtocol.Version + 1, PeerRole.Publisher, Room),
+            TestContext.CancellationToken
         );
 
         Assert.AreEqual(
@@ -72,15 +73,17 @@ public sealed class SignalingRouterTests
         await using ISignalingSession subscriber = router.Connect(subTransport);
 
         await publisher.ReceiveAsync(
-            new HelloMessage(SignalingProtocol.Version, PeerRole.Publisher, Room)
+            new HelloMessage(SignalingProtocol.Version, PeerRole.Publisher, Room),
+            TestContext.CancellationToken
         );
         await subscriber.ReceiveAsync(
-            new HelloMessage(SignalingProtocol.Version, PeerRole.Subscriber, Room)
+            new HelloMessage(SignalingProtocol.Version, PeerRole.Subscriber, Room),
+            TestContext.CancellationToken
         );
 
         // The subscriber's welcome lists the publisher.
         WelcomeMessage subWelcome = subTransport.Single<WelcomeMessage>();
-        Assert.AreEqual(1, subWelcome.RoomState.Peers.Length);
+        Assert.HasCount(1, subWelcome.RoomState.Peers);
         Assert.AreEqual(PeerRole.Publisher, subWelcome.RoomState.Peers[0].Role);
         Assert.AreEqual(publisher.PeerId, subWelcome.RoomState.Peers[0].PeerId);
 
@@ -100,15 +103,20 @@ public sealed class SignalingRouterTests
         await using ISignalingSession subscriber = router.Connect(subTransport);
 
         await publisher.ReceiveAsync(
-            new HelloMessage(SignalingProtocol.Version, PeerRole.Publisher, Room)
+            new HelloMessage(SignalingProtocol.Version, PeerRole.Publisher, Room),
+            TestContext.CancellationToken
         );
         await subscriber.ReceiveAsync(
-            new HelloMessage(SignalingProtocol.Version, PeerRole.Subscriber, Room)
+            new HelloMessage(SignalingProtocol.Version, PeerRole.Subscriber, Room),
+            TestContext.CancellationToken
         );
         PeerId subId = subscriber.PeerId!.Value;
         PeerId pubId = publisher.PeerId!.Value;
 
-        await publisher.ReceiveAsync(new SdpMessage(SdpKind.Offer, "sdp-body", To: subId));
+        await publisher.ReceiveAsync(
+            new SdpMessage(SdpKind.Offer, "sdp-body", To: subId),
+            TestContext.CancellationToken
+        );
 
         SdpMessage routed = subTransport.Single<SdpMessage>();
         Assert.AreEqual("sdp-body", routed.Sdp);
@@ -130,15 +138,20 @@ public sealed class SignalingRouterTests
         await using ISignalingSession subscriber = router.Connect(subTransport);
 
         await publisher.ReceiveAsync(
-            new HelloMessage(SignalingProtocol.Version, PeerRole.Publisher, Room)
+            new HelloMessage(SignalingProtocol.Version, PeerRole.Publisher, Room),
+            TestContext.CancellationToken
         );
         await subscriber.ReceiveAsync(
-            new HelloMessage(SignalingProtocol.Version, PeerRole.Subscriber, Room)
+            new HelloMessage(SignalingProtocol.Version, PeerRole.Subscriber, Room),
+            TestContext.CancellationToken
         );
         PeerId subId = subscriber.PeerId!.Value;
         PeerId pubId = publisher.PeerId!.Value;
 
-        await publisher.ReceiveAsync(new PeerControlMessage("stream.alpha", "1", To: subId));
+        await publisher.ReceiveAsync(
+            new PeerControlMessage("stream.alpha", "1", To: subId),
+            TestContext.CancellationToken
+        );
 
         PeerControlMessage routed = subTransport.Single<PeerControlMessage>();
         Assert.AreEqual("stream.alpha", routed.Topic);
@@ -161,14 +174,19 @@ public sealed class SignalingRouterTests
         await using ISignalingSession subscriber = router.Connect(subTransport);
 
         await publisher.ReceiveAsync(
-            new HelloMessage(SignalingProtocol.Version, PeerRole.Publisher, Room)
+            new HelloMessage(SignalingProtocol.Version, PeerRole.Publisher, Room),
+            TestContext.CancellationToken
         );
         await subscriber.ReceiveAsync(
-            new HelloMessage(SignalingProtocol.Version, PeerRole.Subscriber, Room)
+            new HelloMessage(SignalingProtocol.Version, PeerRole.Subscriber, Room),
+            TestContext.CancellationToken
         );
         PeerId pubId = publisher.PeerId!.Value;
 
-        await publisher.ReceiveAsync(new PeerControlMessage("room.note", "hi", To: null));
+        await publisher.ReceiveAsync(
+            new PeerControlMessage("room.note", "hi", To: null),
+            TestContext.CancellationToken
+        );
 
         PeerControlMessage fanned = subTransport.Single<PeerControlMessage>();
         Assert.AreEqual("room.note", fanned.Topic);
@@ -189,10 +207,12 @@ public sealed class SignalingRouterTests
         await using ISignalingSession subscriber = router.Connect(subTransport);
 
         await publisher.ReceiveAsync(
-            new HelloMessage(SignalingProtocol.Version, PeerRole.Publisher, Room)
+            new HelloMessage(SignalingProtocol.Version, PeerRole.Publisher, Room),
+            TestContext.CancellationToken
         );
         await subscriber.ReceiveAsync(
-            new HelloMessage(SignalingProtocol.Version, PeerRole.Subscriber, Room)
+            new HelloMessage(SignalingProtocol.Version, PeerRole.Subscriber, Room),
+            TestContext.CancellationToken
         );
         PeerId pubId = publisher.PeerId!.Value;
 
@@ -238,4 +258,6 @@ public sealed class SignalingRouterTests
             }
         }
     }
+
+    public TestContext TestContext { get; set; }
 }

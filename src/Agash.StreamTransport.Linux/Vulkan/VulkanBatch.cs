@@ -16,7 +16,7 @@ internal readonly ref struct VulkanBatch(VulkanEngine engine)
     // How long a producer's GPU may still be writing a frame when it hands it over.
     private static readonly TimeSpan ProducerTimeout = TimeSpan.FromSeconds(1);
 
-    /// <summary>The command buffer being recorded.</summary>
+    /// <summary>Gets the command buffer being recorded.</summary>
     public VkCommandBuffer Commands => Slot.Commands;
 
     private BatchSlot Slot => engine.Queue.Recording;

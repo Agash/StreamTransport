@@ -1,9 +1,4 @@
-using System.Collections.Immutable;
 using System.Net;
-using System.Net.NetworkInformation;
-using System.Net.Sockets;
-using Agash.StreamTransport.Adaptation;
-using Agash.StreamTransport.WebRtc.Ice.Sockets;
 
 namespace Agash.StreamTransport.WebRtc.Ice;
 
@@ -14,6 +9,6 @@ public readonly record struct IceReceiveResult(
     byte TrafficClass = 0
 )
 {
-    /// <summary>The ECN codepoint the datagram arrived with: the traffic class's lower two bits.</summary>
+    /// <summary>Gets the ECN codepoint the datagram arrived with: the traffic class's lower two bits.</summary>
     public byte Ecn => (byte)(TrafficClass & 0x03);
 }

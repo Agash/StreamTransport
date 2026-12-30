@@ -1,5 +1,3 @@
-using Agash.StreamTransport.Media;
-
 namespace Agash.StreamTransport.Media.Tests;
 
 /// <summary>

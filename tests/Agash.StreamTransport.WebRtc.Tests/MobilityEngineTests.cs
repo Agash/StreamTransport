@@ -1,6 +1,5 @@
 using System.Collections.Immutable;
 using Agash.StreamTransport.WebRtc.Transport;
-using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Agash.StreamTransport.WebRtc.Tests;
 
@@ -52,7 +51,7 @@ public sealed class MobilityEngineTests
 
     private sealed class FakeNetworkMonitor : INetworkMonitor
     {
-        public event Action<ImmutableArray<NetworkPathInfo>>? NetworksChanged;
+        public event EventHandler<ImmutableArray<NetworkPathInfo>>? NetworksChanged;
 
         public ImmutableArray<NetworkPathInfo> Current { get; private set; } = [];
 
@@ -63,7 +62,7 @@ public sealed class MobilityEngineTests
         public void Raise(params ImmutableArray<NetworkPathInfo> paths)
         {
             Current = paths;
-            NetworksChanged?.Invoke(paths);
+            NetworksChanged?.Invoke(this, paths);
         }
 
         public void Dispose() { }

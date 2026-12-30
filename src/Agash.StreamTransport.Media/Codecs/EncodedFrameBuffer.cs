@@ -10,7 +10,7 @@ public readonly struct EncodedFrameBuffer : IDisposable, IEquatable<EncodedFrame
 {
     private readonly byte[]? _array;
 
-    /// <summary>Takes ownership of a rented buffer holding a frame in its first bytes.</summary>
+    /// <summary>Initializes a new instance of the <see cref="EncodedFrameBuffer"/> struct: takes ownership of a rented buffer holding a frame in its first bytes.</summary>
     /// <param name="array">A buffer rented from <see cref="ArrayPool{T}.Shared"/>.</param>
     /// <param name="length">The frame's length in bytes.</param>
     public EncodedFrameBuffer(byte[] array, int length)
@@ -22,13 +22,13 @@ public readonly struct EncodedFrameBuffer : IDisposable, IEquatable<EncodedFrame
         Length = length;
     }
 
-    /// <summary>The frame's bytes.</summary>
+    /// <summary>Gets the frame's bytes.</summary>
     public ReadOnlySpan<byte> Span => _array.AsSpan(0, Length);
 
-    /// <summary>The frame's bytes, for use across an await.</summary>
+    /// <summary>Gets the frame's bytes, for use across an await.</summary>
     public ReadOnlyMemory<byte> Memory => _array.AsMemory(0, Length);
 
-    /// <summary>The frame's length in bytes.</summary>
+    /// <summary>Gets the frame's length in bytes.</summary>
     public int Length { get; }
 
     /// <summary>Whether two values hold the same buffer and length.</summary>

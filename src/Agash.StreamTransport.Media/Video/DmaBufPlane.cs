@@ -1,5 +1,3 @@
-using System.Runtime.CompilerServices;
-
 namespace Agash.StreamTransport.Media;
 
 /// <summary>One plane of a DMA-BUF.</summary>

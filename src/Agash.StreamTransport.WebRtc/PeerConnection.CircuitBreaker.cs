@@ -21,10 +21,10 @@ public sealed partial class PeerConnection
     private long _confirmationsAtOpen;
 
     /// <summary>Raised when the connection's circuit breaker state changes, with the reason.</summary>
-    public event Action<CircuitBreakerState, CircuitBreakerReason>? CircuitBreakerChanged;
+    public event EventHandler<CircuitBreakerChange>? CircuitBreakerChanged;
 
     /// <summary>
-    /// Whether media flows: <see cref="CircuitBreakerState.Open"/> means transmission ceased after a
+    /// Gets whether media flows: <see cref="CircuitBreakerState.Open"/> means transmission ceased after a
     /// persistent failure (RFC 8083), and <see cref="TrySendRtp"/> drops media until
     /// <see cref="TryResumeTransmission"/>.
     /// </summary>
@@ -211,7 +211,7 @@ public sealed partial class PeerConnection
             DropMarksAfter(reason);
         }
 
-        CircuitBreakerChanged?.Invoke(state, reason);
+        CircuitBreakerChanged?.Invoke(this, new CircuitBreakerChange(state, reason));
     }
 
     // A stream that left its SSRC (a collision) leaves its breaker: nothing is sent or reported on it.

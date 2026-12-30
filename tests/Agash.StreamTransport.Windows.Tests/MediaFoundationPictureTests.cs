@@ -20,7 +20,11 @@ public sealed class MediaFoundationPictureTests
         int[] strides
     )
     {
-        MediaFoundationPicture picture = new(new VideoFormat(format, 4, 4), VideoColor.Bt709, null);
+        MediaFoundationPicture picture = new(
+            new VideoFormat(format, 4, 4),
+            VideoColor.Bt709,
+            StatedStride: null
+        );
         byte[] memory = [.. Enumerable.Range(0, lengths.Sum()).Select(static i => (byte)i)];
 
         VideoFrame frame = picture.Frame(memory, 8, Time);
@@ -31,7 +35,7 @@ public sealed class MediaFoundationPictureTests
         for (int plane = 0; plane < lengths.Length; plane++)
         {
             Assert.AreEqual(strides[plane], image.Planes[plane].Stride, $"plane {plane}");
-            CollectionAssert.AreEqual(
+            Assert.AreSequenceEqual(
                 memory[start..(start + lengths[plane])],
                 frame.GetPlane(plane).ToArray(),
                 $"plane {plane}"
@@ -67,7 +71,11 @@ public sealed class MediaFoundationPictureTests
     [DataRow(PixelFormat.Bgra, 24)]
     public void Stride_NotStated_IsThatOfPackedRows(PixelFormat format, int expected)
     {
-        MediaFoundationPicture picture = new(new VideoFormat(format, 6, 4), VideoColor.Bt709, null);
+        MediaFoundationPicture picture = new(
+            new VideoFormat(format, 6, 4),
+            VideoColor.Bt709,
+            StatedStride: null
+        );
 
         Assert.AreEqual(expected, picture.Stride);
         Assert.AreEqual(expected, (picture with { StatedStride = 0 }).Stride);

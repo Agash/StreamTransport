@@ -90,13 +90,13 @@ internal sealed partial class MediaSession : IMediaSession, IReceivedMediaConsum
         services.Metrics.SessionsActive.Add(1, StreamTransportMetrics.Role(role));
     }
 
-    public event Action<TransportState>? StateChanged;
+    public event EventHandler<TransportState>? StateChanged;
 
-    public event Action<CircuitBreakerState>? CircuitBreakerChanged;
+    public event EventHandler<CircuitBreakerState>? CircuitBreakerChanged;
 
-    public event Action<AudioLevel>? AudioLevelReceived;
+    public event EventHandler<AudioLevel>? AudioLevelReceived;
 
-    public event Action<VideoFrameTimingReport>? VideoFrameTimed;
+    public event EventHandler<VideoFrameTimingReport>? VideoFrameTimed;
 
     public Task Connected => _connected.Task;
 
@@ -134,7 +134,7 @@ internal sealed partial class MediaSession : IMediaSession, IReceivedMediaConsum
         }
     }
 
-    /// <summary>How the video's alpha travels, as negotiated; none until the media is built.</summary>
+    /// <summary>Gets how the video's alpha travels, as negotiated; none until the media is built.</summary>
     internal AlphaLayout VideoAlpha { get; private set; }
 
     private bool SendsPackedAlpha =>
@@ -250,7 +250,7 @@ internal sealed partial class MediaSession : IMediaSession, IReceivedMediaConsum
     {
         if (level is { } heard)
         {
-            AudioLevelReceived?.Invoke(heard);
+            AudioLevelReceived?.Invoke(this, heard);
         }
 
         if (Volatile.Read(ref _audioReceive) is { } stream)
@@ -273,8 +273,10 @@ internal sealed partial class MediaSession : IMediaSession, IReceivedMediaConsum
     private void ApplyAudioOutputOffset()
     {
         TimeSpan offset = AudioOutputOffset
-            ?? (_endpoints.VideoSink?.OutputLatency ?? TimeSpan.Zero)
-                - (_endpoints.AudioSink?.OutputLatency ?? TimeSpan.Zero);
+            ?? (
+                (_endpoints.VideoSink?.OutputLatency ?? TimeSpan.Zero)
+                - (_endpoints.AudioSink?.OutputLatency ?? TimeSpan.Zero)
+            );
         if ((offset - _playout.AudioOutputOffset).Duration() >= TimeSpan.FromMilliseconds(1))
         {
             _playout.AudioOutputOffset = offset;
@@ -458,7 +460,7 @@ internal sealed partial class MediaSession : IMediaSession, IReceivedMediaConsum
     private void OnVideoFrameTimed(VideoFrameTimingReport report)
     {
         _services.Metrics.RecordTiming(report);
-        VideoFrameTimed?.Invoke(report);
+        VideoFrameTimed?.Invoke(this, report);
     }
 
     private void BuildAudio(NegotiatedAudio audio)
@@ -610,13 +612,13 @@ internal sealed partial class MediaSession : IMediaSession, IReceivedMediaConsum
                 ?.MaximumSize
         );
 
-    private void OnStateChanged(TransportState state)
+    private void OnStateChanged(object? sender, TransportState state)
     {
         LogState(state);
-        StateChanged?.Invoke(state);
+        StateChanged?.Invoke(this, state);
     }
 
-    private void OnCapacity(CapacityEstimate estimate)
+    private void OnCapacity(object? sender, CapacityEstimate estimate)
     {
         long audio = _audioSend is null ? 0 : _audioBitsPerSecond;
         _videoSend?.SetBitrate(
@@ -631,16 +633,16 @@ internal sealed partial class MediaSession : IMediaSession, IReceivedMediaConsum
         );
     }
 
-    private void OnKeyframeRequested()
+    private void OnKeyframeRequested(object? sender, EventArgs e)
     {
         _services.Metrics.KeyframeRequests.Add(1, StreamTransportMetrics.Direction("received"));
         _videoSend?.RequestKeyframe();
     }
 
-    private void OnCircuitBreaker(CircuitBreakerState state)
+    private void OnCircuitBreaker(object? sender, CircuitBreakerState state)
     {
         LogCircuitBreaker(state);
-        CircuitBreakerChanged?.Invoke(state);
+        CircuitBreakerChanged?.Invoke(this, state);
     }
 
     private void RequestKeyframe()

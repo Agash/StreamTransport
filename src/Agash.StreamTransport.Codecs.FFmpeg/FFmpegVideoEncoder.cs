@@ -516,7 +516,7 @@ internal sealed partial class FFmpegVideoEncoder : IVideoEncoder
         }
 
         RateTarget held = new(session.BitsPerSecond, _openedFramesPerSecond);
-        TimeSpan passed = TimeSpan.FromSeconds(
+        var passed = TimeSpan.FromSeconds(
             Math.Max(0, pts - (session.GivenAt ?? pts)) / (double)TimeBase.Denominator
         );
         long ceiling = Math.Max(
@@ -793,7 +793,7 @@ internal sealed partial class FFmpegVideoEncoder : IVideoEncoder
 
                 Finished(input, reason, rate, started, encoder, failure);
             },
-            null
+            state: null
         );
     }
 
@@ -958,7 +958,7 @@ internal sealed partial class FFmpegVideoEncoder : IVideoEncoder
             _ = ThreadPool.UnsafeQueueUserWorkItem(
                 static drained => drained.Dispose(),
                 Encoder,
-                false
+                preferLocal: false
             );
             Encoder = encoder;
             BitsPerSecond = bitsPerSecond;

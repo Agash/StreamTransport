@@ -17,12 +17,12 @@ public sealed class SdpAnswerTests
         96,
         "H264",
         90000,
-        null,
+        Channels: null,
         "packetization-mode=1;profile-level-id=42e01f",
         ["nack", "nack pli", "ccm fir"]
     );
 
-    private static readonly SdpCodec Opus = new(111, "opus", 48000, 2, null, []);
+    private static readonly SdpCodec Opus = new(111, "opus", 48000, 2, FormatParameters: null, []);
 
     [TestMethod]
     public async Task Answer_MirrorsTheBrowserOffer()
@@ -32,13 +32,13 @@ public sealed class SdpAnswerTests
 
         string answer = SdpWriter.Write(answerer.CreateAnswer());
 
-        StringAssert.Contains(answer, "a=group:BUNDLE 0 1\r\n");
-        StringAssert.Contains(answer, "a=rtcp-mux\r\n");
+        Assert.Contains("a=group:BUNDLE 0 1\r\n", answer);
+        Assert.Contains("a=rtcp-mux\r\n", answer);
         Assert.DoesNotContain("a=rtcp-mux-only", answer, "never in an answer");
-        StringAssert.Contains(answer, "a=setup:active\r\n");
-        StringAssert.Contains(answer, "a=rtcp-fb:96 nack pli\r\n");
+        Assert.Contains("a=setup:active\r\n", answer);
+        Assert.Contains("a=rtcp-fb:96 nack pli\r\n", answer);
         Assert.DoesNotContain("ccm fir", answer, "the offer did not list it");
-        StringAssert.Contains(answer, "m=application 0 UDP/DTLS/SCTP webrtc-datachannel\r\n");
+        Assert.Contains("m=application 0 UDP/DTLS/SCTP webrtc-datachannel\r\n", answer);
     }
 
     [TestMethod]
@@ -53,7 +53,7 @@ public sealed class SdpAnswerTests
             SdpType.Offer
         );
 
-        StringAssert.Contains(SdpWriter.Write(answerer.CreateAnswer()), "a=setup:passive\r\n");
+        Assert.Contains("a=setup:passive\r\n", SdpWriter.Write(answerer.CreateAnswer()));
     }
 
     [TestMethod]
@@ -120,9 +120,9 @@ public sealed class SdpAnswerTests
 
         Assert.AreEqual(first.SessionId, second.SessionId);
         Assert.AreEqual(first.SessionVersion + 1, second.SessionVersion);
-        StringAssert.Contains(
-            SdpWriter.Write(second),
-            $"o=- {second.SessionId} {second.SessionVersion} IN IP4"
+        Assert.Contains(
+            $"o=- {second.SessionId} {second.SessionVersion} IN IP4",
+            SdpWriter.Write(second)
         );
         Assert.IsTrue(
             first.Media.All(static m => m.RtcpMuxOnly),
@@ -149,7 +149,7 @@ public sealed class SdpAnswerTests
             answer.Media[1].Rejected,
             "video is outside the group, so it would need a transport of its own (RFC 9143 section 7.3)"
         );
-        CollectionAssert.AreEqual(new[] { "0" }, answer.BundleGroup!.Value.ToArray());
+        Assert.AreSequenceEqual(new[] { "0" }, answer.BundleGroup!.Value.ToArray());
     }
 
     [TestMethod]
@@ -174,7 +174,7 @@ public sealed class SdpAnswerTests
 
         // RFC 9143 section 7.3.1: the first tag whose section is accepted is the offerer-tagged one, and
         // the answer's BUNDLE-tag, its first, names the matching answerer-tagged section.
-        CollectionAssert.AreEqual(answered, answer.BundleGroup!.Value.ToArray());
+        Assert.AreSequenceEqual(answered, answer.BundleGroup!.Value.ToArray());
     }
 
     [TestMethod]
@@ -211,11 +211,7 @@ public sealed class SdpAnswerTests
         answerer.SetRemoteDescription(parsed, SdpType.Offer);
         string answer = SdpWriter.Write(answerer.CreateAnswer());
 
-        StringAssert.Contains(
-            answer,
-            "a=setup:passive\r\n",
-            "the role follows the tagged section's"
-        );
+        Assert.Contains("a=setup:passive\r\n", answer, "the role follows the tagged section's");
     }
 
     [TestMethod]

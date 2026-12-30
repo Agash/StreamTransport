@@ -23,7 +23,7 @@ internal sealed class AudioSendStream : IAudioFrameConsumer, IEncodedAudioConsum
     private long _pendingSamples;
     private TimeSpan _pendingDuration;
 
-    /// <summary>Opens an encoder for the source's format and connects the source.</summary>
+    /// <summary>Initializes a new instance of the <see cref="AudioSendStream"/> class: opens an encoder for the source's format and connects the source.</summary>
     /// <param name="source">The audio source.</param>
     /// <param name="format">The negotiated codec and its parameters.</param>
     /// <param name="registry">Where the encoder comes from.</param>
@@ -80,7 +80,7 @@ internal sealed class AudioSendStream : IAudioFrameConsumer, IEncodedAudioConsum
         }
     }
 
-    /// <summary>Encoded frames handed to the link.</summary>
+    /// <summary>Gets encoded frames handed to the link.</summary>
     public int FramesSent => Volatile.Read(ref _framesSent);
 
     /// <inheritdoc/>

@@ -1,7 +1,6 @@
 using System.Diagnostics.Metrics;
 using System.Net;
 using System.Net.Sockets;
-using Agash.StreamTransport.Stun;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -36,6 +35,7 @@ public sealed partial class StunBindingServer : IAsyncDisposable
     private Task? _loop;
 
     /// <summary>
+    /// Initializes a new instance of the <see cref="StunBindingServer"/> class.
     /// Create a STUN server bound to <paramref name="listenEndPoint"/>: 0.0.0.0:3478 for IPv4 only, or
     /// [::]:3478 for IPv6 and IPv4 on one socket.
     /// </summary>
@@ -78,7 +78,7 @@ public sealed partial class StunBindingServer : IAsyncDisposable
         ListenEndPoint = (IPEndPoint)socket.LocalEndPoint!;
     }
 
-    /// <summary>The bound local endpoint (the port is resolved when binding to port 0).</summary>
+    /// <summary>Gets the bound local endpoint (the port is resolved when binding to port 0).</summary>
     public IPEndPoint ListenEndPoint { get; }
 
     /// <summary>

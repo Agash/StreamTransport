@@ -36,7 +36,12 @@ public sealed class RtpSendHistory(int capacity = 512)
                     ? held
                     : _buffers[slot] = new byte[Math.Max(rtpPacket.Length, 256)];
             rtpPacket.CopyTo(buffer);
-            _entries[slot] = new Entry(sequenceNumber, rtpPacket.Length, Repeated: null, false);
+            _entries[slot] = new Entry(
+                sequenceNumber,
+                rtpPacket.Length,
+                Repeated: null,
+                Queued: false
+            );
             _newest = sequenceNumber;
         }
     }

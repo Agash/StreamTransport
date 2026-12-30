@@ -8,10 +8,10 @@ namespace Agash.StreamTransport.WebRtc.Srtp;
 /// </summary>
 internal interface ISrtpTransform
 {
-    /// <summary>The bytes protection adds to an RTP packet.</summary>
+    /// <summary>Gets the bytes protection adds to an RTP packet.</summary>
     int RtpOverhead { get; }
 
-    /// <summary>The bytes protection adds to an RTCP packet.</summary>
+    /// <summary>Gets the bytes protection adds to an RTCP packet.</summary>
     int RtcpOverhead { get; }
 
     /// <summary>Protects an RTP packet in place; the buffer has <see cref="RtpOverhead"/> spare octets.</summary>

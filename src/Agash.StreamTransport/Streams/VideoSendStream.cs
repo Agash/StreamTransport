@@ -33,7 +33,7 @@ internal sealed partial class VideoSendStream : IVideoFrameConsumer, IAsyncDispo
     private readonly Dictionary<MediaTime, VideoOrientation> _orientations = [];
     private readonly CancellationTokenSource _stop = new();
     private readonly EncodedConsumer _encoded;
-    private readonly HashSet<string> _refused = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _refused = [with(StringComparer.Ordinal)];
     private readonly IDisposable _connection;
     private readonly Task _worker;
     private readonly FrameRateMeter _rate;
@@ -56,7 +56,7 @@ internal sealed partial class VideoSendStream : IVideoFrameConsumer, IAsyncDispo
     private int _framesDropped;
     private int _framesSent;
 
-    /// <summary>Connects a source and starts the encode worker.</summary>
+    /// <summary>Initializes a new instance of the <see cref="VideoSendStream"/> class: connects a source and starts the encode worker.</summary>
     /// <param name="source">The video source.</param>
     /// <param name="setup">The negotiated format and start rate.</param>
     /// <param name="registry">Where encoders and processors come from.</param>
@@ -122,10 +122,10 @@ internal sealed partial class VideoSendStream : IVideoFrameConsumer, IAsyncDispo
         );
     }
 
-    /// <summary>Frames the source delivered faster than the encoder took them, dropped unencoded.</summary>
+    /// <summary>Gets frames the source delivered faster than the encoder took them, dropped unencoded.</summary>
     public int FramesDropped => Volatile.Read(ref _framesDropped);
 
-    /// <summary>Encoded frames handed to the link.</summary>
+    /// <summary>Gets encoded frames handed to the link.</summary>
     public int FramesSent => Volatile.Read(ref _framesSent);
 
     // The source's rate under the cap, as rate control plans for it.
@@ -275,7 +275,7 @@ internal sealed partial class VideoSendStream : IVideoFrameConsumer, IAsyncDispo
     private void Send(in VideoFrame frame)
     {
         // A processor may hand its frame on after it returned.
-        Interlocked.Exchange(ref _failedInProcessor, null)?.Throw();
+        Interlocked.Exchange(ref _failedInProcessor, value: null)?.Throw();
         if (_noEncoderLeft)
         {
             Interlocked.Increment(ref _framesDropped);
@@ -298,7 +298,7 @@ internal sealed partial class VideoSendStream : IVideoFrameConsumer, IAsyncDispo
         if (_processor is not null)
         {
             _processor.Process(in frame, _encoded);
-            Interlocked.Exchange(ref _failedInProcessor, null)?.Throw();
+            Interlocked.Exchange(ref _failedInProcessor, value: null)?.Throw();
         }
         else
         {

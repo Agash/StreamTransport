@@ -12,11 +12,12 @@ public sealed class UdpIceSocketFactory : IIceSocketFactory
 {
     private readonly ImmutableArray<string> _preferences;
 
-    /// <summary>Gather on every usable local address.</summary>
+    /// <summary>Initializes a new instance of the <see cref="UdpIceSocketFactory"/> class: gather on every usable local address.</summary>
     public UdpIceSocketFactory()
         : this([]) { }
 
-    /// <summary>Gather only on local addresses matching <paramref name="localAddressPreferences"/> (see
+    /// <summary>
+    /// Initializes a new instance of the <see cref="UdpIceSocketFactory"/> class: gather only on local addresses matching <paramref name="localAddressPreferences"/> (see
     /// <see cref="LocalAddressFilter"/>). An empty list gathers everything.</summary>
     public UdpIceSocketFactory(ImmutableArray<string> localAddressPreferences) =>
         _preferences = localAddressPreferences;

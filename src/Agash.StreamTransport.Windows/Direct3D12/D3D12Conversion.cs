@@ -27,7 +27,7 @@ internal sealed class D3D12Conversion(
             PixelFormat.Nv12 => DXGI_FORMAT_NV12,
             PixelFormat.Bgra => DXGI_FORMAT_B8G8R8A8_UNORM,
             PixelFormat.Rgba => DXGI_FORMAT_R8G8B8A8_UNORM,
-            _ => throw new ArgumentOutOfRangeException(nameof(format), format, null),
+            _ => throw new ArgumentOutOfRangeException(nameof(format), format, message: null),
         };
 
     /// <summary>Submits an RGB frame's conversion to NV12, with its alpha packed beside or below it when asked.</summary>

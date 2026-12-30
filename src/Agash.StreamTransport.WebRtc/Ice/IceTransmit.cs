@@ -1,10 +1,5 @@
 using System.Buffers;
-using System.Buffers.Binary;
 using System.Net;
-using System.Security.Cryptography;
-using System.Text;
-using Agash.StreamTransport.Stun;
-using Microsoft.Extensions.Logging;
 
 namespace Agash.StreamTransport.WebRtc.Ice;
 
@@ -22,7 +17,7 @@ internal readonly record struct IceTransmit(
     bool Pooled
 )
 {
-    /// <summary>The datagram.</summary>
+    /// <summary>Gets the datagram.</summary>
     public ReadOnlyMemory<byte> Data => Buffer.AsMemory(0, Length);
 
     /// <summary>A datagram the sender owns for retransmission; the agent leaves it alone.</summary>

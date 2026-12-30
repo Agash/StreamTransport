@@ -1,12 +1,6 @@
-using System.Collections.Immutable;
 using System.Runtime.Versioning;
 using Agash.StreamTransport.Media;
-using FFmpeg.Interop.Native;
-using static FFmpeg.Interop.D3D11VAExtensions;
 using static FFmpeg.Interop.D3D12VAExtensions;
-using static FFmpeg.Interop.DrmExtensions;
-using static FFmpeg.Interop.HardwareFrameExtensions;
-using static FFmpeg.Interop.VideoToolboxExtensions;
 using FF = FFmpeg.Interop;
 
 namespace Agash.StreamTransport.Codecs.FFmpeg;

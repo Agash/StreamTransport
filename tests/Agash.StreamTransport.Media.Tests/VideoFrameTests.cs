@@ -1,5 +1,3 @@
-using Agash.StreamTransport.Media;
-
 namespace Agash.StreamTransport.Media.Tests;
 
 [TestClass]
@@ -50,7 +48,7 @@ public sealed class VideoFrameTests
         Assert.AreEqual(6, image.Planes[1].Stride);
         Assert.AreEqual(15, kept.GetPlane(0)[15]);
         Assert.AreEqual(105, kept.GetPlane(1)[5]);
-        Assert.AreEqual(6, kept.GetPlane(1).Length);
+        Assert.HasCount(6, kept.GetPlane(1));
     }
 
     [TestMethod]

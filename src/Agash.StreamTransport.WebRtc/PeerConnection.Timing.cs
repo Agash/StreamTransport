@@ -27,7 +27,7 @@ public sealed partial class PeerConnection
     private long? _clockOffsetTicks;
 
     /// <summary>
-    /// This side's wall clock less the peer's, from the peer's sender reports: each report's NTP time
+    /// Gets this side's wall clock less the peer's, from the peer's sender reports: each report's NTP time
     /// against when it arrived, less half the round trip (RFC 3550 section 6.4.1, as libwebrtc's remote NTP
     /// time estimator does), the median of the last few. Null before a report has arrived.
     /// </summary>
@@ -42,7 +42,7 @@ public sealed partial class PeerConnection
         }
     }
 
-    /// <summary>The wall clock now, as an NTP timestamp, on the clock sender reports use.</summary>
+    /// <summary>Gets the wall clock now, as an NTP timestamp, on the clock sender reports use.</summary>
     internal ulong NtpNow => NtpAt(NowMicros());
 
     /// <summary>The time between two NTP timestamps.</summary>
@@ -50,7 +50,7 @@ public sealed partial class PeerConnection
     /// <param name="to">The later.</param>
     /// <returns>The difference; negative when <paramref name="to"/> is earlier.</returns>
     internal static TimeSpan NtpDifference(ulong from, ulong to) =>
-        TimeSpan.FromTicks((long)((Int128)(long)(to - from) * TimeSpan.TicksPerSecond >> 32));
+        TimeSpan.FromTicks((long)(((Int128)(long)(to - from) * TimeSpan.TicksPerSecond) >> 32));
 
     private void NotePacerStamp(uint ssrc, ushort sequence, int at, ulong capture)
     {

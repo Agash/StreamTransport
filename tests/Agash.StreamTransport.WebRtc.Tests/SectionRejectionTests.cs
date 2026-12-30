@@ -11,11 +11,17 @@ public sealed class SectionRejectionTests
     public async Task Answer_NoCodecInCommon_RejectsTheSection()
     {
         await using var offerer = new PeerConnection(
-            Options(0xAAAA_0001, new SdpCodec(96, "VP8", 90000, null, null, [])),
+            Options(
+                0xAAAA_0001,
+                new SdpCodec(96, "VP8", 90000, Channels: null, FormatParameters: null, [])
+            ),
             Certificate
         );
         await using var answerer = new PeerConnection(
-            Options(0xBBBB_0001, new SdpCodec(96, "H264", 90000, null, "packetization-mode=1", [])),
+            Options(
+                0xBBBB_0001,
+                new SdpCodec(96, "H264", 90000, Channels: null, "packetization-mode=1", [])
+            ),
             Certificate
         );
 

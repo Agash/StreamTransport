@@ -10,11 +10,11 @@ internal sealed record UnixTrafficClass(
     UnixTrafficClassNumbers Ipv6
 )
 {
-    /// <summary>linux/in.h and linux/in6.h.</summary>
+    /// <summary>Gets linux/in.h and linux/in6.h.</summary>
     public static UnixTrafficClass Linux { get; } =
         new(ControlMessageLayout.EightByte, new(0, 1, 13), new(41, 67, 66));
 
-    /// <summary>netinet/in.h and netinet6/in6.h, whose IPV6_RECVTCLASS is not FreeBSD's.</summary>
+    /// <summary>Gets netinet/in.h and netinet6/in6.h, whose IPV6_RECVTCLASS is not FreeBSD's.</summary>
     public static UnixTrafficClass MacOS { get; } =
         new(ControlMessageLayout.FourByte, new(0, 3, 27), new(41, 36, 35));
 }

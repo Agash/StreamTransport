@@ -158,7 +158,7 @@ internal sealed partial class MediaFoundationVideoInput : IVideoInput, IVideoFra
             }
         }
 
-        return Open(null);
+        return Open(on: null);
 
         MediaFoundationReader Open(GpuIdentity? on)
         {

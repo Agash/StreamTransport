@@ -34,6 +34,10 @@ internal sealed class PacketCapture(IReadOnlyList<Datagram> datagrams)
 {
     private const uint StunCookie = 0x2112A442;
     private const int AudioPayloadType = 111;
+    private const int TurnPort = 3478;
+
+    // Seconds after the first packet in which a path may still be tested.
+    private const double PathTest = 3;
 
     /// <summary>Reads a capture of the "any" device (SLL, SLL2) or of an Ethernet one.</summary>
     public static PacketCapture Read(string file)
@@ -131,6 +135,21 @@ internal sealed class PacketCapture(IReadOnlyList<Datagram> datagrams)
                 problems.Add("no TURN channel data (RFC 8656 section 12)");
             }
 
+            // What a client sends its server is marked like media on a direct path; the server copies the field to
+            // the peer's side (RFC 8656 section 15), which is up to the server.
+            CheckMarks(
+                problems,
+                [
+                    .. ours.Where(static d =>
+                            Kind(d.Payload) == PacketKind.TurnChannel
+                            && d.To.Port == TurnPort
+                            && d.Payload.Length > 16
+                        )
+                        .Select(static d => d with { Payload = d.Payload[4..] })
+                        .Where(static d => Kind(d.Payload) == PacketKind.Rtp),
+                ],
+                expected
+            );
             return problems;
         }
 
@@ -141,10 +160,24 @@ internal sealed class PacketCapture(IReadOnlyList<Datagram> datagrams)
             CheckMedia(problems, [.. flow.OrderBy(static d => d.At)], expected);
         }
 
-        Datagram[] media = [.. ours.Where(static d => Kind(d.Payload) == PacketKind.Rtp)];
+        CheckMarks(
+            problems,
+            [.. ours.Where(static d => Kind(d.Payload) == PacketKind.Rtp)],
+            expected
+        );
+        return problems;
+    }
+
+    private static void CheckMarks(
+        List<string> problems,
+        Datagram[] media,
+        WireExpectation expected
+    )
+    {
         if (media.Length == 0)
         {
             problems.Add("no RTP");
+            return;
         }
 
         Marks(
@@ -159,12 +192,25 @@ internal sealed class PacketCapture(IReadOnlyList<Datagram> datagrams)
             media.Where(static d => PayloadType(d) != AudioPayloadType),
             expected.VideoMarks
         );
-        if (!media.Any(static d => d.Ecn != 0))
-        {
-            problems.Add("no RTP packet is ECN-capable (RFC 6679, RFC 8888)");
-        }
 
-        return problems;
+        // The first packets test the path with a few marks (RFC 6679 section 7.2.1); after that all media is marked,
+        // apart from a short test after an outage.
+        foreach (
+            IGrouping<(IPEndPoint, IPEndPoint), Datagram> sent in media.GroupBy(static d =>
+                (d.From, d.To)
+            )
+        )
+        {
+            double start = sent.Min(static d => d.At);
+            Datagram[] later = [.. sent.Where(d => d.At > start + PathTest)];
+            int marked = later.Count(static d => d.Ecn != 0);
+            if (later.Length > 100 && marked < 0.8 * later.Length)
+            {
+                problems.Add(
+                    $"{marked} of {later.Length} RTP packets from {sent.Key.Item1} are ECN-capable (RFC 6679, RFC 8888)"
+                );
+            }
+        }
     }
 
     private static void CheckMedia(List<string> problems, Datagram[] flow, WireExpectation expected)

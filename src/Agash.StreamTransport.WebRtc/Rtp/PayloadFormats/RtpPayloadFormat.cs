@@ -1,6 +1,4 @@
-using System.Buffers;
 using System.Collections.Immutable;
-using Agash.StreamTransport.Media;
 using Agash.StreamTransport.WebRtc.Sdp;
 
 namespace Agash.StreamTransport.WebRtc.Rtp.PayloadFormats;
@@ -12,29 +10,29 @@ namespace Agash.StreamTransport.WebRtc.Rtp.PayloadFormats;
 /// </summary>
 public abstract class RtpPayloadFormat
 {
-    /// <summary>The <c>a=rtpmap</c> encoding name, compared without regard to case.</summary>
+    /// <summary>Gets the <c>a=rtpmap</c> encoding name, compared without regard to case.</summary>
     public abstract string EncodingName { get; }
 
-    /// <summary>Whether the format carries audio or video.</summary>
+    /// <summary>Gets whether the format carries audio or video.</summary>
     public abstract SdpMediaKind Kind { get; }
 
-    /// <summary>The RTP clock rate in Hz.</summary>
+    /// <summary>Gets the RTP clock rate in Hz.</summary>
     public abstract int ClockRate { get; }
 
-    /// <summary>The channel count in <c>a=rtpmap</c>, for audio formats that state one.</summary>
+    /// <summary>Gets the channel count in <c>a=rtpmap</c>, for audio formats that state one.</summary>
     public virtual int? Channels => null;
 
     /// <summary>
-    /// The <c>a=fmtp</c> parameter sets this endpoint offers, most preferred first, each under a payload
+    /// Gets the <c>a=fmtp</c> parameter sets this endpoint offers, most preferred first, each under a payload
     /// type of its own: the H.264 profiles, say. Null in the list stands for no parameters.
     /// </summary>
     public virtual ImmutableArray<string?> FormatParameterSets => [null];
 
-    /// <summary>The <c>a=rtcp-fb</c> feedback this endpoint offers for the format.</summary>
+    /// <summary>Gets the <c>a=rtcp-fb</c> feedback this endpoint offers for the format.</summary>
     public virtual ImmutableArray<string> RtcpFeedback => [];
 
     /// <summary>
-    /// The traits a keyframe's payloads must carry between them for a decoder to start from it: the
+    /// Gets the traits a keyframe's payloads must carry between them for a decoder to start from it: the
     /// parameter sets or sequence header the format sends in-band.
     /// </summary>
     public virtual RtpPayloadTraits KeyframeRequires => RtpPayloadTraits.None;

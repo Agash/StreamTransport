@@ -1,7 +1,3 @@
-using System.Collections.Immutable;
-using System.Text.Json;
-using System.Text.Json.Serialization;
-
 namespace Agash.StreamTransport;
 
 /// <summary>The router's acknowledgement of <see cref="HelloMessage"/>: the assigned id and room state.</summary>

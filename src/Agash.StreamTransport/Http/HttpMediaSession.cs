@@ -1,10 +1,4 @@
-using System.Collections.Immutable;
-using System.Globalization;
-using System.Net;
-using System.Net.Http.Headers;
-using System.Text;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Agash.StreamTransport.Http;
 
@@ -25,10 +19,10 @@ public sealed class HttpMediaSession : IAsyncDisposable
         _channel = channel;
     }
 
-    /// <summary>The media session.</summary>
+    /// <summary>Gets the media session.</summary>
     public IMediaSession Session { get; }
 
-    /// <summary>The server's resource for this session, once it answered.</summary>
+    /// <summary>Gets the server's resource for this session, once it answered.</summary>
     public Uri? Resource => _channel.Resource;
 
     /// <inheritdoc/>

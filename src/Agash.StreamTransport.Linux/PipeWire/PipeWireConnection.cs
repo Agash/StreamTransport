@@ -1,6 +1,3 @@
-using System.Collections.Immutable;
-using System.Globalization;
-using Agash.StreamTransport.Media;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using PipeWire.NET;
@@ -19,7 +16,7 @@ public sealed class PipeWireConnection : IAsyncDisposable
     private PipeWireContext? _context;
     private PipeWireRegistry? _registry;
 
-    /// <summary>A connection, made on first use.</summary>
+    /// <summary>Initializes a new instance of the <see cref="PipeWireConnection"/> class: a connection, made on first use.</summary>
     /// <param name="loggerFactory">Where the connection logs.</param>
     public PipeWireConnection(ILoggerFactory? loggerFactory = null) =>
         _loggers = loggerFactory ?? NullLoggerFactory.Instance;

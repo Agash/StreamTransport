@@ -16,7 +16,7 @@ public readonly record struct MediaTimestamp(
     TimeSpan ProducerLatency = default
 )
 {
-    /// <summary>When the media was made, as best known: the time less the producer's reported latency.</summary>
+    /// <summary>Gets when the media was made, as best known: the time less the producer's reported latency.</summary>
     public MediaTime Origin => Time - ProducerLatency;
 
     /// <summary>A capture time.</summary>

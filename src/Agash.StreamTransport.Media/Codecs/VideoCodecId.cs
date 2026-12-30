@@ -9,7 +9,7 @@ namespace Agash.StreamTransport.Media;
 /// </summary>
 public readonly struct VideoCodecId : IEquatable<VideoCodecId>
 {
-    /// <summary>A codec by its RTP encoding name.</summary>
+    /// <summary>Initializes a new instance of the <see cref="VideoCodecId"/> struct: a codec by its RTP encoding name.</summary>
     /// <param name="name">The encoding name, such as <c>VP9</c>.</param>
     public VideoCodecId(string name)
     {
@@ -17,19 +17,19 @@ public readonly struct VideoCodecId : IEquatable<VideoCodecId>
         Name = name;
     }
 
-    /// <summary>H.264 / AVC, the codec every WebRTC peer and WHIP client speaks.</summary>
+    /// <summary>Gets h.264 / AVC, the codec every WebRTC peer and WHIP client speaks.</summary>
     public static VideoCodecId H264 { get; } = new("H264");
 
-    /// <summary>H.265 / HEVC.</summary>
+    /// <summary>Gets h.265 / HEVC.</summary>
     public static VideoCodecId H265 { get; } = new("H265");
 
-    /// <summary>AV1.</summary>
+    /// <summary>Gets AV1.</summary>
     public static VideoCodecId AV1 { get; } = new("AV1");
 
-    /// <summary>The codecs StreamTransport implements.</summary>
+    /// <summary>Gets the codecs StreamTransport implements.</summary>
     public static ImmutableArray<VideoCodecId> BuiltIn { get; } = [H264, H265, AV1];
 
-    /// <summary>The RTP encoding name; empty for a default value.</summary>
+    /// <summary>Gets the RTP encoding name; empty for a default value.</summary>
     public string Name => field ?? string.Empty;
 
     /// <summary>Whether two ids name the same codec.</summary>

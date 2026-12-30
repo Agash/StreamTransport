@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.Net;
-using Agash.StreamTransport.WebRtc.Rtp;
 using Agash.StreamTransport.WebRtc.Sdp;
 
 namespace Agash.StreamTransport.WebRtc.Tests;
@@ -15,7 +14,7 @@ public sealed class SsrcCollisionTests
         96,
         "H264",
         90000,
-        null,
+        Channels: null,
         "packetization-mode=1",
         ["nack", "nack pli"]
     );
@@ -47,10 +46,10 @@ public sealed class SsrcCollisionTests
 
         string text = SdpWriter.Write(description);
 
-        StringAssert.Contains(text, "a=ssrc:7 previous-ssrc:5 6");
+        Assert.Contains("a=ssrc:7 previous-ssrc:5 6", text);
         Assert.IsTrue(SdpReader.TryParse(text, out SdpDescription read));
         Assert.AreEqual(7u, read.Media[0].Ssrc);
-        CollectionAssert.AreEqual(new uint[] { 5, 6 }, read.Media[0].PreviousSsrcs.ToArray());
+        Assert.AreSequenceEqual(new uint[] { 5, 6 }, read.Media[0].PreviousSsrcs.ToArray());
     }
 
     // RFC 5576 section 5: two signalled sources that collide are acted on at once. The answerer picks a
@@ -63,13 +62,13 @@ public sealed class SsrcCollisionTests
         await using PeerConnection offerer = Peer(network, "10.0.0.1", 0xAAAA_0001);
         await using PeerConnection answerer = Peer(network, "10.0.0.2", 0xAAAA_0001);
         (uint Old, uint New)? changed = null;
-        answerer.LocalSsrcChanged += (old, replacement) => changed = (old, replacement);
+        answerer.LocalSsrcChanged += (_, change) => changed = (change.Previous, change.Current);
         TaskCompletionSource<uint> arrived = new(
             TaskCreationOptions.RunContinuationsAsynchronously
         );
-        offerer.RtpReceived += (header, _) => arrived.TrySetResult(header.Ssrc);
-        offerer.LocalIceCandidate += answerer.AddRemoteIceCandidate;
-        answerer.LocalIceCandidate += offerer.AddRemoteIceCandidate;
+        offerer.RtpReceived += (_, packet) => arrived.TrySetResult(packet.Header.Ssrc);
+        offerer.LocalIceCandidate += (_, item) => answerer.AddRemoteIceCandidate(item);
+        answerer.LocalIceCandidate += (_, item) => offerer.AddRemoteIceCandidate(item);
 
         answerer.SetRemoteDescription(offerer.CreateOffer(), SdpType.Offer);
         SdpDescription answer = answerer.CreateAnswer();
@@ -77,14 +76,14 @@ public sealed class SsrcCollisionTests
         Assert.IsNotNull(changed);
         Assert.AreEqual(0xAAAA_0001u, changed.Value.Old);
         Assert.AreEqual(changed.Value.New, answer.Media[0].Ssrc);
-        CollectionAssert.AreEqual(new[] { 0xAAAA_0001u }, answer.Media[0].PreviousSsrcs.ToArray());
+        Assert.AreSequenceEqual(new[] { 0xAAAA_0001u }, answer.Media[0].PreviousSsrcs.ToArray());
 
         offerer.SetRemoteDescription(answer, SdpType.Answer);
         using PeriodicTimer frames = new(TimeSpan.FromMilliseconds(20));
         for (uint i = 0; !arrived.Task.IsCompleted && i < 500; i++)
         {
             _ = await frames.WaitForNextTickAsync(TestContext.CancellationToken);
-            _ = answerer.TrySendRtp(96, 0xAAAA_0001, i * 3000, true, [0x65, 1]);
+            _ = answerer.TrySendRtp(96, 0xAAAA_0001, i * 3000, marker: true, [0x65, 1]);
         }
 
         Assert.AreEqual(
@@ -106,9 +105,9 @@ public sealed class SsrcCollisionTests
         TaskCompletionSource<uint> changed = new(
             TaskCreationOptions.RunContinuationsAsynchronously
         );
-        b.LocalSsrcChanged += (_, replacement) => changed.TrySetResult(replacement);
+        b.LocalSsrcChanged += (_, change) => changed.TrySetResult(change.Current);
         ConcurrentQueue<uint> fromB = new();
-        a.RtpReceived += (header, _) => fromB.Enqueue(header.Ssrc);
+        a.RtpReceived += (_, packet) => fromB.Enqueue(packet.Header.Ssrc);
         await ConnectAsync(a, b);
 
         // A sends from B's SSRC (unsignalled), as a colliding source would.
@@ -116,7 +115,7 @@ public sealed class SsrcCollisionTests
         for (uint i = 0; !changed.Task.IsCompleted && i < 100; i++)
         {
             _ = await frames.WaitForNextTickAsync(TestContext.CancellationToken);
-            _ = a.TrySendRtp(96, 0xBBBB_0001, i * 3000, true, [0x65, 1]);
+            _ = a.TrySendRtp(96, 0xBBBB_0001, i * 3000, marker: true, [0x65, 1]);
         }
 
         uint replacement = await changed.Task.WaitAsync(
@@ -129,7 +128,7 @@ public sealed class SsrcCollisionTests
         for (uint i = 0; i < 10; i++)
         {
             _ = await frames.WaitForNextTickAsync(TestContext.CancellationToken);
-            _ = b.TrySendRtp(96, 0xBBBB_0001, i * 3000, true, [0x65, 2]);
+            _ = b.TrySendRtp(96, 0xBBBB_0001, i * 3000, marker: true, [0x65, 2]);
         }
 
         Assert.Contains(replacement, [.. fromB], "B's media now leaves from the fresh SSRC");
@@ -148,11 +147,11 @@ public sealed class SsrcCollisionTests
 
     private async Task ConnectAsync(PeerConnection a, PeerConnection b)
     {
-        a.LocalIceCandidate += b.AddRemoteIceCandidate;
-        b.LocalIceCandidate += a.AddRemoteIceCandidate;
+        a.LocalIceCandidate += (_, item) => b.AddRemoteIceCandidate(item);
+        b.LocalIceCandidate += (_, item) => a.AddRemoteIceCandidate(item);
         TaskCompletionSource connected = new(TaskCreationOptions.RunContinuationsAsynchronously);
         int up = 0;
-        void OnState(PeerConnectionState state)
+        void OnState(object? _, PeerConnectionState state)
         {
             if (state == PeerConnectionState.Connected && Interlocked.Increment(ref up) == 2)
             {

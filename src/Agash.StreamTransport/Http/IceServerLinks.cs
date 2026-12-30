@@ -50,7 +50,7 @@ public static class IceServerLinks
                     continue;
                 }
 
-                Dictionary<string, string> parameters = new(StringComparer.OrdinalIgnoreCase);
+                Dictionary<string, string> parameters = [with(StringComparer.OrdinalIgnoreCase)];
                 foreach (string parameter in parts.Skip(1))
                 {
                     int equals = parameter.IndexOf('=', StringComparison.Ordinal);

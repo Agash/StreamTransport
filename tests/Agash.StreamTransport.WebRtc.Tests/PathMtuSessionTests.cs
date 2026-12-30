@@ -16,7 +16,7 @@ public sealed class PathMtuSessionTests
         96,
         "H264",
         90000,
-        null,
+        Channels: null,
         "packetization-mode=1;profile-level-id=42e01f",
         ["nack", "nack pli"]
     );
@@ -27,7 +27,7 @@ public sealed class PathMtuSessionTests
     [Timeout(60_000)]
     public async Task SmallerPath_MediaGrowsToJustUnderIt()
     {
-        int limit = 1350;
+        const int limit = 1350;
         await using Session session = await Session.ConnectAsync(() => limit);
 
         await session.SendUntilAsync(
@@ -84,9 +84,9 @@ public sealed class PathMtuSessionTests
         int limit = 1452;
         await using Session session = await Session.ConnectAsync(() => Volatile.Read(ref limit));
         int opened = 0;
-        session.Sender.CircuitBreakerChanged += (state, _) =>
+        session.Sender.CircuitBreakerChanged += (_, change) =>
         {
-            if (state == Adaptation.CircuitBreakerState.Open)
+            if (change.State == Adaptation.CircuitBreakerState.Open)
             {
                 Interlocked.Increment(ref opened);
             }
@@ -294,13 +294,13 @@ public sealed class PathMtuSessionTests
                 Certificate,
                 controller: new ScreamCongestionController()
             );
-            sender.LocalIceCandidate += receiver.AddRemoteIceCandidate;
-            receiver.LocalIceCandidate += sender.AddRemoteIceCandidate;
+            sender.LocalIceCandidate += (_, item) => receiver.AddRemoteIceCandidate(item);
+            receiver.LocalIceCandidate += (_, item) => sender.AddRemoteIceCandidate(item);
             TaskCompletionSource connected = new(
                 TaskCreationOptions.RunContinuationsAsynchronously
             );
             int up = 0;
-            void OnState(PeerConnectionState state)
+            void OnState(object? _, PeerConnectionState state)
             {
                 if (state == PeerConnectionState.Connected && Interlocked.Increment(ref up) == 2)
                 {
@@ -372,8 +372,8 @@ public sealed class PathMtuSessionTests
                     byte[] full = new byte[Sender.MaximumRtpPayloadSize];
                     full[0] = 0x65;
                     timestamp += 900;
-                    _ = Sender.TrySendRtp(96, VideoSsrc, timestamp, false, full);
-                    _ = Sender.TrySendRtp(96, VideoSsrc, timestamp, true, [0x65, 1, 2, 3]);
+                    _ = Sender.TrySendRtp(96, VideoSsrc, timestamp, marker: false, full);
+                    _ = Sender.TrySendRtp(96, VideoSsrc, timestamp, marker: true, [0x65, 1, 2, 3]);
                 }
             }
             catch (OperationCanceledException)

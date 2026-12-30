@@ -54,13 +54,14 @@ public sealed class IceMobilityTests
             sent.Add((transmit.Local, transmit.Destination));
         }
 
-        CollectionAssert.AreEquivalent(
+        Assert.AreSequenceEqual(
             new List<(int, IPEndPoint)>
             {
                 (0, new IPEndPoint(IPAddress.Parse("2001:db8::99"), 3478)),
                 (2, new IPEndPoint(IPAddress.Loopback, 3478)),
             },
-            sent
+            sent,
+            Microsoft.VisualStudio.TestTools.UnitTesting.SequenceOrder.InAnyOrder
         );
     }
 
@@ -243,7 +244,12 @@ public sealed class IceMobilityTests
             [IPAddress.Parse("10.0.0.1"), IPAddress.Parse("10.1.0.1")],
             [IPAddress.Parse("10.0.0.2"), IPAddress.Parse("10.1.0.2")]
         );
-        var selected = a.Machine.Selected;
+        (
+            int Local,
+            IPEndPoint Remote,
+            IceCandidateKind LocalKind,
+            IceCandidateKind RemoteKind
+        )? selected = a.Machine.Selected;
         int statesBefore = a.States.Count;
 
         // An address change that left the path working, such as an IPv6 privacy address rotating.
@@ -253,7 +259,7 @@ public sealed class IceMobilityTests
         Assert.AreEqual(sent, fromA, "every datagram is sent and arrives across the re-check.");
         Assert.AreEqual(sent, fromB);
         Assert.AreEqual(selected, a.Machine.Selected);
-        Assert.AreEqual(statesBefore, a.States.Count, "the state never leaves Connected.");
+        Assert.HasCount(statesBefore, a.States, "the state never leaves Connected.");
         Assert.IsTrue(b.Connected);
     }
 
@@ -328,8 +334,18 @@ public sealed class IceMobilityTests
             [IPAddress.Parse("10.0.0.1"), IPAddress.Parse("10.1.0.1")],
             [IPAddress.Parse("10.0.0.2"), IPAddress.Parse("10.1.0.2")]
         );
-        var selectedA = a.Machine.Selected;
-        var selectedB = b.Machine.Selected;
+        (
+            int Local,
+            IPEndPoint Remote,
+            IceCandidateKind LocalKind,
+            IceCandidateKind RemoteKind
+        )? selectedA = a.Machine.Selected;
+        (
+            int Local,
+            IPEndPoint Remote,
+            IceCandidateKind LocalKind,
+            IceCandidateKind RemoteKind
+        )? selectedB = b.Machine.Selected;
 
         // A publisher with no media coming back: the selected pair sees only its keep-alives.
         var step = TimeSpan.FromMilliseconds(20);
@@ -428,8 +444,18 @@ public sealed class IceMobilityTests
             [IPAddress.Parse("10.0.0.2"), IPAddress.Parse("10.1.0.2")]
         );
         _ = board.Stream(TimeSpan.FromSeconds(3));
-        var selectedA = a.Machine.Selected;
-        var selectedB = b.Machine.Selected;
+        (
+            int Local,
+            IPEndPoint Remote,
+            IceCandidateKind LocalKind,
+            IceCandidateKind RemoteKind
+        )? selectedA = a.Machine.Selected;
+        (
+            int Local,
+            IPEndPoint Remote,
+            IceCandidateKind LocalKind,
+            IceCandidateKind RemoteKind
+        )? selectedB = b.Machine.Selected;
         Assert.IsNotNull(a.Machine.Standby(board.Now), "the other interface stands by.");
         Assert.AreNotEqual(selectedA!.Value.Local, a.Machine.Standby(board.Now)!.Value.Local);
 

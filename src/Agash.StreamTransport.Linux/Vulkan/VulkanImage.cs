@@ -22,22 +22,22 @@ internal sealed class VulkanImage(
     private readonly Lock _viewsGate = new();
     private bool _disposed;
 
-    /// <summary>The image the plane is in.</summary>
+    /// <summary>Gets the image the plane is in.</summary>
     public VkImage Image => picture.Image;
 
-    /// <summary>The plane in the image.</summary>
+    /// <summary>Gets the plane in the image.</summary>
     public VkImageAspectFlags Aspect { get; } = aspect;
 
-    /// <summary>The plane's width in texels.</summary>
+    /// <summary>Gets the plane's width in texels.</summary>
     public int Width { get; } = shape.Width;
 
-    /// <summary>The plane's height in rows.</summary>
+    /// <summary>Gets the plane's height in rows.</summary>
     public int Height { get; } = shape.Height;
 
-    /// <summary>The bytes of one texel.</summary>
+    /// <summary>Gets the bytes of one texel.</summary>
     public int TexelBytes { get; } = PicturePlane.TexelBytesOf(shape.Format);
 
-    /// <summary>Where the plane lies in its DMA-BUF.</summary>
+    /// <summary>Gets where the plane lies in its DMA-BUF.</summary>
     public DmaBufPlane Plane { get; } = place;
 
     /// <summary>The plane as the kernels read or write it, in its own format.</summary>

@@ -1,5 +1,3 @@
-using System.Collections.Immutable;
-
 namespace Agash.StreamTransport.WebRtc;
 
 /// <summary>A snapshot of one operational network interface (the bits mobility cares about).</summary>

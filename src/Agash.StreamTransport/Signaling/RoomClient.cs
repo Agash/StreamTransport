@@ -27,14 +27,13 @@ public sealed class RoomClient : IMediaRoom
     {
         _transport = transport;
         _ownsTransport = ownsTransport;
-        _transport.MessageReceived += OnMessageAsync;
     }
 
     /// <summary>Raised when another peer joins the room.</summary>
-    public event Action<PeerInfo>? PeerJoined;
+    public event EventHandler<PeerInfo>? PeerJoined;
 
     /// <summary>Raised when another peer leaves the room.</summary>
-    public event Action<PeerId>? PeerLeft;
+    public event EventHandler<PeerId>? PeerLeft;
 
     /// <summary>
     /// Raised for each inbound <see cref="PeerControlMessage"/> - the generic application-level channel that
@@ -42,19 +41,19 @@ public sealed class RoomClient : IMediaRoom
     /// can use this for arbitrary inter-client messaging; the media layer uses it to negotiate
     /// per-stream options (e.g. <c>stream.alpha</c>) before the offer.
     /// </summary>
-    public event Action<PeerControlMessage>? ControlReceived;
+    public event EventHandler<PeerControlMessage>? ControlReceived;
 
-    /// <summary>This peer's id, assigned by the router on welcome.</summary>
+    /// <summary>Gets this peer's id, assigned by the router on welcome.</summary>
     public PeerId Self { get; private set; }
 
-    /// <summary>The room state from welcome: existing peers and the ICE servers to use.</summary>
+    /// <summary>Gets the room state from welcome: existing peers and the ICE servers to use.</summary>
     public RoomState State { get; private set; } = new(default, [], []);
 
-    /// <summary>The ICE servers the router provisioned for this peer (STUN, plus any TURN with credentials).</summary>
+    /// <summary>Gets the ICE servers the router provisioned for this peer (STUN, plus any TURN with credentials).</summary>
     public ImmutableArray<IceServer> IceServers => State.IceServers;
 
     /// <summary>
-    /// The peers currently in the room (other than this one), kept live as peers join and leave. Prefer
+    /// Gets the peers currently in the room (other than this one), kept live as peers join and leave. Prefer
     /// this over <see cref="State"/>.<see cref="RoomState.Peers"/>, which is only the snapshot from join.
     /// </summary>
     public ImmutableArray<PeerInfo> Peers => [.. _peers.Values];
@@ -162,19 +161,12 @@ public sealed class RoomClient : IMediaRoom
     /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
-        _transport.MessageReceived -= OnMessageAsync;
         await _cts.CancelAsync().ConfigureAwait(false);
 
         if (_pump is not null)
         {
-            try
-            {
-                await _pump.ConfigureAwait(false);
-            }
-            catch (Exception)
-            {
-                // Pump teardown races are benign.
-            }
+            // What stopped it reached JoinAsync, or ended the room as a closed link does.
+            await _pump.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         }
 
         // Only dispose the transport (and its socket) when we created it; a caller-supplied transport
@@ -199,27 +191,66 @@ public sealed class RoomClient : IMediaRoom
         CancellationToken cancellationToken
     )
     {
-        _pump = _transport.RunAsync(_cts.Token);
+        try
+        {
+            await JoinCoreAsync(room, role, cancellationToken).ConfigureAwait(false);
+            return this;
+        }
+        catch
+        {
+            await DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    // Reads the link until it closes. A room that was not joined by then never will be.
+    private async Task PumpAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await foreach (
+                SignalingMessage message in _transport
+                    .ReceiveAsync(cancellationToken)
+                    .ConfigureAwait(false)
+            )
+            {
+                await OnMessageAsync(message, cancellationToken).ConfigureAwait(false);
+            }
+
+            _ = _welcome.TrySetException(
+                new IOException("The signaling link closed before the room was joined.")
+            );
+        }
+        catch (Exception exception)
+        {
+            _ = _welcome.TrySetException(exception);
+            throw;
+        }
+    }
+
+    private async Task JoinCoreAsync(
+        RoomCode room,
+        PeerRole role,
+        CancellationToken cancellationToken
+    )
+    {
+        _pump = PumpAsync(_cts.Token);
         await _transport
             .SendAsync(new HelloMessage(SignalingProtocol.Version, role, room), cancellationToken)
             .ConfigureAwait(false);
 
-        using CancellationTokenRegistration _ = cancellationToken.Register(
-            static state => ((TaskCompletionSource<WelcomeMessage>)state!).TrySetCanceled(),
-            _welcome
-        );
-        WelcomeMessage welcome = await _welcome.Task.ConfigureAwait(false);
+        WelcomeMessage welcome = await _welcome
+            .Task.WaitAsync(cancellationToken)
+            .ConfigureAwait(false);
         Self = welcome.PeerId;
         State = welcome.RoomState;
         foreach (PeerInfo peer in welcome.RoomState.Peers)
         {
             _peers[peer.PeerId.Value] = peer;
         }
-
-        return this;
     }
 
-    private async Task OnMessageAsync(SignalingMessage message)
+    private async Task OnMessageAsync(SignalingMessage message, CancellationToken cancellationToken)
     {
         switch (message)
         {
@@ -228,7 +259,7 @@ public sealed class RoomClient : IMediaRoom
                 break;
             case PeerJoinedMessage joined:
                 _peers[joined.Peer.PeerId.Value] = joined.Peer;
-                PeerJoined?.Invoke(joined.Peer);
+                PeerJoined?.Invoke(this, joined.Peer);
                 break;
             case PeerLeftMessage left:
                 _peers.TryRemove(left.PeerId.Value, out _);
@@ -237,22 +268,23 @@ public sealed class RoomClient : IMediaRoom
                     await channel.DisposeAsync().ConfigureAwait(false);
                 }
 
-                PeerLeft?.Invoke(left.PeerId);
+                PeerLeft?.Invoke(this, left.PeerId);
                 break;
             case SdpMessage { From: { } from } sdp:
                 await ((PeerSignalingChannel)ChannelFor(from))
-                    .DispatchDescriptionAsync(new SessionDescription(sdp.Kind, sdp.Sdp))
+                    .DeliverAsync(new SessionDescription(sdp.Kind, sdp.Sdp), cancellationToken)
                     .ConfigureAwait(false);
                 break;
             case IceMessage { From: { } from } ice:
                 await ((PeerSignalingChannel)ChannelFor(from))
-                    .DispatchIceAsync(
-                        new IceCandidateInit(ice.Candidate, ice.SdpMid, ice.SdpMLineIndex)
+                    .DeliverAsync(
+                        new IceCandidateInit(ice.Candidate, ice.SdpMid, ice.SdpMLineIndex),
+                        cancellationToken
                     )
                     .ConfigureAwait(false);
                 break;
             case PeerControlMessage control:
-                ControlReceived?.Invoke(control);
+                ControlReceived?.Invoke(this, control);
                 break;
             case SignalingErrorMessage error:
                 _welcome.TrySetException(

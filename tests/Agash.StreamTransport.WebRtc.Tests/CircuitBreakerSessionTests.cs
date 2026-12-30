@@ -16,7 +16,7 @@ public sealed class CircuitBreakerSessionTests
         96,
         "H264",
         90000,
-        null,
+        Channels: null,
         "packetization-mode=1;profile-level-id=42e01f",
         ["nack", "nack pli"]
     );
@@ -42,11 +42,11 @@ public sealed class CircuitBreakerSessionTests
             },
             Certificate
         );
-        sender.LocalIceCandidate += receiver.AddRemoteIceCandidate;
-        receiver.LocalIceCandidate += sender.AddRemoteIceCandidate;
+        sender.LocalIceCandidate += (_, item) => receiver.AddRemoteIceCandidate(item);
+        receiver.LocalIceCandidate += (_, item) => sender.AddRemoteIceCandidate(item);
         TaskCompletionSource connected = new(TaskCreationOptions.RunContinuationsAsynchronously);
         int up = 0;
-        void OnState(PeerConnectionState state)
+        void OnState(object? _, PeerConnectionState state)
         {
             if (state == PeerConnectionState.Connected && Interlocked.Increment(ref up) == 2)
             {
@@ -58,17 +58,20 @@ public sealed class CircuitBreakerSessionTests
         receiver.StateChanged += OnState;
         receiver.SetRemoteDescription(sender.CreateOffer(), SdpType.Offer);
         sender.SetRemoteDescription(receiver.CreateAnswer(), SdpType.Answer);
-        await connected.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        await connected.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.CancellationToken);
 
         TaskCompletionSource opened = new(TaskCreationOptions.RunContinuationsAsynchronously);
         TaskCompletionSource closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        sender.CircuitBreakerChanged += (state, reason) =>
+        sender.CircuitBreakerChanged += (_, change) =>
         {
-            if (state == CircuitBreakerState.Open && reason == CircuitBreakerReason.MediaTimeout)
+            if (
+                change.State == CircuitBreakerState.Open
+                && change.Reason == CircuitBreakerReason.MediaTimeout
+            )
             {
                 opened.TrySetResult();
             }
-            else if (state == CircuitBreakerState.Closed && opened.Task.IsCompleted)
+            else if (change.State == CircuitBreakerState.Closed && opened.Task.IsCompleted)
             {
                 closed.TrySetResult();
             }
@@ -87,25 +90,25 @@ public sealed class CircuitBreakerSessionTests
             },
             CancellationToken.None
         );
-        await Task.Delay(TimeSpan.FromSeconds(2));
+        await Task.Delay(TimeSpan.FromSeconds(2), TestContext.CancellationToken);
 
         // Everything the sender sends is lost; the receiver's reports still arrive.
         var senderAddress = IPAddress.Parse("10.0.0.1");
         network.Drop = (from, _, _) => from.Address.Equals(senderAddress);
-        await opened.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        await opened.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.CancellationToken);
 
         // A send that passed the gate just before the trip may still be on its way out; once it is,
         // nothing more goes.
-        await Task.Delay(TimeSpan.FromMilliseconds(100));
+        await Task.Delay(TimeSpan.FromMilliseconds(100), TestContext.CancellationToken);
         long sentWhileOpen = sender.SentBytes(TrafficClass.Video);
-        await Task.Delay(TimeSpan.FromSeconds(1));
+        await Task.Delay(TimeSpan.FromSeconds(1), TestContext.CancellationToken);
         Assert.AreEqual(sentWhileOpen, sender.SentBytes(TrafficClass.Video), "media ceased");
 
         network.Drop = null;
-        await closed.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        await closed.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.CancellationToken);
         Assert.AreEqual(CircuitBreakerState.Closed, sender.CircuitBreakerState);
 
-        await Task.Delay(TimeSpan.FromSeconds(1));
+        await Task.Delay(TimeSpan.FromSeconds(1), TestContext.CancellationToken);
         Assert.IsGreaterThan(
             sentWhileOpen,
             sender.SentBytes(TrafficClass.Video),
@@ -114,4 +117,6 @@ public sealed class CircuitBreakerSessionTests
         stop.Cancel();
         await media;
     }
+
+    public TestContext TestContext { get; set; }
 }

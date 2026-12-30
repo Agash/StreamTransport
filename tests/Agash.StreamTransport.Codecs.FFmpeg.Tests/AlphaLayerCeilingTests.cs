@@ -97,7 +97,7 @@ public sealed class AlphaLayerCeilingTests
         encoder.Flush(collector);
 
         Assert.AreEqual(1.0, ceiling.Scale, "a frame was refused");
-        Assert.AreEqual(frames, collector.Units.Count);
+        Assert.HasCount(frames, collector.Units);
     }
 
     // A link that all but stops, time and again: the rate falls in steps within a second to less than the encoder
@@ -136,7 +136,7 @@ public sealed class AlphaLayerCeilingTests
         encoder.Flush(collector);
 
         Assert.AreEqual(1.0, ceiling.Scale, "a frame was refused");
-        Assert.AreEqual(frames, collector.Units.Count);
+        Assert.HasCount(frames, collector.Units);
     }
 
     // The rate changes whenever feedback arrives, also while a frame is being encoded.
@@ -149,21 +149,26 @@ public sealed class AlphaLayerCeilingTests
         Collector collector = new();
         using IVideoEncoder encoder = Encoder(ceiling, new RateTarget(3_000_000, 60));
         using CancellationTokenSource stop = new();
-        Task changes = Task.Run(() =>
-        {
-            Random random = new(5);
-            while (!stop.IsCancellationRequested)
+        var changes = Task.Run(
+            () =>
             {
-                encoder.Reconfigure(new RateTarget(random.NextInt64(2_000_000, 10_000_000), 60));
-            }
-        });
+                Random random = new(5);
+                while (!stop.IsCancellationRequested)
+                {
+                    encoder.Reconfigure(
+                        new RateTarget(random.NextInt64(2_000_000, 10_000_000), 60)
+                    );
+                }
+            },
+            TestContext.CancellationToken
+        );
         Encode(encoder, 0, frames, collector);
         await stop.CancelAsync();
         await changes;
         encoder.Flush(collector);
 
         Assert.AreEqual(1.0, ceiling.Scale, "a frame was refused");
-        Assert.AreEqual(frames, collector.Units.Count);
+        Assert.HasCount(frames, collector.Units);
     }
 
     private static int CountFrom(Collector collector, int frame)
@@ -179,14 +184,14 @@ public sealed class AlphaLayerCeilingTests
     {
         FFmpegVideoEncoderFactory factory = new(
             EncoderBackend.VideoToolbox,
-            null,
-            null,
-            null,
-            null,
+            options: null,
+            loggerFactory: null,
+            meterFactory: null,
+            timeProvider: null,
             ceiling
         );
         VideoCodecFormat format = new(VideoCodecId.H265);
-        if (!OperatingSystem.IsMacOS() || factory.QueryCapabilities(format, null) is null)
+        if (!OperatingSystem.IsMacOS() || factory.QueryCapabilities(format, device: null) is null)
         {
             Assert.Inconclusive("Only VideoToolbox codes an alpha layer.");
         }
@@ -235,4 +240,6 @@ public sealed class AlphaLayerCeilingTests
             }
         }
     }
+
+    public TestContext TestContext { get; set; }
 }

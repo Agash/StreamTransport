@@ -15,7 +15,7 @@ internal struct PropertyVariant
     private readonly nint _value;
     private readonly nint _rest;
 
-    /// <summary>The text, or null when the value is something else.</summary>
+    /// <summary>Gets the text, or null when the value is something else.</summary>
     /// <safety>The value was filled in by Windows and is not cleared yet.</safety>
     public readonly unsafe string? Text =>
         _kind == WideText ? unsafe(Marshal.PtrToStringUni(_value)) : null;

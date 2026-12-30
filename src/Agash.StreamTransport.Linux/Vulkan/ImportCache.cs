@@ -22,7 +22,7 @@ internal sealed class ImportCache(VulkanEngine engine)
     private readonly Lock _gate = new();
     private long _uses;
 
-    /// <summary>How many imports are kept.</summary>
+    /// <summary>Gets how many imports are kept.</summary>
     public int Count
     {
         get
@@ -131,13 +131,13 @@ internal sealed class ImportCache(VulkanEngine engine)
     /// <param name="images">Its planes.</param>
     internal sealed class Entry(VulkanImage[] images)
     {
-        /// <summary>Its planes.</summary>
+        /// <summary>Gets its planes.</summary>
         public VulkanImage[] Images { get; } = images;
 
-        /// <summary>How many hold it.</summary>
+        /// <summary>Gets or sets how many hold it.</summary>
         public int Holds { get; set; }
 
-        /// <summary>When it was last asked for, in uses of the cache.</summary>
+        /// <summary>Gets or sets when it was last asked for, in uses of the cache.</summary>
         public long LastUse { get; set; }
     }
 
@@ -146,7 +146,7 @@ internal sealed class ImportCache(VulkanEngine engine)
     /// <param name="Entry">What is held.</param>
     internal readonly record struct Lease(ImportCache Cache, Entry Entry) : IDisposable
     {
-        /// <summary>The picture's planes.</summary>
+        /// <summary>Gets the picture's planes.</summary>
         public VulkanImage[] Planes => Entry.Images;
 
         /// <inheritdoc/>

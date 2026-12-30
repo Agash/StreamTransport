@@ -371,7 +371,7 @@ internal sealed class D3D12VideoProcessor(VideoProcessorInfo info, VideoProcessi
 
         public D3D12Readback Readback { get; }
 
-        /// <summary>The engine's fence on the Direct3D 11 bridge; none without one.</summary>
+        /// <summary>Gets the engine's fence on the Direct3D 11 bridge; none without one.</summary>
         public ComPtr<ID3D11Fence> BridgedFence { get; }
 
         public void Dispose()

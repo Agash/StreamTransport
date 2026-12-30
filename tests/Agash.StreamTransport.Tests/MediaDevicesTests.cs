@@ -1,6 +1,5 @@
 using System.Collections.Immutable;
 using Agash.StreamTransport.Media;
-using Agash.StreamTransport.TestSignal;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Agash.StreamTransport.Tests;
@@ -20,9 +19,18 @@ public sealed class MediaDevicesTests
         await using ServiceProvider provider = services.BuildServiceProvider();
         MediaDevices devices = provider.GetRequiredService<MediaDevices>();
 
-        ImmutableArray<VideoInputInfo> inputs = await devices.GetVideoInputsAsync();
-        using IVideoInput opened = await devices.OpenVideoInputAsync("ndi:Studio A");
-        using IVideoOutput output = await devices.CreateVideoOutputAsync("ndi", "Guest");
+        ImmutableArray<VideoInputInfo> inputs = await devices.GetVideoInputsAsync(
+            TestContext.CancellationToken
+        );
+        using IVideoInput opened = await devices.OpenVideoInputAsync(
+            "ndi:Studio A",
+            cancellationToken: TestContext.CancellationToken
+        );
+        using IVideoOutput output = await devices.CreateVideoOutputAsync(
+            "ndi",
+            "Guest",
+            TestContext.CancellationToken
+        );
 
         Assert.IsTrue(inputs.Any(static i => i.Provider == "ndi" && i.Name == "Studio A"));
         Assert.IsTrue(
@@ -45,9 +53,18 @@ public sealed class MediaDevicesTests
             new FakeVideoProvider("apps", 50, [("OBS", MediaInputKind.Application, null)])
         );
 
-        using IVideoInput byKind = await devices.OpenVideoInputAsync("camera");
-        using IVideoInput byName = await devices.OpenVideoInputAsync("overhead");
-        using IVideoInput byProvider = await devices.OpenVideoInputAsync("apps");
+        using IVideoInput byKind = await devices.OpenVideoInputAsync(
+            "camera",
+            cancellationToken: TestContext.CancellationToken
+        );
+        using IVideoInput byName = await devices.OpenVideoInputAsync(
+            "overhead",
+            cancellationToken: TestContext.CancellationToken
+        );
+        using IVideoInput byProvider = await devices.OpenVideoInputAsync(
+            "apps",
+            cancellationToken: TestContext.CancellationToken
+        );
 
         Assert.AreEqual("Desk", byKind.Info.Name);
         Assert.AreEqual("Overhead", byName.Info.Name);
@@ -71,7 +88,10 @@ public sealed class MediaDevicesTests
             }
         );
 
-        using IVideoInput opened = await devices.OpenVideoInputAsync("apps:host");
+        using IVideoInput opened = await devices.OpenVideoInputAsync(
+            "apps:host",
+            cancellationToken: TestContext.CancellationToken
+        );
 
         Assert.AreEqual("OBS (Host)", opened.Info.Name);
     }
@@ -89,7 +109,9 @@ public sealed class MediaDevicesTests
             new FakeVideoProvider("fallback", 10, [("Cam", MediaInputKind.Camera, null)])
         );
 
-        ImmutableArray<VideoInputInfo> inputs = await devices.GetVideoInputsAsync();
+        ImmutableArray<VideoInputInfo> inputs = await devices.GetVideoInputsAsync(
+            TestContext.CancellationToken
+        );
 
         Assert.HasCount(1, inputs);
         Assert.AreEqual("native", inputs[0].Provider);
@@ -113,7 +135,10 @@ public sealed class MediaDevicesTests
         );
         MediaDevices devices = Devices(native, fallback);
 
-        using IVideoInput opened = await devices.OpenVideoInputAsync("Cam");
+        using IVideoInput opened = await devices.OpenVideoInputAsync(
+            "Cam",
+            cancellationToken: TestContext.CancellationToken
+        );
 
         Assert.AreEqual("fallback", opened.Info.Provider);
     }
@@ -126,7 +151,7 @@ public sealed class MediaDevicesTests
         );
 
         _ = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
-            devices.OpenVideoInputAsync("nothing")
+            devices.OpenVideoInputAsync("nothing", cancellationToken: TestContext.CancellationToken)
         );
     }
 
@@ -219,4 +244,6 @@ public sealed class MediaDevicesTests
     {
         public void Dispose() { }
     }
+
+    public TestContext TestContext { get; set; }
 }

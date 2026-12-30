@@ -56,14 +56,14 @@ internal sealed class VulkanGpu
         }
     }
 
-    /// <summary>The GPU, as its DRM render node.</summary>
+    /// <summary>Gets the GPU, as its DRM render node.</summary>
     public GpuIdentity Identity { get; }
 
-    /// <summary>The family of its compute queue.</summary>
+    /// <summary>Gets the family of its compute queue.</summary>
     public uint QueueFamily { get; }
 
     /// <summary>
-    /// The alignment a host pointer and size need to be imported as a buffer, when the GPU imports host memory;
+    /// Gets the alignment a host pointer and size need to be imported as a buffer, when the GPU imports host memory;
     /// null when it does not.
     /// </summary>
     public ulong? HostImportAlignment { get; }
@@ -257,7 +257,7 @@ internal sealed class VulkanGpu
         api.vkEnumerateDeviceExtensionProperties(device, out uint count).CheckResult();
         var properties = new VkExtensionProperties[count];
         api.vkEnumerateDeviceExtensionProperties(device, properties).CheckResult();
-        HashSet<string> names = new(StringComparer.Ordinal);
+        HashSet<string> names = [with(StringComparer.Ordinal)];
         fixed (VkExtensionProperties* extensions = properties)
         {
             for (int i = 0; i < properties.Length; i++)

@@ -1,7 +1,3 @@
-using System.Buffers;
-using System.Collections.Concurrent;
-using System.Collections.Immutable;
-
 namespace Agash.StreamTransport.Media;
 
 /// <summary>
@@ -21,7 +17,7 @@ public abstract class VideoFrameLease : IDisposable
     // Made once: every read of Frame hands it out, and a pooled lease keeps it for its next frame.
     private Sharer? _sharer;
 
-    /// <summary>A lease on a frame's description.</summary>
+    /// <summary>Initializes a new instance of the <see cref="VideoFrameLease"/> class: a lease on a frame's description.</summary>
     /// <param name="storage">Where the pixels are.</param>
     /// <param name="format">The pixel format and geometry.</param>
     /// <param name="timestamp">When the frame was made.</param>
@@ -45,28 +41,28 @@ public abstract class VideoFrameLease : IDisposable
         Duration = duration;
     }
 
-    /// <summary>Where the pixels are.</summary>
+    /// <summary>Gets where the pixels are.</summary>
     public VideoStorage Storage { get; private set; }
 
-    /// <summary>The pixel format and geometry.</summary>
+    /// <summary>Gets the pixel format and geometry.</summary>
     public VideoFormat Format { get; private set; }
 
-    /// <summary>When the frame was made.</summary>
+    /// <summary>Gets when the frame was made.</summary>
     public MediaTimestamp Timestamp { get; private set; }
 
-    /// <summary>How samples map to colours.</summary>
+    /// <summary>Gets how samples map to colours.</summary>
     public VideoColor Color { get; private set; }
 
-    /// <summary>How to turn the buffer upright.</summary>
+    /// <summary>Gets how to turn the buffer upright.</summary>
     public VideoOrientation Orientation { get; private set; }
 
-    /// <summary>How long the frame is shown.</summary>
+    /// <summary>Gets how long the frame is shown.</summary>
     public TimeSpan Duration { get; private set; }
 
-    /// <summary>Whether the lease has been released.</summary>
+    /// <summary>Gets a value indicating whether the lease has been released.</summary>
     public bool IsDisposed => Volatile.Read(ref _disposed) != 0;
 
-    /// <summary>The frame, as a borrowed view that is valid while the lease is.</summary>
+    /// <summary>Gets the frame, as a borrowed view that is valid while the lease is.</summary>
     /// <exception cref="ObjectDisposedException">The lease was released.</exception>
     public VideoFrame Frame
     {
@@ -108,7 +104,7 @@ public abstract class VideoFrameLease : IDisposable
     }
 
     /// <summary>
-    /// How the frame is kept again when a consumer of <see cref="Frame"/> retains it. By default the lease
+    /// Gets how the frame is kept again when a consumer of <see cref="Frame"/> retains it. By default the lease
     /// is shared: the new lease holds this one's frame, released when every holder has let go. A producer
     /// with its own way of keeping frames (a pooled surface held again) overrides it.
     /// </summary>

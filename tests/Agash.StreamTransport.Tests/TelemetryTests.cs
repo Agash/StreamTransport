@@ -1,8 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
-using System.Diagnostics.Metrics;
 using Agash.StreamTransport.Media;
-using Agash.StreamTransport.Signaling;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Agash.StreamTransport.Tests;
@@ -55,12 +53,12 @@ public sealed class TelemetryTests
                 );
                 Assert.AreEqual(2, meters.Sum("streamtransport.sessions.active"));
 
-                await receiver.StartAsync();
-                await sender.StartAsync();
+                await receiver.StartAsync(TestContext.CancellationToken);
+                await sender.StartAsync(TestContext.CancellationToken);
                 await Task.WhenAll(sender.Connected, receiver.Connected)
-                    .WaitAsync(TimeSpan.FromSeconds(20));
+                    .WaitAsync(TimeSpan.FromSeconds(20), TestContext.CancellationToken);
                 await Task.WhenAll(video.Reached, audio.Reached)
-                    .WaitAsync(TimeSpan.FromSeconds(20));
+                    .WaitAsync(TimeSpan.FromSeconds(20), TestContext.CancellationToken);
             }
         }
 
@@ -103,4 +101,6 @@ public sealed class TelemetryTests
             )
         );
     }
+
+    public TestContext TestContext { get; set; }
 }

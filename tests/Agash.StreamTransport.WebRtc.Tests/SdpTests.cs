@@ -1,5 +1,4 @@
 using System.Security.Cryptography;
-using Agash.StreamTransport.WebRtc;
 using Agash.StreamTransport.WebRtc.Ice;
 using Agash.StreamTransport.WebRtc.Sdp;
 using Dtls.Core;
@@ -14,20 +13,20 @@ public sealed class SdpTests
     {
         string sdp = SdpWriter.Write(SampleOffer());
 
-        StringAssert.Contains(sdp, "a=group:BUNDLE 0 1");
-        StringAssert.Contains(sdp, "m=audio 9 UDP/TLS/RTP/SAVPF 111");
-        StringAssert.Contains(sdp, "m=video 9 UDP/TLS/RTP/SAVPF 96");
-        StringAssert.Contains(sdp, "a=rtcp-mux");
-        StringAssert.Contains(sdp, "a=ice-ufrag:abcd");
-        StringAssert.Contains(sdp, "a=ice-pwd:0123456789abcdef0123456789");
-        StringAssert.Contains(sdp, "a=fingerprint:sha-256 ");
-        StringAssert.Contains(sdp, "a=setup:actpass");
-        StringAssert.Contains(sdp, "a=mid:0");
-        StringAssert.Contains(sdp, "a=mid:1");
-        StringAssert.Contains(sdp, "a=rtpmap:111 opus/48000/2");
-        StringAssert.Contains(sdp, "a=rtpmap:96 H264/90000");
-        StringAssert.Contains(sdp, "a=rtcp-fb:96 nack pli");
-        StringAssert.Contains(sdp, "a=fmtp:96 profile-level-id=42e01f;packetization-mode=1");
+        Assert.Contains("a=group:BUNDLE 0 1", sdp);
+        Assert.Contains("m=audio 9 UDP/TLS/RTP/SAVPF 111", sdp);
+        Assert.Contains("m=video 9 UDP/TLS/RTP/SAVPF 96", sdp);
+        Assert.Contains("a=rtcp-mux", sdp);
+        Assert.Contains("a=ice-ufrag:abcd", sdp);
+        Assert.Contains("a=ice-pwd:0123456789abcdef0123456789", sdp);
+        Assert.Contains("a=fingerprint:sha-256 ", sdp);
+        Assert.Contains("a=setup:actpass", sdp);
+        Assert.Contains("a=mid:0", sdp);
+        Assert.Contains("a=mid:1", sdp);
+        Assert.Contains("a=rtpmap:111 opus/48000/2", sdp);
+        Assert.Contains("a=rtpmap:96 H264/90000", sdp);
+        Assert.Contains("a=rtcp-fb:96 nack pli", sdp);
+        Assert.Contains("a=fmtp:96 profile-level-id=42e01f;packetization-mode=1", sdp);
     }
 
     // RFC 9143 section 7.3, RFC 8866 section 5.14: a rejected section leaves the BUNDLE group and still
@@ -44,8 +43,8 @@ public sealed class SdpTests
 
         string sdp = SdpWriter.Write(answer);
 
-        StringAssert.Contains(sdp, "a=group:BUNDLE 0\r\n");
-        StringAssert.Contains(sdp, "m=video 0 UDP/TLS/RTP/SAVPF 0\r\n");
+        Assert.Contains("a=group:BUNDLE 0\r\n", sdp);
+        Assert.Contains("m=video 0 UDP/TLS/RTP/SAVPF 0\r\n", sdp);
     }
 
     // RFC 9725 section 4.4.1 and 4.4.2: muxed RTCP only, and every sent track in one media stream.
@@ -72,9 +71,9 @@ public sealed class SdpTests
             }
         );
 
-        StringAssert.Contains(sdp, "a=rtcp-mux-only");
-        StringAssert.Contains(sdp, "a=msid:s1 s1-0");
-        StringAssert.Contains(sdp, "a=msid:s1 s1-1");
+        Assert.Contains("a=rtcp-mux-only", sdp);
+        Assert.Contains("a=msid:s1 s1-0", sdp);
+        Assert.Contains("a=msid:s1 s1-1", sdp);
     }
 
     // A browser hiding its host address writes an mDNS name (RFC 8839 section 5.1): kept aside, as written.
@@ -88,7 +87,7 @@ public sealed class SdpTests
             .Replace("a=mid:0\r\n", $"a=mid:0\r\na={Mdns}\r\n", StringComparison.Ordinal);
 
         Assert.IsTrue(SdpReader.TryParse(sdp, out SdpDescription read));
-        CollectionAssert.AreEqual(new[] { Mdns }, read.Media[0].IgnoredCandidates.ToArray());
+        Assert.AreSequenceEqual(new[] { Mdns }, read.Media[0].IgnoredCandidates.ToArray());
         Assert.IsFalse(read.Media[0].Candidates.Any(static c => c.Endpoint.Port == 54321));
     }
 
@@ -102,7 +101,7 @@ public sealed class SdpTests
                 Media = [SampleOffer().Media[0] with { IceOptions = IceOptions.Supported }],
             }
         );
-        StringAssert.Contains(written, "a=ice-options:trickle ice2 renomination");
+        Assert.Contains("a=ice-options:trickle ice2 renomination", written);
 
         string sessionLevel = written
             .Replace("a=ice-options:trickle ice2 renomination\r\n", "", StringComparison.Ordinal)
@@ -136,7 +135,7 @@ public sealed class SdpTests
         string text = SdpWriter.Write(original);
 
         Assert.IsTrue(SdpReader.TryParse(text, out SdpDescription parsed));
-        Assert.AreEqual(2, parsed.Media.Length);
+        Assert.HasCount(2, parsed.Media);
 
         SdpMediaDescription audio = parsed.Media[0];
         Assert.AreEqual(SdpMediaKind.Audio, audio.Kind);
@@ -144,7 +143,7 @@ public sealed class SdpTests
         Assert.AreEqual("abcd", audio.IceUfrag);
         Assert.AreEqual(SdpSetup.ActPass, audio.Setup);
         Assert.IsTrue(audio.RtcpMux);
-        Assert.AreEqual(1, audio.Codecs.Length);
+        Assert.HasCount(1, audio.Codecs);
         Assert.AreEqual(111, audio.Codecs[0].PayloadType);
         Assert.AreEqual("opus", audio.Codecs[0].EncodingName);
         Assert.AreEqual(48000, audio.Codecs[0].ClockRate);
@@ -197,9 +196,30 @@ public sealed class SdpTests
                     Mid = "0",
                     Codecs =
                     [
-                        new SdpCodec(96, "H265", 90000, null, null, ["nack", "nack pli"]),
-                        new SdpCodec(98, "AV1", 90000, null, "level-idx=5", ["nack", "nack pli"]),
-                        new SdpCodec(100, "H264", 90000, null, "packetization-mode=1", ["nack"]),
+                        new SdpCodec(
+                            96,
+                            "H265",
+                            90000,
+                            Channels: null,
+                            FormatParameters: null,
+                            ["nack", "nack pli"]
+                        ),
+                        new SdpCodec(
+                            98,
+                            "AV1",
+                            90000,
+                            Channels: null,
+                            "level-idx=5",
+                            ["nack", "nack pli"]
+                        ),
+                        new SdpCodec(
+                            100,
+                            "H264",
+                            90000,
+                            Channels: null,
+                            "packetization-mode=1",
+                            ["nack"]
+                        ),
                     ],
                     IceUfrag = "uf",
                     IcePwd = "pwdpwdpwdpwdpwdpwdpwdpwd00",
@@ -211,11 +231,11 @@ public sealed class SdpTests
         };
 
         string text = SdpWriter.Write(offer);
-        StringAssert.Contains(text, "m=video 9 UDP/TLS/RTP/SAVPF 96 98 100");
+        Assert.Contains("m=video 9 UDP/TLS/RTP/SAVPF 96 98 100", text);
 
         Assert.IsTrue(SdpReader.TryParse(text, out SdpDescription parsed));
         IReadOnlyList<SdpCodec> codecs = parsed.Media[0].Codecs;
-        Assert.AreEqual(3, codecs.Count);
+        Assert.HasCount(3, codecs);
         Assert.AreEqual((96, "H265"), (codecs[0].PayloadType, codecs[0].EncodingName));
         Assert.AreEqual((98, "AV1"), (codecs[1].PayloadType, codecs[1].EncodingName));
         Assert.AreEqual((100, "H264"), (codecs[2].PayloadType, codecs[2].EncodingName));
@@ -272,7 +292,7 @@ public sealed class SdpTests
                             96,
                             "H264",
                             90000,
-                            null,
+                            Channels: null,
                             "profile-level-id=42e01f;packetization-mode=1",
                             ["nack", "nack pli", "goog-remb"]
                         ),

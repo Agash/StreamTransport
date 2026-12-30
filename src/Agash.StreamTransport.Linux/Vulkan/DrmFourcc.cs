@@ -26,7 +26,7 @@ internal static class DrmFourcc
             PixelFormat.Nv12 => Nv12,
             PixelFormat.Bgra => Argb8888,
             PixelFormat.Rgba => Abgr8888,
-            _ => throw new ArgumentOutOfRangeException(nameof(format), format, null),
+            _ => throw new ArgumentOutOfRangeException(nameof(format), format, message: null),
         };
 
     public static PixelFormat? ToPixelFormat(uint fourcc) =>

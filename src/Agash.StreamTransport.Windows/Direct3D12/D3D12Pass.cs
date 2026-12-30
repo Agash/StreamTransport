@@ -8,7 +8,7 @@ namespace Agash.StreamTransport.Windows.Direct3D12;
 /// <param name="slot">The submission's slot of views.</param>
 internal readonly ref struct D3D12Pass(D3D12Shaders shaders, D3D12Recording commands, int slot)
 {
-    /// <summary>The commands being recorded.</summary>
+    /// <summary>Gets the commands being recorded.</summary>
     public D3D12Recording Commands { get; } = commands;
 
     /// <summary>Points an input of the shader at a texture.</summary>

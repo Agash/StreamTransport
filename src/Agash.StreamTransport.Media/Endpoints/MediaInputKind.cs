@@ -1,5 +1,3 @@
-using System.Collections.Immutable;
-
 namespace Agash.StreamTransport.Media;
 
 /// <summary>What an input is, which decides which inputs of different providers can stand in for each other.</summary>

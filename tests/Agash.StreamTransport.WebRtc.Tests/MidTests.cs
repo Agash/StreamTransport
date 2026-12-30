@@ -15,13 +15,13 @@ public sealed class MidTests
 {
     private static readonly RtcCertificate Certificate = RtcCertificate.Generate();
 
-    private static readonly SdpCodec Opus = new(111, "opus", 48000, 2, null, []);
+    private static readonly SdpCodec Opus = new(111, "opus", 48000, 2, FormatParameters: null, []);
 
     private static readonly SdpCodec H264 = new(
         96,
         "H264",
         90000,
-        null,
+        Channels: null,
         "packetization-mode=1",
         ["nack", "nack pli"]
     );
@@ -72,10 +72,7 @@ public sealed class MidTests
 
         // Header (4), SSRC (4), CNAME item (type, length, "c"), MID item (15, 1, "1"), null, padding.
         Assert.AreEqual(16, length);
-        CollectionAssert.AreEqual(
-            new byte[] { 1, 1, (byte)'c', 15, 1, (byte)'1', 0 },
-            packet[8..15]
-        );
+        Assert.AreSequenceEqual(new byte[] { 1, 1, (byte)'c', 15, 1, (byte)'1', 0 }, packet[8..15]);
     }
 
     [TestMethod]
@@ -120,7 +117,7 @@ public sealed class MidTests
         byte payloadType,
         ushort sequence,
         RtpMid? mid = null
-    ) => new(false, payloadType, sequence, 0, ssrc, new RtpExtensionValues(Mid: mid));
+    ) => new(Marker: false, payloadType, sequence, 0, ssrc, new RtpExtensionValues(Mid: mid));
 
     private static PeerConnection Peer(
         InMemoryIceNetwork network,

@@ -30,7 +30,7 @@ internal sealed class RtpStreamWriter(
     private MediaTime? _first;
     private byte _lastOrientation;
 
-    /// <summary>The SSRC the stream sends on.</summary>
+    /// <summary>Gets the SSRC the stream sends on.</summary>
     public uint Ssrc => ssrc;
 
     /// <summary>Packetizes an encoded frame and queues its packets on the connection, in order.</summary>

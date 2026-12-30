@@ -50,7 +50,7 @@ public sealed class FrameTimingTrackerTests
         }
 
         // 33.4 ms apart: frames 0, 6 (200.4 ms) and 12 are timed.
-        CollectionAssert.AreEqual(new[] { 0, 6, 12 }, Timed(reasons));
+        Assert.AreSequenceEqual(new[] { 0, 6, 12 }, Timed(reasons));
     }
 
     // 1 Mbit/s at 25 fps averages 5000 bytes; five times that or more is an outlier.

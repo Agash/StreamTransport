@@ -13,7 +13,7 @@ internal sealed class WorkQueue<T>
     private readonly WakeSignal _arrived = new();
     private bool _completed;
 
-    /// <summary>Whether the queue was completed and all its work taken: the loop ends then.</summary>
+    /// <summary>Gets a value indicating whether the queue was completed and all its work taken: the loop ends then.</summary>
     public bool IsFinished
     {
         get

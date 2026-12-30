@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using Agash.StreamTransport.Media;
 
 namespace Agash.StreamTransport.Media.Tests;
 
@@ -22,7 +21,7 @@ public sealed class AudioConverterTests
 
         converter.Convert(Frame(input, converter.Input, 0), output);
 
-        CollectionAssert.AreEqual(new[] { 0.25f, -1f }, output.Samples);
+        Assert.AreSequenceEqual(new[] { 0.25f, -1f }, output.Samples);
         Assert.AreEqual(TimeSpan.Zero, converter.Delay);
     }
 
@@ -37,7 +36,7 @@ public sealed class AudioConverterTests
 
         converter.Convert(Frame(Floats(0.5f, 2f), converter.Input, 0), output);
 
-        CollectionAssert.AreEqual(
+        Assert.AreSequenceEqual(
             new[] { 0.5f, 0.5f, 32767 / 32768f, 32767 / 32768f },
             output.Samples
         );

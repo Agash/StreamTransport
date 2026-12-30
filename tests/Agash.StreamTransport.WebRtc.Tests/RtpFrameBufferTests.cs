@@ -24,14 +24,14 @@ public sealed class RtpFrameBufferTests
         ushort seq = 1000;
         const uint ts = 90000;
 
-        Assert.AreEqual(0, pb.Insert(seq++, ts, marker: false, SingleNal(Vps)).Frames.Count);
-        Assert.AreEqual(0, pb.Insert(seq++, ts, marker: false, SingleNal(Sps)).Frames.Count);
-        Assert.AreEqual(0, pb.Insert(seq++, ts, marker: false, SingleNal(Pps)).Frames.Count);
+        Assert.IsEmpty(pb.Insert(seq++, ts, marker: false, SingleNal(Vps)).Frames);
+        Assert.IsEmpty(pb.Insert(seq++, ts, marker: false, SingleNal(Sps)).Frames);
+        Assert.IsEmpty(pb.Insert(seq++, ts, marker: false, SingleNal(Pps)).Frames);
         InsertOutcome result = pb.Insert(seq, ts, marker: true, SingleNal(IdrWRadl));
 
-        Assert.AreEqual(1, result.Frames.Count, "the IDR marker packet completes the keyframe.");
+        Assert.HasCount(1, result.Frames, "the IDR marker packet completes the keyframe.");
         Assert.IsTrue(result.Frames[0].IsKeyframe, "VPS+SPS+PPS+IDR is a keyframe.");
-        Assert.IsTrue(result.Frames[0].Frame.Length > 0);
+        Assert.IsGreaterThan(0, result.Frames[0].Frame.Length);
     }
 
     [TestMethod]
@@ -42,25 +42,24 @@ public sealed class RtpFrameBufferTests
         const uint kfTs = 180000;
 
         // Keyframe (4 single-NAL packets, seq 2000..2003).
-        pb.Insert(seq++, kfTs, false, SingleNal(Vps));
-        pb.Insert(seq++, kfTs, false, SingleNal(Sps));
-        pb.Insert(seq++, kfTs, false, SingleNal(Pps));
-        Assert.AreEqual(1, pb.Insert(seq++, kfTs, true, SingleNal(IdrWRadl)).Frames.Count);
+        pb.Insert(seq++, kfTs, marker: false, SingleNal(Vps));
+        pb.Insert(seq++, kfTs, marker: false, SingleNal(Sps));
+        pb.Insert(seq++, kfTs, marker: false, SingleNal(Pps));
+        Assert.HasCount(1, pb.Insert(seq++, kfTs, marker: true, SingleNal(IdrWRadl)).Frames);
 
         // Two one-packet delta frames at seq 2004 and 2005, but 2005 arrives BEFORE 2004 (reordering / RTX).
-        InsertOutcome outOfOrder = pb.Insert(2005, 183000, true, SingleNal(TrailR));
-        Assert.AreEqual(
-            0,
-            outOfOrder.Frames.Count,
+        InsertOutcome outOfOrder = pb.Insert(2005, 183000, marker: true, SingleNal(TrailR));
+        Assert.IsEmpty(
+            outOfOrder.Frames,
             "frame 2005 must wait for the missing 2004, not emit early."
         );
         Assert.IsTrue(pb.HasUnresolvedGap, "the buffer reports the unfilled hole at 2004.");
 
         // The missing packet arrives: it completes its own frame AND unblocks the buffered 2005.
-        InsertOutcome filled = pb.Insert(2004, 182000, true, SingleNal(TrailR));
-        Assert.AreEqual(
+        InsertOutcome filled = pb.Insert(2004, 182000, marker: true, SingleNal(TrailR));
+        Assert.HasCount(
             2,
-            filled.Frames.Count,
+            filled.Frames,
             "filling the hole emits both 2004 and the held 2005, in order."
         );
         Assert.IsFalse(filled.Frames[0].IsKeyframe);
@@ -110,10 +109,10 @@ public sealed class RtpFrameBufferTests
         // Drive it via a VPS-led frame missing SPS/PPS: VPS + IDR only.
         ushort seq = 3000;
         const uint ts = 270000;
-        pb.Insert(seq++, ts, false, SingleNal(Vps));
-        InsertOutcome result = pb.Insert(seq, ts, true, SingleNal(IdrWRadl));
+        pb.Insert(seq++, ts, marker: false, SingleNal(Vps));
+        InsertOutcome result = pb.Insert(seq, ts, marker: true, SingleNal(IdrWRadl));
 
-        Assert.AreEqual(0, result.Frames.Count, "an IRAP without SPS/PPS is not assembled.");
+        Assert.IsEmpty(result.Frames, "an IRAP without SPS/PPS is not assembled.");
         Assert.IsTrue(
             result.KeyframeRequired,
             "a keyframe is requested when parameter sets are missing."
@@ -139,7 +138,7 @@ public sealed class RtpFrameBufferTests
 
         Assert.HasCount(1, frames);
         Assert.IsTrue(frames[0].IsKeyframe);
-        CollectionAssert.AreEqual(accessUnit, frames[0].Frame.Span.ToArray());
+        Assert.AreSequenceEqual(accessUnit, frames[0].Frame.Span.ToArray());
         frames[0].Frame.Dispose();
     }
 
@@ -150,7 +149,7 @@ public sealed class RtpFrameBufferTests
         List<byte[]> packets = Packets(H264PayloadFormat.Instance, accessUnit, 1100);
         using RtpFrameBuffer buffer = new(H264PayloadFormat.Instance);
 
-        InsertOutcome result = buffer.Insert(10, 9000, true, packets[0]);
+        InsertOutcome result = buffer.Insert(10, 9000, marker: true, packets[0]);
 
         Assert.IsEmpty(result.Frames);
         Assert.IsTrue(result.KeyframeRequired);
@@ -173,7 +172,7 @@ public sealed class RtpFrameBufferTests
         Assert.HasCount(1, frames);
         Assert.IsTrue(frames[0].IsKeyframe);
         byte[] expected = [0x12, 0x00, .. keyframe];
-        CollectionAssert.AreEqual(expected, frames[0].Frame.Span.ToArray());
+        Assert.AreSequenceEqual(expected, frames[0].Frame.Span.ToArray());
         frames[0].Frame.Dispose();
 
         // The delta frame after the keyframe's is lost; the one after it arrives.
@@ -181,7 +180,7 @@ public sealed class RtpFrameBufferTests
         InsertOutcome late = buffer.Insert(
             next,
             9000,
-            true,
+            marker: true,
             Packets(Av1PayloadFormat.Instance, delta, 600)[0]
         );
 

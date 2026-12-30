@@ -1,5 +1,3 @@
-using System.Runtime.CompilerServices;
-
 namespace Agash.StreamTransport.Media;
 
 /// <summary>Where a frame's pixels live; a closed set, matched by <see cref="VideoStorage"/>.</summary>

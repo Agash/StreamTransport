@@ -19,7 +19,7 @@ internal sealed class Endpoints : IAsyncDisposable
 
     public MediaEndpoints Media { get; private set; } = new();
 
-    /// <summary>The measurement of a received test signal, when the command asked for one.</summary>
+    /// <summary>Gets the measurement of a received test signal, when the command asked for one.</summary>
     public TestSignalAnalyzer? Analyzer { get; private set; }
 
     public static async Task<Endpoints> CreateAsync(
@@ -93,7 +93,11 @@ internal sealed class Endpoints : IAsyncDisposable
                 IAudioSink? audioSink = command.Audio is null
                     ? null
                     : endpoints.Own(
-                        await devices.CreateAudioOutputAsync(null, null, cancellationToken)
+                        await devices.CreateAudioOutputAsync(
+                            provider: null,
+                            name: null,
+                            cancellationToken
+                        )
                     );
                 endpoints.Media = new MediaEndpoints
                 {

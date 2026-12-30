@@ -2,7 +2,6 @@ using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Net;
 using Agash.StreamTransport.Adaptation;
-using Agash.StreamTransport.WebRtc.Rtp;
 using Agash.StreamTransport.WebRtc.Sdp;
 
 namespace Agash.StreamTransport.WebRtc.Tests;
@@ -17,7 +16,7 @@ public sealed class EcnSessionTests
         96,
         "H264",
         90000,
-        null,
+        Channels: null,
         "packetization-mode=1;profile-level-id=42e01f",
         ["nack", "nack pli"]
     );
@@ -54,10 +53,10 @@ public sealed class EcnSessionTests
         };
 
         string text = SdpWriter.Write(description);
-        StringAssert.Contains(text, "a=ecn-capable-rtp: rtp,ice mode=setonly; ect=1");
+        Assert.Contains("a=ecn-capable-rtp: rtp,ice mode=setonly; ect=1", text);
         Assert.IsTrue(SdpReader.TryParse(text, out SdpDescription read));
         SdpEcnCapability ecn = read.Media[0].Ecn!;
-        CollectionAssert.AreEqual(new[] { "rtp", "ice" }, ecn.Methods.ToArray());
+        Assert.AreSequenceEqual(new[] { "rtp", "ice" }, ecn.Methods.ToArray());
         Assert.IsTrue(ecn.CanSet);
         Assert.IsFalse(ecn.CanRead);
         Assert.AreEqual("1", ecn.Ect);
@@ -190,13 +189,13 @@ public sealed class EcnSessionTests
                 Certificate,
                 controller: new ScreamCongestionController()
             );
-            sender.LocalIceCandidate += receiver.AddRemoteIceCandidate;
-            receiver.LocalIceCandidate += sender.AddRemoteIceCandidate;
+            sender.LocalIceCandidate += (_, item) => receiver.AddRemoteIceCandidate(item);
+            receiver.LocalIceCandidate += (_, item) => sender.AddRemoteIceCandidate(item);
             TaskCompletionSource connected = new(
                 TaskCreationOptions.RunContinuationsAsynchronously
             );
             int up = 0;
-            void OnState(PeerConnectionState state)
+            void OnState(object? _, PeerConnectionState state)
             {
                 if (state == PeerConnectionState.Connected && Interlocked.Increment(ref up) == 2)
                 {
@@ -231,7 +230,13 @@ public sealed class EcnSessionTests
             {
                 while (!condition() && await frames.WaitForNextTickAsync(guard.Token))
                 {
-                    _ = Sender.TrySendRtp(96, 0xAAAA_0001, timestamp += 900, true, [0x65, 1, 2, 3]);
+                    _ = Sender.TrySendRtp(
+                        96,
+                        0xAAAA_0001,
+                        timestamp += 900,
+                        marker: true,
+                        [0x65, 1, 2, 3]
+                    );
                 }
             }
             catch (OperationCanceledException)

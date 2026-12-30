@@ -17,7 +17,7 @@ public readonly struct VideoStorage : IUnion, IEquatable<VideoStorage>
     private readonly IOSurfaceImage _ioSurface;
     private readonly DmaBufImage _dmaBuf;
 
-    /// <summary>CPU storage.</summary>
+    /// <summary>Initializes a new instance of the <see cref="VideoStorage"/> struct: CPU storage.</summary>
     /// <param name="image">The layout.</param>
     public VideoStorage(CpuImage image)
     {
@@ -25,7 +25,7 @@ public readonly struct VideoStorage : IUnion, IEquatable<VideoStorage>
         _cpu = image;
     }
 
-    /// <summary>Direct3D 12 storage.</summary>
+    /// <summary>Initializes a new instance of the <see cref="VideoStorage"/> struct: direct3D 12 storage.</summary>
     /// <param name="image">The resource.</param>
     public VideoStorage(D3D12Image image)
     {
@@ -33,7 +33,7 @@ public readonly struct VideoStorage : IUnion, IEquatable<VideoStorage>
         _d3d12 = image;
     }
 
-    /// <summary>Direct3D 11 storage.</summary>
+    /// <summary>Initializes a new instance of the <see cref="VideoStorage"/> struct: direct3D 11 storage.</summary>
     /// <param name="image">The texture.</param>
     public VideoStorage(D3D11Image image)
     {
@@ -41,7 +41,7 @@ public readonly struct VideoStorage : IUnion, IEquatable<VideoStorage>
         _d3d11 = image;
     }
 
-    /// <summary>IOSurface storage.</summary>
+    /// <summary>Initializes a new instance of the <see cref="VideoStorage"/> struct: IOSurface storage.</summary>
     /// <param name="image">The surface.</param>
     public VideoStorage(IOSurfaceImage image)
     {
@@ -49,7 +49,7 @@ public readonly struct VideoStorage : IUnion, IEquatable<VideoStorage>
         _ioSurface = image;
     }
 
-    /// <summary>DMA-BUF storage.</summary>
+    /// <summary>Initializes a new instance of the <see cref="VideoStorage"/> struct: DMA-BUF storage.</summary>
     /// <param name="image">The buffer.</param>
     public VideoStorage(DmaBufImage image)
     {
@@ -57,10 +57,10 @@ public readonly struct VideoStorage : IUnion, IEquatable<VideoStorage>
         _dmaBuf = image;
     }
 
-    /// <summary>Which case this is.</summary>
+    /// <summary>Gets which case this is.</summary>
     public VideoStorageKind Kind { get; }
 
-    /// <summary>The GPU the pixels are on; null for CPU memory.</summary>
+    /// <summary>Gets the GPU the pixels are on; null for CPU memory.</summary>
     public GpuIdentity? Device =>
         Kind switch
         {
@@ -71,7 +71,7 @@ public readonly struct VideoStorage : IUnion, IEquatable<VideoStorage>
             _ => null,
         };
 
-    /// <summary>The case as an object, which boxes it; a <c>switch</c> over the storage does not.</summary>
+    /// <summary>Gets the case as an object, which boxes it; a <c>switch</c> over the storage does not.</summary>
     public object? Value =>
         Kind switch
         {

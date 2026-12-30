@@ -49,7 +49,7 @@ public sealed class DeliveryTracker
     private TimeSpan _lostAt = TimeSpan.MinValue;
     private TimeSpan _smoothedRoundTrip;
 
-    /// <summary>A tracker that remembers sent packets for a while.</summary>
+    /// <summary>Initializes a new instance of the <see cref="DeliveryTracker"/> class: a tracker that remembers sent packets for a while.</summary>
     /// <param name="history">How long a sent packet waits for feedback; two seconds when null.</param>
     public DeliveryTracker(TimeSpan? history = null)
     {
@@ -67,18 +67,18 @@ public sealed class DeliveryTracker
     }
 
     /// <summary>
-    /// The longest a packet that was declared lost then took to arrive, beyond the allowance it was judged
+    /// Gets the longest a packet that was declared lost then took to arrive, beyond the allowance it was judged
     /// with: the reordering this path has shown.
     /// </summary>
     public TimeSpan ReorderingWindow { get; private set; }
 
     /// <summary>
-    /// The allowance a packet gets beyond its round trip before it counts as lost: the reordering shown, or
+    /// Gets the allowance a packet gets beyond its round trip before it counts as lost: the reordering shown, or
     /// RACK's quarter of the minimum round trip times its multiplier, at most the smoothed round trip.
     /// </summary>
     public TimeSpan LossAllowance => Allowance(withFloor: true);
 
-    /// <summary>How many sent packets are remembered.</summary>
+    /// <summary>Gets how many sent packets are remembered.</summary>
     public int Count => _packets.Count;
 
     /// <summary>Notes a packet as it goes on the wire.</summary>
@@ -259,7 +259,7 @@ public sealed class DeliveryTracker
                     new PacketObservation(
                         entry.Packet,
                         PacketOutcome.Lost,
-                        null,
+                        ArrivedAt: null,
                         EcnCodepoint.NotEct
                     )
                 );
@@ -301,7 +301,7 @@ public sealed class DeliveryTracker
                 new PacketObservation(
                     entry.Packet,
                     PacketOutcome.Unreported,
-                    null,
+                    ArrivedAt: null,
                     EcnCodepoint.NotEct
                 )
             );

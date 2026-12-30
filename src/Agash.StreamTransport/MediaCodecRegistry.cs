@@ -24,7 +24,7 @@ public sealed partial class MediaCodecRegistry
     private readonly ImmutableArray<IAudioDecoderFactory> _audioDecoders;
     private readonly ILogger<MediaCodecRegistry> _logger;
 
-    /// <summary>A registry of the given factories.</summary>
+    /// <summary>Initializes a new instance of the <see cref="MediaCodecRegistry"/> class: a registry of the given factories.</summary>
     /// <param name="videoEncoders">Video encoder factories.</param>
     /// <param name="videoDecoders">Video decoder factories.</param>
     /// <param name="videoProcessors">Video processor factories.</param>

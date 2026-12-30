@@ -1,8 +1,3 @@
-using System.Collections.Immutable;
-using System.Net;
-using Agash.StreamTransport.Adaptation;
-using Agash.StreamTransport.Media;
-
 namespace Agash.StreamTransport;
 
 /// <summary>
@@ -12,7 +7,7 @@ namespace Agash.StreamTransport;
 /// </summary>
 public interface ISessionDescriptionFormat
 {
-    /// <summary>The media type descriptions travel as, such as <c>application/sdp</c>.</summary>
+    /// <summary>Gets the media type descriptions travel as, such as <c>application/sdp</c>.</summary>
     string MediaType { get; }
 
     /// <summary>

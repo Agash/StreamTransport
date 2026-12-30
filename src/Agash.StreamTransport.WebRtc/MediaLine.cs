@@ -1,10 +1,5 @@
 using System.Collections.Immutable;
-using System.Net;
-using Agash.StreamTransport.Adaptation;
-using Agash.StreamTransport.WebRtc.Ice;
-using Agash.StreamTransport.WebRtc.Rtp.PayloadFormats;
 using Agash.StreamTransport.WebRtc.Sdp;
-using Agash.StreamTransport.WebRtc.Turn;
 
 namespace Agash.StreamTransport.WebRtc;
 
@@ -21,7 +16,7 @@ public sealed record MediaLine(
 )
 {
     /// <summary>
-    /// The SSRC this endpoint retransmits the line's media on (RFC 4588), when the peer takes
+    /// Gets or initializes the SSRC this endpoint retransmits the line's media on (RFC 4588), when the peer takes
     /// retransmissions. SRTP forbids nonce reuse, so a lost packet travels again on a distinct SSRC with a
     /// fresh sequence number, never as the original. <see cref="Codecs"/> lists an <c>rtx</c> codec per
     /// media codec (<c>apt=</c> its payload type) for that, and for receiving the peer's retransmissions.
@@ -30,17 +25,17 @@ public sealed record MediaLine(
     public uint? RtxSsrc { get; init; }
 
     /// <summary>
-    /// The SSRC this endpoint sends FlexFEC repairs of the line's media on (RFC 8627), when the peer takes
+    /// Gets or initializes the SSRC this endpoint sends FlexFEC repairs of the line's media on (RFC 8627), when the peer takes
     /// them: <see cref="Codecs"/> lists the <c>flexfec</c> codec for that, and for receiving the peer's
     /// repairs. Null sends none.
     /// </summary>
     public uint? FecSsrc { get; init; }
 
-    /// <summary>Whether this endpoint sends, receives or both on the line.</summary>
+    /// <summary>Gets or initializes whether this endpoint sends, receives or both on the line.</summary>
     public SdpDirection Direction { get; init; } = SdpDirection.SendRecv;
 
     /// <summary>
-    /// The most the peer may send on the line, in bits per second of RTP: written as <c>b=TIAS</c>
+    /// Gets or initializes the most the peer may send on the line, in bits per second of RTP: written as <c>b=TIAS</c>
     /// (RFC 3890) and the <c>b=AS</c> that JSEP derives the same limit from (RFC 8829 section 5.10), on a
     /// line this endpoint receives. Null for no limit.
     /// </summary>

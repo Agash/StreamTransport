@@ -1,5 +1,3 @@
-using System.Runtime.CompilerServices;
-
 namespace Agash.StreamTransport.Media;
 
 /// <summary>Whether sample values span the full range or the video range.</summary>

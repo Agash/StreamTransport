@@ -1,6 +1,3 @@
-using System.Buffers.Binary;
-using Agash.StreamTransport.WebRtc.Sdp;
-
 namespace Agash.StreamTransport.WebRtc.Rtp;
 
 /// <summary>The header extension values one RTP packet carries; null where it carries none.</summary>
@@ -26,7 +23,7 @@ public readonly record struct RtpExtensionValues(
     byte? VideoOrientation = null
 )
 {
-    /// <summary>Whether the packet carries none.</summary>
+    /// <summary>Gets a value indicating whether the packet carries none.</summary>
     public bool IsEmpty =>
         AbsoluteCaptureTimeNtp is null
         && VideoTiming is null

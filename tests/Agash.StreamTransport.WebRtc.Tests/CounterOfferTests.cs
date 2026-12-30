@@ -17,7 +17,7 @@ public sealed class CounterOfferTests
         96,
         "H264",
         90000,
-        null,
+        Channels: null,
         "packetization-mode=1",
         ["nack", "nack pli"]
     );
@@ -39,11 +39,11 @@ public sealed class CounterOfferTests
             Options(network, "10.0.0.2", 0xBBBB_0001),
             Certificate
         );
-        player.LocalIceCandidate += server.AddRemoteIceCandidate;
-        server.LocalIceCandidate += player.AddRemoteIceCandidate;
+        player.LocalIceCandidate += (_, item) => server.AddRemoteIceCandidate(item);
+        server.LocalIceCandidate += (_, item) => player.AddRemoteIceCandidate(item);
         TaskCompletionSource connected = new(TaskCreationOptions.RunContinuationsAsynchronously);
         int up = 0;
-        void OnState(PeerConnectionState state)
+        void OnState(object? _, PeerConnectionState state)
         {
             if (state == PeerConnectionState.Connected && Interlocked.Increment(ref up) == 2)
             {

@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using Agash.StreamTransport.Media;
 using Agash.StreamTransport.WebRtc.Rtcp;
 using Agash.StreamTransport.WebRtc.Rtp;
 
@@ -37,7 +36,7 @@ public sealed class RtpRtcpTests
         Assert.AreEqual(0xDEADBEEFu, header.Timestamp);
         Assert.AreEqual(0x11223344u, header.Ssrc);
         Assert.IsNull(header.AbsoluteCaptureTimeNtp);
-        CollectionAssert.AreEqual(payload, parsedPayload.ToArray());
+        Assert.AreSequenceEqual(payload, parsedPayload.ToArray());
     }
 
     [TestMethod]
@@ -69,7 +68,7 @@ public sealed class RtpRtcpTests
         );
         Assert.AreEqual(ntp, header.AbsoluteCaptureTimeNtp);
         Assert.AreEqual(1000u, header.Timestamp);
-        CollectionAssert.AreEqual(payload, parsedPayload.ToArray());
+        Assert.AreSequenceEqual(payload, parsedPayload.ToArray());
     }
 
     // RFC 3550 section 5.1: the padding octets the last octet counts are not payload; a count past the
@@ -79,7 +78,7 @@ public sealed class RtpRtcpTests
     {
         byte[] packet = [0xA0, 96, 0, 1, 0, 0, 0, 2, 0, 0, 0, 3, 0x41, 0x42, 0, 0, 3];
         Assert.IsTrue(RtpPacket.TryParse(packet, out _, out ReadOnlySpan<byte> payload));
-        CollectionAssert.AreEqual(new byte[] { 0x41, 0x42 }, payload.ToArray());
+        Assert.AreSequenceEqual(new byte[] { 0x41, 0x42 }, payload.ToArray());
 
         packet[^1] = 6;
         Assert.IsFalse(RtpPacket.TryParse(packet, out _, out _));
@@ -132,7 +131,7 @@ public sealed class RtpRtcpTests
         Assert.AreEqual(90000u, parsed.RtpTimestamp);
         Assert.AreEqual(1234u, parsed.SenderPacketCount);
         Assert.AreEqual(567890u, parsed.SenderOctetCount);
-        Assert.AreEqual(1, parsed.ReportBlocks.Length);
+        Assert.HasCount(1, parsed.ReportBlocks);
         Assert.AreEqual(0xAABBCCDDu, parsed.ReportBlocks[0].Ssrc);
         Assert.AreEqual(100, parsed.ReportBlocks[0].CumulativeLost);
         Assert.AreEqual(5000u, parsed.ReportBlocks[0].ExtendedHighestSequence);
@@ -151,7 +150,7 @@ public sealed class RtpRtcpTests
             RtcpReceiverReport.TryParse(buffer.AsSpan(0, length), out RtcpReceiverReport parsed)
         );
         Assert.AreEqual(0x99887766u, parsed.Ssrc);
-        Assert.AreEqual(1, parsed.ReportBlocks.Length);
+        Assert.HasCount(1, parsed.ReportBlocks);
         Assert.AreEqual(0xDEADBEEFu, parsed.ReportBlocks[0].Ssrc);
         Assert.AreEqual(12345u, parsed.ReportBlocks[0].ExtendedHighestSequence);
     }

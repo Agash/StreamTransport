@@ -27,7 +27,7 @@ public sealed record TurnServer(
     public const int DefaultTlsPort = 5349;
 
     /// <summary>
-    /// Validates the server's TLS certificate for <see cref="TurnTransport.Tls"/>; the platform's chain
+    /// Gets or initializes validates the server's TLS certificate for <see cref="TurnTransport.Tls"/>; the platform's chain
     /// and host-name validation when null.
     /// </summary>
     public RemoteCertificateValidationCallback? CertificateValidation { get; init; }

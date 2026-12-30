@@ -16,7 +16,7 @@ public sealed class VideoRouteTests
     public void Route_SinkConstraintsChange_ConvertsIntoTheNewFormat()
     {
         RecordingFactory factory = new();
-        MediaCodecRegistry registry = new([], [], [factory], [], [], null);
+        MediaCodecRegistry registry = new([], [], [factory], [], [], logger: null);
         SwitchingSink sink = new();
         ManualSource source = new();
         using IDisposable route = registry.Route(source, sink);
@@ -29,7 +29,7 @@ public sealed class VideoRouteTests
         sink.Accept(PixelFormat.I420);
         source.Send(PixelFormat.I420);
 
-        CollectionAssert.AreEqual(
+        Assert.AreSequenceEqual(
             new[] { PixelFormat.I420, PixelFormat.Bgra, PixelFormat.Rgba, PixelFormat.I420 },
             sink.Received.ToArray()
         );
@@ -95,7 +95,7 @@ public sealed class VideoRouteTests
         ) =>
             new(
                 "recording",
-                false,
+                IsHardwareAccelerated: false,
                 input with
                 {
                     Storage = VideoStorageKind.Cpu,

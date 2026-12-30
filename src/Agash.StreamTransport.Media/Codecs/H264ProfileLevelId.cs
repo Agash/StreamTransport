@@ -30,7 +30,7 @@ public readonly record struct H264ProfileLevelId(H264Profile Profile, int Level)
         (0xF4, "00000000", H264Profile.PredictiveHigh444),
     ];
 
-    /// <summary>What a stream is when the parameter is absent: Baseline at level 1 (RFC 6184).</summary>
+    /// <summary>Gets what a stream is when the parameter is absent: Baseline at level 1 (RFC 6184).</summary>
     public static H264ProfileLevelId Default { get; } = new(H264Profile.Baseline, 10);
 
     /// <summary>Reads the profile and level from codec format parameters.</summary>

@@ -24,7 +24,7 @@ public sealed class ControlMessageLayoutTests
         ReadOnlySpan<byte> left = control;
         Assert.IsTrue(layout.TryRead(ref left, out ControlMessage message));
         Assert.AreEqual((41, 67), (message.Level, message.Type));
-        Assert.AreEqual(4, message.Data.Length);
+        Assert.HasCount(4, message.Data);
         Assert.AreEqual((byte)0xB9, message.Data[0]);
         Assert.IsFalse(layout.TryRead(ref left, out _));
     }
@@ -47,7 +47,7 @@ public sealed class ControlMessageLayoutTests
         Assert.IsTrue(layout.TryRead(ref left, out ControlMessage first));
         Assert.AreEqual(50, first.Type);
         Assert.IsTrue(layout.TryRead(ref left, out ControlMessage second));
-        Assert.AreEqual(1, second.Data.Length);
+        Assert.HasCount(1, second.Data);
         Assert.AreEqual((byte)0x2E, second.Data[0]);
         Assert.IsFalse(layout.TryRead(ref left, out _));
     }

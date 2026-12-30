@@ -32,10 +32,10 @@ internal sealed class DefaultOutputVolume : IDisposable
         LevelDecibels = level;
     }
 
-    /// <summary>The output's level, in dB: 0 at full volume.</summary>
+    /// <summary>Gets the output's level, in dB: 0 at full volume.</summary>
     public float LevelDecibels { get; }
 
-    /// <summary>What the volume does to an amplitude: 1 at full volume.</summary>
+    /// <summary>Gets what the volume does to an amplitude: 1 at full volume.</summary>
     public double Gain => Math.Pow(10, LevelDecibels / 20);
 
     /// <summary>Opens the default render endpoint's volume and unmutes it until disposed.</summary>
@@ -46,7 +46,7 @@ internal sealed class DefaultOutputVolume : IDisposable
         );
         if (opened._wasMuted)
         {
-            opened.Mute(false);
+            opened.Mute(muted: false);
         }
 
         return opened;
@@ -56,7 +56,7 @@ internal sealed class DefaultOutputVolume : IDisposable
     {
         if (_wasMuted)
         {
-            Mute(true);
+            Mute(muted: true);
         }
 
         _volume.Dispose();
@@ -67,7 +67,7 @@ internal sealed class DefaultOutputVolume : IDisposable
         // SAFETY: no event context is passed.
         unsafe
         {
-            _volume.Object.SetMute(muted ? 1 : 0, null);
+            _volume.Object.SetMute(muted ? 1 : 0, pguidEventContext: null);
         }
     }
 }

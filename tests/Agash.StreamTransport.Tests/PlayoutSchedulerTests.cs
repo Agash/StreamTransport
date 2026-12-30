@@ -91,7 +91,7 @@ public sealed class PlayoutSchedulerTests
         Assert.AreEqual(70, timeline.TargetDelay.TotalMilliseconds, 1, "the jitter and the margin");
 
         // A frame captured five seconds ago arrives now, among the others.
-        long next = 5_000 + (120 * 33);
+        const long next = 5_000 + (120 * 33);
         _ = timeline.Release(PlayoutStream.Video, Sender(next - 5_000), Local(next + 1_000));
         Assert.AreEqual(
             70,
@@ -127,7 +127,7 @@ public sealed class PlayoutSchedulerTests
             _ = timeline.Release(PlayoutStream.Video, Sender(captured), Local(captured + 1_000));
         }
 
-        double seconds = 90 * 0.033;
+        const double seconds = 90 * 0.033;
         Assert.IsGreaterThanOrEqualTo(
             high - (100 * seconds) - 1,
             timeline.CurrentDelay.TotalMilliseconds
@@ -161,7 +161,7 @@ public sealed class PlayoutSchedulerTests
 
         time.Advance(Fixed + TimeSpan.FromMilliseconds(30));
         await played.WaitForAsync(3);
-        CollectionAssert.AreEqual(new[] { 0, 1, 2 }, played.Ids);
+        Assert.AreSequenceEqual(new[] { 0, 1, 2 }, played.Ids);
     }
 
     [TestMethod]
@@ -189,7 +189,7 @@ public sealed class PlayoutSchedulerTests
         time.Advance(Fixed + TimeSpan.FromMilliseconds(30));
         await played.WaitForAsync(1);
 
-        CollectionAssert.AreEqual(new[] { 2 }, played.Ids);
+        Assert.AreSequenceEqual(new[] { 2 }, played.Ids);
         Assert.IsEmpty(late, "the late pictures were not shown");
         Assert.IsTrue(first.Disposed && second.Disposed, "the late pictures were released");
         Assert.AreEqual(2, scheduler.VideoFramesDropped);
@@ -225,7 +225,7 @@ public sealed class PlayoutSchedulerTests
         time.Advance(TimeSpan.FromMilliseconds(80));
         await played.WaitForAsync(2);
 
-        CollectionAssert.AreEqual(new[] { 1, 2 }, played.Ids);
+        Assert.AreSequenceEqual(new[] { 1, 2 }, played.Ids);
         Assert.IsEmpty(late);
         Assert.IsTrue(earlier.Disposed);
     }
@@ -252,7 +252,7 @@ public sealed class PlayoutSchedulerTests
         time.Advance(Fixed + TimeSpan.FromMilliseconds(30));
         await played.WaitForAsync(3);
 
-        CollectionAssert.AreEqual(new[] { 0, 1, 2 }, played.Ids, "a gap in sound is heard");
+        Assert.AreSequenceEqual(new[] { 0, 1, 2 }, played.Ids, "a gap in sound is heard");
     }
 
     [TestMethod]
@@ -270,10 +270,10 @@ public sealed class PlayoutSchedulerTests
         scheduler.Schedule(PlayoutStream.Audio, start, played.Entry(0));
 
         time.Advance(Fixed);
-        await video.Entered.WaitAsync(TimeSpan.FromSeconds(10));
+        await video.Entered.WaitAsync(TimeSpan.FromSeconds(10), TestContext.CancellationToken);
         await played.WaitForAsync(1);
 
-        CollectionAssert.AreEqual(new[] { 0 }, played.Ids, "audio played while video was stuck");
+        Assert.AreSequenceEqual(new[] { 0 }, played.Ids, "audio played while video was stuck");
         video.Release();
     }
 
@@ -318,7 +318,7 @@ public sealed class PlayoutSchedulerTests
         time.Advance(TimeSpan.FromMilliseconds(50));
         await played.WaitForAsync(2);
 
-        CollectionAssert.AreEqual(new[] { 0, 1 }, played.Ids);
+        Assert.AreSequenceEqual(new[] { 0, 1 }, played.Ids);
         Assert.AreEqual(Fixed + TimeSpan.FromMilliseconds(50), played.Times[1]);
     }
 
@@ -459,4 +459,6 @@ public sealed class PlayoutSchedulerTests
 
         public void Dispose() => Disposed = true;
     }
+
+    public TestContext TestContext { get; set; }
 }

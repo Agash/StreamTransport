@@ -23,7 +23,7 @@ public sealed class TurnServerIntegrationTests
         TurnServer server = Server(transport);
         IPAddress[] addresses = IPAddress.TryParse(server.Host, out IPAddress? literal)
             ? [literal]
-            : await Dns.GetHostAddressesAsync(server.Host);
+            : await Dns.GetHostAddressesAsync(server.Host, TestContext.CancellationToken);
         foreach (IPAddress address in addresses)
         {
             using TurnAllocation allocation = await TurnAllocation.AllocateAsync(
@@ -59,10 +59,10 @@ public sealed class TurnServerIntegrationTests
         answerer.AddTurnServer(server with { Transport = TurnTransport.Tcp });
         offerer.SetRemoteCredentials(answererCredentials);
         answerer.SetRemoteCredentials(offererCredentials);
-        offerer.LocalCandidateGathered += answerer.AddRemoteCandidate;
-        answerer.LocalCandidateGathered += offerer.AddRemoteCandidate;
+        offerer.LocalCandidateGathered += (_, item) => answerer.AddRemoteCandidate(item);
+        answerer.LocalCandidateGathered += (_, item) => offerer.AddRemoteCandidate(item);
         TaskCompletionSource connected = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        offerer.StateChanged += s =>
+        offerer.StateChanged += (_, s) =>
         {
             if (s == IceConnectionState.Connected)
             {
@@ -96,4 +96,6 @@ public sealed class TurnServerIntegrationTests
             CertificateValidation = static (_, _, _, _) => true,
         };
     }
+
+    public TestContext TestContext { get; set; }
 }

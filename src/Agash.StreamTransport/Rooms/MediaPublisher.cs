@@ -21,7 +21,7 @@ public sealed partial class MediaPublisher : IAsyncDisposable
     private readonly CancellationTokenSource _stop = new();
     private bool _started;
 
-    /// <summary>A publisher of sources over a room joined as publisher.</summary>
+    /// <summary>Initializes a new instance of the <see cref="MediaPublisher"/> class: a publisher of sources over a room joined as publisher.</summary>
     /// <param name="room">The room.</param>
     /// <param name="sessions">Makes the sessions.</param>
     /// <param name="sources">What to send; sinks are ignored.</param>
@@ -64,7 +64,7 @@ public sealed partial class MediaPublisher : IAsyncDisposable
         _logger = logger ?? NullLogger<MediaPublisher>.Instance;
     }
 
-    /// <summary>The sessions being served now.</summary>
+    /// <summary>Gets the sessions being served now.</summary>
     public ImmutableArray<PublishedSession> Sessions =>
         [.. _served.Select(static entry => new PublishedSession(entry.Key, entry.Value))];
 
@@ -81,7 +81,7 @@ public sealed partial class MediaPublisher : IAsyncDisposable
         _room.PeerLeft += OnPeerLeft;
         foreach (PeerInfo peer in _room.Peers)
         {
-            OnPeerJoined(peer);
+            Serve(peer);
         }
     }
 
@@ -102,7 +102,9 @@ public sealed partial class MediaPublisher : IAsyncDisposable
         _stop.Dispose();
     }
 
-    private void OnPeerJoined(PeerInfo peer)
+    private void OnPeerJoined(object? sender, PeerInfo peer) => Serve(peer);
+
+    private void Serve(PeerInfo peer)
     {
         if (peer.Role != PeerRole.Subscriber || _served.ContainsKey(peer.PeerId))
         {
@@ -142,7 +144,7 @@ public sealed partial class MediaPublisher : IAsyncDisposable
         }
     }
 
-    private void OnPeerLeft(PeerId peer)
+    private void OnPeerLeft(object? sender, PeerId peer)
     {
         LogPeerLeft(peer);
         _ = DropAsync(peer);

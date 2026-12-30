@@ -18,12 +18,12 @@ public sealed class WasapiTests
 
         float[] read = new float[6];
         Assert.AreEqual(4, ring.Read(read));
-        CollectionAssert.AreEqual(new float[] { 2, 3, 4, 5, 0, 0 }, read);
+        Assert.AreSequenceEqual(new float[] { 2, 3, 4, 5, 0, 0 }, read);
         Assert.AreEqual(0, ring.Read(read));
 
         ring.Write([6, 7, 8, 9, 10]);
         Assert.AreEqual(4, ring.Read(read));
-        CollectionAssert.AreEqual(new float[] { 7, 8, 9, 10 }, read[..4]);
+        Assert.AreSequenceEqual(new float[] { 7, 8, 9, 10 }, read[..4]);
     }
 
     // Plays a quiet tone on the default output for a moment and hears it back through loopback, at the
@@ -37,7 +37,7 @@ public sealed class WasapiTests
         TimeSpan latency;
         try
         {
-            await sink.Started.WaitAsync(TimeSpan.FromSeconds(5));
+            await sink.Started.WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken);
             latency = sink.OutputLatency!.Value;
         }
         catch (COMException exception)
@@ -58,7 +58,11 @@ public sealed class WasapiTests
         // Half a second of tone, pushed a period at a time as a decoder would.
         using (PeriodicTimer period = new(TimeSpan.FromMilliseconds(10)))
         {
-            for (int chunk = 0; chunk < 50 && await period.WaitForNextTickAsync(); chunk++)
+            for (
+                int chunk = 0;
+                chunk < 50 && await period.WaitForNextTickAsync(TestContext.CancellationToken);
+                chunk++
+            )
             {
                 float[] samples = new float[480 * 2];
                 for (int s = 0; s < 480; s++)
@@ -80,7 +84,7 @@ public sealed class WasapiTests
             }
         }
 
-        await heard.Done.WaitAsync(TimeSpan.FromSeconds(5));
+        await heard.Done.WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken);
         // A 0.02 sine is 0.0141 RMS; half that after the volume leaves room for the mixer's limiter. An
         // output that applies its volume in hardware hands loopback the full level, which passes too.
         double expected = 0.02 / Math.Sqrt(2) * volume.Gain;
@@ -141,4 +145,6 @@ public sealed class WasapiTests
             }
         }
     }
+
+    public TestContext TestContext { get; set; }
 }

@@ -1,9 +1,7 @@
-using Agash.StreamTransport.Linux;
 using Agash.StreamTransport.Linux.PipeWire;
 using Agash.StreamTransport.Linux.V4l2;
 using Agash.StreamTransport.Linux.Vulkan;
 using Agash.StreamTransport.Media;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
 // Service registration lives in the namespace of IServiceCollection, as the framework's own does, so it

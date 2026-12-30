@@ -1,6 +1,4 @@
-using System.Buffers;
 using System.Collections.Immutable;
-using Agash.StreamTransport.Media;
 using Agash.StreamTransport.WebRtc.Sdp;
 
 namespace Agash.StreamTransport.WebRtc.Rtp.PayloadFormats;
@@ -13,7 +11,7 @@ public sealed class OpusPayloadFormat : RtpPayloadFormat
 {
     private OpusPayloadFormat() { }
 
-    /// <summary>The format.</summary>
+    /// <summary>Gets the format.</summary>
     public static OpusPayloadFormat Instance { get; } = new();
 
     /// <inheritdoc/>

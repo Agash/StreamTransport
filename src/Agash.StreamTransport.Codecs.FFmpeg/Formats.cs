@@ -49,7 +49,7 @@ internal static class Formats
             PixelFormat.Yuva420 => Yuva420P,
             PixelFormat.Yuy2 => Yuyv422,
             PixelFormat.Uyvy => Uyvy422,
-            _ => throw new ArgumentOutOfRangeException(nameof(format), format, null),
+            _ => throw new ArgumentOutOfRangeException(nameof(format), format, message: null),
         };
 
     // The Media format FFmpeg's format is, if the Media model has it. BGR0 and RGB0 are BGRA and RGBA

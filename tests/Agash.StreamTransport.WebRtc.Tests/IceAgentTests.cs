@@ -22,16 +22,22 @@ public sealed class IceAgentTests
         await agents.BothConnectedAsync();
 
         byte[] payload = [0x10, 0x20, 0x30, 0x40]; // Not STUN, so surfaced as data.
-        await agents.A.SendAsync(payload);
-        CollectionAssert.AreEqual(
+        await agents.A.SendAsync(payload, cancellationToken: TestContext.CancellationToken);
+        Assert.AreSequenceEqual(
             payload,
-            await agents.ReceivedByB.ReadAsync().AsTask().WaitAsync(Patience)
+            await agents
+                .ReceivedByB.ReadAsync(TestContext.CancellationToken)
+                .AsTask()
+                .WaitAsync(Patience, TestContext.CancellationToken)
         );
 
-        await agents.B.SendAsync(payload);
-        CollectionAssert.AreEqual(
+        await agents.B.SendAsync(payload, cancellationToken: TestContext.CancellationToken);
+        Assert.AreSequenceEqual(
             payload,
-            await agents.ReceivedByA.ReadAsync().AsTask().WaitAsync(Patience)
+            await agents
+                .ReceivedByA.ReadAsync(TestContext.CancellationToken)
+                .AsTask()
+                .WaitAsync(Patience, TestContext.CancellationToken)
         );
         Assert.IsNotNull(agents.A.SelectedPath);
     }
@@ -51,12 +57,12 @@ public sealed class IceAgentTests
         await agents.BothConnectedAsync();
         IcePath path = agents.A.SelectedPath!.Value;
         TaskCompletionSource left = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        agents.A.StateChanged += s => left.TrySetResult();
-        agents.B.StateChanged += s => left.TrySetResult();
+        agents.A.StateChanged += (_, s) => left.TrySetResult();
+        agents.B.StateChanged += (_, s) => left.TrySetResult();
 
         // Five consent timeouts: a side whose checks went unanswered would have changed state by now.
         await Assert.ThrowsExactlyAsync<TimeoutException>(() =>
-            left.Task.WaitAsync(quick.ConsentTimeout * 5)
+            left.Task.WaitAsync(quick.ConsentTimeout * 5, TestContext.CancellationToken)
         );
         Assert.AreEqual(path, agents.A.SelectedPath);
         Assert.AreEqual(IceConnectionState.Connected, agents.B.State);
@@ -69,7 +75,7 @@ public sealed class IceAgentTests
         await using var agents = Agents.Start();
         await agents.BothConnectedAsync();
         int calls = 0;
-        agents.B.DataReceived += (in IceDatagram _) =>
+        agents.B.DataReceived += (_, _) =>
         {
             if (Interlocked.Increment(ref calls) == 1)
             {
@@ -77,14 +83,23 @@ public sealed class IceAgentTests
             }
         };
 
-        await agents.A.SendAsync(new byte[] { 0x10 });
-        await agents.ReceivedByB.ReadAsync().AsTask().WaitAsync(Patience);
+        await agents.A.SendAsync(
+            new byte[] { 0x10 },
+            cancellationToken: TestContext.CancellationToken
+        );
+        await agents
+            .ReceivedByB.ReadAsync(TestContext.CancellationToken)
+            .AsTask()
+            .WaitAsync(Patience, TestContext.CancellationToken);
         byte[] second = [0x20];
-        await agents.A.SendAsync(second);
+        await agents.A.SendAsync(second, cancellationToken: TestContext.CancellationToken);
 
-        CollectionAssert.AreEqual(
+        Assert.AreSequenceEqual(
             second,
-            await agents.ReceivedByB.ReadAsync().AsTask().WaitAsync(Patience)
+            await agents
+                .ReceivedByB.ReadAsync(TestContext.CancellationToken)
+                .AsTask()
+                .WaitAsync(Patience, TestContext.CancellationToken)
         );
     }
 
@@ -104,7 +119,7 @@ public sealed class IceAgentTests
         int overlapped = 0;
         int seen = 0;
         TaskCompletionSource all = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        agent.DataReceived += (in IceDatagram _) =>
+        agent.DataReceived += (_, _) =>
         {
             if (Interlocked.Increment(ref inside) > 1)
             {
@@ -132,7 +147,7 @@ public sealed class IceAgentTests
             }
         }
 
-        await all.Task.WaitAsync(Patience);
+        await all.Task.WaitAsync(Patience, TestContext.CancellationToken);
         Assert.AreEqual(0, overlapped);
     }
 
@@ -147,15 +162,21 @@ public sealed class IceAgentTests
         var fresh = IceCredentials.Generate();
         agents.A.Restart(fresh);
         agents.B.SetRemoteCredentials(fresh);
-        await agents.AConnected.ReadAsync().AsTask().WaitAsync(Patience);
+        await agents
+            .AConnected.ReadAsync(TestContext.CancellationToken)
+            .AsTask()
+            .WaitAsync(Patience, TestContext.CancellationToken);
 
         Assert.AreEqual(fresh, agents.A.LocalCredentials);
         Assert.AreNotEqual(before, agents.A.SelectedPath?.Local, "the restart bound new sockets.");
         byte[] payload = [0x11];
-        await agents.A.SendAsync(payload);
-        CollectionAssert.AreEqual(
+        await agents.A.SendAsync(payload, cancellationToken: TestContext.CancellationToken);
+        Assert.AreSequenceEqual(
             payload,
-            await agents.ReceivedByB.ReadAsync().AsTask().WaitAsync(Patience)
+            await agents
+                .ReceivedByB.ReadAsync(TestContext.CancellationToken)
+                .AsTask()
+                .WaitAsync(Patience, TestContext.CancellationToken)
         );
     }
 
@@ -178,19 +199,28 @@ public sealed class IceAgentTests
             "the old path is still the one in use."
         );
         byte[] payload = [0x12];
-        await agents.A.SendAsync(payload);
-        CollectionAssert.AreEqual(
+        await agents.A.SendAsync(payload, cancellationToken: TestContext.CancellationToken);
+        Assert.AreSequenceEqual(
             payload,
-            await agents.ReceivedByB.ReadAsync().AsTask().WaitAsync(Patience)
+            await agents
+                .ReceivedByB.ReadAsync(TestContext.CancellationToken)
+                .AsTask()
+                .WaitAsync(Patience, TestContext.CancellationToken)
         );
-        await agents.B.SendAsync(payload);
-        CollectionAssert.AreEqual(
+        await agents.B.SendAsync(payload, cancellationToken: TestContext.CancellationToken);
+        Assert.AreSequenceEqual(
             payload,
-            await agents.ReceivedByA.ReadAsync().AsTask().WaitAsync(Patience)
+            await agents
+                .ReceivedByA.ReadAsync(TestContext.CancellationToken)
+                .AsTask()
+                .WaitAsync(Patience, TestContext.CancellationToken)
         );
 
         agents.B.SetRemoteCredentials(fresh);
-        await agents.AConnected.ReadAsync().AsTask().WaitAsync(Patience);
+        await agents
+            .AConnected.ReadAsync(TestContext.CancellationToken)
+            .AsTask()
+            .WaitAsync(Patience, TestContext.CancellationToken);
         Assert.AreNotEqual(
             before,
             agents.A.SelectedPath?.Local,
@@ -198,9 +228,14 @@ public sealed class IceAgentTests
         );
 
         // Data over the new pair ends the overlap, and the old socket closes.
-        await agents.B.SendAsync(payload);
-        _ = await agents.ReceivedByA.ReadAsync().AsTask().WaitAsync(Patience);
-        await network.WhenClosed(before).WaitAsync(IceAgent.RestartOverlap + Patience);
+        await agents.B.SendAsync(payload, cancellationToken: TestContext.CancellationToken);
+        _ = await agents
+            .ReceivedByA.ReadAsync(TestContext.CancellationToken)
+            .AsTask()
+            .WaitAsync(Patience, TestContext.CancellationToken);
+        await network
+            .WhenClosed(before)
+            .WaitAsync(IceAgent.RestartOverlap + Patience, TestContext.CancellationToken);
     }
 
     [TestMethod]
@@ -235,14 +270,14 @@ public sealed class IceAgentTests
         await agents.BothConnectedAsync();
         TaskCompletionSource aOnCellular = new(TaskCreationOptions.RunContinuationsAsynchronously);
         TaskCompletionSource bOnCellular = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        agents.A.SelectedPathChanged += path =>
+        agents.A.SelectedPathChanged += (_, path) =>
         {
             if (path?.Local.Address.Equals(cellular) == true)
             {
                 aOnCellular.TrySetResult();
             }
         };
-        agents.B.SelectedPathChanged += path =>
+        agents.B.SelectedPathChanged += (_, path) =>
         {
             if (path?.Remote.Address.Equals(cellular) == true)
             {
@@ -250,7 +285,7 @@ public sealed class IceAgentTests
             }
         };
         List<IceCandidate> trickled = [];
-        agents.A.LocalCandidateGathered += c =>
+        agents.A.LocalCandidateGathered += (_, c) =>
         {
             lock (trickled)
             {
@@ -271,7 +306,7 @@ public sealed class IceAgentTests
         }
 
         agents.A.TriggerRecovery();
-        await aOnCellular.Task.WaitAsync(Patience);
+        await aOnCellular.Task.WaitAsync(Patience, TestContext.CancellationToken);
 
         lock (trickled)
         {
@@ -285,10 +320,16 @@ public sealed class IceAgentTests
             network.BoundOn(wifi),
             "the socket on the address that went away is closed."
         );
-        await bOnCellular.Task.WaitAsync(Patience);
+        await bOnCellular.Task.WaitAsync(Patience, TestContext.CancellationToken);
 
-        await agents.A.SendAsync(new byte[] { 0x80, 2 });
-        await agents.B.SendAsync(new byte[] { 0x80, 3 });
+        await agents.A.SendAsync(
+            new byte[] { 0x80, 2 },
+            cancellationToken: TestContext.CancellationToken
+        );
+        await agents.B.SendAsync(
+            new byte[] { 0x80, 3 },
+            cancellationToken: TestContext.CancellationToken
+        );
         await ReadTaggedAsync(agents.ReceivedByB, 2);
         await ReadTaggedAsync(agents.ReceivedByA, 3);
     }
@@ -302,7 +343,10 @@ public sealed class IceAgentTests
             socketFactory: new InMemoryIceNetwork().Factory(IPAddress.Parse("10.0.0.1"))
         );
 
-        await agent.SendAsync(new byte[] { 0x10 });
+        await agent.SendAsync(
+            new byte[] { 0x10 },
+            cancellationToken: TestContext.CancellationToken
+        );
         Assert.IsNull(agent.SelectedPath);
         Assert.AreEqual(IceConnectionState.New, agent.State);
     }
@@ -362,18 +406,18 @@ public sealed class IceAgentTests
                     socketFactory: network.Factory(addressesOfB ?? [IPAddress.Parse("10.0.0.2")])
                 )
             );
-            agents.A.LocalCandidateGathered += agents.B.AddRemoteCandidate;
-            agents.B.LocalCandidateGathered += agents.A.AddRemoteCandidate;
+            agents.A.LocalCandidateGathered += (_, item) => agents.B.AddRemoteCandidate(item);
+            agents.B.LocalCandidateGathered += (_, item) => agents.A.AddRemoteCandidate(item);
             agents.A.SetRemoteCredentials(credentialsB);
             agents.B.SetRemoteCredentials(credentialsA);
             agents.A.SetRemoteOptions(IceOptions.Supported);
             agents.B.SetRemoteOptions(IceOptions.Supported);
-            agents.A.DataReceived += (in IceDatagram datagram) =>
+            agents.A.DataReceived += (_, datagram) =>
                 agents._receivedByA.Writer.TryWrite(datagram.Data.ToArray());
-            agents.B.DataReceived += (in IceDatagram datagram) =>
+            agents.B.DataReceived += (_, datagram) =>
                 agents._receivedByB.Writer.TryWrite(datagram.Data.ToArray());
-            agents.A.StateChanged += s => Record(agents._aConnected, s);
-            agents.B.StateChanged += s => Record(agents._bConnected, s);
+            agents.A.StateChanged += (_, s) => Record(agents._aConnected, s);
+            agents.B.StateChanged += (_, s) => Record(agents._bConnected, s);
             agents.A.Start();
             agents.B.Start();
             return agents;
@@ -395,8 +439,10 @@ public sealed class IceAgentTests
         {
             if (state == IceConnectionState.Connected)
             {
-                _ = connected.Writer.TryWrite(true);
+                _ = connected.Writer.TryWrite(item: true);
             }
         }
     }
+
+    public TestContext TestContext { get; set; }
 }

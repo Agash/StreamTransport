@@ -14,7 +14,7 @@ namespace Agash.StreamTransport.WebRtc.Turn;
 /// </summary>
 internal abstract class TurnConnection : IDisposable
 {
-    /// <summary>Whether the link is a byte stream (TCP or TLS), so requests are not retransmitted.</summary>
+    /// <summary>Gets a value indicating whether the link is a byte stream (TCP or TLS), so requests are not retransmitted.</summary>
     public abstract bool IsReliable { get; }
 
     /// <summary>Connects to <paramref name="server"/> at one of its resolved addresses.</summary>

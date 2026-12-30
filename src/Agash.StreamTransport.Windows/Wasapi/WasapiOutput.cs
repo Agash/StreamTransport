@@ -1,5 +1,3 @@
-using Agash.StreamTransport.Windows.Native;
-
 namespace Agash.StreamTransport.Windows.Wasapi;
 
 /// <summary>An output device.</summary>

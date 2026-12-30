@@ -1,7 +1,6 @@
 using System.Net;
 using System.Net.Sockets;
 using System.Threading.Channels;
-using Agash.StreamTransport.Adaptation;
 using Agash.StreamTransport.WebRtc.Ice;
 using Agash.StreamTransport.WebRtc.Turn;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -38,7 +37,12 @@ public sealed class TurnAllocationTests
         SocketReceiveFromResult arrived = default;
         for (int attempt = 0; attempt < 50 && arrived.ReceivedBytes == 0; attempt++)
         {
-            await allocation.SendAsync("ping"u8.ToArray(), peerEndPoint, default);
+            await allocation.SendAsync(
+                "ping"u8.ToArray(),
+                peerEndPoint,
+                default,
+                TestContext.CancellationToken
+            );
             using var wait = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
             try
             {
@@ -55,20 +59,27 @@ public sealed class TurnAllocationTests
             }
         }
 
-        CollectionAssert.AreEqual("ping"u8.ToArray(), buffer[..arrived.ReceivedBytes]);
+        Assert.AreSequenceEqual("ping"u8.ToArray(), buffer[..arrived.ReceivedBytes]);
         Assert.AreEqual(allocation.LocalEndPoint, arrived.RemoteEndPoint);
 
         _ = await peer.SendToAsync("pong"u8.ToArray(), SocketFlags.None, allocation.LocalEndPoint);
-        (byte[] data, IPEndPoint source) = await received.Reader.ReadAsync();
-        CollectionAssert.AreEqual("pong"u8.ToArray(), data);
+        (byte[] data, IPEndPoint source) = await received.Reader.ReadAsync(
+            TestContext.CancellationToken
+        );
+        Assert.AreSequenceEqual("pong"u8.ToArray(), data);
         Assert.AreEqual(peerEndPoint, source);
 
         // The server installs the permission as it handles the ChannelBind, so the first ping can arrive
         // before the client has the response; Send indications carry traffic until it does.
         for (int attempt = 0; attempt < 50 && server.ChannelDataFrames == 0; attempt++)
         {
-            await allocation.SendAsync("again"u8.ToArray(), peerEndPoint, default);
-            CollectionAssert.AreEqual("again"u8.ToArray(), await ReceiveSkippingPingsAsync(peer));
+            await allocation.SendAsync(
+                "again"u8.ToArray(),
+                peerEndPoint,
+                default,
+                TestContext.CancellationToken
+            );
+            Assert.AreSequenceEqual("again"u8.ToArray(), await ReceiveSkippingPingsAsync(peer));
         }
 
         Assert.AreEqual(1, server.ChannelBinds);
@@ -117,7 +128,12 @@ public sealed class TurnAllocationTests
         using var peer = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
         peer.Bind(new IPEndPoint(IPAddress.Loopback, 0));
 
-        await allocation.SendAsync("once"u8.ToArray(), (IPEndPoint)peer.LocalEndPoint!, default);
+        await allocation.SendAsync(
+            "once"u8.ToArray(),
+            (IPEndPoint)peer.LocalEndPoint!,
+            default,
+            TestContext.CancellationToken
+        );
 
         byte[] buffer = new byte[64];
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
@@ -127,7 +143,7 @@ public sealed class TurnAllocationTests
             new IPEndPoint(IPAddress.Any, 0),
             timeout.Token
         );
-        CollectionAssert.AreEqual("once"u8.ToArray(), buffer[..arrived.ReceivedBytes]);
+        Assert.AreSequenceEqual("once"u8.ToArray(), buffer[..arrived.ReceivedBytes]);
         Assert.AreEqual(1, server.CreatePermissions);
         Assert.AreEqual(
             0,
@@ -152,8 +168,13 @@ public sealed class TurnAllocationTests
         using var peer = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
         peer.Bind(new IPEndPoint(IPAddress.Loopback, 0));
         var destination = (IPEndPoint)peer.LocalEndPoint!;
-        await allocation.SendAsync("permit"u8.ToArray(), destination, default);
-        CollectionAssert.AreEqual("permit"u8.ToArray(), await ReceiveAsync(peer));
+        await allocation.SendAsync(
+            "permit"u8.ToArray(),
+            destination,
+            default,
+            TestContext.CancellationToken
+        );
+        Assert.AreSequenceEqual("permit"u8.ToArray(), await ReceiveAsync(peer));
 
         HashSet<byte> framings = [];
         for (int i = 0; i < 20 && framings.Count < 2; i++)
@@ -171,7 +192,7 @@ public sealed class TurnAllocationTests
                 TestContext.CancellationToken
             );
 
-            CollectionAssert.AreEqual("media"u8.ToArray(), await ReceiveAsync(peer));
+            Assert.AreSequenceEqual("media"u8.ToArray(), await ReceiveAsync(peer));
             // A ChannelData header's first byte is 0x40 to 0x4F; a Send indication's header ends 36 bytes
             // before an IPv4 peer's data.
             byte channelByte = buffer[IceAgent.SendHeadroom - 4];
@@ -207,13 +228,18 @@ public sealed class TurnAllocationTests
         using var peer = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
         peer.Bind(new IPEndPoint(IPAddress.Loopback, 0));
         var peerEndPoint = (IPEndPoint)peer.LocalEndPoint!;
-        await allocation.SendAsync("hello"u8.ToArray(), peerEndPoint, default);
+        await allocation.SendAsync(
+            "hello"u8.ToArray(),
+            peerEndPoint,
+            default,
+            TestContext.CancellationToken
+        );
         _ = await peer.ReceiveFromAsync(
                 new byte[64],
                 SocketFlags.None,
                 new IPEndPoint(IPAddress.Any, 0)
             )
-            .WaitAsync(TimeSpan.FromSeconds(5));
+            .WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken);
 
         await server.InjectDataAsync(
             new IPEndPoint(IPAddress.Parse("192.0.2.1"), 9),
@@ -222,10 +248,10 @@ public sealed class TurnAllocationTests
         _ = await peer.SendToAsync("real"u8.ToArray(), SocketFlags.None, allocation.LocalEndPoint);
 
         (byte[] data, IPEndPoint source) = await received
-            .Reader.ReadAsync()
+            .Reader.ReadAsync(TestContext.CancellationToken)
             .AsTask()
-            .WaitAsync(TimeSpan.FromSeconds(5));
-        CollectionAssert.AreEqual("real"u8.ToArray(), data, "the forged datagram came first");
+            .WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken);
+        Assert.AreSequenceEqual("real"u8.ToArray(), data, "the forged datagram came first");
         Assert.AreEqual(peerEndPoint, source);
     }
 
@@ -245,10 +271,18 @@ public sealed class TurnAllocationTests
 
         ChannelClosedException closed = await Assert.ThrowsExactlyAsync<ChannelClosedException>(
             () =>
-                received.Reader.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5))
+                received
+                    .Reader.ReadAsync(TestContext.CancellationToken)
+                    .AsTask()
+                    .WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken)
         );
         Assert.IsInstanceOfType<IOException>(closed.InnerException);
-        await allocation.SendAsync("x"u8.ToArray(), new IPEndPoint(IPAddress.Loopback, 9), default);
+        await allocation.SendAsync(
+            "x"u8.ToArray(),
+            new IPEndPoint(IPAddress.Loopback, 9),
+            default,
+            TestContext.CancellationToken
+        );
     }
 
     // RFC 8656 section 8: the refresh is due before the granted lifetime ends; a lifetime under two
@@ -265,11 +299,14 @@ public sealed class TurnAllocationTests
         time.Advance(TimeSpan.FromSeconds(29));
 
         // Deliberate: gives a refresh that was wrongly due the chance to reach the server.
-        await Task.Delay(200);
+        await Task.Delay(200, TestContext.CancellationToken);
         Assert.AreEqual(0, server.Refreshes);
 
         time.Advance(TimeSpan.FromSeconds(1));
-        await server.WhenRefreshed.WaitAsync(TimeSpan.FromSeconds(5));
+        await server.WhenRefreshed.WaitAsync(
+            TimeSpan.FromSeconds(5),
+            TestContext.CancellationToken
+        );
         Assert.AreEqual(1, server.Refreshes);
     }
 
@@ -357,12 +394,14 @@ public sealed class TurnAllocationTests
         ];
         foreach (TimeSpan wait in waits)
         {
-            _ = await silent.ReceiveAsync(buffer).WaitAsync(TimeSpan.FromSeconds(5));
+            _ = await silent
+                .ReceiveAsync(buffer)
+                .WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken);
             time.Advance(wait);
         }
 
         TurnException failed = await Assert.ThrowsExactlyAsync<TurnException>(() =>
-            allocating.WaitAsync(TimeSpan.FromSeconds(5))
+            allocating.WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken)
         );
         Assert.AreEqual(0, failed.Code);
         Assert.AreEqual(0, silent.Available, "no eighth transmission");
@@ -380,13 +419,18 @@ public sealed class TurnAllocationTests
         _ = Pump(allocation);
         using var peer = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
         peer.Bind(new IPEndPoint(IPAddress.Loopback, 0));
-        await allocation.SendAsync("x"u8.ToArray(), (IPEndPoint)peer.LocalEndPoint!, default);
+        await allocation.SendAsync(
+            "x"u8.ToArray(),
+            (IPEndPoint)peer.LocalEndPoint!,
+            default,
+            TestContext.CancellationToken
+        );
         _ = await peer.ReceiveFromAsync(
                 new byte[64],
                 SocketFlags.None,
                 new IPEndPoint(IPAddress.Any, 0)
             )
-            .WaitAsync(TimeSpan.FromSeconds(5));
+            .WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken);
 
         using CancellationTokenSource guard = new(TimeSpan.FromSeconds(5));
         time.Advance(TimeSpan.FromMinutes(4));
@@ -412,8 +456,11 @@ public sealed class TurnAllocationTests
         _ = Pump(allocation);
         var peer = new IPEndPoint(IPAddress.Loopback, 9);
 
-        await allocation.SendAsync("x"u8.ToArray(), peer, default);
-        await server.WhenChannelBound.WaitAsync(TimeSpan.FromSeconds(5));
+        await allocation.SendAsync("x"u8.ToArray(), peer, default, TestContext.CancellationToken);
+        await server.WhenChannelBound.WaitAsync(
+            TimeSpan.FromSeconds(5),
+            TestContext.CancellationToken
+        );
 
         Assert.AreEqual(1, server.ChannelBinds);
     }
@@ -432,17 +479,28 @@ public sealed class TurnAllocationTests
         // as ChannelData does.
         while (!server.WhenChannelData.IsCompleted)
         {
-            await allocation.SendAsync("x"u8.ToArray(), peer, default);
+            await allocation.SendAsync(
+                "x"u8.ToArray(),
+                peer,
+                default,
+                TestContext.CancellationToken
+            );
 
             // Deliberate: retry pacing; sends repeat until the bind has taken effect, as ICE checks do.
-            await Task.WhenAny(server.WhenChannelData, Task.Delay(20));
+            await Task.WhenAny(
+                server.WhenChannelData,
+                Task.Delay(20, TestContext.CancellationToken)
+            );
         }
 
         // The binding is refreshed on the maintenance tick at four minutes and the 600 s allocation on the
         // first tick past 7.5. The clock stops on each tick that starts a request and waits for the
         // server to have it, so no request times out while the clock moves on.
         time.Advance(TimeSpan.FromMinutes(4));
-        await server.WhenRefreshedBinding.WaitAsync(TimeSpan.FromSeconds(5));
+        await server.WhenRefreshedBinding.WaitAsync(
+            TimeSpan.FromSeconds(5),
+            TestContext.CancellationToken
+        );
 
         // A tick is skipped while the previous pass is still reading the server's answer, so the clock
         // keeps moving a tick at a time until the allocation refresh reaches the server.
@@ -467,7 +525,10 @@ public sealed class TurnAllocationTests
         TurnAllocation allocation = await Allocate(server, TurnTransport.Udp, TimeProvider.System);
 
         allocation.Dispose();
-        await server.WhenDeallocated.WaitAsync(TimeSpan.FromSeconds(5));
+        await server.WhenDeallocated.WaitAsync(
+            TimeSpan.FromSeconds(5),
+            TestContext.CancellationToken
+        );
 
         Assert.AreEqual(1, server.Deallocations);
     }
@@ -497,7 +558,9 @@ public sealed class TurnAllocationTests
         agent.SetRemoteCredentials(IceCredentials.Generate());
 
         agent.Start();
-        await agent.WhenGatheredAsync(TimeSpan.FromMinutes(1)).WaitAsync(TimeSpan.FromSeconds(5));
+        await agent
+            .WhenGatheredAsync(TimeSpan.FromMinutes(1), TestContext.CancellationToken)
+            .WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken);
         Assert.AreEqual(
             6,
             server.AllocateRequests,
@@ -506,12 +569,16 @@ public sealed class TurnAllocationTests
 
         time.Advance(TimeSpan.FromSeconds(119));
         agent.Restart(IceCredentials.Generate());
-        await agent.WhenGatheredAsync(TimeSpan.FromMinutes(1)).WaitAsync(TimeSpan.FromSeconds(5));
+        await agent
+            .WhenGatheredAsync(TimeSpan.FromMinutes(1), TestContext.CancellationToken)
+            .WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken);
         Assert.AreEqual(6, server.AllocateRequests, "held off within the two minutes");
 
         time.Advance(TimeSpan.FromSeconds(1));
         agent.Restart(IceCredentials.Generate());
-        await agent.WhenGatheredAsync(TimeSpan.FromMinutes(1)).WaitAsync(TimeSpan.FromSeconds(5));
+        await agent
+            .WhenGatheredAsync(TimeSpan.FromMinutes(1), TestContext.CancellationToken)
+            .WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken);
         Assert.AreEqual(12, server.AllocateRequests, "asked again after them");
     }
 
@@ -544,7 +611,7 @@ public sealed class TurnAllocationTests
         offerer.SetRemoteCredentials(answererCredentials);
         answerer.SetRemoteCredentials(offererCredentials);
         List<IceCandidate> gathered = [];
-        offerer.LocalCandidateGathered += c =>
+        offerer.LocalCandidateGathered += (_, c) =>
         {
             lock (gathered)
             {
@@ -553,9 +620,9 @@ public sealed class TurnAllocationTests
 
             answerer.AddRemoteCandidate(c);
         };
-        answerer.LocalCandidateGathered += offerer.AddRemoteCandidate;
+        answerer.LocalCandidateGathered += (_, item) => offerer.AddRemoteCandidate(item);
         TaskCompletionSource connected = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        offerer.StateChanged += s =>
+        offerer.StateChanged += (_, s) =>
         {
             if (s == IceConnectionState.Connected)
             {
@@ -563,7 +630,7 @@ public sealed class TurnAllocationTests
             }
         };
         TaskCompletionSource<byte[]> data = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        answerer.DataReceived += (in IceDatagram datagram) =>
+        answerer.DataReceived += (_, datagram) =>
             data.TrySetResult(datagram.Data.Span[1..].ToArray());
 
         offerer.Start();
@@ -574,11 +641,14 @@ public sealed class TurnAllocationTests
             // The first byte puts the datagram in the RTP range of the demultiplexer.
             // Deliberate: sends repeat until the relay accepts one, as ICE checks do; nothing signals
             // that the answerer's relay has permitted the offerer's address.
-            await offerer.SendAsync((byte[])[0x80, .. "media"u8]);
-            await Task.WhenAny(data.Task, Task.Delay(50));
+            await offerer.SendAsync(
+                (byte[])[0x80, .. "media"u8],
+                cancellationToken: TestContext.CancellationToken
+            );
+            await Task.WhenAny(data.Task, Task.Delay(50, TestContext.CancellationToken));
         }
 
-        CollectionAssert.AreEqual("media"u8.ToArray(), await data.Task);
+        Assert.AreSequenceEqual("media"u8.ToArray(), await data.Task);
         lock (gathered)
         {
             Assert.IsTrue(gathered.TrueForAll(static c => c.Kind == IceCandidateKind.Relayed));
@@ -649,8 +719,16 @@ public sealed class TurnAllocationTests
         );
         _ = Pump(allocation);
 
-        await allocation.SendAsync("x"u8.ToArray(), new IPEndPoint(IPAddress.Loopback, 9), default);
-        await server.WhenChannelBound.WaitAsync(TimeSpan.FromSeconds(5));
+        await allocation.SendAsync(
+            "x"u8.ToArray(),
+            new IPEndPoint(IPAddress.Loopback, 9),
+            default,
+            TestContext.CancellationToken
+        );
+        await server.WhenChannelBound.WaitAsync(
+            TimeSpan.FromSeconds(5),
+            TestContext.CancellationToken
+        );
 
         Assert.IsGreaterThanOrEqualTo(2, server.Sha256Requests, "Allocate and ChannelBind");
         Assert.AreEqual(userhash ? server.Sha256Requests : 0, server.UserhashRequests);

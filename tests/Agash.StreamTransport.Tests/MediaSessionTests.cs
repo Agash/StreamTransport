@@ -50,11 +50,12 @@ public sealed class MediaSessionTests
                 options
             );
 
-            await receiver.StartAsync();
-            await sender.StartAsync();
+            await receiver.StartAsync(TestContext.CancellationToken);
+            await sender.StartAsync(TestContext.CancellationToken);
             await Task.WhenAll(sender.Connected, receiver.Connected)
-                .WaitAsync(TimeSpan.FromSeconds(20));
-            await Task.WhenAll(video.Reached, audio.Reached).WaitAsync(TimeSpan.FromSeconds(20));
+                .WaitAsync(TimeSpan.FromSeconds(20), TestContext.CancellationToken);
+            await Task.WhenAll(video.Reached, audio.Reached)
+                .WaitAsync(TimeSpan.FromSeconds(20), TestContext.CancellationToken);
 
             Assert.AreEqual(GradientSource.Width, video.LastFormat.VisibleRect.Width);
             foreach (double luma in video.Lumas)
@@ -106,7 +107,7 @@ public sealed class MediaSessionTests
                 new MediaEndpoints { VideoSink = video, AudioSink = audio },
                 options
             );
-            receiver.AudioLevelReceived += level =>
+            receiver.AudioLevelReceived += (_, level) =>
             {
                 lock (levels)
                 {
@@ -114,9 +115,10 @@ public sealed class MediaSessionTests
                 }
             };
 
-            await receiver.StartAsync();
-            await sender.StartAsync();
-            await Task.WhenAll(video.Reached, audio.Reached).WaitAsync(TimeSpan.FromSeconds(30));
+            await receiver.StartAsync(TestContext.CancellationToken);
+            await sender.StartAsync(TestContext.CancellationToken);
+            await Task.WhenAll(video.Reached, audio.Reached)
+                .WaitAsync(TimeSpan.FromSeconds(30), TestContext.CancellationToken);
 
             Assert.AreEqual(sideways, video.LastOrientation);
             Assert.AreEqual(
@@ -166,11 +168,11 @@ public sealed class MediaSessionTests
                 options
             );
 
-            await receiver.StartAsync();
-            await sender.StartAsync();
+            await receiver.StartAsync(TestContext.CancellationToken);
+            await sender.StartAsync(TestContext.CancellationToken);
             await Task.WhenAll(sender.Connected, receiver.Connected)
-                .WaitAsync(TimeSpan.FromSeconds(20));
-            await audio.Reached.WaitAsync(TimeSpan.FromSeconds(20));
+                .WaitAsync(TimeSpan.FromSeconds(20), TestContext.CancellationToken);
+            await audio.Reached.WaitAsync(TimeSpan.FromSeconds(20), TestContext.CancellationToken);
 
             Assert.AreEqual(new AudioFormat(SampleFormat.F32, 44_100, 2), audio.LastFormat);
             Assert.AreEqual(0.354, audio.Rms, 0.1, "a half-scale sine keeps its level");
@@ -210,11 +212,11 @@ public sealed class MediaSessionTests
                 options
             );
 
-            await receiver.StartAsync();
-            await sender.StartAsync();
+            await receiver.StartAsync(TestContext.CancellationToken);
+            await sender.StartAsync(TestContext.CancellationToken);
             await Task.WhenAll(sender.Connected, receiver.Connected)
-                .WaitAsync(TimeSpan.FromSeconds(20));
-            await audio.Reached.WaitAsync(TimeSpan.FromSeconds(20));
+                .WaitAsync(TimeSpan.FromSeconds(20), TestContext.CancellationToken);
+            await audio.Reached.WaitAsync(TimeSpan.FromSeconds(20), TestContext.CancellationToken);
 
             Assert.AreEqual(0.354, audio.Rms, 0.1, "a half-scale sine keeps its level");
         }
@@ -249,11 +251,11 @@ public sealed class MediaSessionTests
                 options
             );
 
-            await receiver.StartAsync();
-            await sender.StartAsync();
+            await receiver.StartAsync(TestContext.CancellationToken);
+            await sender.StartAsync(TestContext.CancellationToken);
             await Task.WhenAll(sender.Connected, receiver.Connected)
-                .WaitAsync(TimeSpan.FromSeconds(20));
-            await video.Reached.WaitAsync(TimeSpan.FromSeconds(20));
+                .WaitAsync(TimeSpan.FromSeconds(20), TestContext.CancellationToken);
+            await video.Reached.WaitAsync(TimeSpan.FromSeconds(20), TestContext.CancellationToken);
 
             Assert.AreEqual(0, sender.Statistics.AudioFramesSent);
             Assert.IsGreaterThan(0, sender.Statistics.VideoFramesSent);
@@ -295,9 +297,10 @@ public sealed class MediaSessionTests
                 options
             );
 
-            await receiver.StartAsync();
-            await sender.StartAsync();
-            await Task.WhenAll(video.Reached, audio.Reached).WaitAsync(TimeSpan.FromSeconds(30));
+            await receiver.StartAsync(TestContext.CancellationToken);
+            await sender.StartAsync(TestContext.CancellationToken);
+            await Task.WhenAll(video.Reached, audio.Reached)
+                .WaitAsync(TimeSpan.FromSeconds(30), TestContext.CancellationToken);
 
             TimeSpan delay = receiver.Statistics.PlayoutDelay;
             Assert.IsTrue(
@@ -347,9 +350,9 @@ public sealed class MediaSessionTests
                 receiving
             );
 
-            await receiver.StartAsync();
-            await sender.StartAsync();
-            await video.Reached.WaitAsync(TimeSpan.FromSeconds(30));
+            await receiver.StartAsync(TestContext.CancellationToken);
+            await sender.StartAsync(TestContext.CancellationToken);
+            await video.Reached.WaitAsync(TimeSpan.FromSeconds(30), TestContext.CancellationToken);
 
             Assert.IsLessThan(
                 receiving.MinPlayoutDelay,
@@ -384,4 +387,6 @@ public sealed class MediaSessionTests
         public IDisposable Connect(IAudioFrameConsumer consumer) =>
             throw new InvalidOperationException("The system has no audio input device.");
     }
+
+    public TestContext TestContext { get; set; }
 }

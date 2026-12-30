@@ -31,7 +31,7 @@ public sealed class RtpFrameBuffer : IDisposable
     private long _highestInserted = long.MinValue;
     private long _lastEmittedEnd = long.MinValue;
 
-    /// <summary>An empty buffer for a stream of one payload format.</summary>
+    /// <summary>Initializes a new instance of the <see cref="RtpFrameBuffer"/> class: an empty buffer for a stream of one payload format.</summary>
     /// <param name="format">The stream's payload format.</param>
     public RtpFrameBuffer(RtpPayloadFormat format)
     {
@@ -42,13 +42,13 @@ public sealed class RtpFrameBuffer : IDisposable
     }
 
     /// <summary>
-    /// True while the buffer is stranded behind an unfilled sequence gap (packets received past a hole that
+    /// Gets a value indicating whether the buffer is stranded behind an unfilled sequence gap (packets received past a hole that
     /// NACK/RTX has not yet repaired). The receiver times this: if it persists beyond a recovery window it
     /// requests a keyframe to resync, rather than freezing until the next periodic GOP keyframe.
     /// </summary>
     public bool HasUnresolvedGap => _highestInserted > MaxContinuous();
 
-    /// <summary>The last sequence number of the newest frame handed over; nothing before it is of use.</summary>
+    /// <summary>Gets the last sequence number of the newest frame handed over; nothing before it is of use.</summary>
     public ushort? LastCompleted =>
         _lastEmittedEnd == long.MinValue ? null : unchecked((ushort)_lastEmittedEnd);
 
@@ -136,7 +136,7 @@ public sealed class RtpFrameBuffer : IDisposable
     }
 
     // 32-bit RTP timestamp comparison with wraparound: true if a is at or ahead of b.
-    private static bool TimestampAheadOrAt(uint a, uint b) => (uint)(a - b) < 0x8000_0000u;
+    private static bool TimestampAheadOrAt(uint a, uint b) => a - b < 0x8000_0000u;
 
     private static long EuclideanMod(long n, long div)
     {

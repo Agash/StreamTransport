@@ -4,7 +4,6 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Agash.StreamTransport.Http;
 
@@ -48,6 +47,7 @@ internal sealed partial class HttpSdpChannel(
 
     // This side's description and the server's: the offer and its answer, or after a WHEP counter-offer
     // the answer and the server's offer.
+    private readonly SignalingInbox _inbox = new();
     private string? _local;
     private string? _remote;
     private EntityTagHeaderValue? _iceSession;
@@ -56,15 +56,16 @@ internal sealed partial class HttpSdpChannel(
     private DateTimeOffset? _counterOfferValidUntil;
     private bool _trickleRefused;
 
-    public event Func<SessionDescription, Task>? DescriptionReceived;
-
-    public event Func<IceCandidateInit, Task>? IceCandidateReceived;
-
     public bool SupportsTrickle => false;
 
     public Uri? Resource { get; private set; }
 
     public Task Answered => _answered.Task;
+
+    public ValueTask<IDisposable> ConnectAsync(
+        ISignalingReceiver receiver,
+        CancellationToken cancellationToken = default
+    ) => _inbox.ConnectAsync(receiver, cancellationToken);
 
     public async Task SendDescriptionAsync(
         SessionDescription description,
@@ -111,12 +112,12 @@ internal sealed partial class HttpSdpChannel(
             )
             {
                 LogCounterOffered(_endpoint, Resource);
-                if (DescriptionReceived is { } offered)
-                {
-                    await offered(new SessionDescription(SdpKind.Offer, counterOffer))
-                        .ConfigureAwait(false);
-                }
-
+                await _inbox
+                    .DeliverAsync(
+                        new SessionDescription(SdpKind.Offer, counterOffer),
+                        cancellationToken
+                    )
+                    .ConfigureAwait(false);
                 return;
             }
 
@@ -124,7 +125,7 @@ internal sealed partial class HttpSdpChannel(
             {
                 throw new HttpRequestException(
                     $"The server answered the offer with {(int)response.StatusCode} {response.ReasonPhrase}.",
-                    null,
+                    inner: null,
                     response.StatusCode
                 );
             }
@@ -139,11 +140,9 @@ internal sealed partial class HttpSdpChannel(
                 .ConfigureAwait(false);
             _remote = answer;
             LogAnswered(_endpoint, Resource);
-            if (DescriptionReceived is { } received)
-            {
-                await received(new SessionDescription(SdpKind.Answer, answer))
-                    .ConfigureAwait(false);
-            }
+            await _inbox
+                .DeliverAsync(new SessionDescription(SdpKind.Answer, answer), cancellationToken)
+                .ConfigureAwait(false);
 
             _answered.TrySetResult();
         }
@@ -220,7 +219,6 @@ internal sealed partial class HttpSdpChannel(
 
     public async ValueTask DisposeAsync()
     {
-        _ = IceCandidateReceived;
         if (Resource is { } resource)
         {
             try
@@ -308,7 +306,7 @@ internal sealed partial class HttpSdpChannel(
         {
             throw new HttpRequestException(
                 $"The server's counter-offer has valid-until {validUntil.Value}, which is not an HTTP-date (WHEP section 4.3.2).",
-                null,
+                inner: null,
                 response.StatusCode
             );
         }
@@ -317,7 +315,7 @@ internal sealed partial class HttpSdpChannel(
             ? RequireSecure(new Uri(_endpoint, location), options)
             : throw new HttpRequestException(
                 "The server's counter-offer names no resource to answer it at (WHEP section 4.3.2).",
-                null,
+                inner: null,
                 response.StatusCode
             );
         _remote = offer;
@@ -367,7 +365,7 @@ internal sealed partial class HttpSdpChannel(
             {
                 throw new HttpRequestException(
                     $"The server answered the counter-offer's answer with {(int)response.StatusCode} {response.ReasonPhrase}.",
-                    null,
+                    inner: null,
                     response.StatusCode
                 );
             }
@@ -483,7 +481,7 @@ internal sealed partial class HttpSdpChannel(
                 // The server keeps the ICE session it has (RFC 9725 section 4.3.3).
                 throw new HttpRequestException(
                     $"The server answered the ICE restart with {(int)response.StatusCode} {response.ReasonPhrase}.",
-                    null,
+                    inner: null,
                     response.StatusCode
                 );
             }
@@ -499,10 +497,9 @@ internal sealed partial class HttpSdpChannel(
             _ = _trickling.Release();
         }
 
-        if (DescriptionReceived is { } received)
-        {
-            await received(new SessionDescription(SdpKind.Answer, answer)).ConfigureAwait(false);
-        }
+        await _inbox
+            .DeliverAsync(new SessionDescription(SdpKind.Answer, answer), cancellationToken)
+            .ConfigureAwait(false);
 
         await TrickleAsync(cancellationToken).ConfigureAwait(false);
     }

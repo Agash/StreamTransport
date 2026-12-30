@@ -33,13 +33,13 @@ internal sealed class PacingQueue
     private double _budgetBytes;
     private TimeSpan _lastRefill;
 
-    /// <summary>The pacing rate; zero sends without pacing.</summary>
+    /// <summary>Gets or sets the pacing rate; zero sends without pacing.</summary>
     public long BitsPerSecond { get; set; }
 
-    /// <summary>Bytes each packet costs beyond its own length on the wire (headers, authentication tags).</summary>
+    /// <summary>Gets or initializes bytes each packet costs beyond its own length on the wire (headers, authentication tags).</summary>
     public int PacketOverhead { get; init; }
 
-    /// <summary>Whether a packet other than audio may go now (the congestion controller's send window).</summary>
+    /// <summary>Gets or sets whether a packet other than audio may go now (the congestion controller's send window).</summary>
     public Func<int, bool>? Gate { get; set; }
 
     /// <summary>How long the oldest packet waiting behind the rate or the window has waited.</summary>
@@ -118,7 +118,7 @@ internal sealed class PacingQueue
         if (_audio.TryDequeue(out PacedPacket audio))
         {
             _budgetBytes -= Cost(audio);
-            return new PacingStep(audio, null);
+            return new PacingStep(audio, Wait: null);
         }
 
         foreach (Queue<(PacedPacket Packet, TimeSpan Enqueued)> queue in _paced)
@@ -131,22 +131,22 @@ internal sealed class PacingQueue
             int cost = Cost(next.Packet);
             if (Gate is { } gate && !gate(cost))
             {
-                return new PacingStep(null, GateRecheck);
+                return new PacingStep(Packet: null, GateRecheck);
             }
 
             TimeSpan wait = WaitFor(cost, next.Enqueued, now);
             if (wait > TimeSpan.Zero)
             {
-                return new PacingStep(null, wait);
+                return new PacingStep(Packet: null, wait);
             }
 
             _ = queue.Dequeue();
             _pacedBytes -= cost;
             _budgetBytes -= cost;
-            return new PacingStep(next.Packet, null);
+            return new PacingStep(next.Packet, Wait: null);
         }
 
-        return new PacingStep(null, null);
+        return new PacingStep(Packet: null, Wait: null);
     }
 
     /// <summary>Takes every queued packet, for returning their buffers.</summary>

@@ -209,8 +209,8 @@ public sealed class AlphaSessionTests
                 (image.Planes[0].Stride * (frame.Format.VisibleRect.Height / 2))..
             ];
             int width = frame.Format.VisibleRect.Width;
-            LeftAlpha = row[((width / 4) * 4) + 3];
-            RightAlpha = row[((width * 3 / 4) * 4) + 3];
+            LeftAlpha = row[(width / 4 * 4) + 3];
+            RightAlpha = row[(width * 3 / 4 * 4) + 3];
             if (Interlocked.Increment(ref _frames) >= target)
             {
                 _reached.TrySetResult();

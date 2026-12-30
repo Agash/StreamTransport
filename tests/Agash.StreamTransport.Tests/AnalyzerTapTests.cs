@@ -18,7 +18,7 @@ public sealed class AnalyzerTapTests
     {
         TestSignalAnalyzer analyzer = new();
         ReadBackFactory factory = new();
-        MediaCodecRegistry registry = new([], [], [factory], [], [], null);
+        MediaCodecRegistry registry = new([], [], [factory], [], [], logger: null);
         RecordingSink output = new();
         IVideoSink tap = analyzer.WrapVideo(output, registry);
 
@@ -26,7 +26,7 @@ public sealed class AnalyzerTapTests
         IVideoFrameConsumer consumer = tap;
         consumer.OnFrame(Frame(PixelFormat.Bgra));
 
-        CollectionAssert.AreEqual(new[] { PixelFormat.Bgra }, output.Received.ToArray());
+        Assert.AreSequenceEqual(new[] { PixelFormat.Bgra }, output.Received.ToArray());
         Assert.AreEqual(1, factory.Processed, "the BGRA frame was read back for the analyzer");
         Assert.AreEqual(
             1,
@@ -41,13 +41,13 @@ public sealed class AnalyzerTapTests
     {
         TestSignalAnalyzer analyzer = new();
         ReadBackFactory factory = new();
-        MediaCodecRegistry registry = new([], [], [factory], [], [], null);
+        MediaCodecRegistry registry = new([], [], [factory], [], [], logger: null);
         RecordingSink output = new();
         IVideoSink tap = analyzer.WrapVideo(output, registry);
 
         tap.OnFrame(Frame(PixelFormat.Nv12));
 
-        CollectionAssert.AreEqual(new[] { PixelFormat.Nv12 }, output.Received.ToArray());
+        Assert.AreSequenceEqual(new[] { PixelFormat.Nv12 }, output.Received.ToArray());
         Assert.AreEqual(0, factory.Processed, "NV12 in memory needs no read-back");
         Assert.AreEqual(1, analyzer.Measure().Unreadable);
         ((IDisposable)tap).Dispose();
@@ -169,7 +169,7 @@ public sealed class AnalyzerTapTests
         ) =>
             new(
                 "read-back",
-                false,
+                IsHardwareAccelerated: false,
                 input with
                 {
                     Storage = VideoStorageKind.Cpu,

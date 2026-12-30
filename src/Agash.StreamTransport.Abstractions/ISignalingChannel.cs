@@ -21,14 +21,21 @@ public interface ISignalingChannel : IAsyncDisposable
         CancellationToken cancellationToken = default
     );
 
-    /// <summary>Raised when a session description arrives from the remote peer.</summary>
-    event Func<SessionDescription, Task>? DescriptionReceived;
-
-    /// <summary>Raised when an ICE candidate arrives from the remote peer.</summary>
-    event Func<IceCandidateInit, Task>? IceCandidateReceived;
+    /// <summary>
+    /// Connects the one receiver of what the remote peer sends, and hands it what arrived before it.
+    /// <see cref="SignalingInbox"/> does this for an implementation.
+    /// </summary>
+    /// <param name="receiver">The receiver.</param>
+    /// <param name="cancellationToken">Cancels handing over what arrived before.</param>
+    /// <returns>The connection; disposing it disconnects the receiver.</returns>
+    /// <exception cref="InvalidOperationException">Another receiver is connected.</exception>
+    ValueTask<IDisposable> ConnectAsync(
+        ISignalingReceiver receiver,
+        CancellationToken cancellationToken = default
+    );
 
     /// <summary>
-    /// Whether candidates travel on their own as they are gathered (trickle ICE). A channel that carries
+    /// Gets a value indicating whether candidates travel on their own as they are gathered (trickle ICE). A channel that carries
     /// one description each way and nothing else (WHIP, WHEP) says false, and a session then sends its
     /// description once every candidate is in it.
     /// </summary>

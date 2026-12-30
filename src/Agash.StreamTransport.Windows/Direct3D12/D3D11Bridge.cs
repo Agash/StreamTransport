@@ -41,7 +41,7 @@ internal sealed class D3D11Bridge
             HResult created = NativeMethods.D3D11CreateDevice(
                 adapter.Pointer,
                 D3D_DRIVER_TYPE.D3D_DRIVER_TYPE_UNKNOWN,
-                null,
+                Software: null,
                 (uint)(
                     D3D11_CREATE_DEVICE_FLAG.D3D11_CREATE_DEVICE_VIDEO_SUPPORT
                     | D3D11_CREATE_DEVICE_FLAG.D3D11_CREATE_DEVICE_BGRA_SUPPORT
@@ -50,7 +50,7 @@ internal sealed class D3D11Bridge
                 1,
                 NativeMethods.D3D11_SDK_VERSION,
                 &createdDevice,
-                null,
+                pFeatureLevel: null,
                 &createdContext
             );
             using ComPtr<ID3D11Device> device = new(createdDevice);
@@ -71,7 +71,7 @@ internal sealed class D3D11Bridge
         }
     }
 
-    /// <summary>The device, borrowed: a Media Foundation device manager shares it too.</summary>
+    /// <summary>Gets the device, borrowed: a Media Foundation device manager shares it too.</summary>
     public ComPtr<ID3D11Device5> Device => _device;
 
     /// <summary>The bridge to a Direct3D 12 device's adapter, opened on first use.</summary>
@@ -171,7 +171,12 @@ internal sealed class D3D11Bridge
                 );
                 fence = new ComPtr<ID3D11Fence>(created);
                 nint shared;
-                fence.Object.CreateSharedHandle(null, GenericAll, null, &shared);
+                fence.Object.CreateSharedHandle(
+                    pAttributes: null,
+                    GenericAll,
+                    lpName: null,
+                    &shared
+                );
                 using SafeFileHandle handle = new(shared, ownsHandle: true);
                 ID3D12Fence* opened;
                 device.Object.OpenSharedHandle(shared, ComPtr<ID3D12Fence>.Id, (void**)&opened);
@@ -211,7 +216,13 @@ internal sealed class D3D11Bridge
         nint handle;
         unsafe
         {
-            device.Object.CreateSharedHandle(child, null, GenericAll, null, &handle);
+            device.Object.CreateSharedHandle(
+                child,
+                pAttributes: null,
+                GenericAll,
+                Name: null,
+                &handle
+            );
         }
 
         return new SafeFileHandle(handle, ownsHandle: true);

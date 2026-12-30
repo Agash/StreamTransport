@@ -2,7 +2,6 @@ using System.Diagnostics.Metrics;
 using Agash.StreamTransport.Codecs.FFmpeg;
 using Agash.StreamTransport.Media;
 using FFmpeg.Interop;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 

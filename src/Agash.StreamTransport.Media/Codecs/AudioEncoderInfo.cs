@@ -1,5 +1,3 @@
-using System.Collections.Immutable;
-
 namespace Agash.StreamTransport.Media;
 
 /// <summary>What an audio encoder takes.</summary>

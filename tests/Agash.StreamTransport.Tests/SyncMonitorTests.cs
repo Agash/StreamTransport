@@ -16,7 +16,7 @@ public sealed class SyncMonitorTests
     public void VideoAheadOfTheAudioHeard_MeasuresAudioLagging()
     {
         FakeTimeProvider time = new();
-        using StreamTransportMetrics metrics = new(null);
+        using StreamTransportMetrics metrics = new(meterFactory: null);
         SyncMonitor monitor = new(new MediaClock(time), metrics);
         var capture = NtpTime.From(time.GetUtcNow());
 
@@ -31,7 +31,7 @@ public sealed class SyncMonitorTests
     public void VideoBehindTheAudioHeard_MeasuresAudioLeading()
     {
         FakeTimeProvider time = new();
-        using StreamTransportMetrics metrics = new(null);
+        using StreamTransportMetrics metrics = new(meterFactory: null);
         SyncMonitor monitor = new(new MediaClock(time), metrics);
         var capture = NtpTime.From(time.GetUtcNow());
 
@@ -45,7 +45,7 @@ public sealed class SyncMonitorTests
     public void NoRecentAudio_MeasuresNothing()
     {
         FakeTimeProvider time = new();
-        using StreamTransportMetrics metrics = new(null);
+        using StreamTransportMetrics metrics = new(meterFactory: null);
         SyncMonitor monitor = new(new MediaClock(time), metrics);
         var capture = NtpTime.From(time.GetUtcNow());
 
@@ -63,7 +63,7 @@ public sealed class SyncMonitorTests
     public void Offset_IsSmoothedOverMeasurements()
     {
         FakeTimeProvider time = new();
-        using StreamTransportMetrics metrics = new(null);
+        using StreamTransportMetrics metrics = new(meterFactory: null);
         SyncMonitor monitor = new(new MediaClock(time), metrics);
         var capture = NtpTime.From(time.GetUtcNow());
 

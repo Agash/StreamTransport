@@ -46,7 +46,7 @@ public sealed class PathMtuDiscovery
     // When a complete search, or an error, next probes.
     private TimeSpan _resumeAt;
 
-    /// <summary>Starts in the BASE state at the base size.</summary>
+    /// <summary>Initializes a new instance of the <see cref="PathMtuDiscovery"/> class: starts in the BASE state at the base size.</summary>
     /// <param name="options">The limits and timers; the defaults when null.</param>
     public PathMtuDiscovery(PathMtuOptions? options = null)
     {
@@ -58,15 +58,15 @@ public sealed class PathMtuDiscovery
     }
 
     /// <summary>
-    /// The largest packet confirmed to cross the path (the PLPMTU), in transport payload bytes, the size
+    /// Gets the largest packet confirmed to cross the path (the PLPMTU), in transport payload bytes, the size
     /// the transport's packets keep to.
     /// </summary>
     public int Current { get; private set; }
 
-    /// <summary>Where the search stands.</summary>
+    /// <summary>Gets where the search stands.</summary>
     public PathMtuState State { get; private set; }
 
-    /// <summary>Whether a probe is out, awaiting its acknowledgement or loss.</summary>
+    /// <summary>Gets a value indicating whether a probe is out, awaiting its acknowledgement or loss.</summary>
     public bool ProbeInFlight { get; private set; }
 
     /// <summary>
@@ -302,7 +302,7 @@ public sealed class PathMtuDiscovery
     private sealed class BlackHoleDetector
     {
         private readonly int _baseSize;
-        private readonly List<int> _suspicious = new(BlackHoleThreshold + 1);
+        private readonly List<int> _suspicious = [with(BlackHoleThreshold + 1)];
 
         // The burst being gathered: its newest packet and smallest size.
         private long _burstNewest = -1;

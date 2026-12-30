@@ -3,7 +3,7 @@ namespace Agash.StreamTransport.Media;
 /// <summary>Makes video processors of one family.</summary>
 public interface IVideoProcessorFactory
 {
-    /// <summary>How strongly this family is preferred when several can do the job; higher wins.</summary>
+    /// <summary>Gets how strongly this family is preferred when several can do the job; higher wins.</summary>
     int Rank { get; }
 
     /// <summary>What a processor for a stream and a request would produce; null when it cannot.</summary>

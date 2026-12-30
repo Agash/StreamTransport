@@ -1,6 +1,5 @@
 using System.Buffers;
 using System.Collections.Concurrent;
-using System.Runtime.InteropServices;
 
 namespace Agash.StreamTransport.Media;
 
@@ -19,13 +18,13 @@ public sealed class AudioFrameLease : IDisposable
 
     private AudioFrameLease(int length) => _buffer = ArrayPool<byte>.Shared.Rent(length);
 
-    /// <summary>The samples' format.</summary>
+    /// <summary>Gets the samples' format.</summary>
     public AudioFormat Format { get; private set; }
 
-    /// <summary>When the first sample was captured.</summary>
+    /// <summary>Gets when the first sample was captured.</summary>
     public MediaTimestamp Timestamp { get; private set; }
 
-    /// <summary>The frame, valid while the lease is.</summary>
+    /// <summary>Gets the frame, valid while the lease is.</summary>
     /// <exception cref="ObjectDisposedException">The lease was released.</exception>
     public AudioFrame Frame
     {

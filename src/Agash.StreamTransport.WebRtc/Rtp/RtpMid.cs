@@ -22,7 +22,7 @@ public readonly record struct RtpMid
         _length = length;
     }
 
-    /// <summary>The tag's length in bytes; 0 for the default value, which names nothing.</summary>
+    /// <summary>Gets the tag's length in bytes; 0 for the default value, which names nothing.</summary>
     public int Length => _length;
 
     /// <summary>Reads a tag from its UTF-8 bytes.</summary>

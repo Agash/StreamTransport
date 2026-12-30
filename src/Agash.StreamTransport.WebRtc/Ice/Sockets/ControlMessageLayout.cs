@@ -14,13 +14,13 @@ internal readonly record struct ControlMessageLayout(int HeaderSize, int Alignme
     private const int LevelFromEnd = 8;
     private const int TypeFromEnd = 4;
 
-    /// <summary>Linux and Windows.</summary>
+    /// <summary>Gets linux and Windows.</summary>
     public static ControlMessageLayout EightByte { get; } = new(16, 8);
 
-    /// <summary>macOS.</summary>
+    /// <summary>Gets macOS.</summary>
     public static ControlMessageLayout FourByte { get; } = new(12, 4);
 
-    /// <summary>The bytes a message with one number takes.</summary>
+    /// <summary>Gets the bytes a message with one number takes.</summary>
     public int NumberSize => Align(HeaderSize + sizeof(int));
 
     /// <summary>Writes a message that carries one number.</summary>

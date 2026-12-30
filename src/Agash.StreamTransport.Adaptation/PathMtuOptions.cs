@@ -4,28 +4,28 @@ namespace Agash.StreamTransport.Adaptation;
 public sealed record PathMtuOptions
 {
     /// <summary>
-    /// BASE_PLPMTU, also MIN_PLPMTU: the size packets start at and never go below. 1200 bytes of UDP
+    /// Gets or initializes BASE_PLPMTU, also MIN_PLPMTU: the size packets start at and never go below. 1200 bytes of UDP
     /// payload, as RFC 8899 recommends and QUIC requires (RFC 9000 section 14.3).
     /// </summary>
     public int BaseSize { get; init; } = 1200;
 
     /// <summary>
-    /// MAX_PLPMTU, the largest size searched for: 1452 bytes, a 1500-byte Ethernet MTU less IPv6 and UDP
+    /// Gets or initializes MAX_PLPMTU, the largest size searched for: 1452 bytes, a 1500-byte Ethernet MTU less IPv6 and UDP
     /// headers, so a search stays within Ethernet on IPv4 and IPv6 alike.
     /// </summary>
     public int MaximumSize { get; init; } = 1452;
 
-    /// <summary>The search stops once the next size would differ from the last probed by less than this.</summary>
+    /// <summary>Gets or initializes the search stops once the next size would differ from the last probed by less than this.</summary>
     public int MinimumChange { get; init; } = 20;
 
-    /// <summary>MAX_PROBES: how many times a size is probed before it counts as too large.</summary>
+    /// <summary>Gets or initializes MAX_PROBES: how many times a size is probed before it counts as too large.</summary>
     public int MaximumProbes { get; init; } = 3;
 
-    /// <summary>PMTU_RAISE_TIMER: how long a complete search rests before looking for a larger size.</summary>
+    /// <summary>Gets or initializes PMTU_RAISE_TIMER: how long a complete search rests before looking for a larger size.</summary>
     public TimeSpan RaiseInterval { get; init; } = TimeSpan.FromMinutes(10);
 
     /// <summary>
-    /// How long after a black hole, or a failed base probe, before searching again. Congestion can look like
+    /// Gets or initializes how long after a black hole, or a failed base probe, before searching again. Congestion can look like
     /// a black hole, so the search returns well before the raise interval.
     /// </summary>
     public TimeSpan BlackHoleCooldown { get; init; } = TimeSpan.FromMinutes(1);

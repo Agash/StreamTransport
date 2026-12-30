@@ -18,7 +18,7 @@ public readonly record struct TransportHealthMetrics(
     long PacingRateBps
 )
 {
-    /// <summary>The queue-delay (bufferbloat) estimate: smoothed RTT above the propagation floor, in microseconds.</summary>
+    /// <summary>Gets the queue-delay (bufferbloat) estimate: smoothed RTT above the propagation floor, in microseconds.</summary>
     public long QueueDelayMicros =>
         BaseRttMicros > 0 && SmoothedRttMicros > BaseRttMicros
             ? SmoothedRttMicros - BaseRttMicros

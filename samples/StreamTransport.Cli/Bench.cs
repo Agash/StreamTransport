@@ -58,7 +58,7 @@ internal static class Bench
             $"{file}: {units.Count} {codec} access units, {units.Count(static u => u.Keyframe)} keyframes"
         );
         VideoCodecFormat format = new(codec);
-        VideoConstraints output = new([.. s_storages], [PixelFormat.Nv12], null);
+        VideoConstraints output = new([.. s_storages], [PixelFormat.Nv12], Device: null);
         foreach (IVideoDecoderFactory factory in services.GetServices<IVideoDecoderFactory>())
         {
             if (factory.QueryCapabilities(format, output) is not { } info)
@@ -101,7 +101,7 @@ internal static class Bench
         ];
         foreach (IVideoEncoderFactory encoders in services.GetServices<IVideoEncoderFactory>())
         {
-            if (encoders.QueryCapabilities(format, null) is not { } encoderInfo)
+            if (encoders.QueryCapabilities(format, device: null) is not { } encoderInfo)
             {
                 continue;
             }
@@ -187,7 +187,9 @@ internal static class Bench
             : Pictures(size, (int)fps);
         foreach (IVideoEncoderFactory factory in services.GetServices<IVideoEncoderFactory>())
         {
-            if (factory.QueryCapabilities(new VideoCodecFormat(codec), null) is not { } info)
+            if (
+                factory.QueryCapabilities(new VideoCodecFormat(codec), device: null) is not { } info
+            )
             {
                 continue;
             }

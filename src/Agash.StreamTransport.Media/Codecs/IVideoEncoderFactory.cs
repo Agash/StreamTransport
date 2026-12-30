@@ -1,4 +1,3 @@
-using System.Buffers;
 using System.Collections.Immutable;
 
 namespace Agash.StreamTransport.Media;
@@ -9,10 +8,10 @@ namespace Agash.StreamTransport.Media;
 /// </summary>
 public interface IVideoEncoderFactory
 {
-    /// <summary>How strongly this family is preferred when several can do the job; higher wins.</summary>
+    /// <summary>Gets how strongly this family is preferred when several can do the job; higher wins.</summary>
     int Rank { get; }
 
-    /// <summary>The codec formats it can encode, for SDP.</summary>
+    /// <summary>Gets the codec formats it can encode, for SDP.</summary>
     ImmutableArray<VideoCodecFormat> SupportedFormats { get; }
 
     /// <summary>What an encoder for a format would take, probed without keeping it; null when it cannot encode it.</summary>

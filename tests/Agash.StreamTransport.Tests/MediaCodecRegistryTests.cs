@@ -17,10 +17,14 @@ public sealed class MediaCodecRegistryTests
         MediaCodecRegistry registry = Registry(encoders: [low, cannot, high]);
 
         Assert.IsTrue(
-            registry.TryCreateVideoEncoder(Configuration(), null, out IVideoEncoder? encoder)
+            registry.TryCreateVideoEncoder(
+                Configuration(),
+                device: null,
+                out IVideoEncoder? encoder
+            )
         );
         Assert.AreEqual("high", encoder.Info.ImplementationName);
-        Assert.AreEqual("high", registry.QueryVideoEncoder(Vp9, null)!.ImplementationName);
+        Assert.AreEqual("high", registry.QueryVideoEncoder(Vp9, device: null)!.ImplementationName);
         Assert.IsTrue(registry.CanEncode(Vp9.Codec));
         Assert.IsFalse(registry.CanDecode(Vp9.Codec));
     }
@@ -42,13 +46,13 @@ public sealed class MediaCodecRegistryTests
         Assert.AreEqual(
             "in-place",
             Registry(encoders: [reopens, inPlace, memoryOnly])
-                .QueryVideoEncoder(Vp9, null)!
+                .QueryVideoEncoder(Vp9, device: null)!
                 .ImplementationName
         );
         Assert.AreEqual(
             "reopens",
             Registry(encoders: [reopens, memoryOnly])
-                .QueryVideoEncoder(Vp9, null)!
+                .QueryVideoEncoder(Vp9, device: null)!
                 .ImplementationName,
             "a memory-only encoder does not win for changing rate in place"
         );
@@ -62,7 +66,11 @@ public sealed class MediaCodecRegistryTests
         MediaCodecRegistry registry = Registry(encoders: [broken, working]);
 
         Assert.IsTrue(
-            registry.TryCreateVideoEncoder(Configuration(), null, out IVideoEncoder? encoder)
+            registry.TryCreateVideoEncoder(
+                Configuration(),
+                device: null,
+                out IVideoEncoder? encoder
+            )
         );
         Assert.AreEqual("working", encoder.Info.ImplementationName);
         Assert.AreEqual(1, broken.Attempts);
@@ -76,11 +84,14 @@ public sealed class MediaCodecRegistryTests
         MediaCodecRegistry registry = Registry(encoders: [best, next]);
         HashSet<string> refused = ["best"];
 
-        Assert.AreEqual("next", registry.QueryVideoEncoder(Vp9, null, refused)!.ImplementationName);
+        Assert.AreEqual(
+            "next",
+            registry.QueryVideoEncoder(Vp9, device: null, refused)!.ImplementationName
+        );
         Assert.IsTrue(
             registry.TryCreateVideoEncoder(
                 Configuration(),
-                null,
+                device: null,
                 out IVideoEncoder? encoder,
                 refused
             )
@@ -88,7 +99,7 @@ public sealed class MediaCodecRegistryTests
         Assert.AreEqual("next", encoder.Info.ImplementationName);
         Assert.AreEqual(0, best.Attempts);
         Assert.IsNull(
-            registry.QueryVideoEncoder(Vp9, null, new HashSet<string> { "best", "next" })
+            registry.QueryVideoEncoder(Vp9, device: null, new HashSet<string> { "best", "next" })
         );
     }
 
@@ -118,9 +129,13 @@ public sealed class MediaCodecRegistryTests
         FakeEncoders gpu = new(rank: 90, "gpu", storage: VideoStorageKind.DmaBuf);
         MediaCodecRegistry registry = Registry(encoders: [memory, gpu]);
 
-        Assert.AreEqual("gpu", registry.QueryVideoEncoder(Vp9, null)!.ImplementationName);
+        Assert.AreEqual("gpu", registry.QueryVideoEncoder(Vp9, device: null)!.ImplementationName);
         Assert.IsTrue(
-            registry.TryCreateVideoEncoder(Configuration(), null, out IVideoEncoder? encoder)
+            registry.TryCreateVideoEncoder(
+                Configuration(),
+                device: null,
+                out IVideoEncoder? encoder
+            )
         );
         Assert.AreEqual("gpu", encoder.Info.ImplementationName);
     }
@@ -133,7 +148,11 @@ public sealed class MediaCodecRegistryTests
         );
 
         Assert.IsFalse(
-            registry.TryCreateVideoEncoder(Configuration(), null, out IVideoEncoder? encoder)
+            registry.TryCreateVideoEncoder(
+                Configuration(),
+                device: null,
+                out IVideoEncoder? encoder
+            )
         );
         Assert.IsNull(encoder);
     }
@@ -175,7 +194,7 @@ public sealed class MediaCodecRegistryTests
     {
         private readonly VideoEncoderInfo _info = new(
             name,
-            false,
+            IsHardwareAccelerated: false,
             storage is { } gpu
                 ? new VideoConstraints([gpu, VideoStorageKind.Cpu], [PixelFormat.I420])
                 : VideoConstraints.Cpu(PixelFormat.I420),
@@ -216,7 +235,11 @@ public sealed class MediaCodecRegistryTests
             VideoConstraints output
         ) =>
             output.Storages.Contains(storage)
-                ? new VideoDecoderInfo(name, false, new([storage], [PixelFormat.Nv12]))
+                ? new VideoDecoderInfo(
+                    name,
+                    IsHardwareAccelerated: false,
+                    new([storage], [PixelFormat.Nv12])
+                )
                 : null;
 
         public IVideoDecoder Create(VideoCodecFormat format, VideoConstraints output) =>

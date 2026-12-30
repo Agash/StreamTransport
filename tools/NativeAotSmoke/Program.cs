@@ -7,7 +7,7 @@ using Agash.StreamTransport.WebRtc.Sdp;
 // complete ICE -> DTLS-SRTP, and exchange an encrypted RTP packet. If this runs as an AOT single-file
 // binary, the stack (including Dtls.Core and the SCReAM controller) is AOT-safe end to end.
 
-var opusCodec = new SdpCodec(111, "opus", 48000, 2, null, []);
+var opusCodec = new SdpCodec(111, "opus", 48000, 2, FormatParameters: null, []);
 PeerConnectionOptions Options(uint ssrc) =>
     new()
     {
@@ -19,12 +19,12 @@ using var certificate = RtcCertificate.Generate();
 await using var offerer = new PeerConnection(Options(0x1111_1111), certificate);
 await using var answerer = new PeerConnection(Options(0x2222_2222), certificate);
 
-offerer.LocalIceCandidate += c => answerer.AddRemoteIceCandidate(c);
-answerer.LocalIceCandidate += c => offerer.AddRemoteIceCandidate(c);
+offerer.LocalIceCandidate += (_, item) => answerer.AddRemoteIceCandidate(item);
+answerer.LocalIceCandidate += (_, item) => offerer.AddRemoteIceCandidate(item);
 
 var connected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 int count = 0;
-void OnState(PeerConnectionState s)
+void OnState(object? _, PeerConnectionState s)
 {
     if (s == PeerConnectionState.Connected && Interlocked.Increment(ref count) == 2)
     {
@@ -36,7 +36,7 @@ offerer.StateChanged += OnState;
 answerer.StateChanged += OnState;
 
 var received = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
-answerer.RtpReceived += (_, payload) => received.TrySetResult(payload.ToArray());
+answerer.RtpReceived += (_, packet) => received.TrySetResult(packet.Payload.ToArray());
 
 // Exercise the SCReAM controller too (pure AOT-safe math), so it's covered by this binary.
 var controller = new ScreamCongestionController();

@@ -1,7 +1,3 @@
-using System.Collections.Immutable;
-using System.Text.Json;
-using System.Text.Json.Serialization;
-
 namespace Agash.StreamTransport;
 
 /// <summary>First message a peer sends; the router validates the version and either joins or rejects.</summary>

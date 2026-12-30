@@ -26,7 +26,7 @@ public sealed class OpusAudioEncoder : IAudioEncoder
     private MediaTimestamp _pendingStart;
     private bool _disposed;
 
-    /// <summary>An encoder set up by a configuration.</summary>
+    /// <summary>Initializes a new instance of the <see cref="OpusAudioEncoder"/> class: an encoder set up by a configuration.</summary>
     /// <param name="configuration">
     /// The Opus format, the PCM (8, 12, 16, 24 or 48 kHz, one or two channels), the rate, and a frame
     /// duration of 10, 20, 40 or 60 ms; zero means 20 ms.

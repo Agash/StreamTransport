@@ -1,6 +1,4 @@
-using System.Buffers;
 using System.Collections.Immutable;
-using Agash.StreamTransport.Media;
 using Agash.StreamTransport.WebRtc.Sdp;
 
 namespace Agash.StreamTransport.WebRtc.Rtp.PayloadFormats;
@@ -10,7 +8,7 @@ public sealed class Av1PayloadFormat : RtpPayloadFormat
 {
     private Av1PayloadFormat() { }
 
-    /// <summary>The format.</summary>
+    /// <summary>Gets the format.</summary>
     public static Av1PayloadFormat Instance { get; } = new();
 
     /// <inheritdoc/>

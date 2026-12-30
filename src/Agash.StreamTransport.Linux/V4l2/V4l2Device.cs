@@ -16,7 +16,7 @@ internal sealed class V4l2Device : IDisposable
     private bool _streaming;
     private bool _closed;
 
-    /// <summary>Opens a node and sets it to a mode.</summary>
+    /// <summary>Initializes a new instance of the <see cref="V4l2Device"/> class: opens a node and sets it to a mode.</summary>
     /// <param name="path">The node.</param>
     /// <param name="name">What it is called in errors.</param>
     /// <param name="mode">The mode.</param>
@@ -55,16 +55,16 @@ internal sealed class V4l2Device : IDisposable
         }
     }
 
-    /// <summary>What it is called in errors.</summary>
+    /// <summary>Gets what it is called in errors.</summary>
     public string Name { get; }
 
-    /// <summary>Its descriptor, which polls as readable when a buffer is filled.</summary>
+    /// <summary>Gets its descriptor, which polls as readable when a buffer is filled.</summary>
     public int Fd { get; }
 
-    /// <summary>The format it is set to.</summary>
+    /// <summary>Gets the format it is set to.</summary>
     public V4l2CaptureFormat Format { get; }
 
-    /// <summary>Whether it refused the frame rate of the mode.</summary>
+    /// <summary>Gets a value indicating whether it refused the frame rate of the mode.</summary>
     public bool KeepsOwnRate { get; }
 
     /// <summary>Hands the driver every buffer no frame is on, and starts it.</summary>
@@ -177,7 +177,7 @@ internal sealed class V4l2Device : IDisposable
             Type = _type,
             Index = index,
             Plane = (uint)plane,
-            Flags = (uint)OCloExec,
+            Flags = OCloExec,
         };
         return V4l2Native.Control(Fd, ExpBuf, ref export) == 0 ? export.Fd : -1;
     }
@@ -215,7 +215,7 @@ internal sealed class V4l2Device : IDisposable
                 continue;
             }
 
-            V4l2CaptureFormat format = V4l2CaptureFormat.Of(in request, mode.PixelFormat);
+            var format = V4l2CaptureFormat.Of(in request, mode.PixelFormat);
             if (format.FourCc == fourcc)
             {
                 return format;

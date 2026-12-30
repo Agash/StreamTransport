@@ -1,5 +1,3 @@
-using System.Collections.Immutable;
-using System.Net;
 using Agash.StreamTransport.Adaptation;
 using Agash.StreamTransport.Media;
 
@@ -12,28 +10,28 @@ namespace Agash.StreamTransport;
 /// </summary>
 public interface IMediaTransport : IAsyncDisposable
 {
-    /// <summary>Where the connection stands.</summary>
+    /// <summary>Gets where the connection stands.</summary>
     TransportState State { get; }
 
     /// <summary>Raised when <see cref="State"/> changes.</summary>
-    event Action<TransportState>? StateChanged;
+    event EventHandler<TransportState>? StateChanged;
 
-    /// <summary>The path's capacity now.</summary>
+    /// <summary>Gets the path's capacity now.</summary>
     CapacityEstimate Capacity { get; }
 
     /// <summary>Raised when the capacity changes.</summary>
-    event Action<CapacityEstimate>? CapacityChanged;
+    event EventHandler<CapacityEstimate>? CapacityChanged;
 
     /// <summary>Raised when the peer asks for a keyframe.</summary>
-    event Action? KeyframeRequested;
+    event EventHandler? KeyframeRequested;
 
     /// <summary>Raised when the circuit breaker opens, reduces or closes.</summary>
-    event Action<CircuitBreakerState>? CircuitBreakerChanged;
+    event EventHandler<CircuitBreakerState>? CircuitBreakerChanged;
 
-    /// <summary>The network path media takes, once one is chosen.</summary>
+    /// <summary>Gets the network path media takes, once one is chosen.</summary>
     MediaRoute? Route { get; }
 
-    /// <summary>Counters and estimates.</summary>
+    /// <summary>Gets counters and estimates.</summary>
     TransportStatistics Statistics { get; }
 
     /// <summary>

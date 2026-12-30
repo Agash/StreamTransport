@@ -60,7 +60,7 @@ internal sealed partial class VideoReceiveStream : IVideoFrameConsumer, IAsyncDi
     private bool _awaitingKeyframe;
     private int _waiting;
 
-    /// <summary>Starts the decode worker.</summary>
+    /// <summary>Initializes a new instance of the <see cref="VideoReceiveStream"/> class: starts the decode worker.</summary>
     /// <param name="setup">The negotiated format and keyframe request.</param>
     /// <param name="sink">Where frames go.</param>
     /// <param name="registry">Where the decoder and processors come from.</param>
@@ -94,13 +94,13 @@ internal sealed partial class VideoReceiveStream : IVideoFrameConsumer, IAsyncDi
         _worker = Task.Run(() => RunAsync(_stop.Token));
     }
 
-    /// <summary>Frames decoded.</summary>
+    /// <summary>Gets frames decoded.</summary>
     public int FramesDecoded => Volatile.Read(ref _framesDecoded);
 
-    /// <summary>Frames the decoder rejected, usually for a loss inside them that was not repaired.</summary>
+    /// <summary>Gets frames the decoder rejected, usually for a loss inside them that was not repaired.</summary>
     public int FramesFailed => Volatile.Read(ref _framesFailed);
 
-    /// <summary>Frames dropped undecoded because the decoder or the output fell behind.</summary>
+    /// <summary>Gets frames dropped undecoded because the decoder or the output fell behind.</summary>
     public int FramesSkipped => Volatile.Read(ref _framesSkipped);
 
     // The frames playout keeps while they wait for their slots, at most: its longest wait at the highest
@@ -647,7 +647,7 @@ internal sealed partial class VideoReceiveStream : IVideoFrameConsumer, IAsyncDi
                 VideoRenderResult result = stream._sink.Render(
                     drawn,
                     new Drawing(processor, frame),
-                    static (in VideoTarget target, scoped in Drawing drawing) =>
+                    static (in target, scoped in drawing) =>
                         drawing.Processor.TryProcess(in drawing.Frame, in target)
                 );
                 if (result == VideoRenderResult.Unavailable)

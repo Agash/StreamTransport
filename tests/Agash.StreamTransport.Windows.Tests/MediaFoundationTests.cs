@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Threading.Channels;
 using Agash.StreamTransport.Codecs.FFmpeg;
 using Agash.StreamTransport.Media;
@@ -186,7 +187,9 @@ public sealed class MediaFoundationTests
         MediaFoundationVideoInputProvider provider = new(
             new ConsoleLogs(Microsoft.Extensions.Logging.LogLevel.Information)
         );
-        var inputs = await provider.GetInputsAsync(TestContext.CancellationToken);
+        ImmutableArray<VideoInputInfo> inputs = await provider.GetInputsAsync(
+            TestContext.CancellationToken
+        );
         if (inputs.IsEmpty)
         {
             Assert.Inconclusive("This machine has no Media Foundation camera.");

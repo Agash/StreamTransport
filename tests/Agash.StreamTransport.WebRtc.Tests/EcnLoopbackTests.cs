@@ -52,7 +52,7 @@ public sealed class EcnLoopbackTests
         using var tx = new Socket(loopback.AddressFamily, SocketType.Dgram, ProtocolType.Udp);
         tx.Bind(new IPEndPoint(loopback, 0));
 
-        using NativeDatagrams sender = NativeDatagrams.Of(tx);
+        using var sender = NativeDatagrams.Of(tx);
 
         byte[] marks = [0x01, 0x00, 0x02, 0x00, 0x01];
         for (int i = 0; i < marks.Length; i++)
@@ -65,7 +65,7 @@ public sealed class EcnLoopbackTests
         {
             IceReceiveResult result = await rx.ReceiveAsync(buffer, CancellationToken.None)
                 .AsTask()
-                .WaitAsync(TimeSpan.FromSeconds(5));
+                .WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken);
             Assert.AreEqual(marks[buffer[0]], result.Ecn, $"datagram {buffer[0]}");
         }
     }
@@ -98,12 +98,12 @@ public sealed class EcnLoopbackTests
         using var tx = new Socket(loopback.AddressFamily, SocketType.Dgram, ProtocolType.Udp);
         tx.Bind(new IPEndPoint(loopback, 0));
 
-        using NativeDatagrams sender = NativeDatagrams.Of(tx);
+        using var sender = NativeDatagrams.Of(tx);
         sender.Send([1, 2, 3], rx.LocalEndPoint, trafficClass);
 
         IceReceiveResult result = await rx.ReceiveAsync(new byte[2048], CancellationToken.None)
             .AsTask()
-            .WaitAsync(TimeSpan.FromSeconds(5));
+            .WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken);
         Assert.AreEqual(trafficClass, result.TrafficClass);
     }
 
@@ -118,7 +118,7 @@ public sealed class EcnLoopbackTests
         using var raw = new Socket(loopback.AddressFamily, SocketType.Dgram, ProtocolType.Udp);
         raw.Bind(new IPEndPoint(loopback, 0));
         var socket = new EcnUdpSocket(raw);
-        using NativeDatagrams sender = NativeDatagrams.Of(raw);
+        using var sender = NativeDatagrams.Of(raw);
         sender.Send([1], socket.LocalEndPoint, 0x01);
         _ = await socket.ReceiveAsync(new byte[16], CancellationToken.None);
         Task<IceReceiveResult> waiting = socket
@@ -166,7 +166,7 @@ public sealed class EcnLoopbackTests
         tx.Bind(new IPEndPoint(loopback, 0));
 
         byte[] payload = [0x10, 0x20, 0x30, 0x40];
-        using NativeDatagrams sender = NativeDatagrams.Of(tx);
+        using var sender = NativeDatagrams.Of(tx);
         sender.Send(payload, rx.LocalEndPoint, codepoint);
 
         byte[] buffer = new byte[2048];
@@ -175,7 +175,7 @@ public sealed class EcnLoopbackTests
             .WaitAsync(TimeSpan.FromSeconds(5));
 
         Assert.AreEqual(payload.Length, result.Length);
-        CollectionAssert.AreEqual(payload, buffer.AsSpan(0, result.Length).ToArray());
+        Assert.AreSequenceEqual(payload, buffer.AsSpan(0, result.Length).ToArray());
         Assert.AreEqual(
             ((IPEndPoint)tx.LocalEndPoint!).Port,
             result.RemoteEndPoint.Port,
@@ -187,4 +187,6 @@ public sealed class EcnLoopbackTests
             $"expected ECN codepoint 0b{Convert.ToString(codepoint, 2).PadLeft(2, '0')} read back from the control message"
         );
     }
+
+    public TestContext TestContext { get; set; }
 }

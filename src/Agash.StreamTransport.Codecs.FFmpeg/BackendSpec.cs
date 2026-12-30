@@ -63,6 +63,6 @@ internal sealed record BackendSpec(
             GpuInput.D3D11Texture => VideoStorageKind.D3D11,
             GpuInput.VulkanImport or GpuInput.VaapiMap => VideoStorageKind.DmaBuf,
             GpuInput.IOSurface => VideoStorageKind.IOSurface,
-            _ => throw new ArgumentOutOfRangeException(nameof(input), input, null),
+            _ => throw new ArgumentOutOfRangeException(nameof(input), input, message: null),
         };
 }

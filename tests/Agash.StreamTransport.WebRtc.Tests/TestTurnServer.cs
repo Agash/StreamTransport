@@ -114,7 +114,7 @@ internal sealed class TestTurnServer : IAsyncDisposable
         _tcp = new TcpListener(address, 0);
         _tcp.Start();
         _loops.Add(UdpLoopAsync());
-        _loops.Add(AcceptLoopAsync(_tcp, null));
+        _loops.Add(AcceptLoopAsync(_tcp, certificate: null));
         if (tls)
         {
             _certificate = SelfSigned();
@@ -132,19 +132,19 @@ internal sealed class TestTurnServer : IAsyncDisposable
 
     public IPEndPoint TlsEndPoint => (IPEndPoint)_tls!.LocalEndpoint;
 
-    /// <summary>Completes when the server has accepted its first ChannelBind.</summary>
+    /// <summary>Gets completes when the server has accepted its first ChannelBind.</summary>
     public Task WhenChannelBound => _channelBound.Task;
 
-    /// <summary>Completes when the server has received its first ChannelData frame.</summary>
+    /// <summary>Gets completes when the server has received its first ChannelData frame.</summary>
     public Task WhenChannelData => _channelData.Task;
 
-    /// <summary>Completes when the server has accepted a second ChannelBind.</summary>
+    /// <summary>Gets completes when the server has accepted a second ChannelBind.</summary>
     public Task WhenRefreshedBinding => _channelRebound.Task;
 
-    /// <summary>Completes when the server has accepted its first Refresh.</summary>
+    /// <summary>Gets completes when the server has accepted its first Refresh.</summary>
     public Task WhenRefreshed => _refreshed.Task;
 
-    /// <summary>Completes when the server has released an allocation.</summary>
+    /// <summary>Gets completes when the server has released an allocation.</summary>
     public Task WhenDeallocated => _deallocated.Task;
 
     public async ValueTask DisposeAsync()
@@ -219,7 +219,10 @@ internal sealed class TestTurnServer : IAsyncDisposable
             DateTimeOffset.UtcNow.AddDays(1)
         );
         // SslStream on Windows needs the key in a persisted form.
-        return X509CertificateLoader.LoadPkcs12(created.Export(X509ContentType.Pkcs12), null);
+        return X509CertificateLoader.LoadPkcs12(
+            created.Export(X509ContentType.Pkcs12),
+            password: null
+        );
     }
 
     private async Task UdpLoopAsync()
@@ -429,7 +432,7 @@ internal sealed class TestTurnServer : IAsyncDisposable
             Interlocked.Increment(ref AllocateRequests);
             if (_alternate is { } alternate)
             {
-                return Error(request, 300, Nonce, (ref StunMessageWriter w) =>
+                return Error(request, 300, Nonce, (ref w) =>
                     w.AddAddress(StunAttributeType.AlternateServer, alternate)
                 );
             }
@@ -468,7 +471,7 @@ internal sealed class TestTurnServer : IAsyncDisposable
                     Interlocked.Increment(ref Allocations);
                 }
 
-                return Success(request, (ref StunMessageWriter w) =>
+                return Success(request, (ref w) =>
                 {
                     w.AddXorAddress(
                         StunAttributeType.XorRelayedAddress,
@@ -496,7 +499,7 @@ internal sealed class TestTurnServer : IAsyncDisposable
                 }
 
                 uint granted = lifetime == 0 ? 0 : _lifetime;
-                return Success(request, (ref StunMessageWriter w) =>
+                return Success(request, (ref w) =>
                     w.AddUInt32(StunAttributeType.Lifetime, granted)
                 );
             }
@@ -509,7 +512,7 @@ internal sealed class TestTurnServer : IAsyncDisposable
                     allocation.Permissions[peer.Address] = true;
                 }
 
-                return Success(request, static (ref StunMessageWriter _) => { });
+                return Success(request, static (ref _) => { });
             }
 
             case StunMethod.ChannelBind when allocation is not null:
@@ -535,7 +538,7 @@ internal sealed class TestTurnServer : IAsyncDisposable
                 allocation.Channels[channel] = peer;
                 allocation.ChannelsByPeer[peer] = channel;
                 allocation.Permissions[peer.Address] = true;
-                return Success(request, static (ref StunMessageWriter _) => { });
+                return Success(request, static (ref _) => { });
             }
 
             default:

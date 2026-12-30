@@ -1,7 +1,3 @@
-using System.Runtime.InteropServices;
-using Agash.StreamTransport.Windows.Native;
-using static Agash.StreamTransport.Windows.Native.D3D12_DESCRIPTOR_HEAP_TYPE;
-
 namespace Agash.StreamTransport.Windows.Direct3D12;
 
 /// <summary>The compute shaders an engine runs.</summary>

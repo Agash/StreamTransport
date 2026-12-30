@@ -1,7 +1,6 @@
 using System.Net;
 using System.Security.Cryptography;
 using Agash.StreamTransport.Adaptation;
-using Agash.StreamTransport.WebRtc;
 using Agash.StreamTransport.WebRtc.Sdp;
 using Agash.StreamTransport.WebRtc.Transport;
 using Microsoft.Extensions.DependencyInjection;
@@ -19,13 +18,13 @@ public sealed class DependencyInjectionTests
     {
         var services = new ServiceCollection();
         services.AddStreamTransportWebRtc(scream => scream.MaxBitrateBps = 12_000_000);
-        await using var provider = services.BuildServiceProvider();
+        await using ServiceProvider provider = services.BuildServiceProvider();
 
-        var certificate = provider.GetRequiredService<RtcCertificate>();
+        RtcCertificate certificate = provider.GetRequiredService<RtcCertificate>();
         Assert.AreEqual(HashAlgorithmName.SHA256, certificate.Fingerprint.Algorithm);
         Assert.AreSame(certificate, provider.GetRequiredService<RtcCertificate>());
 
-        var factory = provider.GetRequiredService<PeerConnectionFactory>();
+        PeerConnectionFactory factory = provider.GetRequiredService<PeerConnectionFactory>();
         var options = new PeerConnectionOptions
         {
             SocketFactory = OfflineNetwork.Factory(IPAddress.Parse("10.0.0.1")),
@@ -35,25 +34,27 @@ public sealed class DependencyInjectionTests
                     "0",
                     SdpMediaKind.Audio,
                     0x1234,
-                    [new SdpCodec(111, "opus", 48000, 2, null, [])]
+                    [new SdpCodec(111, "opus", 48000, 2, FormatParameters: null, [])]
                 ),
             ],
         };
-        await using var pc = factory.Create(options);
+        await using PeerConnection pc = factory.Create(options);
 
         SdpDescription offer = pc.CreateOffer();
-        Assert.AreEqual(1, offer.Media.Length);
+        Assert.HasCount(1, offer.Media);
         Assert.AreEqual(certificate.Fingerprint, offer.Media[0].Fingerprints[0]);
-        Assert.IsTrue(
-            pc.CurrentCapacity.TargetBitsPerSecond > 0,
+        Assert.IsGreaterThan(
+            0,
+            pc.CurrentCapacity.TargetBitsPerSecond,
             "the connection runs the registered congestion controller"
         );
 
-        var controller = provider.GetRequiredService<ICongestionController>();
+        ICongestionController controller = provider.GetRequiredService<ICongestionController>();
         Assert.IsInstanceOfType<ScreamCongestionController>(controller);
-        Assert.IsTrue(controller.Current.TargetBitsPerSecond > 0);
-        Assert.IsTrue(
-            controller.Current.PacingBitsPerSecond >= controller.Current.TargetBitsPerSecond
+        Assert.IsGreaterThan(0, controller.Current.TargetBitsPerSecond);
+        Assert.IsGreaterThanOrEqualTo(
+            controller.Current.TargetBitsPerSecond,
+            controller.Current.PacingBitsPerSecond
         );
     }
 
@@ -64,7 +65,7 @@ public sealed class DependencyInjectionTests
         var clock = new Microsoft.Extensions.Time.Testing.FakeTimeProvider();
         services.AddSingleton<TimeProvider>(clock);
         services.AddStreamTransportWebRtc();
-        using var provider = services.BuildServiceProvider();
+        using ServiceProvider provider = services.BuildServiceProvider();
 
         Assert.AreSame(clock, provider.GetRequiredService<TimeProvider>());
     }

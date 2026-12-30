@@ -30,7 +30,7 @@ public sealed partial class EncodedVideoRecorder : IEncodedVideoTransform, IAsyn
     private long _recorded;
     private long _dropped;
 
-    /// <summary>A recorder writing to a stream.</summary>
+    /// <summary>Initializes a new instance of the <see cref="EncodedVideoRecorder"/> class: a recorder writing to a stream.</summary>
     /// <param name="output">Where the elementary stream goes.</param>
     /// <param name="ownsOutput">Whether disposing the recorder disposes <paramref name="output"/>.</param>
     /// <param name="capacity">Frames waiting to be written before more are left out.</param>
@@ -53,10 +53,10 @@ public sealed partial class EncodedVideoRecorder : IEncodedVideoTransform, IAsyn
         _writer = WriteAsync();
     }
 
-    /// <summary>Frames written so far.</summary>
+    /// <summary>Gets frames written so far.</summary>
     public long FramesRecorded => Interlocked.Read(ref _recorded);
 
-    /// <summary>Frames left out because the writer was behind.</summary>
+    /// <summary>Gets frames left out because the writer was behind.</summary>
     public long FramesDropped => Interlocked.Read(ref _dropped);
 
     /// <summary>A recorder writing to a new file.</summary>

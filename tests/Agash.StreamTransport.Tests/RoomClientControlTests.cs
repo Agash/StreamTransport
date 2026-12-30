@@ -1,5 +1,5 @@
+using System.Threading.Channels;
 using Agash.StreamTransport.Signaling;
-using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Agash.StreamTransport.Tests;
 
@@ -24,22 +24,32 @@ public sealed class RoomClientControlTests
         await using RoomClient publisher = await RoomClient.JoinAsync(
             pubLink,
             Room,
-            PeerRole.Publisher
+            PeerRole.Publisher,
+            TestContext.CancellationToken
         );
         await using RoomClient subscriber = await RoomClient.JoinAsync(
             subLink,
             Room,
-            PeerRole.Subscriber
+            PeerRole.Subscriber,
+            TestContext.CancellationToken
         );
 
         var received = new TaskCompletionSource<PeerControlMessage>(
             TaskCreationOptions.RunContinuationsAsynchronously
         );
-        subscriber.ControlReceived += m => received.TrySetResult(m);
+        subscriber.ControlReceived += (_, m) => received.TrySetResult(m);
 
-        await publisher.SendControlAsync("stream.alpha", "1", subscriber.Self);
+        await publisher.SendControlAsync(
+            "stream.alpha",
+            "1",
+            subscriber.Self,
+            TestContext.CancellationToken
+        );
 
-        PeerControlMessage got = await received.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        PeerControlMessage got = await received.Task.WaitAsync(
+            TimeSpan.FromSeconds(5),
+            TestContext.CancellationToken
+        );
         Assert.AreEqual("stream.alpha", got.Topic);
         Assert.AreEqual("1", got.Payload);
         Assert.AreEqual(
@@ -60,20 +70,27 @@ public sealed class RoomClientControlTests
             await using RoomClient publisher = await RoomClient.JoinAsync(
                 pubLink,
                 Room,
-                PeerRole.Publisher
+                PeerRole.Publisher,
+                TestContext.CancellationToken
             );
             await using RoomClient subscriber = await RoomClient.JoinAsync(
                 subLink,
                 Room,
-                PeerRole.Subscriber
+                PeerRole.Subscriber,
+                TestContext.CancellationToken
             );
             var received = new TaskCompletionSource(
                 TaskCreationOptions.RunContinuationsAsynchronously
             );
-            subscriber.ControlReceived += _ => received.TrySetResult();
+            subscriber.ControlReceived += (_, _) => received.TrySetResult();
 
-            await publisher.SendControlAsync("stream.alpha", "1", subscriber.Self);
-            await received.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await publisher.SendControlAsync(
+                "stream.alpha",
+                "1",
+                subscriber.Self,
+                TestContext.CancellationToken
+            );
+            await received.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken);
 
             Assert.AreEqual(1, meters.Sum("streamtransport.signaling.rooms.active"));
             Assert.AreEqual(2, meters.Sum("streamtransport.signaling.peers.active"));
@@ -98,22 +115,32 @@ public sealed class RoomClientControlTests
         await using RoomClient publisher = await RoomClient.JoinAsync(
             pubLink,
             Room,
-            PeerRole.Publisher
+            PeerRole.Publisher,
+            TestContext.CancellationToken
         );
         await using RoomClient subscriber = await RoomClient.JoinAsync(
             subLink,
             Room,
-            PeerRole.Subscriber
+            PeerRole.Subscriber,
+            TestContext.CancellationToken
         );
 
         var received = new TaskCompletionSource<PeerControlMessage>(
             TaskCreationOptions.RunContinuationsAsynchronously
         );
-        subscriber.ControlReceived += m => received.TrySetResult(m);
+        subscriber.ControlReceived += (_, m) => received.TrySetResult(m);
 
-        await publisher.SendControlAsync("room.note", "hi", to: null); // unaddressed -> fan out to the room.
+        await publisher.SendControlAsync(
+            "room.note",
+            "hi",
+            to: null,
+            TestContext.CancellationToken
+        ); // unaddressed -> fan out to the room.
 
-        PeerControlMessage got = await received.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        PeerControlMessage got = await received.Task.WaitAsync(
+            TimeSpan.FromSeconds(5),
+            TestContext.CancellationToken
+        );
         Assert.AreEqual("room.note", got.Topic);
         Assert.AreEqual(publisher.Self, got.From);
     }
@@ -121,17 +148,17 @@ public sealed class RoomClientControlTests
     /// <summary>
     /// A sockets-free <see cref="IDuplexSignalingTransport"/> that drives a router session directly: the
     /// client's outbound messages go straight to <see cref="ISignalingSession.ReceiveAsync"/>, and the
-    /// router's outbound messages (via the per-peer <see cref="ISignalingPeerTransport"/>) are raised back
-    /// as <see cref="MessageReceived"/>.
+    /// router's outbound messages (via the per-peer <see cref="ISignalingPeerTransport"/>) are read
+    /// from <see cref="ReceiveAsync"/>.
     /// </summary>
     private sealed class InMemoryClientLink : IDuplexSignalingTransport
     {
         private readonly ISignalingSession _session;
+        private readonly Channel<SignalingMessage> _inbound =
+            Channel.CreateUnbounded<SignalingMessage>();
 
         public InMemoryClientLink(SignalingRouter router) =>
             _session = router.Connect(new RouterSink(this));
-
-        public event Func<SignalingMessage, Task>? MessageReceived;
 
         // Client -> router.
         public ValueTask SendAsync(
@@ -139,21 +166,11 @@ public sealed class RoomClientControlTests
             CancellationToken cancellationToken = default
         ) => _session.ReceiveAsync(message, cancellationToken);
 
-        // Delivery is push-driven by the router sink, so the pump only ends when cancelled.
-        public Task RunAsync(CancellationToken cancellationToken = default)
-        {
-            TaskCompletionSource stopped = new(TaskCreationOptions.RunContinuationsAsynchronously);
-            _ = cancellationToken.Register(
-                static s => ((TaskCompletionSource)s!).TrySetResult(),
-                stopped
-            );
-            return stopped.Task;
-        }
+        public IAsyncEnumerable<SignalingMessage> ReceiveAsync(
+            CancellationToken cancellationToken = default
+        ) => _inbound.Reader.ReadAllAsync(cancellationToken);
 
         public ValueTask DisposeAsync() => _session.DisposeAsync();
-
-        private Task Deliver(SignalingMessage message) =>
-            MessageReceived?.Invoke(message) ?? Task.CompletedTask;
 
         // Router -> client.
         private sealed class RouterSink(InMemoryClientLink link) : ISignalingPeerTransport
@@ -163,9 +180,11 @@ public sealed class RoomClientControlTests
                 CancellationToken cancellationToken = default
             )
             {
-                _ = link.Deliver(message);
+                _ = link._inbound.Writer.TryWrite(message);
                 return ValueTask.CompletedTask;
             }
         }
     }
+
+    public TestContext TestContext { get; set; }
 }

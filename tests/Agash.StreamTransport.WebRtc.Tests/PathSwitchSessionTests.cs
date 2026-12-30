@@ -22,7 +22,7 @@ public sealed class PathSwitchSessionTests
         96,
         "H264",
         90000,
-        null,
+        Channels: null,
         "packetization-mode=1;profile-level-id=42e01f",
         ["nack", "nack pli"]
     );
@@ -59,9 +59,9 @@ public sealed class PathSwitchSessionTests
         ConcurrentQueue<CapacityEstimate> estimates = new();
         CountWatch received = new();
         int keyframeRequests = 0;
-        sender.CapacityChanged += estimates.Enqueue;
+        sender.CapacityChanged += (_, item) => estimates.Enqueue(item);
         receiver.RtpReceived += (_, _) => received.Increment();
-        sender.KeyframeRequested += _ => Interlocked.Increment(ref keyframeRequests);
+        sender.KeyframeRequested += (_, _) => Interlocked.Increment(ref keyframeRequests);
 
         using var media = CancellationTokenSource.CreateLinkedTokenSource(
             TestContext.CancellationToken
@@ -104,11 +104,11 @@ public sealed class PathSwitchSessionTests
         await sending;
 
         TestContext.WriteLine($"moved {before.Local} -> {after.Local}");
-        Assert.IsTrue(
-            estimates.Any(e =>
+        Assert.Contains(
+            e =>
                 e.TargetBitsPerSecond == Scream.StartBitrateBps
-                && e.SmoothedRoundTrip > TimeSpan.Zero
-            ),
+                && e.SmoothedRoundTrip > TimeSpan.Zero,
+            estimates,
             "the controller starts over at the start rate, seeded with the new pair's round trip."
         );
         Assert.IsGreaterThan(
@@ -179,10 +179,10 @@ public sealed class PathSwitchSessionTests
         bool Repaired() =>
             Volatile.Read(ref repairsOnStandby) > 0
             && dropped.Keys.Count(arrived.ContainsKey) > dropped.Count / 2;
-        receiver.RtpReceived += (header, _) =>
+        receiver.RtpReceived += (_, packet) =>
         {
-            arrived.TryAdd(header.SequenceNumber, 0);
-            if (dropped.ContainsKey(header.SequenceNumber) && Repaired())
+            arrived.TryAdd(packet.Header.SequenceNumber, 0);
+            if (dropped.ContainsKey(packet.Header.SequenceNumber) && Repaired())
             {
                 repaired.TrySetResult();
             }
@@ -224,11 +224,11 @@ public sealed class PathSwitchSessionTests
 
     private static async Task ConnectAsync(PeerConnection a, PeerConnection b)
     {
-        a.LocalIceCandidate += b.AddRemoteIceCandidate;
-        b.LocalIceCandidate += a.AddRemoteIceCandidate;
+        a.LocalIceCandidate += (_, item) => b.AddRemoteIceCandidate(item);
+        b.LocalIceCandidate += (_, item) => a.AddRemoteIceCandidate(item);
         TaskCompletionSource connected = new(TaskCreationOptions.RunContinuationsAsynchronously);
         int up = 0;
-        void OnState(PeerConnectionState state)
+        void OnState(object? _, PeerConnectionState state)
         {
             if (state == PeerConnectionState.Connected && Interlocked.Increment(ref up) == 2)
             {
@@ -255,8 +255,8 @@ public sealed class PathSwitchSessionTests
                 byte[] full = new byte[sender.MaximumRtpPayloadSize];
                 full[0] = 0x65;
                 timestamp += 900;
-                _ = sender.TrySendRtp(96, VideoSsrc, timestamp, false, full);
-                _ = sender.TrySendRtp(96, VideoSsrc, timestamp, true, [0x65, 1, 2, 3]);
+                _ = sender.TrySendRtp(96, VideoSsrc, timestamp, marker: false, full);
+                _ = sender.TrySendRtp(96, VideoSsrc, timestamp, marker: true, [0x65, 1, 2, 3]);
             }
         }
         catch (OperationCanceledException)

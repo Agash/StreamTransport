@@ -20,7 +20,7 @@ internal sealed class MediaFoundationReader : IDisposable
     private readonly ComPtr<IMFMediaSource> _source;
     private readonly ComPtr<IMFSourceReader> _reader;
 
-    /// <summary>Opens a camera.</summary>
+    /// <summary>Initializes a new instance of the <see cref="MediaFoundationReader"/> class: opens a camera.</summary>
     /// <param name="link">The camera's symbolic link.</param>
     /// <param name="callback">
     /// What answers each request for a sample; without one the reader is only asked about the camera. With one a
@@ -46,10 +46,10 @@ internal sealed class MediaFoundationReader : IDisposable
         }
     }
 
-    /// <summary>The adapter the camera is read on; null when it is read in memory.</summary>
+    /// <summary>Gets the adapter the camera is read on; null when it is read in memory.</summary>
     public GpuIdentity? Gpu { get; }
 
-    /// <summary>What the reader delivers.</summary>
+    /// <summary>Gets what the reader delivers.</summary>
     public MediaFoundationPicture Picture { get; private set; }
 
     /// <summary>The camera's modes the media model has.</summary>
@@ -119,7 +119,7 @@ internal sealed class MediaFoundationReader : IDisposable
     /// <returns>Whether it was asked for.</returns>
     public HResult Request() =>
         // SAFETY: an asynchronous reader takes no pointers.
-        unsafe(_reader.Object.ReadSample(VideoStream, 0, null, null, null, null));
+        unsafe(_reader.Object.ReadSample(VideoStream, 0, pdwActualStreamIndex: null, pdwStreamFlags: null, pllTimestamp: null, ppSample: null));
 
     /// <summary>Cancels the sample asked for; the callback is told once it is.</summary>
     /// <returns>Whether that began.</returns>
@@ -236,7 +236,7 @@ internal sealed class MediaFoundationReader : IDisposable
         // SAFETY: the reader copies the type.
         unsafe
         {
-            _reader.Object.SetCurrentMediaType(VideoStream, null, type.Pointer);
+            _reader.Object.SetCurrentMediaType(VideoStream, pdwReserved: null, type.Pointer);
         }
     }
 }

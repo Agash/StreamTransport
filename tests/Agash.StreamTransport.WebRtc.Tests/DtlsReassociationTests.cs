@@ -14,7 +14,7 @@ public sealed class DtlsReassociationTests
         96,
         "H264",
         90000,
-        null,
+        Channels: null,
         "packetization-mode=1",
         ["nack", "nack pli"]
     );
@@ -41,8 +41,8 @@ public sealed class DtlsReassociationTests
         TaskCompletionSource<SrtpProtectionProfile> bRenewed = new(
             TaskCreationOptions.RunContinuationsAsynchronously
         );
-        a.DtlsAssociationRenewed += profile => aRenewed.TrySetResult(profile);
-        b.DtlsAssociationRenewed += profile => bRenewed.TrySetResult(profile);
+        a.DtlsAssociationRenewed += (_, profile) => aRenewed.TrySetResult(profile);
+        b.DtlsAssociationRenewed += (_, profile) => bRenewed.TrySetResult(profile);
 
         SdpDescription offer = a.RenewDtlsAssociation(rotated);
         b.SetRemoteDescription(offer, SdpType.Offer);
@@ -75,7 +75,7 @@ public sealed class DtlsReassociationTests
         await using PeerConnection b = Peer(network, "10.0.0.2", 0xBBBB_0001, other);
         SdpDescription firstAnswer = await ConnectAsync(a, b);
         bool renewed = false;
-        a.DtlsAssociationRenewed += _ => renewed = true;
+        a.DtlsAssociationRenewed += (_, _) => renewed = true;
 
         b.SetRemoteDescription(a.RenewDtlsAssociation(rotated), SdpType.Offer);
         SdpDescription answer = b.CreateAnswer();
@@ -116,9 +116,9 @@ public sealed class DtlsReassociationTests
     private async Task FlowsAsync(PeerConnection from, PeerConnection to, uint ssrc)
     {
         TaskCompletionSource arrived = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        void OnRtp(Rtp.RtpHeader header, ReadOnlyMemory<byte> _)
+        void OnRtp(object? _, ReceivedRtpPacket packet)
         {
-            if (header.Ssrc == ssrc)
+            if (packet.Header.Ssrc == ssrc)
             {
                 arrived.TrySetResult();
             }
@@ -129,7 +129,7 @@ public sealed class DtlsReassociationTests
         for (uint i = 0; !arrived.Task.IsCompleted && i < 500; i++)
         {
             _ = await frames.WaitForNextTickAsync(TestContext.CancellationToken);
-            _ = from.TrySendRtp(96, ssrc, i * 3000, true, [0x65, 1, 2, 3]);
+            _ = from.TrySendRtp(96, ssrc, i * 3000, marker: true, [0x65, 1, 2, 3]);
         }
 
         await arrived.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.CancellationToken);
@@ -138,11 +138,11 @@ public sealed class DtlsReassociationTests
 
     private async Task<SdpDescription> ConnectAsync(PeerConnection a, PeerConnection b)
     {
-        a.LocalIceCandidate += b.AddRemoteIceCandidate;
-        b.LocalIceCandidate += a.AddRemoteIceCandidate;
+        a.LocalIceCandidate += (_, item) => b.AddRemoteIceCandidate(item);
+        b.LocalIceCandidate += (_, item) => a.AddRemoteIceCandidate(item);
         TaskCompletionSource connected = new(TaskCreationOptions.RunContinuationsAsynchronously);
         int up = 0;
-        void OnState(PeerConnectionState state)
+        void OnState(object? _, PeerConnectionState state)
         {
             if (state == PeerConnectionState.Connected && Interlocked.Increment(ref up) == 2)
             {

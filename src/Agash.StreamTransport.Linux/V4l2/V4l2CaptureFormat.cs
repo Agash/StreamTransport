@@ -21,10 +21,10 @@ internal sealed record V4l2CaptureFormat(
     /// </summary>
     public const int ImportAlignment = 256;
 
-    /// <summary>How many memory planes a buffer has.</summary>
+    /// <summary>Gets how many memory planes a buffer has.</summary>
     public int MemoryPlanes => Planes.Max(static p => p.Memory) + 1;
 
-    /// <summary>Whether a GPU can import the buffers.</summary>
+    /// <summary>Gets a value indicating whether a GPU can import the buffers.</summary>
     public bool Imports =>
         Planes.All(static p => p.Stride % ImportAlignment == 0 && p.Offset % ImportAlignment == 0);
 
@@ -103,7 +103,9 @@ internal sealed record V4l2CaptureFormat(
         PixelFormat pixels
     )
     {
-        var planes = ImmutableArray.CreateBuilder<CapturePlane>(PlaneLayout.PlaneCount(pixels));
+        ImmutableArray<CapturePlane>.Builder planes = ImmutableArray.CreateBuilder<CapturePlane>(
+            PlaneLayout.PlaneCount(pixels)
+        );
         for (int i = 0; i < planes.Capacity; i++)
         {
             planes.Add(new CapturePlane(i, 0, (int)format.Planes[i].BytesPerLine));
@@ -119,7 +121,9 @@ internal sealed record V4l2CaptureFormat(
         PixelFormat pixels
     )
     {
-        var planes = ImmutableArray.CreateBuilder<CapturePlane>(PlaneLayout.PlaneCount(pixels));
+        ImmutableArray<CapturePlane>.Builder planes = ImmutableArray.CreateBuilder<CapturePlane>(
+            PlaneLayout.PlaneCount(pixels)
+        );
         int offset = 0;
         for (int i = 0; i < planes.Capacity; i++)
         {

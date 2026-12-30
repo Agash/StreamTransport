@@ -24,7 +24,7 @@ public sealed class VideoSendStreamTests
             new VideoSendSetup(H264, 1_000_000),
             registry,
             new MediaSessionOptions(),
-            (in EncodedVideoFrame _, FrameSendTiming? _) => sent.TrySetResult(),
+            (in _, _) => sent.TrySetResult(),
             MediaClock.System,
             new StreamTransportMetrics(meterFactory: null),
             NullLogger.Instance
@@ -48,7 +48,7 @@ public sealed class VideoSendStreamTests
             new VideoSendSetup(H264, 1_000_000),
             new MediaCodecRegistry([broken, working], [], [new Processors()], [], []),
             new MediaSessionOptions(),
-            (in EncodedVideoFrame _, FrameSendTiming? _) => sent.TrySetResult(),
+            (in _, _) => sent.TrySetResult(),
             MediaClock.System,
             new StreamTransportMetrics(meterFactory: null),
             NullLogger.Instance
@@ -80,7 +80,7 @@ public sealed class VideoSendStreamTests
                 []
             ),
             new MediaSessionOptions(),
-            static (in EncodedVideoFrame _, FrameSendTiming? _) => { },
+            static (in _, _) => { },
             MediaClock.System,
             new StreamTransportMetrics(meterFactory: null),
             NullLogger.Instance
@@ -100,7 +100,7 @@ public sealed class VideoSendStreamTests
             new VideoSendSetup(H264, 1_000_000),
             new MediaCodecRegistry([broken], [], [], [], []),
             new MediaSessionOptions(),
-            static (in EncodedVideoFrame _, FrameSendTiming? _) => { },
+            static (in _, _) => { },
             MediaClock.System,
             new StreamTransportMetrics(meterFactory: null),
             NullLogger.Instance
@@ -133,10 +133,10 @@ public sealed class VideoSendStreamTests
         public VideoProcessorInfo? QueryCapabilities(
             VideoStreamDescription input,
             VideoProcessing processing
-        ) => new("passing", false, input);
+        ) => new("passing", IsHardwareAccelerated: false, input);
 
         public IVideoProcessor Create(VideoStreamDescription input, VideoProcessing processing) =>
-            new Processor(new VideoProcessorInfo("passing", false, input));
+            new Processor(new VideoProcessorInfo("passing", IsHardwareAccelerated: false, input));
     }
 
     private sealed class Processor(VideoProcessorInfo info) : IVideoProcessor
@@ -167,7 +167,7 @@ public sealed class VideoSendStreamTests
     {
         private readonly VideoEncoderInfo _info = new(
             name,
-            false,
+            IsHardwareAccelerated: false,
             VideoConstraints.Cpu(input),
             2,
             2,
@@ -210,7 +210,7 @@ public sealed class VideoSendStreamTests
             }
 
             consumer.OnEncoded(
-                new EncodedVideoFrame(Idr, VideoCodecId.H264, true, frame.Timestamp)
+                new EncodedVideoFrame(Idr, VideoCodecId.H264, keyframe: true, frame.Timestamp)
             );
         }
 

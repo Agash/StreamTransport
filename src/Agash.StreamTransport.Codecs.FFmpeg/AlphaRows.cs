@@ -64,15 +64,15 @@ internal static class AlphaRows
         int x = 0;
         for (; x <= from.Length - Vector128<byte>.Count; x += Vector128<byte>.Count)
         {
-            Vector128<ushort> low = Vector128.Narrow(
+            var low = Vector128.Narrow(
                 Vector128.Create(from[x..]) >>> 24,
                 Vector128.Create(from[(x + 4)..]) >>> 24
             );
-            Vector128<ushort> high = Vector128.Narrow(
+            var high = Vector128.Narrow(
                 Vector128.Create(from[(x + 8)..]) >>> 24,
                 Vector128.Create(from[(x + 12)..]) >>> 24
             );
-            Vector128<byte> alpha = Vector128.Narrow(low, high);
+            var alpha = Vector128.Narrow(low, high);
             (full ? alpha : Limited(alpha)).CopyTo(luma[x..]);
         }
 
@@ -126,7 +126,7 @@ internal static class AlphaRows
         int x = 0;
         for (; x <= luma.Length - Vector128<byte>.Count; x += Vector128<byte>.Count)
         {
-            Vector128<byte> row = Vector128.Create(luma[x..]);
+            var row = Vector128.Create(luma[x..]);
             (Vector128<ushort> low, Vector128<ushort> high) = Vector128.Widen(
                 full ? row : Unlimited(row)
             );
@@ -181,7 +181,7 @@ internal static class AlphaRows
 
         static Vector128<ushort> Scale(Vector128<ushort> value)
         {
-            Vector128<ushort> n = (value * (ushort)219) + Vector128.Create((ushort)127);
+            Vector128<ushort> n = (value * 219) + Vector128.Create((ushort)127);
             return (n + Vector128<ushort>.One + (n >>> 8)) >>> 8;
         }
     }
@@ -190,7 +190,7 @@ internal static class AlphaRows
     // the numerators that occur, up to 7993, n / 219 is (n * 9577) >> 21.
     private static Vector128<byte> Unlimited(Vector128<byte> luma)
     {
-        Vector128<byte> above = Vector128.Min(
+        var above = Vector128.Min(
             Vector128.Max(luma, Vector128.Create((byte)16)) - Vector128.Create((byte)16),
             Vector128.Create((byte)219)
         );
@@ -199,7 +199,7 @@ internal static class AlphaRows
 
         static Vector128<ushort> Divide(Vector128<ushort> value)
         {
-            Vector128<ushort> n = (value * (ushort)36) + Vector128.Create((ushort)109);
+            Vector128<ushort> n = (value * 36) + Vector128.Create((ushort)109);
             (Vector128<uint> a, Vector128<uint> b) = Vector128.Widen(n);
             return Vector128.Narrow((a * 9577u) >>> 21, (b * 9577u) >>> 21);
         }

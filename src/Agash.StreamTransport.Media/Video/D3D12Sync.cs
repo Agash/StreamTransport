@@ -6,7 +6,7 @@ namespace Agash.StreamTransport.Media;
 /// </summary>
 public readonly record struct D3D12Sync
 {
-    /// <summary>A resource's synchronisation.</summary>
+    /// <summary>Initializes a new instance of the <see cref="D3D12Sync"/> struct: a resource's synchronisation.</summary>
     /// <param name="producerQueue">The ID3D12CommandQueue the resource was written on, or zero.</param>
     /// <param name="fence">An ID3D12Fence to wait on, or zero.</param>
     /// <param name="value">The value <paramref name="fence"/> reaches when the resource is ready.</param>
@@ -27,17 +27,17 @@ public readonly record struct D3D12Sync
         ReleaseQueue = releaseQueue;
     }
 
-    /// <summary>The ID3D12CommandQueue the resource was written on, or zero.</summary>
+    /// <summary>Gets the ID3D12CommandQueue the resource was written on, or zero.</summary>
     public nint ProducerQueue { get; }
 
-    /// <summary>An ID3D12Fence to wait on, or zero.</summary>
+    /// <summary>Gets an ID3D12Fence to wait on, or zero.</summary>
     public nint Fence { get; }
 
-    /// <summary>The value <see cref="Fence"/> reaches when the resource is ready.</summary>
+    /// <summary>Gets the value <see cref="Fence"/> reaches when the resource is ready.</summary>
     public ulong Value { get; }
 
     /// <summary>
-    /// An ID3D12CommandQueue the producer finishes before it writes the resource again, or zero. A consumer whose GPU
+    /// Gets an ID3D12CommandQueue the producer finishes before it writes the resource again, or zero. A consumer whose GPU
     /// reads run after the call returns makes this queue wait for them (on a fence of its own) before returning, and
     /// reads the resource in place instead of keeping the frame.
     /// </summary>

@@ -1,7 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
 using Agash.StreamTransport.Stun;
-using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Agash.StreamTransport.Tests;
 
@@ -41,9 +40,9 @@ public sealed class SignalingProtocolTests
             new HelloMessage(1, PeerRole.Subscriber, new RoomCode("xyz"))
         );
 
-        StringAssert.Contains(json, "\"type\":\"hello\"");
-        StringAssert.Contains(json, "\"room\":\"xyz\"");
-        StringAssert.Contains(json, "\"role\":\"subscriber\"");
+        Assert.Contains("\"type\":\"hello\"", json);
+        Assert.Contains("\"room\":\"xyz\"", json);
+        Assert.Contains("\"role\":\"subscriber\"", json);
     }
 
     [TestMethod]
@@ -52,7 +51,7 @@ public sealed class SignalingProtocolTests
         string json = SignalingJson.Serialize(
             new PeerControlMessage("stream.alpha", "1", To: new PeerId(3))
         );
-        StringAssert.Contains(json, "\"type\":\"peer_control\"");
+        Assert.Contains("\"type\":\"peer_control\"", json);
 
         var back = SignalingJson.Deserialize(json) as PeerControlMessage;
         Assert.IsNotNull(back);
@@ -86,8 +85,9 @@ public sealed class SignalingProtocolTests
             HMACSHA1.HashData(Encoding.UTF8.GetBytes(secret), Encoding.UTF8.GetBytes("1000600"))
         );
         Assert.AreEqual(expected, turn.Credential);
-        Assert.IsTrue(
-            servers.Any(s => s.Urls[0].StartsWith("stun:", StringComparison.Ordinal)),
+        Assert.Contains(
+            s => s.Urls[0].StartsWith("stun:", StringComparison.Ordinal),
+            servers,
             "STUN is advertised too."
         );
     }

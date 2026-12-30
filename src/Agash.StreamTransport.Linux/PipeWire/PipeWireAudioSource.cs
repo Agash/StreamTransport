@@ -24,7 +24,7 @@ public sealed partial class PipeWireAudioSource : IAudioSource, IDisposable
     private readonly AudioConsumers _consumers;
     private PipeWireAudioCapture? _capture;
 
-    /// <summary>A source on a PipeWire node.</summary>
+    /// <summary>Initializes a new instance of the <see cref="PipeWireAudioSource"/> class: a source on a PipeWire node.</summary>
     /// <param name="context">A started connection to the daemon.</param>
     /// <param name="options">What to capture; defaults when null.</param>
     /// <param name="loggerFactory">Where the source logs.</param>
@@ -41,13 +41,13 @@ public sealed partial class PipeWireAudioSource : IAudioSource, IDisposable
         _consumers = new AudioConsumers(Run, LogConsumerFailed);
     }
 
-    /// <summary>The format every source and sink here uses.</summary>
+    /// <summary>Gets the format every source and sink here uses.</summary>
     public static AudioFormat Transport { get; } = new(SampleFormat.F32, 48_000, 2);
 
     /// <inheritdoc/>
     public AudioFormat Format => Transport;
 
-    /// <summary>The capture's node id once the daemon has assigned one.</summary>
+    /// <summary>Gets the capture's node id once the daemon has assigned one.</summary>
     public uint? NodeId => _capture?.NodeId;
 
     /// <inheritdoc/>

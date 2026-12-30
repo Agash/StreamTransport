@@ -1,6 +1,4 @@
 using System.Security.Cryptography;
-using Agash.StreamTransport.Media;
-using Agash.StreamTransport.WebRtc;
 using Agash.StreamTransport.WebRtc.Rtcp;
 using Agash.StreamTransport.WebRtc.Srtp;
 using Dtls.Core;
@@ -48,8 +46,8 @@ public sealed class RtcpProtectionAndFeedbackTests
             Rng(16),
             Rng(12)
         );
-        var sender = new SrtpSession(keying, true);
-        var receiver = new SrtpSession(keying, false);
+        var sender = new SrtpSession(keying, isDtlsClient: true);
+        var receiver = new SrtpSession(keying, isDtlsClient: false);
 
         var rr = new RtcpReceiverReport(1, []);
         byte[] buffer = new byte[128];
@@ -74,7 +72,11 @@ public sealed class RtcpProtectionAndFeedbackTests
         }
 
         Assert.AreEqual(0xDEADBEEFu, mediaSsrc);
-        CollectionAssert.AreEquivalent(lost, recovered);
+        Assert.AreSequenceEqual(
+            lost,
+            recovered,
+            Microsoft.VisualStudio.TestTools.UnitTesting.SequenceOrder.InAnyOrder
+        );
     }
 
     // RFC 8108: one compound packet may carry feedback for several streams; every element is read.
@@ -102,8 +104,8 @@ public sealed class RtcpProtectionAndFeedbackTests
             }
         }
 
-        CollectionAssert.AreEqual(new (uint, ushort)[] { (0xA, 5), (0xB, 9) }, nacks);
-        CollectionAssert.AreEqual(new (uint, byte)[] { (0xB, 7) }, firs);
+        Assert.AreSequenceEqual(new (uint, ushort)[] { (0xA, 5), (0xB, 9) }, nacks);
+        Assert.AreSequenceEqual(new (uint, byte)[] { (0xB, 7) }, firs);
     }
 
     [TestMethod]

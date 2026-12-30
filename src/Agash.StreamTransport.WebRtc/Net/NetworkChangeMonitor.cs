@@ -16,7 +16,7 @@ public sealed class NetworkChangeMonitor : INetworkMonitor
     private bool _started;
 
     /// <inheritdoc/>
-    public event Action<ImmutableArray<NetworkPathInfo>>? NetworksChanged;
+    public event EventHandler<ImmutableArray<NetworkPathInfo>>? NetworksChanged;
 
     /// <inheritdoc/>
     public ImmutableArray<NetworkPathInfo> Current
@@ -115,7 +115,7 @@ public sealed class NetworkChangeMonitor : INetworkMonitor
 
         if (changed)
         {
-            NetworksChanged?.Invoke(snapshot);
+            NetworksChanged?.Invoke(this, snapshot);
         }
     }
 }

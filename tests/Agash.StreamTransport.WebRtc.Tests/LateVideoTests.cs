@@ -55,7 +55,7 @@ public sealed class LateVideoTests
     public void SlowKeyframe_IsLeftToFinish()
     {
         LateVideo late = new();
-        TimeSpan start = TimeSpan.FromSeconds(1);
+        var start = TimeSpan.FromSeconds(1);
         TimeSpan waited = LateVideo.Limit + Frame;
         Assert.AreEqual(
             LateVideoStep.SkipAndRequestKeyframe,

@@ -1,6 +1,5 @@
 using System.Collections.Immutable;
 using System.Diagnostics.Metrics;
-using System.Net;
 using System.Net.WebSockets;
 using System.Runtime.InteropServices;
 using Agash.StreamTransport;
@@ -88,11 +87,13 @@ app.Map("/ws", async (HttpContext context, ISignalingRouter router, ILoggerFacto
         logger: loggerFactory.CreateLogger<WebSocketSignalingTransport>()
     );
     await using ISignalingSession session = router.Connect(transport);
-    transport.MessageReceived += message => session.ReceiveAsync(message).AsTask();
 
     try
     {
-        await transport.RunAsync(context.RequestAborted);
+        await foreach (SignalingMessage message in transport.ReceiveAsync(context.RequestAborted))
+        {
+            await session.ReceiveAsync(message, context.RequestAborted);
+        }
     }
     catch (OperationCanceledException)
     {

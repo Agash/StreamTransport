@@ -13,7 +13,7 @@ public readonly record struct MediaTime(long Nanoseconds) : IComparable<MediaTim
 {
     private const long NanosecondsPerSecond = 1_000_000_000;
 
-    /// <summary>The clock's origin.</summary>
+    /// <summary>Gets the clock's origin.</summary>
     public static MediaTime Zero => default;
 
     /// <summary>A later time.</summary>

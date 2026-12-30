@@ -6,7 +6,7 @@ namespace Agash.StreamTransport.Windows.Native;
 /// <param name="Value">The code; negative for a failure.</param>
 internal readonly record struct HResult(int Value)
 {
-    /// <summary>Whether the call failed.</summary>
+    /// <summary>Gets a value indicating whether the call failed.</summary>
     public bool Failed => Value < 0;
 
     /// <summary>The exception that stands for a failure.</summary>

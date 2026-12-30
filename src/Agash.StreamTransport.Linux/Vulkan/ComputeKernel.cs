@@ -14,7 +14,7 @@ internal sealed class ComputeKernel<TParameters>
     private readonly VkPipelineLayout _layout;
     private readonly VkPipeline _pipeline;
 
-    /// <summary>A kernel from the assembly's SPIR-V.</summary>
+    /// <summary>Initializes a new instance of the <see cref="ComputeKernel{TParameters}"/> class: a kernel from the assembly's SPIR-V.</summary>
     /// <param name="engine">The GPU.</param>
     /// <param name="spirv">The resource's name.</param>
     /// <param name="bindings">What the shader binds, one image each, from binding 0 on.</param>
@@ -126,7 +126,8 @@ internal sealed class ComputeKernel<TParameters>
         // SAFETY: no allocator is given, and the entry point's name is a constant of the assembly.
         unsafe
         {
-            api.vkCreateShaderModule(spirv, null, out VkShaderModule module).CheckResult();
+            api.vkCreateShaderModule(spirv, allocator: null, out VkShaderModule module)
+                .CheckResult();
             VkUtf8ReadOnlyString entry = "main"u8;
             VkComputePipelineCreateInfo info = new()
             {

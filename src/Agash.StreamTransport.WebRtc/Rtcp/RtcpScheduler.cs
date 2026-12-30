@@ -27,7 +27,7 @@ internal sealed class RtcpScheduler
     private readonly Func<double> _random;
     private long _lastSent = -1;
 
-    /// <summary>A scheduler.</summary>
+    /// <summary>Initializes a new instance of the <see cref="RtcpScheduler"/> class: a scheduler.</summary>
     /// <param name="regularInterval">T_rr_interval; zero for none.</param>
     /// <param name="random">Uniform in [0, 1); the shared generator when null.</param>
     public RtcpScheduler(TimeSpan regularInterval, Func<double>? random = null)
@@ -36,16 +36,16 @@ internal sealed class RtcpScheduler
         _random = random ?? Random.Shared.NextDouble;
     }
 
-    /// <summary>The least time between regular reports (RFC 4585 section 3.5.3's T_rr_interval).</summary>
+    /// <summary>Gets the least time between regular reports (RFC 4585 section 3.5.3's T_rr_interval).</summary>
     public TimeSpan RegularInterval { get; }
 
     /// <summary>
-    /// The average compound packet size per reporting source, in bytes with the UDP and IP headers
+    /// Gets the average compound packet size per reporting source, in bytes with the UDP and IP headers
     /// (RFC 3550 section 6.3.3, RFC 8108 section 5.3.1); an initial guess until packets are counted.
     /// </summary>
     public double AverageSize { get; private set; } = 100;
 
-    /// <summary>When the next report is due, in microseconds on the connection clock; -1 before the first.</summary>
+    /// <summary>Gets when the next report is due, in microseconds on the connection clock; -1 before the first.</summary>
     public long Next { get; private set; } = -1;
 
     private long RegularIntervalMicros => RegularInterval.Ticks / TimeSpan.TicksPerMicrosecond;

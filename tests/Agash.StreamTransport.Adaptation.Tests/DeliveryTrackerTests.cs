@@ -80,7 +80,7 @@ public sealed class DeliveryTrackerTests
         DeliveryTracker tracker = Sent(1);
         List<PacketObservation> seen = [];
         TimeSpan? roundTrip = tracker.OnFeedback(
-            [new PacketReport(1, true, null, EcnCodepoint.Ect1)],
+            [new PacketReport(1, Received: true, ArrivedAt: null, EcnCodepoint.Ect1)],
             30 * Ms,
             seen
         );
@@ -102,8 +102,8 @@ public sealed class DeliveryTrackerTests
 
         TimeSpan? roundTrip = tracker.OnFeedback(
             [
-                new PacketReport(1, true, null, EcnCodepoint.NotEct),
-                new PacketReport(2, true, null, EcnCodepoint.NotEct),
+                new PacketReport(1, Received: true, ArrivedAt: null, EcnCodepoint.NotEct),
+                new PacketReport(2, Received: true, ArrivedAt: null, EcnCodepoint.NotEct),
             ],
             90 * Ms,
             seen
@@ -141,7 +141,7 @@ public sealed class DeliveryTrackerTests
         // Packet 2 is reported at 60 ms: RACK.rtt and the round trip are 50 ms, and the window a quarter of
         // that, so packet 1 is due at 5 + 50 + 12.5 = 67.5 ms.
         _ = tracker.OnFeedback(
-            [new PacketReport(2, true, null, EcnCodepoint.NotEct)],
+            [new PacketReport(2, Received: true, ArrivedAt: null, EcnCodepoint.NotEct)],
             60 * Ms,
             seen
         );
@@ -223,7 +223,9 @@ public sealed class DeliveryTrackerTests
         return tracker;
     }
 
-    private static PacketReport Got(long id) => new(id, true, null, EcnCodepoint.NotEct);
+    private static PacketReport Got(long id) =>
+        new(id, Received: true, ArrivedAt: null, EcnCodepoint.NotEct);
 
-    private static PacketReport Missing(long id) => new(id, false, null, EcnCodepoint.NotEct);
+    private static PacketReport Missing(long id) =>
+        new(id, Received: false, ArrivedAt: null, EcnCodepoint.NotEct);
 }

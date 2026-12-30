@@ -14,7 +14,7 @@ internal sealed class FrameRateMeter(double initial)
     private readonly Queue<MediaTime> _times = new();
     private MediaTime _last;
 
-    /// <summary>The rate measured, or the initial one until a second of frames has been seen.</summary>
+    /// <summary>Gets the rate measured, or the initial one until a second of frames has been seen.</summary>
     public double FramesPerSecond { get; private set; } = initial;
 
     /// <summary>Whether a rate differs enough from an applied one to retune the encoder.</summary>

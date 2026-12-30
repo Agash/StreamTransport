@@ -20,7 +20,7 @@ public sealed partial class MediaDevices
     private readonly ImmutableArray<IAudioOutputProvider> _audioOutputs;
     private readonly ILogger _logger;
 
-    /// <summary>The devices of the given providers.</summary>
+    /// <summary>Initializes a new instance of the <see cref="MediaDevices"/> class: the devices of the given providers.</summary>
     /// <param name="videoInputs">Video input providers.</param>
     /// <param name="audioInputs">Audio input providers.</param>
     /// <param name="videoOutputs">Video output providers.</param>
@@ -45,11 +45,11 @@ public sealed partial class MediaDevices
         _logger = logger ?? NullLogger<MediaDevices>.Instance;
     }
 
-    /// <summary>The names of the registered video output providers.</summary>
+    /// <summary>Gets the names of the registered video output providers.</summary>
     public ImmutableArray<string> VideoOutputProviders =>
         [.. _videoOutputs.Select(static p => p.Name)];
 
-    /// <summary>The names of the registered audio output providers.</summary>
+    /// <summary>Gets the names of the registered audio output providers.</summary>
     public ImmutableArray<string> AudioOutputProviders =>
         [.. _audioOutputs.Select(static p => p.Name)];
 

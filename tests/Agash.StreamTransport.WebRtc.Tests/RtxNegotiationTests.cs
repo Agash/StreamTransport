@@ -15,7 +15,7 @@ public sealed class RtxNegotiationTests
         96,
         "H264",
         90000,
-        null,
+        Channels: null,
         "packetization-mode=1;profile-level-id=42e01f",
         ["nack", "nack pli"]
     );
@@ -28,9 +28,9 @@ public sealed class RtxNegotiationTests
         string text = SdpWriter.Write(description);
         Assert.IsTrue(SdpReader.TryParse(text, out SdpDescription read));
 
-        StringAssert.Contains(text, "a=ssrc-group:FID 2863267841 2863267842");
-        StringAssert.Contains(text, "a=rtpmap:97 rtx/90000");
-        StringAssert.Contains(text, "a=fmtp:97 apt=96");
+        Assert.Contains("a=ssrc-group:FID 2863267841 2863267842", text);
+        Assert.Contains("a=rtpmap:97 rtx/90000", text);
+        Assert.Contains("a=fmtp:97 apt=96", text);
         Assert.AreEqual(0xAAAA_0001u, read.Media[0].Ssrc);
         Assert.AreEqual(0xAAAA_0002u, read.Media[0].RtxSsrc);
     }
@@ -62,7 +62,7 @@ public sealed class RtxNegotiationTests
         answerer.SetRemoteDescription(offerer.CreateOffer(), SdpType.Offer);
         SdpMediaDescription answered = answerer.CreateAnswer().Media[0];
 
-        CollectionAssert.AreEqual(
+        Assert.AreSequenceEqual(
             new[] { 96, 97 },
             answered.Codecs.Select(static c => c.PayloadType).ToArray()
         );
@@ -117,11 +117,11 @@ public sealed class RtxNegotiationTests
             },
             Certificate
         );
-        sender.LocalIceCandidate += receiver.AddRemoteIceCandidate;
-        receiver.LocalIceCandidate += sender.AddRemoteIceCandidate;
+        sender.LocalIceCandidate += (_, item) => receiver.AddRemoteIceCandidate(item);
+        receiver.LocalIceCandidate += (_, item) => sender.AddRemoteIceCandidate(item);
         TaskCompletionSource connected = new(TaskCreationOptions.RunContinuationsAsynchronously);
         int up = 0;
-        void OnState(PeerConnectionState state)
+        void OnState(object? _, PeerConnectionState state)
         {
             if (state == PeerConnectionState.Connected && Interlocked.Increment(ref up) == 2)
             {
@@ -142,7 +142,7 @@ public sealed class RtxNegotiationTests
 
         receiver.SetRemoteDescription(offer, SdpType.Offer);
         sender.SetRemoteDescription(receiver.CreateAnswer(), SdpType.Answer);
-        await connected.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        await connected.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.CancellationToken);
 
         // The network loses the fifth media packet the sender sends, once. RTP headers travel in the
         // clear under SRTP, so the payload type and sequence number are readable here.
@@ -166,10 +166,10 @@ public sealed class RtxNegotiationTests
         };
         ConcurrentQueue<(ushort Sequence, byte PayloadType)> received = new();
         TaskCompletionSource recovered = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        receiver.RtpReceived += (header, _) =>
+        receiver.RtpReceived += (_, packet) =>
         {
-            received.Enqueue((header.SequenceNumber, header.PayloadType));
-            if (header.SequenceNumber == Volatile.Read(ref lost))
+            received.Enqueue((packet.Header.SequenceNumber, packet.Header.PayloadType));
+            if (packet.Header.SequenceNumber == Volatile.Read(ref lost))
             {
                 recovered.TrySetResult();
             }
@@ -182,7 +182,7 @@ public sealed class RtxNegotiationTests
             );
         }
 
-        await recovered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await recovered.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.CancellationToken);
 
         Assert.IsGreaterThanOrEqualTo(0, lost);
         Assert.Contains(((ushort)lost, (byte)96), received, "the repair arrives as the original");
@@ -232,4 +232,6 @@ public sealed class RtxNegotiationTests
                 },
             ],
         };
+
+    public TestContext TestContext { get; set; }
 }

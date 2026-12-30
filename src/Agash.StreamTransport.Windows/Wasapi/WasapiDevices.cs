@@ -32,7 +32,7 @@ internal static class WasapiDevices
             device.Object.Activate(
                 ComPtr<T>.Id,
                 (uint)CLSCTX.CLSCTX_INPROC_SERVER,
-                null,
+                pActivationParams: null,
                 (void**)&service
             );
             return new ComPtr<T>(service);
@@ -61,7 +61,7 @@ internal static class WasapiDevices
             );
             using ComPtr<IMMDeviceCollection> collection = new(active);
             collection.Object.GetCount(&count);
-            List<WasapiOutput> outputs = new((int)count);
+            List<WasapiOutput> outputs = [with((int)count)];
             for (uint index = 0; index < count; index++)
             {
                 IMMDevice* item;
@@ -89,7 +89,7 @@ internal static class WasapiDevices
             NativeMethods
                 .CoCreateInstance(
                     &type,
-                    null,
+                    pUnkOuter: null,
                     (uint)CLSCTX.CLSCTX_INPROC_SERVER,
                     &id,
                     (void**)&devices

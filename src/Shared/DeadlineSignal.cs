@@ -19,7 +19,7 @@ internal sealed class DeadlineSignal : IDisposable
     private ITimer? _timer;
     private int _signalled;
 
-    /// <summary>A signal on a clock.</summary>
+    /// <summary>Initializes a new instance of the <see cref="DeadlineSignal"/> class: a signal on a clock.</summary>
     /// <param name="time">The clock's time provider.</param>
     /// <param name="now">Reads the clock deadlines are given on.</param>
     public DeadlineSignal(TimeProvider time, Func<TimeSpan> now)

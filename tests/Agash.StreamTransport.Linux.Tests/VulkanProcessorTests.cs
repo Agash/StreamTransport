@@ -40,7 +40,7 @@ public sealed class VulkanProcessorTests
                     1.0,
                     $"Luma at {x},{row}."
                 );
-                int c = ((row / 2) * Width) + x;
+                int c = (row / 2 * Width) + x;
                 Assert.AreEqual(Apply(cb, sited) * 255, planes[1][c], 1.0, $"Cb at {x},{row}.");
                 Assert.AreEqual(Apply(cr, sited) * 255, planes[1][c + 1], 1.0, $"Cr at {x},{row}.");
             }
@@ -77,7 +77,7 @@ public sealed class VulkanProcessorTests
                     planes[0][(row * Width * 2) + Width + x],
                     1.0
                 );
-                int c = ((row / 2) * Width * 2) + Width + x;
+                int c = (row / 2 * Width * 2) + Width + x;
                 Assert.AreEqual(128, planes[1][c], 1.0);
                 Assert.AreEqual(128, planes[1][c + 1], 1.0);
             }
@@ -199,7 +199,7 @@ public sealed class VulkanProcessorTests
             Assert.IsTrue(output.Frame.Storage.TryGetValue(out DmaBufImage image));
             Assert.IsNotNull(image.Sync);
             Assert.AreEqual(-1, image.Sync.Value.ReleaseSyncobj);
-            CollectionAssert.AreEqual(
+            Assert.AreSequenceEqual(
                 new byte[] { 130, 130, 130, 255 },
                 Download(output, PixelFormat.Bgra, Width)[0][..4]
             );
@@ -267,7 +267,7 @@ public sealed class VulkanProcessorTests
             Process(processor, second, new Discarder());
         }
 
-        CollectionAssert.AreEqual(before[0], Download(kept, PixelFormat.Nv12, Width)[0]);
+        Assert.AreSequenceEqual(before[0], Download(kept, PixelFormat.Nv12, Width)[0]);
     }
 
     [TestMethod]

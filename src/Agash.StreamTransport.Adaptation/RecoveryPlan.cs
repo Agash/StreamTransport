@@ -7,6 +7,6 @@ namespace Agash.StreamTransport.Adaptation;
 /// <param name="Retransmit">Whether lost packets are retransmitted on request (NACK).</param>
 public readonly record struct RecoveryPlan(int FecGroupSize, bool Retransmit)
 {
-    /// <summary>Whether FEC repairs are sent.</summary>
+    /// <summary>Gets a value indicating whether FEC repairs are sent.</summary>
     public bool Fec => FecGroupSize > 0;
 }

@@ -48,7 +48,7 @@ public sealed class D3D12ProcessorTests
                     1.0,
                     $"Luma at {x},{row}."
                 );
-                int c = ((row / 2) * Width) + x;
+                int c = (row / 2 * Width) + x;
                 Assert.AreEqual(Apply(cb, sited) * 255, planes[1][c], 1.0, $"Cb at {x},{row}.");
                 Assert.AreEqual(Apply(cr, sited) * 255, planes[1][c + 1], 1.0, $"Cr at {x},{row}.");
             }
@@ -131,7 +131,7 @@ public sealed class D3D12ProcessorTests
                     planes[0][(row * Width * 2) + Width + x],
                     1.0
                 );
-                int c = ((row / 2) * Width * 2) + Width + x;
+                int c = (row / 2 * Width * 2) + Width + x;
                 Assert.AreEqual(128, planes[1][c], 1.0);
                 Assert.AreEqual(128, planes[1][c + 1], 1.0);
             }
@@ -170,7 +170,7 @@ public sealed class D3D12ProcessorTests
                     luma[(row * image.Planes[0].Stride) + Width + x],
                     1.0
                 );
-                Assert.AreEqual(128, chroma[((row / 2) * image.Planes[1].Stride) + Width + x], 1.0);
+                Assert.AreEqual(128, chroma[(row / 2 * image.Planes[1].Stride) + Width + x], 1.0);
             }
         }
 
@@ -256,7 +256,7 @@ public sealed class D3D12ProcessorTests
 
         Assert.AreEqual(PixelFormat.Rgba, info.Output.PixelFormat, "the sink's first choice");
         byte[] rgba = gpu.Download(output.Image, 1)[0];
-        CollectionAssert.AreEqual(new byte[] { 130, 130, 130, 255 }, rgba[..4]);
+        Assert.AreSequenceEqual(new byte[] { 130, 130, 130, 255 }, rgba[..4]);
         Assert.AreEqual(VideoColor.Srgb, output.Color);
     }
 
@@ -367,7 +367,7 @@ public sealed class D3D12ProcessorTests
         Kept output = keeper.Kept!;
         Assert.AreEqual(VideoStorageKind.D3D12, output.Lease.Frame.Storage.Kind);
         Assert.AreEqual(gpu.Adapter, output.Image.Adapter);
-        CollectionAssert.AreEqual(pixels, gpu.Download(output.Image, 1)[0]);
+        Assert.AreSequenceEqual(pixels, gpu.Download(output.Image, 1)[0]);
         output.Lease.Dispose();
     }
 
@@ -505,8 +505,8 @@ public sealed class D3D12ProcessorTests
 
         byte[][] expected = gpu.Download(whole.Image, 2);
         byte[][] actual = gpu.Download(part.Image, 2);
-        CollectionAssert.AreEqual(expected[0], actual[0], "luma");
-        CollectionAssert.AreEqual(expected[1], actual[1], "chroma");
+        Assert.AreSequenceEqual(expected[0], actual[0], "luma");
+        Assert.AreSequenceEqual(expected[1], actual[1], "chroma");
     }
 
     [TestMethod]
@@ -551,7 +551,7 @@ public sealed class D3D12ProcessorTests
             VideoColor.Bt709
         );
 
-        CollectionAssert.AreEqual(gpu.Download(whole.Image, 1)[0], gpu.Download(part.Image, 1)[0]);
+        Assert.AreSequenceEqual(gpu.Download(whole.Image, 1)[0], gpu.Download(part.Image, 1)[0]);
     }
 
     // A plane placed in a larger one, whose other samples are all at their highest.
@@ -643,7 +643,7 @@ public sealed class D3D12ProcessorTests
                 byte r = (byte)(20 + (bx * 7 % 200));
                 byte g = (byte)(30 + (by * 13 % 190));
                 byte b = (byte)(40 + ((bx + by) * 11 % 180));
-                byte a = (byte)((bx * 37 + by * 5) % 256);
+                byte a = (byte)(((bx * 37) + (by * 5)) % 256);
                 int i = ((y * Width) + x) * 4;
                 (pixels[i], pixels[i + 1], pixels[i + 2]) =
                     format == PixelFormat.Bgra ? (b, g, r) : (r, g, b);

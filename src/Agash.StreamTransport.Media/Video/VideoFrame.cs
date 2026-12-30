@@ -1,7 +1,3 @@
-using System.Buffers;
-using System.Collections.Concurrent;
-using System.Collections.Immutable;
-
 namespace Agash.StreamTransport.Media;
 
 /// <summary>
@@ -18,7 +14,7 @@ public readonly ref struct VideoFrame
     private readonly ReadOnlySpan<byte> _plane3;
     private readonly IVideoFrameRetainer? _retainer;
 
-    /// <summary>A frame in GPU memory, or in CPU memory as one buffer laid out as its storage says.</summary>
+    /// <summary>Initializes a new instance of the <see cref="VideoFrame"/> struct: a frame in GPU memory, or in CPU memory as one buffer laid out as its storage says.</summary>
     /// <param name="storage">Where the pixels are.</param>
     /// <param name="format">The pixel format and geometry.</param>
     /// <param name="timestamp">When the frame was made.</param>
@@ -137,27 +133,27 @@ public readonly ref struct VideoFrame
     }
 
     /// <summary>
-    /// Where the pixels are. A CPU frame's layout has zero offsets: <see cref="GetPlane"/> returns each
+    /// Gets where the pixels are. A CPU frame's layout has zero offsets: <see cref="GetPlane"/> returns each
     /// plane from its first row.
     /// </summary>
     public VideoStorage Storage { get; }
 
-    /// <summary>The pixel format and geometry.</summary>
+    /// <summary>Gets the pixel format and geometry.</summary>
     public VideoFormat Format { get; }
 
-    /// <summary>When the frame was made.</summary>
+    /// <summary>Gets when the frame was made.</summary>
     public MediaTimestamp Timestamp { get; }
 
-    /// <summary>How samples map to colours.</summary>
+    /// <summary>Gets how samples map to colours.</summary>
     public VideoColor Color { get; }
 
-    /// <summary>How to turn the buffer upright.</summary>
+    /// <summary>Gets how to turn the buffer upright.</summary>
     public VideoOrientation Orientation { get; }
 
-    /// <summary>How long the frame is shown; zero when unknown.</summary>
+    /// <summary>Gets how long the frame is shown; zero when unknown.</summary>
     public TimeSpan Duration { get; }
 
-    /// <summary>The planes of a CPU frame; zero for a GPU frame.</summary>
+    /// <summary>Gets the planes of a CPU frame; zero for a GPU frame.</summary>
     public int PlaneCount => Storage.TryGetValue(out CpuImage image) ? image.Planes.Count : 0;
 
     /// <summary>

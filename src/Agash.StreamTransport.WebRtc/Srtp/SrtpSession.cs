@@ -42,6 +42,7 @@ public sealed class SrtpSession : IDisposable
     private int _srtcpSendIndex = -1;
 
     /// <summary>
+    /// Initializes a new instance of the <see cref="SrtpSession"/> class.
     /// Builds the session from exported keying material. <paramref name="isDtlsClient"/> selects which
     /// master key/salt protects the outbound direction: the DTLS client sends with the client write keys,
     /// the server with the server write keys (RFC 5764 section 4.2).
@@ -62,23 +63,23 @@ public sealed class SrtpSession : IDisposable
         (_send, _receive) = isDtlsClient ? (client, server) : (server, client);
     }
 
-    /// <summary>The most bytes protection adds to an RTP packet under any profile, for sizing buffers.</summary>
+    /// <summary>Gets the most bytes protection adds to an RTP packet under any profile, for sizing buffers.</summary>
     public static int MaxProtectionOverhead => SrtpGcmTransform.TagLength;
 
-    /// <summary>The most bytes protection adds to an RTCP packet under any profile, for sizing buffers.</summary>
+    /// <summary>Gets the most bytes protection adds to an RTCP packet under any profile, for sizing buffers.</summary>
     public static int MaxRtcpProtectionOverhead => SrtpGcmTransform.RtcpTrailerLength;
 
-    /// <summary>The bytes protection adds to an RTP packet under this session's profile.</summary>
+    /// <summary>Gets the bytes protection adds to an RTP packet under this session's profile.</summary>
     public int ProtectionOverhead => _send.RtpOverhead;
 
     /// <summary>
-    /// Whether sent packets encrypt their header extensions too (Cryptex, RFC 9335): set once the peer
+    /// Gets or sets a value indicating whether sent packets encrypt their header extensions too (Cryptex, RFC 9335): set once the peer
     /// said it receives them (<c>a=cryptex</c>). Received packets are read either way.
     /// </summary>
     public bool SendCryptex { get; set; }
 
     /// <summary>
-    /// The header extension identifiers whose elements travel encrypted one by one (RFC 6904), as the two
+    /// Gets or sets the header extension identifiers whose elements travel encrypted one by one (RFC 6904), as the two
     /// sides mapped them with <c>urn:ietf:params:rtp-hdrext:encrypt</c>; both directions share the map.
     /// </summary>
     public RtpExtensionIdSet EncryptedExtensions { get; set; }

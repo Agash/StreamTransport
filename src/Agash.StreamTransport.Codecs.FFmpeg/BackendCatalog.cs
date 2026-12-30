@@ -151,6 +151,6 @@ internal static class BackendCatalog
             }
         }
 
-        throw new ArgumentOutOfRangeException(nameof(backend), backend, null);
+        throw new ArgumentOutOfRangeException(nameof(backend), backend, message: null);
     }
 }

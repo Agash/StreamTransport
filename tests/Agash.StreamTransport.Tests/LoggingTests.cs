@@ -1,5 +1,4 @@
 using System.Reflection;
-using Agash.StreamTransport.Codecs.FFmpeg;
 using Agash.StreamTransport.Media;
 using FFmpeg.Interop;
 using Microsoft.Extensions.DependencyInjection;

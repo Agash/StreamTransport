@@ -28,7 +28,7 @@ public sealed partial class Pacer : IAsyncDisposable
     private readonly long[] _sentBytes = new long[Enum.GetValues<TrafficClass>().Length];
     private readonly Task _loop;
 
-    /// <summary>A pacer sending through a callback.</summary>
+    /// <summary>Initializes a new instance of the <see cref="Pacer"/> class: a pacer sending through a callback.</summary>
     /// <param name="send">
     /// Sends one packet and returns whether it went out; one that did not costs no budget and is not counted.
     /// The pacer returns its buffer afterwards.
@@ -57,7 +57,7 @@ public sealed partial class Pacer : IAsyncDisposable
         _loop = Task.Run(() => SendLoopAsync(_stop.Token));
     }
 
-    /// <summary>The pacing rate in bits per second; zero sends without pacing.</summary>
+    /// <summary>Gets or sets the pacing rate in bits per second; zero sends without pacing.</summary>
     public long BitsPerSecond
     {
         get
@@ -80,7 +80,7 @@ public sealed partial class Pacer : IAsyncDisposable
     }
 
     /// <summary>
-    /// Whether a packet other than audio may go now, given its cost in bytes: the congestion controller's
+    /// Gets or initializes whether a packet other than audio may go now, given its cost in bytes: the congestion controller's
     /// send window. Packets wait while it says no; <see cref="Wake"/> when it may have opened.
     /// </summary>
     public Func<int, bool>? Gate
@@ -89,7 +89,7 @@ public sealed partial class Pacer : IAsyncDisposable
         init => _queue.Gate = value;
     }
 
-    /// <summary>How long the oldest packet waiting behind the rate or the window has waited.</summary>
+    /// <summary>Gets how long the oldest packet waiting behind the rate or the window has waited.</summary>
     public TimeSpan QueueDelay
     {
         get
@@ -101,7 +101,7 @@ public sealed partial class Pacer : IAsyncDisposable
         }
     }
 
-    /// <summary>How long the oldest video packet has waited.</summary>
+    /// <summary>Gets how long the oldest video packet has waited.</summary>
     public TimeSpan VideoQueueDelay
     {
         get

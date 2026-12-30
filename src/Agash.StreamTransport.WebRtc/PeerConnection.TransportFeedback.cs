@@ -28,7 +28,7 @@ public sealed partial class PeerConnection
     private uint _lastReceivedSsrc;
 
     /// <summary>
-    /// Whether congestion feedback is transport-wide (the peer offered it and not RFC 8888, and the sequence
+    /// Gets a value indicating whether congestion feedback is transport-wide (the peer offered it and not RFC 8888, and the sequence
     /// header extension was agreed).
     /// </summary>
     private bool TransportFeedbackActive =>

@@ -143,7 +143,7 @@ public sealed partial class ScreamCongestionController : ICongestionController
     private double _lossEventRate;
     private double _lastSlowUpdate;
 
-    /// <summary>A controller with the given tunables, or the draft's recommended values.</summary>
+    /// <summary>Initializes a new instance of the <see cref="ScreamCongestionController"/> class: a controller with the given tunables, or the draft's recommended values.</summary>
     /// <param name="options">The tunables.</param>
     /// <param name="logger">
     /// Where its reactions go, at debug level: each window reduction and why, each clock drift hold, and
@@ -176,18 +176,18 @@ public sealed partial class ScreamCongestionController : ICongestionController
         };
 
     /// <summary>
-    /// How CE marks are answered now: as configured, or classic once a classic ECN AQM was detected on a
+    /// Gets how CE marks are answered now: as configured, or classic once a classic ECN AQM was detected on a
     /// path configured for L4S.
     /// </summary>
     public EcnMode EcnMode { get; private set; }
 
-    /// <summary>The reference window, bytes.</summary>
+    /// <summary>Gets the reference window, bytes.</summary>
     public double ReferenceWindow { get; private set; }
 
-    /// <summary>The bytes sent and not yet acknowledged.</summary>
+    /// <summary>Gets the bytes sent and not yet acknowledged.</summary>
     public long BytesInFlight { get; private set; }
 
-    /// <summary>The queue delay target now; it rises from its floor only when loss-based flows compete.</summary>
+    /// <summary>Gets the queue delay target now; it rises from its floor only when loss-based flows compete.</summary>
     public TimeSpan QueueDelayTarget => TimeSpan.FromSeconds(_qdelayTarget);
 
     private double SmoothedRtt => _sRtt > 0 ? _sRtt : _virtualRtt;

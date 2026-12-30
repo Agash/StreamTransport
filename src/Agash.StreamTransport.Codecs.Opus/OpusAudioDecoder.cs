@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using Agash.StreamTransport.Media;
 using LibOpus.Interop;
 
@@ -53,7 +52,7 @@ public sealed class OpusAudioDecoder : IAudioDecoder, IAudioLossRecovery
             ObjectDisposedException.ThrowIf(_disposed, this);
 
             // Opus conceals in whole 2.5 ms steps.
-            int step = SampleRate / 400;
+            const int step = SampleRate / 400;
             int wanted = (int)
                 Math.Clamp(new ClockRate(SampleRate).ToTicks(duration), step, MaxSamples);
             int samples = wanted / step * step;

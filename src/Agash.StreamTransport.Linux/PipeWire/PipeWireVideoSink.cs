@@ -72,7 +72,7 @@ public sealed partial class PipeWireVideoSink : IVideoSink, IDisposable
     private DrmSyncTimeline? _lentSync;
     private bool _disposed;
 
-    /// <summary>A PipeWire video node.</summary>
+    /// <summary>Initializes a new instance of the <see cref="PipeWireVideoSink"/> class: a PipeWire video node.</summary>
     /// <param name="context">A started connection to the daemon.</param>
     /// <param name="name">The node's name, as consumers list it.</param>
     /// <param name="options">Where to publish; defaults when null.</param>
@@ -93,7 +93,7 @@ public sealed partial class PipeWireVideoSink : IVideoSink, IDisposable
     }
 
     /// <summary>
-    /// How long a frame takes from this node to its consumer: the delay PipeWire reports for the stream,
+    /// Gets how long a frame takes from this node to its consumer: the delay PipeWire reports for the stream,
     /// once it is running. What the consumer adds after (OBS compositing, the display) is not counted.
     /// </summary>
     public TimeSpan? OutputLatency => Volatile.Read(ref _output)?.Time?.Delay;
@@ -137,7 +137,7 @@ public sealed partial class PipeWireVideoSink : IVideoSink, IDisposable
         }
     }
 
-    /// <summary>The node's id once the daemon has assigned one.</summary>
+    /// <summary>Gets the node's id once the daemon has assigned one.</summary>
     public uint? NodeId => _output?.NodeId;
 
     /// <summary>Completes when the node has an id, which a consumer targets it by.</summary>
@@ -197,11 +197,8 @@ public sealed partial class PipeWireVideoSink : IVideoSink, IDisposable
 
         if (
             gpu
-            && Render(
-                format,
-                new Copying(this, frame),
-                static (in VideoTarget _, scoped in Copying copying) =>
-                    copying.Sink.CopyIntoLent(in copying.Frame)
+            && Render(format, new Copying(this, frame), static (in _, scoped in copying) =>
+                copying.Sink.CopyIntoLent(in copying.Frame)
             ) != VideoRenderResult.Unavailable
         )
         {
@@ -461,7 +458,7 @@ public sealed partial class PipeWireVideoSink : IVideoSink, IDisposable
             else
             {
                 output.Connect(
-                    new PipeWireTarget(_options.TargetNodeId, null),
+                    new PipeWireTarget(_options.TargetNodeId, ObjectName: null),
                     new StreamOutputOptions { AutoConnect = _options.AutoConnect, Driver = true }
                 );
             }

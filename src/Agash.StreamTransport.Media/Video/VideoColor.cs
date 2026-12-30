@@ -1,5 +1,3 @@
-using System.Runtime.CompilerServices;
-
 namespace Agash.StreamTransport.Media;
 
 /// <summary>How a frame's samples map to colours.</summary>
@@ -16,7 +14,7 @@ public readonly record struct VideoColor(
     ChromaSiting ChromaSiting = ChromaSiting.Unspecified
 )
 {
-    /// <summary>SDR BT.709 in video range, what cameras and screen capture produce for HD.</summary>
+    /// <summary>Gets SDR BT.709 in video range, what cameras and screen capture produce for HD.</summary>
     public static VideoColor Bt709 { get; } =
         new(
             ColorMatrix.Bt709,
@@ -26,7 +24,7 @@ public readonly record struct VideoColor(
             ChromaSiting.Left
         );
 
-    /// <summary>sRGB, as desktop RGB content is.</summary>
+    /// <summary>Gets sRGB, as desktop RGB content is.</summary>
     public static VideoColor Srgb { get; } =
         new(ColorMatrix.Identity, ColorRange.Full, ColorPrimaries.Bt709, TransferFunction.Srgb);
 

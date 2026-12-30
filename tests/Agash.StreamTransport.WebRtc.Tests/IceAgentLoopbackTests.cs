@@ -1,5 +1,3 @@
-using System.Net;
-using Agash.StreamTransport.WebRtc;
 using Agash.StreamTransport.WebRtc.Ice;
 
 namespace Agash.StreamTransport.WebRtc.Tests;
@@ -37,8 +35,8 @@ public sealed class IceAgentLoopbackTests
         answerer.SetRemoteCredentials(offererCreds);
 
         // Trickle: each agent's local candidates become the other's remote candidates.
-        offerer.LocalCandidateGathered += c => answerer.AddRemoteCandidate(c);
-        answerer.LocalCandidateGathered += c => offerer.AddRemoteCandidate(c);
+        offerer.LocalCandidateGathered += (_, item) => answerer.AddRemoteCandidate(item);
+        answerer.LocalCandidateGathered += (_, item) => offerer.AddRemoteCandidate(item);
 
         var offererConnected = new TaskCompletionSource(
             TaskCreationOptions.RunContinuationsAsynchronously
@@ -46,14 +44,14 @@ public sealed class IceAgentLoopbackTests
         var answererConnected = new TaskCompletionSource(
             TaskCreationOptions.RunContinuationsAsynchronously
         );
-        offerer.StateChanged += s =>
+        offerer.StateChanged += (_, s) =>
         {
             if (s == IceConnectionState.Connected)
             {
                 offererConnected.TrySetResult();
             }
         };
-        answerer.StateChanged += s =>
+        answerer.StateChanged += (_, s) =>
         {
             if (s == IceConnectionState.Connected)
             {
@@ -64,23 +62,27 @@ public sealed class IceAgentLoopbackTests
         var received = new TaskCompletionSource<byte[]>(
             TaskCreationOptions.RunContinuationsAsynchronously
         );
-        answerer.DataReceived += (in IceDatagram datagram) =>
-            received.TrySetResult(datagram.Data.ToArray());
+        answerer.DataReceived += (_, datagram) => received.TrySetResult(datagram.Data.ToArray());
 
         offerer.Start();
         answerer.Start();
 
         await Task.WhenAll(offererConnected.Task, answererConnected.Task)
-            .WaitAsync(TimeSpan.FromSeconds(15));
+            .WaitAsync(TimeSpan.FromSeconds(15), TestContext.CancellationToken);
 
         Assert.AreEqual(IceConnectionState.Connected, offerer.State);
         Assert.AreEqual(IceConnectionState.Connected, answerer.State);
 
         // Send a non-STUN datagram (stand-in for DTLS/SRTP) over the selected pair; it must arrive.
         byte[] payload = [0x16, 0xfe, 0xfd, 0x01, 0x02, 0x03]; // looks like a DTLS record (first byte 0x16).
-        await offerer.SendAsync(payload);
+        await offerer.SendAsync(payload, cancellationToken: TestContext.CancellationToken);
 
-        byte[] got = await received.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        CollectionAssert.AreEqual(payload, got);
+        byte[] got = await received.Task.WaitAsync(
+            TimeSpan.FromSeconds(5),
+            TestContext.CancellationToken
+        );
+        Assert.AreSequenceEqual(payload, got);
     }
+
+    public TestContext TestContext { get; set; }
 }

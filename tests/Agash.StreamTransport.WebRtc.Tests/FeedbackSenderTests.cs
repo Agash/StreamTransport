@@ -10,13 +10,13 @@ public sealed class FeedbackSenderTests
 {
     private static readonly RtcCertificate Certificate = RtcCertificate.Generate();
 
-    private static readonly SdpCodec Opus = new(111, "opus", 48000, 2, null, []);
+    private static readonly SdpCodec Opus = new(111, "opus", 48000, 2, FormatParameters: null, []);
 
     private static readonly SdpCodec H264 = new(
         96,
         "H264",
         90000,
-        null,
+        Channels: null,
         "packetization-mode=1",
         ["nack", "nack pli"]
     );

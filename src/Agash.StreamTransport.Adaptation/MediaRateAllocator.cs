@@ -22,7 +22,7 @@ public sealed class MediaRateAllocator
     private double _audioBitsPerSecond;
     private double _recoveryBitsPerSecond;
 
-    /// <summary>An allocator reading the bytes sent per class.</summary>
+    /// <summary>Initializes a new instance of the <see cref="MediaRateAllocator"/> class: an allocator reading the bytes sent per class.</summary>
     /// <param name="sentBytes">The bytes sent so far in a class (a pacer's or a transport's count).</param>
     /// <param name="timeProvider">The clock the rates are measured on; the system's when null.</param>
     public MediaRateAllocator(Func<TrafficClass, long> sentBytes, TimeProvider? timeProvider = null)
@@ -34,7 +34,7 @@ public sealed class MediaRateAllocator
         (_audioBytes, _recoveryBytes) = Sample();
     }
 
-    /// <summary>The recovery traffic's measured rate, in bits per second.</summary>
+    /// <summary>Gets the recovery traffic's measured rate, in bits per second.</summary>
     public long RecoveryBitsPerSecond
     {
         get
@@ -94,9 +94,10 @@ public sealed class MediaRateAllocator
         double seconds = elapsed.TotalSeconds;
         // An exponential average in time, so the result does not depend on how often it is sampled.
         double weight = 1 - Math.Exp(-(elapsed / Window));
-        _audioBitsPerSecond += weight * ((audio - _audioBytes) * 8 / seconds - _audioBitsPerSecond);
+        _audioBitsPerSecond +=
+            weight * (((audio - _audioBytes) * 8 / seconds) - _audioBitsPerSecond);
         _recoveryBitsPerSecond +=
-            weight * ((recovery - _recoveryBytes) * 8 / seconds - _recoveryBitsPerSecond);
+            weight * (((recovery - _recoveryBytes) * 8 / seconds) - _recoveryBitsPerSecond);
         _audioBytes = audio;
         _recoveryBytes = recovery;
         _sampledAt = _time.GetTimestamp();

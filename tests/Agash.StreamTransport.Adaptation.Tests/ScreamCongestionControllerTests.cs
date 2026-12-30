@@ -260,7 +260,12 @@ public sealed class ScreamCongestionControllerTests
 
             _ = controller.OnFeedback(
                 [
-                    new PacketObservation(lost, PacketOutcome.Lost, null, EcnCodepoint.NotEct),
+                    new PacketObservation(
+                        lost,
+                        PacketOutcome.Lost,
+                        ArrivedAt: null,
+                        EcnCodepoint.NotEct
+                    ),
                     new PacketObservation(
                         delivered,
                         PacketOutcome.Delivered,

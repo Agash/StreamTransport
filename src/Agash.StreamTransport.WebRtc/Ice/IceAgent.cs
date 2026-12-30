@@ -84,6 +84,7 @@ public sealed partial class IceAgent : IAsyncDisposable
     private ITimer? _retireTimer;
 
     /// <summary>
+    /// Initializes a new instance of the <see cref="IceAgent"/> class.
     /// Creates an agent. <paramref name="role"/> follows the offer/answer (offerer = controlling).
     /// <paramref name="socketFactory"/> defaults to real UDP; tests inject an in-memory one.
     /// </summary>
@@ -126,10 +127,10 @@ public sealed partial class IceAgent : IAsyncDisposable
     }
 
     /// <summary>Raised once per gathered local candidate (trickle these to the peer).</summary>
-    public event Action<IceCandidate>? LocalCandidateGathered;
+    public event EventHandler<IceCandidate>? LocalCandidateGathered;
 
     /// <summary>Raised when the connection state changes.</summary>
-    public event Action<IceConnectionState>? StateChanged;
+    public event EventHandler<IceConnectionState>? StateChanged;
 
     /// <summary>
     /// Raised for every non-STUN datagram received (DTLS / SRTP), with the source endpoint and the packet's
@@ -138,25 +139,25 @@ public sealed partial class IceAgent : IAsyncDisposable
     /// place (SRTP decrypts into it) but must copy anything it keeps beyond the call. It is raised for one
     /// packet at a time across all of the agent's sockets.
     /// </summary>
-    public event IceDatagramHandler? DataReceived;
+    public event EventHandler<IceDatagram>? DataReceived;
 
     /// <summary>
     /// Raised when the checks of a restarted ICE session select their first pair: the new session has
     /// its own 5-tuple from here, which a new DTLS association needs (RFC 8842 section 6).
     /// </summary>
-    public event Action? RestartCompleted;
+    public event EventHandler? RestartCompleted;
 
     /// <summary>
     /// Raised when the selected pair changes to another local socket or remote endpoint: what the path
     /// carries (its ECN support, its capacity) may differ on the new one.
     /// </summary>
-    public event Action<IcePath?>? SelectedPathChanged;
+    public event EventHandler<IcePath?>? SelectedPathChanged;
 
-    /// <summary>The current connection state.</summary>
+    /// <summary>Gets the current connection state.</summary>
     public IceConnectionState State => (IceConnectionState)Volatile.Read(ref _state);
 
     /// <summary>
-    /// Whether the agent can move media to another pair on its own; when false (the peer does not do
+    /// Gets a value indicating whether the agent can move media to another pair on its own; when false (the peer does not do
     /// renomination and a pair was nominated), leaving the selected pair takes an ICE restart.
     /// </summary>
     public bool CanMovePath
@@ -171,7 +172,7 @@ public sealed partial class IceAgent : IAsyncDisposable
     }
 
     /// <summary>
-    /// How often the selected path was shown to carry packets both ways: each answer to a check on the
+    /// Gets how often the selected path was shown to carry packets both ways: each answer to a check on the
     /// selected pair, and each newly selected pair. A rise after a failure shows the path works again.
     /// </summary>
     public long PathConfirmations
@@ -185,7 +186,7 @@ public sealed partial class IceAgent : IAsyncDisposable
         }
     }
 
-    /// <summary>The selected candidate pair's local and remote endpoints, or null while none is selected.</summary>
+    /// <summary>Gets the selected candidate pair's local and remote endpoints, or null while none is selected.</summary>
     public IcePath? SelectedPath =>
         Volatile.Read(ref _selection) is { } selection
             ? new IcePath(
@@ -197,7 +198,7 @@ public sealed partial class IceAgent : IAsyncDisposable
             : null;
 
     /// <summary>
-    /// The selected pair's round trip, smoothed over its connectivity and consent checks; null before one is
+    /// Gets the selected pair's round trip, smoothed over its connectivity and consent checks; null before one is
     /// answered.
     /// </summary>
     public TimeSpan? SelectedRoundTrip
@@ -211,7 +212,7 @@ public sealed partial class IceAgent : IAsyncDisposable
         }
     }
 
-    /// <summary>This agent's local credentials (rotated on an ICE restart).</summary>
+    /// <summary>Gets this agent's local credentials (rotated on an ICE restart).</summary>
     public IceCredentials LocalCredentials
     {
         get
@@ -223,7 +224,7 @@ public sealed partial class IceAgent : IAsyncDisposable
         }
     }
 
-    /// <summary>Whether a standby pair on another interface is ready for repairs.</summary>
+    /// <summary>Gets a value indicating whether a standby pair on another interface is ready for repairs.</summary>
     public bool HasStandby => Volatile.Read(ref _standby) is not null;
 
     // Monotonic time since the agent was created; wall-clock steps do not move it.
@@ -519,7 +520,7 @@ public sealed partial class IceAgent : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         // Idempotent: callers commonly stop and then dispose, which routes here twice.
-        CancellationTokenSource? cts = Interlocked.Exchange(ref _cts, null);
+        CancellationTokenSource? cts = Interlocked.Exchange(ref _cts, value: null);
         if (cts is null)
         {
             return;
@@ -927,6 +928,7 @@ public sealed partial class IceAgent : IAsyncDisposable
                     lock (_delivery)
                     {
                         DataReceived?.Invoke(
+                            this,
                             new IceDatagram(
                                 buffer.AsMemory(0, result.Length),
                                 result.RemoteEndPoint,
@@ -1018,7 +1020,7 @@ public sealed partial class IceAgent : IAsyncDisposable
         {
             try
             {
-                SelectedPathChanged?.Invoke(SelectedPath);
+                SelectedPathChanged?.Invoke(this, SelectedPath);
             }
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
@@ -1030,7 +1032,7 @@ public sealed partial class IceAgent : IAsyncDisposable
         {
             try
             {
-                RestartCompleted?.Invoke();
+                RestartCompleted?.Invoke(this, EventArgs.Empty);
             }
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
@@ -1050,13 +1052,13 @@ public sealed partial class IceAgent : IAsyncDisposable
             {
                 if (iceEvent.Candidate is { } candidate)
                 {
-                    LocalCandidateGathered?.Invoke(candidate);
+                    LocalCandidateGathered?.Invoke(this, candidate);
                 }
                 else if (
                     Interlocked.Exchange(ref _state, (int)iceEvent.State) != (int)iceEvent.State
                 )
                 {
-                    StateChanged?.Invoke(iceEvent.State);
+                    StateChanged?.Invoke(this, iceEvent.State);
                 }
             }
             catch (Exception exception) when (exception is not OutOfMemoryException)

@@ -10,7 +10,7 @@ namespace Agash.StreamTransport.WebRtc;
 /// </summary>
 public sealed class RtcCertificate : IDisposable
 {
-    /// <summary>Wraps a certificate that has its private key.</summary>
+    /// <summary>Initializes a new instance of the <see cref="RtcCertificate"/> class: wraps a certificate that has its private key.</summary>
     /// <param name="certificate">The certificate; disposed with this instance.</param>
     /// <exception cref="ArgumentException">The certificate has no private key.</exception>
     public RtcCertificate(X509Certificate2 certificate)
@@ -28,10 +28,10 @@ public sealed class RtcCertificate : IDisposable
         Fingerprint = DtlsFingerprint.Compute(certificate);
     }
 
-    /// <summary>The certificate.</summary>
+    /// <summary>Gets the certificate.</summary>
     public X509Certificate2 Certificate { get; }
 
-    /// <summary>Its SHA-256 fingerprint, advertised in offers and answers.</summary>
+    /// <summary>Gets its SHA-256 fingerprint, advertised in offers and answers.</summary>
     public DtlsFingerprint Fingerprint { get; }
 
     /// <summary>Generates a self-signed certificate.</summary>

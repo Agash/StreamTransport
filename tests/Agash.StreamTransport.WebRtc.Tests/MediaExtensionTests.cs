@@ -88,7 +88,10 @@ public sealed class MediaExtensionTests
     {
         Assert.IsTrue(MediaExtensionValues.FromAudioLevel(0x89, voiceActivity: true).Voice);
         Assert.IsNull(MediaExtensionValues.FromAudioLevel(0x89, voiceActivity: false).Voice);
-        Assert.AreEqual(9, MediaExtensionValues.FromAudioLevel(0x89, false).DecibelsBelowOverload);
+        Assert.AreEqual(
+            9,
+            MediaExtensionValues.FromAudioLevel(0x89, voiceActivity: false).DecibelsBelowOverload
+        );
         Assert.AreEqual((byte)9, MediaExtensionValues.ToAudioLevel(new AudioLevel(9)));
     }
 
@@ -131,7 +134,7 @@ public sealed class MediaExtensionTests
     [TestMethod]
     public async Task Answer_SaysVadOffForWhatThisSideSends()
     {
-        SdpCodec opus = new(111, "opus", 48000, 2, null, []);
+        SdpCodec opus = new(111, "opus", 48000, 2, FormatParameters: null, []);
         await using PeerConnection offerer = Peer("10.0.0.1", 0xA1, opus);
         await using PeerConnection answerer = Peer("10.0.0.2", 0xB1, opus);
         SdpDescription offer = offerer.CreateOffer();

@@ -20,13 +20,13 @@ public sealed record VideoInputInfo(
 )
 {
     /// <summary>
-    /// What identifies the hardware behind the input across providers, such as a camera's device node;
+    /// Gets or initializes what identifies the hardware behind the input across providers, such as a camera's device node;
     /// null when there is none. Two providers' inputs with one key are one device.
     /// </summary>
     public string? DeviceKey { get; init; }
 
     /// <summary>
-    /// The name another application published the input under, where <see cref="Name"/> has more in it or something
+    /// Gets or initializes the name another application published the input under, where <see cref="Name"/> has more in it or something
     /// else; null when they are the same. An input opens by it too, as an output does by the name it is given.
     /// </summary>
     public string? PublishedName { get; init; }

@@ -36,7 +36,7 @@ public sealed class FlexFecTests
         Assert.AreEqual(original.HeaderBits, recovered.Value.HeaderBits);
         Assert.AreEqual(original.MarkerAndPayloadType, recovered.Value.MarkerAndPayloadType);
         Assert.AreEqual(original.Timestamp, recovered.Value.Timestamp);
-        CollectionAssert.AreEqual(
+        Assert.AreSequenceEqual(
             original.BodyAfterHeader.ToArray(),
             body[..recovered.Value.BodyLength]
         );
@@ -60,7 +60,7 @@ public sealed class FlexFecTests
             : null;
 
         Assert.IsNotNull(recovered);
-        CollectionAssert.AreEqual(
+        Assert.AreSequenceEqual(
             Find(run, lost)!.Value.BodyAfterHeader.ToArray(),
             body[..recovered.Value.BodyLength]
         );
@@ -138,7 +138,7 @@ public sealed class FlexFecTests
         ];
         byte[] fec = FlexFec.BuildRepair(span == 1 ? run[..1] : run);
 
-        Assert.AreEqual(headerLength + 10, fec.Length);
+        Assert.HasCount(headerLength + 10, fec);
         Assert.AreEqual(firstK, (fec[10] & 0x80) != 0);
         if (headerLength > 12)
         {
@@ -172,7 +172,7 @@ public sealed class FlexFecTests
     [DataRow(109)]
     public void Recover_AcrossTheLongestMask(int lostOffset)
     {
-        ushort start = 65_500;
+        const ushort start = 65_500;
         FecSourcePacket[] run =
         [
             .. Enumerable
@@ -203,7 +203,7 @@ public sealed class FlexFecTests
         FecSourcePacket original = run[lostOffset];
         Assert.AreEqual(original.MarkerAndPayloadType, recovered.Value.MarkerAndPayloadType);
         Assert.AreEqual(original.Timestamp, recovered.Value.Timestamp);
-        CollectionAssert.AreEqual(
+        Assert.AreSequenceEqual(
             original.BodyAfterHeader.ToArray(),
             body[..recovered.Value.BodyLength]
         );
@@ -241,7 +241,7 @@ public sealed class FlexFecTests
         Assert.AreEqual(0x81, packet[0], "version 2, one CSRC");
         Assert.AreEqual(49, packet[1], "the marker is 0 and the payload type is FlexFEC's");
         Assert.AreEqual(0xAAAA_0001u, BinaryPrimitives.ReadUInt32BigEndian(packet.AsSpan(12)));
-        CollectionAssert.AreEqual(body, packet[16..]);
+        Assert.AreSequenceEqual(body, packet[16..]);
     }
 
     private static FecSourcePacket[] SampleRun()

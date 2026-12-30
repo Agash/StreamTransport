@@ -1,17 +1,4 @@
-using System.Diagnostics;
-using System.Net;
-using System.Security.Cryptography;
-using System.Text;
-using Agash.StreamTransport.Media;
-using Agash.StreamTransport.Stun;
 using Agash.StreamTransport.WebRtc.Ice;
-using Agash.StreamTransport.WebRtc.Rtcp;
-using Agash.StreamTransport.WebRtc.Rtp;
-using Agash.StreamTransport.WebRtc.Rtp.PayloadFormats;
-using Agash.StreamTransport.WebRtc.Sdp;
-using Agash.StreamTransport.WebRtc.Srtp;
-using Agash.StreamTransport.WebRtc.Turn;
-using Dtls.Core;
 
 namespace Agash.StreamTransport.WebRtc.Tests;
 

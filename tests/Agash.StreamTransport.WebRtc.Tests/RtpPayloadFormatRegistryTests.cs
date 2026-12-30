@@ -20,7 +20,7 @@ public sealed class RtpPayloadFormatRegistryTests
         Assert.AreEqual(clockRate, format.ClockRate);
         Assert.IsTrue(
             RtpPayloadFormatRegistry.BuiltIn.TryGet(
-                new SdpCodec(96, name, clockRate, null, null, []),
+                new SdpCodec(96, name, clockRate, Channels: null, FormatParameters: null, []),
                 out _
             )
         );
@@ -31,7 +31,7 @@ public sealed class RtpPayloadFormatRegistryTests
     {
         Assert.IsFalse(
             RtpPayloadFormatRegistry.BuiltIn.TryGet(
-                new SdpCodec(96, "H264", 48_000, null, null, []),
+                new SdpCodec(96, "H264", 48_000, Channels: null, FormatParameters: null, []),
                 out RtpPayloadFormat? format
             )
         );
@@ -45,8 +45,9 @@ public sealed class RtpPayloadFormatRegistryTests
 
         Assert.AreEqual(102, codec.PayloadType);
         Assert.AreEqual("H264", codec.EncodingName);
-        StringAssert.Contains(codec.FormatParameters, "packetization-mode=1");
-        CollectionAssert.AreEqual(
+        Assert.IsNotNull(codec.FormatParameters);
+        Assert.Contains("packetization-mode=1", codec.FormatParameters);
+        Assert.AreSequenceEqual(
             new[] { "nack", "nack pli", "ccm fir", "ccm tmmbr" },
             codec.RtcpFeedback.ToArray()
         );
@@ -62,9 +63,10 @@ public sealed class RtpPayloadFormatRegistryTests
 
         RtpPayloadFormatRegistry registry = provider.GetRequiredService<RtpPayloadFormatRegistry>();
 
-        CollectionAssert.AreEquivalent(
+        Assert.AreSequenceEqual(
             RtpPayloadFormatRegistry.BuiltIn.Formats.ToArray(),
-            registry.Formats.ToArray()
+            registry.Formats.ToArray(),
+            Microsoft.VisualStudio.TestTools.UnitTesting.SequenceOrder.InAnyOrder
         );
     }
 
@@ -124,7 +126,7 @@ public sealed class RtpPayloadFormatRegistryTests
         );
         using (frame)
         {
-            CollectionAssert.AreEqual(packet, frame.Span.ToArray());
+            Assert.AreSequenceEqual(packet, frame.Span.ToArray());
         }
 
         Assert.ThrowsExactly<ArgumentException>(() =>

@@ -1,5 +1,3 @@
-using System.Collections.Immutable;
-
 namespace Agash.StreamTransport.WebRtc;
 
 /// <summary>The kind of physical link a network interface represents, as far as we can classify it.</summary>

@@ -7,12 +7,12 @@ namespace Agash.StreamTransport.Media;
 public interface IVideoSink : IVideoFrameConsumer
 {
     /// <summary>
-    /// How long a frame takes from this sink to the viewer (the compositor or application reading it),
+    /// Gets how long a frame takes from this sink to the viewer (the compositor or application reading it),
     /// when the sink knows; null when it does not.
     /// </summary>
     TimeSpan? OutputLatency => null;
 
-    /// <summary>The storages, formats and GPU it accepts.</summary>
+    /// <summary>Gets the storages, formats and GPU it accepts.</summary>
     /// <remarks>
     /// May change while frames flow, as when a consumer of the sink settles on one of several formats
     /// it offered. Whoever feeds the sink reads it for each frame and plans its conversion again when

@@ -1,6 +1,3 @@
-using System.Collections.Immutable;
-using Dtls.Core;
-
 namespace Agash.StreamTransport.WebRtc.Sdp;
 
 /// <summary>
@@ -33,7 +30,7 @@ public readonly record struct SdpBandwidth(
     long? ConferenceTotal = null
 )
 {
-    /// <summary>Whether no bandwidth line is present.</summary>
+    /// <summary>Gets a value indicating whether no bandwidth line is present.</summary>
     public bool IsEmpty =>
         ApplicationSpecific is null
         && TransportIndependent is null
@@ -42,7 +39,7 @@ public readonly record struct SdpBandwidth(
         && ConferenceTotal is null;
 
     /// <summary>
-    /// The most RTP the section's sender may send, in bits per second (RFC 8829 section 5.10): the
+    /// Gets the most RTP the section's sender may send, in bits per second (RFC 8829 section 5.10): the
     /// <c>TIAS</c> value, or one derived from <c>AS</c> as 95% of it (5% is RTCP's) less 50 packets a second
     /// of 40-byte headers. Null when the section sets neither.
     /// </summary>

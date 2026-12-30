@@ -16,7 +16,7 @@ public sealed class TmmbrTests
         96,
         "H264",
         90000,
-        null,
+        Channels: null,
         "packetization-mode=1",
         ["nack", "nack pli", "ccm fir", "ccm tmmbr"]
     );
@@ -86,11 +86,11 @@ public sealed class TmmbrTests
             },
             Certificate
         );
-        sender.LocalIceCandidate += receiver.AddRemoteIceCandidate;
-        receiver.LocalIceCandidate += sender.AddRemoteIceCandidate;
+        sender.LocalIceCandidate += (_, item) => receiver.AddRemoteIceCandidate(item);
+        receiver.LocalIceCandidate += (_, item) => sender.AddRemoteIceCandidate(item);
         TaskCompletionSource connected = new(TaskCreationOptions.RunContinuationsAsynchronously);
         int up = 0;
-        void OnState(PeerConnectionState state)
+        void OnState(object? _, PeerConnectionState state)
         {
             if (state == PeerConnectionState.Connected && Interlocked.Increment(ref up) == 2)
             {
@@ -106,7 +106,7 @@ public sealed class TmmbrTests
         TaskCompletionSource<CapacityEstimate> lifted = new(
             TaskCreationOptions.RunContinuationsAsynchronously
         );
-        sender.CapacityChanged += estimate =>
+        sender.CapacityChanged += (_, estimate) =>
         {
             if (sender.PeerRequestedLimitBitsPerSecond is not null)
             {
@@ -137,7 +137,11 @@ public sealed class TmmbrTests
         Assert.IsLessThanOrEqualTo(300_000, estimate.TargetBitsPerSecond);
 
         Assert.IsTrue(
-            await receiver.RequestSendLimitAsync(0xAAAA_0001, null, TestContext.CancellationToken)
+            await receiver.RequestSendLimitAsync(
+                0xAAAA_0001,
+                bitsPerSecond: null,
+                TestContext.CancellationToken
+            )
         );
         _ = await lifted.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.CancellationToken);
         Assert.IsNull(

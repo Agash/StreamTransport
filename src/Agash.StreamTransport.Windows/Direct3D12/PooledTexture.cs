@@ -12,20 +12,20 @@ internal sealed class PooledTexture(D3D12TexturePool pool)
 {
     private int _holders = 1;
 
-    /// <summary>The texture frames are delivered in.</summary>
+    /// <summary>Gets or initializes the texture frames are delivered in.</summary>
     public required ComPtr<ID3D12Resource> Texture { get; init; }
 
-    /// <summary>The luma plane the shader writes, for NV12 the device does not store to; none otherwise.</summary>
+    /// <summary>Gets or initializes the luma plane the shader writes, for NV12 the device does not store to; none otherwise.</summary>
     public ComPtr<ID3D12Resource> Luma { get; init; }
 
-    /// <summary>The chroma plane the shader writes, for NV12 the device does not store to; none otherwise.</summary>
+    /// <summary>Gets or initializes the chroma plane the shader writes, for NV12 the device does not store to; none otherwise.</summary>
     public ComPtr<ID3D12Resource> Chroma { get; init; }
 
-    /// <summary>The texture opened on the pool's Direct3D 11 bridge; none without one.</summary>
+    /// <summary>Gets or initializes the texture opened on the pool's Direct3D 11 bridge; none without one.</summary>
     public ComPtr<ID3D11Texture2D> Shared { get; init; }
 
     /// <summary>
-    /// The value of the pool's release fence that the bridge's context signals once the reads recorded
+    /// Gets or sets the value of the pool's release fence that the bridge's context signals once the reads recorded
     /// there before this texture came back have run; zero before its first return.
     /// </summary>
     public ulong ReleasedAt { get; set; }

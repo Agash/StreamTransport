@@ -1,5 +1,3 @@
-using System.Globalization;
-
 namespace Agash.StreamTransport.Media;
 
 /// <summary>The H.264 profiles a session negotiates.</summary>

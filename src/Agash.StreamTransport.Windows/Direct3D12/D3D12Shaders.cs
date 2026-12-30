@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using Agash.StreamTransport.Windows.Native;
 using static Agash.StreamTransport.Windows.Native.D3D12_DESCRIPTOR_HEAP_TYPE;
 
@@ -25,7 +24,7 @@ internal sealed class D3D12Shaders : IDisposable
     private readonly ulong _gpuViews;
     private readonly uint _viewSize;
 
-    /// <summary>The shaders on a device.</summary>
+    /// <summary>Initializes a new instance of the <see cref="D3D12Shaders"/> class: the shaders on a device.</summary>
     /// <param name="device">The device, borrowed.</param>
     /// <param name="slots">The submissions that may be in flight.</param>
     public D3D12Shaders(ComPtr<ID3D12Device> device, int slots)
@@ -135,13 +134,13 @@ internal sealed class D3D12Shaders : IDisposable
             Format = format,
             ViewDimension = D3D12_SRV_DIMENSION.D3D12_SRV_DIMENSION_TEXTURE2DARRAY,
             Shader4ComponentMapping = 0x1688, // the default: each component from itself
-        };
-        view.Texture2DArray = new D3D12_TEX2D_ARRAY_SRV
-        {
-            MipLevels = 1,
-            FirstArraySlice = arraySlice,
-            ArraySize = 1,
-            PlaneSlice = plane,
+            Texture2DArray = new D3D12_TEX2D_ARRAY_SRV
+            {
+                MipLevels = 1,
+                FirstArraySlice = arraySlice,
+                ArraySize = 1,
+                PlaneSlice = plane,
+            },
         };
 
         // SAFETY: the view goes into the slot's place in the heap.
@@ -178,7 +177,7 @@ internal sealed class D3D12Shaders : IDisposable
         {
             _device.Object.CreateUnorderedAccessView(
                 texture.Pointer,
-                null,
+                pCounterResource: null,
                 &view,
                 CpuView(slot, Reads + index)
             );
@@ -216,8 +215,8 @@ internal sealed class D3D12Shaders : IDisposable
         D3D12_ROOT_PARAMETER constants = new()
         {
             ParameterType = D3D12_ROOT_PARAMETER_TYPE.D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS,
+            Constants = new D3D12_ROOT_CONSTANTS { Num32BitValues = Constants },
         };
-        constants.Constants = new D3D12_ROOT_CONSTANTS { Num32BitValues = Constants };
         ReadOnlySpan<D3D12_ROOT_PARAMETER> parameters = [constants, Table(&reads), Table(&writes)];
         D3D12_STATIC_SAMPLER_DESC sampler = new()
         {
@@ -271,11 +270,11 @@ internal sealed class D3D12Shaders : IDisposable
             {
                 ParameterType =
                     D3D12_ROOT_PARAMETER_TYPE.D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE,
-            };
-            table.DescriptorTable = new D3D12_ROOT_DESCRIPTOR_TABLE
-            {
-                NumDescriptorRanges = 1,
-                pDescriptorRanges = range,
+                DescriptorTable = new D3D12_ROOT_DESCRIPTOR_TABLE
+                {
+                    NumDescriptorRanges = 1,
+                    pDescriptorRanges = range,
+                },
             };
             return table;
         }

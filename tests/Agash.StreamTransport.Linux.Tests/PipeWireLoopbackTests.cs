@@ -35,7 +35,8 @@ public sealed class PipeWireLoopbackTests
             new PipeWireVideoSinkOptions { AutoConnect = false }
         );
         Publish(sink, format, pixels);
-        uint node = await sink.WaitForNodeIdAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        uint node = await sink.WaitForNodeIdAsync(TestContext.CancellationToken)
+            .WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken);
 
         using PipeWireVideoSource source = new(
             context,
@@ -58,7 +59,7 @@ public sealed class PipeWireLoopbackTests
 
         using VideoFrameLease kept = await keeper.Kept;
         Assert.AreEqual(new VideoFormat(format, Width, Height), kept.Frame.Format);
-        CollectionAssert.AreEqual(pixels, Packed(kept.Frame, format));
+        Assert.AreSequenceEqual(pixels, Packed(kept.Frame, format));
         Assert.IsNotNull(sink.OutputLatency, "a running sink knows its delay to the consumer");
         Assert.IsLessThan(TimeSpan.FromSeconds(1), sink.OutputLatency.Value);
     }
@@ -92,7 +93,8 @@ public sealed class PipeWireLoopbackTests
                 $"streamtransport-gpu-test-{Guid.NewGuid():N}"
             );
             sink.OnFrame(TestDmaBufs.Frame(picture, format, Width, Height, color));
-            uint node = await sink.WaitForNodeIdAsync().WaitAsync(TimeSpan.FromSeconds(5));
+            uint node = await sink.WaitForNodeIdAsync(TestContext.CancellationToken)
+                .WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken);
 
             using PipeWireVideoSource source = new(
                 context,
@@ -125,7 +127,7 @@ public sealed class PipeWireLoopbackTests
             byte[][] read = TestDmaBufs.Download(image, format, Width, Height);
             for (int plane = 0; plane < planes.Length; plane++)
             {
-                CollectionAssert.AreEqual(planes[plane], read[plane], $"plane {plane}");
+                Assert.AreSequenceEqual(planes[plane], read[plane], $"plane {plane}");
             }
         }
         finally
@@ -169,7 +171,8 @@ public sealed class PipeWireLoopbackTests
                 TestDmaBufs.Frame(picture, PixelFormat.Nv12, Width, Height, VideoColor.Bt709),
                 sink
             );
-            uint node = await sink.WaitForNodeIdAsync().WaitAsync(TimeSpan.FromSeconds(5));
+            uint node = await sink.WaitForNodeIdAsync(TestContext.CancellationToken)
+                .WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken);
             using PipeWireVideoSource source = new(
                 context,
                 new PipeWireVideoSourceOptions
@@ -202,7 +205,7 @@ public sealed class PipeWireLoopbackTests
                                     VideoColor.Bt709
                                 )
                             ),
-                            static (in VideoTarget target, scoped in Drawing drawing) =>
+                            static (in target, scoped in drawing) =>
                                 drawing.Processor.TryProcess(in drawing.Frame, in target)
                         );
                 }
@@ -210,7 +213,7 @@ public sealed class PipeWireLoopbackTests
 
             using VideoFrameLease kept = await keeper.Kept;
             Assert.IsTrue(kept.Frame.Storage.TryGetValue(out DmaBufImage image));
-            CollectionAssert.AreEqual(
+            Assert.AreSequenceEqual(
                 new byte[] { 130, 130, 130, 255 },
                 TestDmaBufs.Download(image, PixelFormat.Bgra, Width, Height)[0][..4]
             );
@@ -243,7 +246,8 @@ public sealed class PipeWireLoopbackTests
             sink.OnFrame(
                 TestDmaBufs.Frame(picture, PixelFormat.Bgra, Width, Height, VideoColor.Srgb)
             );
-            uint node = await sink.WaitForNodeIdAsync().WaitAsync(TimeSpan.FromSeconds(5));
+            uint node = await sink.WaitForNodeIdAsync(TestContext.CancellationToken)
+                .WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken);
 
             using PipeWireVideoSource source = new(
                 context,
@@ -275,7 +279,7 @@ public sealed class PipeWireLoopbackTests
                 kept.Frame.Storage.Kind,
                 "the consumer took memory"
             );
-            CollectionAssert.AreEqual(pixels, Packed(kept.Frame, PixelFormat.Bgra));
+            Assert.AreSequenceEqual(pixels, Packed(kept.Frame, PixelFormat.Bgra));
         }
         finally
         {
@@ -297,7 +301,8 @@ public sealed class PipeWireLoopbackTests
                 NodeName = $"streamtransport-test-{Guid.NewGuid():N}",
             }
         );
-        uint node = await sink.WaitForNodeIdAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        uint node = await sink.WaitForNodeIdAsync(TestContext.CancellationToken)
+            .WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken);
         using PipeWireAudioSource source = new(
             context,
             new PipeWireAudioOptions { TargetNodeId = node }
@@ -476,4 +481,6 @@ public sealed class PipeWireLoopbackTests
             }
         }
     }
+
+    public TestContext TestContext { get; set; }
 }

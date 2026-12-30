@@ -20,7 +20,7 @@ public sealed class RtcpReportTests
         96,
         "H264",
         90000,
-        null,
+        Channels: null,
         "packetization-mode=1;profile-level-id=42e01f",
         ["nack", "nack pli"]
     );
@@ -102,18 +102,18 @@ public sealed class RtcpReportTests
             packets.Add((element.PacketType, element.ReportCount));
         }
 
-        CollectionAssert.AreEqual(
+        Assert.AreSequenceEqual(
             new[] { (RtcpPacketType.SourceDescription, 2), (RtcpPacketType.Goodbye, 2) },
             packets
         );
-        StringAssert.Contains(Encoding.ASCII.GetString(buffer, 0, sdes), "abcdefghijklmnop");
+        Assert.Contains("abcdefghijklmnop", Encoding.ASCII.GetString(buffer, 0, sdes));
     }
 
     [TestMethod]
     public void RtcpReducedSize_IsOfferedAndRead()
     {
         string text = SdpWriter.Write(Offer());
-        StringAssert.Contains(text, "a=rtcp-rsize");
+        Assert.Contains("a=rtcp-rsize", text);
         Assert.IsTrue(SdpReader.TryParse(text, out SdpDescription read));
         Assert.IsTrue(read.Media[0].RtcpReducedSize);
         Assert.IsTrue(SdpReader.TryParse(text.Replace("a=rtcp-rsize\r\n", ""), out read));
@@ -125,7 +125,7 @@ public sealed class RtcpReportTests
     public void CongestionControlFeedback_IsOfferedAsTheWildcardAndRead()
     {
         string text = SdpWriter.Write(Offer());
-        StringAssert.Contains(text, "a=rtcp-fb:* ack ccfb");
+        Assert.Contains("a=rtcp-fb:* ack ccfb", text);
         Assert.IsTrue(SdpReader.TryParse(text, out SdpDescription read));
         Assert.IsTrue(read.Media[0].CongestionControlFeedback);
 
@@ -199,7 +199,7 @@ public sealed class RtcpReportTests
         )
         {
             Assert.IsTrue(
-                pair.Sender.TrySendRtp(96, 0xAAAA_0001, timestamp += 1800, true, [0x65, 1])
+                pair.Sender.TrySendRtp(96, 0xAAAA_0001, timestamp += 1800, marker: true, [0x65, 1])
             );
         }
 
@@ -218,7 +218,8 @@ public sealed class RtcpReportTests
         TaskCompletionSource<(uint Ssrc, ulong Ntp)> report = new(
             TaskCreationOptions.RunContinuationsAsynchronously
         );
-        pair.Receiver.SenderReportReceived += (ssrc, ntp, _) => report.TrySetResult((ssrc, ntp));
+        pair.Receiver.SenderReportReceived += (_, sent) =>
+            report.TrySetResult((sent.Ssrc, sent.NtpTimestamp));
         using PeriodicTimer frames = new(TimeSpan.FromMilliseconds(20));
         uint timestamp = 0;
         while (
@@ -227,7 +228,7 @@ public sealed class RtcpReportTests
         )
         {
             Assert.IsTrue(
-                pair.Sender.TrySendRtp(96, 0xAAAA_0001, timestamp += 1800, true, [0x65, 1])
+                pair.Sender.TrySendRtp(96, 0xAAAA_0001, timestamp += 1800, marker: true, [0x65, 1])
             );
         }
 
@@ -252,7 +253,7 @@ public sealed class RtcpReportTests
         {
             _ = await frames.WaitForNextTickAsync(TestContext.CancellationToken);
             Assert.IsTrue(
-                pair.Sender.TrySendRtp(96, 0xAAAA_0001, (uint)(i * 1800), true, [0x65, 1])
+                pair.Sender.TrySendRtp(96, 0xAAAA_0001, (uint)(i * 1800), marker: true, [0x65, 1])
             );
         }
 
@@ -308,14 +309,14 @@ public sealed class RtcpReportTests
 
     private async Task<int> CountSenderReportsAsync(TimeSpan regular, SdpBandwidth bandwidth)
     {
-        await using Pair pair = await Pair.ConnectAsync(true, regular, bandwidth);
+        await using Pair pair = await Pair.ConnectAsync(reducedSize: true, regular, bandwidth);
         int before = pair.FirstTypesFrom("10.0.0.1")
             .Count(static t => t == RtcpPacketType.SenderReport);
         using PeriodicTimer frames = new(TimeSpan.FromMilliseconds(20));
         for (int i = 0; i < 100; i++)
         {
             _ = await frames.WaitForNextTickAsync(TestContext.CancellationToken);
-            _ = pair.Sender.TrySendRtp(96, 0xAAAA_0001, (uint)(i * 1800), true, [0x65, 1]);
+            _ = pair.Sender.TrySendRtp(96, 0xAAAA_0001, (uint)(i * 1800), marker: true, [0x65, 1]);
         }
 
         return pair.FirstTypesFrom("10.0.0.1").Count(static t => t == RtcpPacketType.SenderReport)
@@ -375,13 +376,13 @@ public sealed class RtcpReportTests
 
                 return false;
             };
-            sender.LocalIceCandidate += receiver.AddRemoteIceCandidate;
-            receiver.LocalIceCandidate += sender.AddRemoteIceCandidate;
+            sender.LocalIceCandidate += (_, item) => receiver.AddRemoteIceCandidate(item);
+            receiver.LocalIceCandidate += (_, item) => sender.AddRemoteIceCandidate(item);
             TaskCompletionSource connected = new(
                 TaskCreationOptions.RunContinuationsAsynchronously
             );
             int up = 0;
-            void OnState(PeerConnectionState state)
+            void OnState(object? _, PeerConnectionState state)
             {
                 if (state == PeerConnectionState.Connected && Interlocked.Increment(ref up) == 2)
                 {

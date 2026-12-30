@@ -1,5 +1,3 @@
-using System.Runtime.CompilerServices;
-
 namespace Agash.StreamTransport.Media;
 
 /// <summary>A Linux DMA-BUF, whatever made it: PipeWire, V4L2, a DRM plane or a capture block.</summary>
@@ -10,7 +8,7 @@ public readonly struct DmaBufImage : IEquatable<DmaBufImage>
 
     private readonly DmaBufPlanes _planes;
 
-    /// <summary>A DMA-BUF.</summary>
+    /// <summary>Initializes a new instance of the <see cref="DmaBufImage"/> struct: a DMA-BUF.</summary>
     /// <param name="planes">Its planes, at most four.</param>
     /// <param name="drmFormat">The DRM fourcc (<c>DRM_FORMAT_NV12</c> and so on).</param>
     /// <param name="modifier">The DRM format modifier.</param>
@@ -37,19 +35,19 @@ public readonly struct DmaBufImage : IEquatable<DmaBufImage>
         Sync = sync;
     }
 
-    /// <summary>How many planes there are.</summary>
+    /// <summary>Gets how many planes there are.</summary>
     public int PlaneCount { get; }
 
-    /// <summary>The DRM fourcc.</summary>
+    /// <summary>Gets the DRM fourcc.</summary>
     public uint DrmFormat { get; }
 
-    /// <summary>The DRM format modifier.</summary>
+    /// <summary>Gets the DRM format modifier.</summary>
     public ulong Modifier { get; }
 
-    /// <summary>The GPU it was allocated on; null when its producer does not say.</summary>
+    /// <summary>Gets the GPU it was allocated on; null when its producer does not say.</summary>
     public GpuIdentity? Device { get; }
 
-    /// <summary>Explicit synchronisation, when the producer uses it.</summary>
+    /// <summary>Gets explicit synchronisation, when the producer uses it.</summary>
     public DrmSyncTimeline? Sync { get; }
 
     /// <summary>A plane.</summary>

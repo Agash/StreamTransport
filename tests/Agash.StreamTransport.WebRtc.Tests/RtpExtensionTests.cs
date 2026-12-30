@@ -25,7 +25,7 @@ public sealed class RtpExtensionTests
         96,
         "H264",
         90000,
-        null,
+        Channels: null,
         "packetization-mode=1;profile-level-id=42e01f",
         ["nack", "nack pli"]
     );
@@ -38,7 +38,17 @@ public sealed class RtpExtensionTests
         RtpExtensionMap map = new(capture, timing, delay);
         byte[] buffer = new byte[256];
 
-        int length = RtpPacket.Write(buffer, true, 96, 7, 1000, 0x1234, [1, 2, 3], map, All);
+        int length = RtpPacket.Write(
+            buffer,
+            marker: true,
+            96,
+            7,
+            1000,
+            0x1234,
+            [1, 2, 3],
+            map,
+            All
+        );
 
         Assert.IsTrue(
             RtpPacket.TryParse(
@@ -49,7 +59,7 @@ public sealed class RtpExtensionTests
             )
         );
         Assert.AreEqual(All, header.Extensions);
-        CollectionAssert.AreEqual(new byte[] { 1, 2, 3 }, payload.ToArray());
+        Assert.AreSequenceEqual(new byte[] { 1, 2, 3 }, payload.ToArray());
         Assert.AreEqual(
             capture > 14 ? 0x1000 : 0xBEDE,
             BinaryPrimitives.ReadUInt16BigEndian(buffer.AsSpan(12)),
@@ -64,7 +74,7 @@ public sealed class RtpExtensionTests
 
         _ = RtpPacket.WriteWithTimingOffset(
             buffer,
-            true,
+            marker: true,
             96,
             7,
             1000,
@@ -88,7 +98,17 @@ public sealed class RtpExtensionTests
     {
         byte[] buffer = new byte[64];
 
-        int length = RtpPacket.Write(buffer, false, 96, 1, 0, 1, [9], RtpExtensionMap.None, All);
+        int length = RtpPacket.Write(
+            buffer,
+            marker: false,
+            96,
+            1,
+            0,
+            1,
+            [9],
+            RtpExtensionMap.None,
+            All
+        );
 
         Assert.AreEqual(13, length);
         Assert.AreEqual(0, buffer[0] & 0x10, "no X bit");
@@ -102,7 +122,7 @@ public sealed class RtpExtensionTests
         byte[] buffer = new byte[64];
         int length = RtpPacket.Write(
             buffer,
-            false,
+            marker: false,
             96,
             1,
             0,
@@ -149,7 +169,7 @@ public sealed class RtpExtensionTests
         RtpExtensionMap map = new(0, 0, 3);
         int length = RtpPacket.Write(
             buffer,
-            false,
+            marker: false,
             96,
             1,
             0,
@@ -190,14 +210,11 @@ public sealed class RtpExtensionTests
 
         string text = SdpWriter.Write(description);
 
-        StringAssert.Contains(text, "a=extmap:1 " + RtpExtensionUris.AbsoluteCaptureTime + "\r\n");
-        StringAssert.Contains(
-            text,
-            "a=extmap:12/sendonly " + RtpExtensionUris.VideoTiming + "\r\n"
-        );
-        StringAssert.Contains(text, "a=extmap-allow-mixed\r\n");
+        Assert.Contains("a=extmap:1 " + RtpExtensionUris.AbsoluteCaptureTime + "\r\n", text);
+        Assert.Contains("a=extmap:12/sendonly " + RtpExtensionUris.VideoTiming + "\r\n", text);
+        Assert.Contains("a=extmap-allow-mixed\r\n", text);
         Assert.IsTrue(SdpReader.TryParse(text, out SdpDescription read));
-        CollectionAssert.AreEqual(
+        Assert.AreSequenceEqual(
             description.Media[0].Extensions.ToArray(),
             read.Media[0].Extensions.ToArray()
         );
@@ -247,7 +264,7 @@ public sealed class RtpExtensionTests
         answerer.SetRemoteDescription(offer, SdpType.Offer);
         SdpDescription answer = answerer.CreateAnswer();
 
-        CollectionAssert.AreEqual(
+        Assert.AreSequenceEqual(
             new[]
             {
                 new SdpExtension(3, RtpExtensionUris.Mid),
@@ -284,7 +301,7 @@ public sealed class RtpExtensionTests
         answerer.SetRemoteDescription(offer, SdpType.Offer);
         SdpDescription answer = answerer.CreateAnswer();
 
-        CollectionAssert.AreEqual(
+        Assert.AreSequenceEqual(
             new[] { new SdpExtension(11, RtpExtensionUris.VideoTiming) },
             answer.Media[0].Extensions.ToArray()
         );
@@ -303,7 +320,7 @@ public sealed class RtpExtensionTests
             Certificate
         );
         SdpDescription offer = offerer.CreateOffer();
-        CollectionAssert.AreEquivalent(
+        Assert.AreSequenceEqual(
             new[]
             {
                 RtpExtensionUris.AbsoluteCaptureTime,
@@ -313,7 +330,8 @@ public sealed class RtpExtensionTests
                 RtpExtensionUris.Mid,
                 RtpExtensionUris.VideoOrientation,
             },
-            offer.Media[0].Extensions.Select(static e => e.Uri).ToArray()
+            offer.Media[0].Extensions.Select(static e => e.Uri).ToArray(),
+            Microsoft.VisualStudio.TestTools.UnitTesting.SequenceOrder.InAnyOrder
         );
 
         offerer.SetRemoteDescription(

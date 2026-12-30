@@ -41,7 +41,7 @@ internal sealed class SrtpCmTransform : ISrtpTransform, IDisposable
     private byte[] _keystream = new byte[1536];
     private bool _disposed;
 
-    /// <summary>A transform from one direction's master key and salt.</summary>
+    /// <summary>Initializes a new instance of the <see cref="SrtpCmTransform"/> class: a transform from one direction's master key and salt.</summary>
     /// <param name="masterKey">The 128-bit master key.</param>
     /// <param name="masterSalt">The 112-bit master salt.</param>
     public SrtpCmTransform(ReadOnlySpan<byte> masterKey, ReadOnlySpan<byte> masterSalt)
@@ -84,7 +84,7 @@ internal sealed class SrtpCmTransform : ISrtpTransform, IDisposable
             )
         ) => _header = HeaderExtensionEncryption.FromMaster(masterKey, masterSalt, SaltLength);
 
-    /// <summary>A transform from session keys directly, as the RFC 3711 test vectors give them.</summary>
+    /// <summary>Initializes a new instance of the <see cref="SrtpCmTransform"/> class: a transform from session keys directly, as the RFC 3711 test vectors give them.</summary>
     internal SrtpCmTransform(
         byte[] rtpKey,
         byte[] rtpSalt,

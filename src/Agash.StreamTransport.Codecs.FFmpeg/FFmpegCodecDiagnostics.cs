@@ -1,5 +1,3 @@
-using System.Diagnostics.Metrics;
-
 namespace Agash.StreamTransport.Codecs.FFmpeg;
 
 /// <summary>

@@ -14,7 +14,7 @@ public readonly record struct IcePath(
     IceCandidateKind RemoteKind
 )
 {
-    /// <summary>Whether media goes through a TURN relay on either side.</summary>
+    /// <summary>Gets a value indicating whether media goes through a TURN relay on either side.</summary>
     public bool IsRelayed =>
         LocalKind == IceCandidateKind.Relayed || RemoteKind == IceCandidateKind.Relayed;
 }

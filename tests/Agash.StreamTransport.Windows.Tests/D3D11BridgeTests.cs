@@ -13,7 +13,9 @@ public sealed class D3D11BridgeTests
     [DataRow(false)]
     public void SharedTexture_OpensOnTheNativeDevice(bool nv12)
     {
-        var format = nv12 ? DXGI_FORMAT.DXGI_FORMAT_NV12 : DXGI_FORMAT.DXGI_FORMAT_B8G8R8A8_UNORM;
+        DXGI_FORMAT format = nv12
+            ? DXGI_FORMAT.DXGI_FORMAT_NV12
+            : DXGI_FORMAT.DXGI_FORMAT_B8G8R8A8_UNORM;
         using var gpu = TestGpu.Open();
         using var engine = new D3D12Engine(gpu.Device);
         RequireBridge(engine.Adapter);
@@ -22,7 +24,7 @@ public sealed class D3D11BridgeTests
             format,
             256,
             256,
-            false,
+            unorderedAccess: false,
             D3D12_RESOURCE_STATES.D3D12_RESOURCE_STATE_COMMON,
             shared: true
         );

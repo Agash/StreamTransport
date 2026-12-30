@@ -54,7 +54,7 @@ public sealed class OpusTests
             );
         }
 
-        Assert.AreEqual(48_000 * 2, pcm.Samples.Count);
+        Assert.HasCount(48_000 * 2, pcm.Samples);
         // Skip the encoder's warm-up; a 0.5 amplitude sine has an RMS of about 0.354.
         (double left, double right) = pcm.Rms(skip: 4_800);
         Assert.AreEqual(0.354, left, 0.05);

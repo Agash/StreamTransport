@@ -1,7 +1,3 @@
-using System.Collections.Immutable;
-using Agash.StreamTransport.Media;
-using static Agash.StreamTransport.Linux.V4l2.V4l2Native;
-
 namespace Agash.StreamTransport.Linux.V4l2;
 
 /// <summary>Where a plane of the picture is in a driver's buffer.</summary>

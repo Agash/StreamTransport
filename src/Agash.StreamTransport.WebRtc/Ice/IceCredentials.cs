@@ -23,7 +23,7 @@ public readonly record struct IceCredentials(string UsernameFragment, string Pas
     private static string RandomIceString(int length)
     {
         // base64 yields ICE-chars (ALPHA/DIGIT/'+'/'/'); 22 chars ≈ 132 bits, 4 chars ≈ 24 bits.
-        Span<byte> bytes = stackalloc byte[(length * 3 + 3) / 4];
+        Span<byte> bytes = stackalloc byte[((length * 3) + 3) / 4];
         RandomNumberGenerator.Fill(bytes);
         return Convert.ToBase64String(bytes)[..length];
     }

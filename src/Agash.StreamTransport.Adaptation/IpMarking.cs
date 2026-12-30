@@ -11,7 +11,7 @@ public readonly record struct IpMarking(
     EcnCodepoint Ecn = EcnCodepoint.NotEct
 )
 {
-    /// <summary>The field's value.</summary>
+    /// <summary>Gets the field's value.</summary>
     public byte Value => (byte)(((byte)DiffServ << 2) | ((byte)Ecn & 0x03));
 
     /// <summary>The marking a traffic class byte holds.</summary>

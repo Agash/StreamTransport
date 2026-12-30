@@ -14,26 +14,26 @@ namespace Agash.StreamTransport;
 /// </remarks>
 public interface IMediaRoom : IAsyncDisposable
 {
-    /// <summary>This peer's id within the room.</summary>
+    /// <summary>Gets this peer's id within the room.</summary>
     PeerId Self { get; }
 
-    /// <summary>The other peers currently present, kept live as peers join and leave.</summary>
+    /// <summary>Gets the other peers currently present, kept live as peers join and leave.</summary>
     ImmutableArray<PeerInfo> Peers { get; }
 
-    /// <summary>The ICE servers to use for connections in this room (STUN, plus any TURN with credentials).</summary>
+    /// <summary>Gets the ICE servers to use for connections in this room (STUN, plus any TURN with credentials).</summary>
     ImmutableArray<IceServer> IceServers { get; }
 
     /// <summary>Raised when another peer joins.</summary>
-    event Action<PeerInfo>? PeerJoined;
+    event EventHandler<PeerInfo>? PeerJoined;
 
     /// <summary>Raised when another peer leaves.</summary>
-    event Action<PeerId>? PeerLeft;
+    event EventHandler<PeerId>? PeerLeft;
 
     /// <summary>
     /// Raised for each inbound application-level control message (rides the same ordered signaling link as
     /// SDP/ICE, so a control sent before an offer is observed before that offer on the far side).
     /// </summary>
-    event Action<PeerControlMessage>? ControlReceived;
+    event EventHandler<PeerControlMessage>? ControlReceived;
 
     /// <summary>The signaling channel for the session with <paramref name="peer"/>; created on first use.</summary>
     ISignalingChannel ChannelFor(PeerId peer);

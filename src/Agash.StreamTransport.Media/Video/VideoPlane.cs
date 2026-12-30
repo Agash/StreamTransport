@@ -1,5 +1,3 @@
-using System.Runtime.CompilerServices;
-
 namespace Agash.StreamTransport.Media;
 
 /// <summary>Where one plane of a CPU frame is: its offset into the frame's memory and its row pitch.</summary>

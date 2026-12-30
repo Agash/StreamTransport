@@ -22,8 +22,8 @@ public sealed class AlphaRowsTests
         AlphaRows.ToLuma(Values, fromAlpha, full);
         AlphaRows.ToLumaFromPixels(pixels, fromPixels, full);
 
-        CollectionAssert.AreEqual(expected, fromAlpha);
-        CollectionAssert.AreEqual(expected, fromPixels);
+        Assert.AreSequenceEqual(expected, fromAlpha);
+        Assert.AreSequenceEqual(expected, fromPixels);
     }
 
     [TestMethod]
@@ -39,8 +39,8 @@ public sealed class AlphaRowsTests
         AlphaRows.FromLuma(Values, alpha, full);
         AlphaRows.WithAlpha(colour, Values, pixels, full);
 
-        CollectionAssert.AreEqual(expected, alpha);
-        CollectionAssert.AreEqual(
+        Assert.AreSequenceEqual(expected, alpha);
+        Assert.AreSequenceEqual(
             Values.SelectMany((c, i) => new byte[] { c, 2, 3, expected[i] }).ToArray(),
             pixels
         );
@@ -64,7 +64,7 @@ public sealed class AlphaRowsTests
 
         AlphaRows.Interleave(Values, v, pairs);
 
-        CollectionAssert.AreEqual(
+        Assert.AreSequenceEqual(
             Values.SelectMany(static u => new[] { u, (byte)~u }).ToArray(),
             pairs
         );

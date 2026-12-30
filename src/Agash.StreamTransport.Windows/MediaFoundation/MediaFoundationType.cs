@@ -7,7 +7,7 @@ namespace Agash.StreamTransport.Windows.MediaFoundation;
 /// <param name="type">The media type, borrowed.</param>
 internal readonly ref struct MediaFoundationType(ComPtr<IMFMediaType> type)
 {
-    /// <summary>The picture's format, size and rate; null for a format the media model does not have.</summary>
+    /// <summary>Gets the picture's format, size and rate; null for a format the media model does not have.</summary>
     public VideoInputMode? Mode
     {
         get
@@ -38,7 +38,7 @@ internal readonly ref struct MediaFoundationType(ComPtr<IMFMediaType> type)
     }
 
     /// <summary>
-    /// The bytes from one row to the next in a buffer that does not say so itself, negative when the bottom row
+    /// Gets the bytes from one row to the next in a buffer that does not say so itself, negative when the bottom row
     /// comes first; null when the type leaves it out.
     /// </summary>
     public int? Stride => (int?)Number(NativeMethods.MF_MT_DEFAULT_STRIDE);

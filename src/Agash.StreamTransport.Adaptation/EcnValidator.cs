@@ -36,9 +36,9 @@ public sealed class EcnValidator(TimeSpan? retryInterval = null)
     private TimeSpan _failedAt;
 
     /// <summary>Raised when <see cref="State"/> changes.</summary>
-    public event Action<EcnState>? StateChanged;
+    public event EventHandler<EcnState>? StateChanged;
 
-    /// <summary>Where the path's ECN support stands.</summary>
+    /// <summary>Gets where the path's ECN support stands.</summary>
     public EcnState State { get; private set; } = EcnState.Disabled;
 
     /// <summary>Starts testing the path: ECN was agreed, or the path changed.</summary>
@@ -167,6 +167,6 @@ public sealed class EcnValidator(TimeSpan? retryInterval = null)
         }
 
         State = state;
-        StateChanged?.Invoke(state);
+        StateChanged?.Invoke(this, state);
     }
 }

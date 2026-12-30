@@ -75,6 +75,6 @@ internal static class DecoderCatalog
             }
         }
 
-        throw new ArgumentOutOfRangeException(nameof(backend), backend, null);
+        throw new ArgumentOutOfRangeException(nameof(backend), backend, message: null);
     }
 }

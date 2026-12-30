@@ -116,7 +116,7 @@ public sealed class SrtpCmTransformTests
         Assert.AreEqual(0x80, buffer[rtcp.Length] & 0x80, "the E flag is set");
         CollectionAssert.AreNotEqual(rtcp[8..], buffer[8..rtcp.Length]);
         Assert.IsTrue(transform.UnprotectRtcp(buffer, length, out int recovered));
-        CollectionAssert.AreEqual(rtcp, buffer[..recovered]);
+        Assert.AreSequenceEqual(rtcp, buffer[..recovered]);
         Assert.IsFalse(transform.UnprotectRtcp(tampered, length, out _));
     }
 

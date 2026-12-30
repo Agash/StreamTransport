@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using Agash.StreamTransport.Media;
 using FF = FFmpeg.Interop;

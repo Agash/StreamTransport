@@ -22,11 +22,11 @@ public sealed partial class PeerConnection
     private RtpExtensionMap _extensions = RtpExtensionMap.None;
     private bool _sendCryptex;
 
-    /// <summary>The header extensions the two sides agreed, empty before negotiation completes.</summary>
+    /// <summary>Gets the header extensions the two sides agreed, empty before negotiation completes.</summary>
     public RtpExtensionMap NegotiatedExtensions => Volatile.Read(ref _extensions);
 
     /// <summary>
-    /// Whether the peer sets the audio level's V bit: its mapping does not say <c>vad=off</c>, the default
+    /// Gets a value indicating whether the peer sets the audio level's V bit: its mapping does not say <c>vad=off</c>, the default
     /// being on (RFC 6464 section 4). False before a description arrives.
     /// </summary>
     internal bool PeerSignalsVoiceActivity { get; private set; }

@@ -26,7 +26,7 @@ public sealed partial class PeerConnection
     private long _tmmbrLimit = long.MaxValue;
 
     /// <summary>
-    /// The most the peer last asked this side to send with TMMBR, in bits per second; null when it has not
+    /// Gets the most the peer last asked this side to send with TMMBR, in bits per second; null when it has not
     /// asked or has taken its request back.
     /// </summary>
     public long? PeerRequestedLimitBitsPerSecond

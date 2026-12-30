@@ -1,17 +1,15 @@
-using System.Collections.Immutable;
-
 namespace Agash.StreamTransport.Media;
 
 /// <summary>What a video input should deliver; each unset part is chosen for the input.</summary>
 public sealed record VideoInputRequest
 {
-    /// <summary>The frame size wanted; the largest the input has when null.</summary>
+    /// <summary>Gets or initializes the frame size wanted; the largest the input has when null.</summary>
     public VideoSize? Size { get; init; }
 
-    /// <summary>The frame rate wanted; the highest at the chosen size when null.</summary>
+    /// <summary>Gets or initializes the frame rate wanted; the highest at the chosen size when null.</summary>
     public double? FrameRate { get; init; }
 
-    /// <summary>The pixel format wanted; the input's cheapest to encode when null.</summary>
+    /// <summary>Gets or initializes the pixel format wanted; the input's cheapest to encode when null.</summary>
     public PixelFormat? PixelFormat { get; init; }
 
     /// <summary>The mode of <paramref name="modes"/> closest to this request, or null when there are none.</summary>

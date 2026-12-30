@@ -1,6 +1,5 @@
 using System.Net;
 using Agash.StreamTransport.Stun;
-using Agash.StreamTransport.WebRtc.Ice;
 
 namespace Agash.StreamTransport.WebRtc.Tests;
 
@@ -74,7 +73,12 @@ public sealed class IceRoleConflictTests
         );
 
         int switches = 0;
-        var last = controlled.Machine.Selected;
+        (
+            int Local,
+            IPEndPoint Remote,
+            IceCandidateKind LocalKind,
+            IceCandidateKind RemoteKind
+        )? last = controlled.Machine.Selected;
         for (int i = 0; i < 3000; i++)
         {
             _ = board.SendData(controlling);

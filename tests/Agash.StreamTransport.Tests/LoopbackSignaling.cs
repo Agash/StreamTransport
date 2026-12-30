@@ -1,5 +1,4 @@
 using System.Threading.Channels;
-using Agash.StreamTransport;
 
 namespace Agash.StreamTransport.Tests;
 
@@ -10,14 +9,11 @@ namespace Agash.StreamTransport.Tests;
 /// </summary>
 internal sealed class LoopbackSignaling : ISignalingChannel
 {
-    private readonly Channel<object> _inbox = Channel.CreateUnbounded<object>();
+    private readonly Channel<object> _sent = Channel.CreateUnbounded<object>();
+    private readonly SignalingInbox _inbox = new();
     private readonly Task _pump;
 
     public LoopbackSignaling() => _pump = Task.Run(PumpAsync);
-
-    public event Func<SessionDescription, Task>? DescriptionReceived;
-
-    public event Func<IceCandidateInit, Task>? IceCandidateReceived;
 
     public LoopbackSignaling? Peer { get; set; }
 
@@ -30,12 +26,17 @@ internal sealed class LoopbackSignaling : ISignalingChannel
         return (a, b);
     }
 
+    public ValueTask<IDisposable> ConnectAsync(
+        ISignalingReceiver receiver,
+        CancellationToken cancellationToken = default
+    ) => _inbox.ConnectAsync(receiver, cancellationToken);
+
     public Task SendDescriptionAsync(
         SessionDescription description,
         CancellationToken cancellationToken = default
     )
     {
-        Peer!._inbox.Writer.TryWrite(description);
+        Peer!._sent.Writer.TryWrite(description);
         return Task.CompletedTask;
     }
 
@@ -44,27 +45,27 @@ internal sealed class LoopbackSignaling : ISignalingChannel
         CancellationToken cancellationToken = default
     )
     {
-        Peer!._inbox.Writer.TryWrite(candidate);
+        Peer!._sent.Writer.TryWrite(candidate);
         return Task.CompletedTask;
     }
 
     public async ValueTask DisposeAsync()
     {
-        _inbox.Writer.TryComplete();
+        _sent.Writer.TryComplete();
         await _pump.ConfigureAwait(false);
     }
 
     private async Task PumpAsync()
     {
-        await foreach (object item in _inbox.Reader.ReadAllAsync().ConfigureAwait(false))
+        await foreach (object item in _sent.Reader.ReadAllAsync().ConfigureAwait(false))
         {
             switch (item)
             {
-                case SessionDescription description when DescriptionReceived is { } handler:
-                    await handler(description).ConfigureAwait(false);
+                case SessionDescription description:
+                    await _inbox.DeliverAsync(description).ConfigureAwait(false);
                     break;
-                case IceCandidateInit candidate when IceCandidateReceived is { } handler:
-                    await handler(candidate).ConfigureAwait(false);
+                case IceCandidateInit candidate:
+                    await _inbox.DeliverAsync(candidate).ConfigureAwait(false);
                     break;
                 default:
                     break;

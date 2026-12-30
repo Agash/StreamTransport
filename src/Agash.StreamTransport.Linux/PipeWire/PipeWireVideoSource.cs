@@ -44,7 +44,7 @@ public sealed partial class PipeWireVideoSource : IVideoSource, IDisposable
     private PipeWireFormat? _refused;
     private BufferRetainer? _retainer;
 
-    /// <summary>A source of a PipeWire node's frames.</summary>
+    /// <summary>Initializes a new instance of the <see cref="PipeWireVideoSource"/> class: a source of a PipeWire node's frames.</summary>
     /// <param name="context">A started connection to the daemon.</param>
     /// <param name="options">What to capture; defaults when null.</param>
     /// <param name="loggerFactory">Where the source logs.</param>
@@ -61,7 +61,7 @@ public sealed partial class PipeWireVideoSource : IVideoSource, IDisposable
         _consumers = new VideoConsumers(Run, LogConsumerFailed);
     }
 
-    /// <summary>The capture's node id once the daemon has assigned one.</summary>
+    /// <summary>Gets the capture's node id once the daemon has assigned one.</summary>
     public uint? NodeId => _capture?.NodeId;
 
     /// <inheritdoc/>

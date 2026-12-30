@@ -1,5 +1,3 @@
-using System.Runtime.CompilerServices;
-
 namespace Agash.StreamTransport.Media;
 
 /// <summary>The plane layout of a CPU frame.</summary>
@@ -7,7 +5,7 @@ public readonly struct PlaneLayout : IEquatable<PlaneLayout>
 {
     private readonly VideoPlanes _planes;
 
-    /// <summary>A layout of the given planes.</summary>
+    /// <summary>Initializes a new instance of the <see cref="PlaneLayout"/> struct: a layout of the given planes.</summary>
     /// <param name="planes">The planes, at most <see cref="VideoPlanes.MaximumPlanes"/>.</param>
     public PlaneLayout(ReadOnlySpan<VideoPlane> planes)
     {
@@ -20,7 +18,7 @@ public readonly struct PlaneLayout : IEquatable<PlaneLayout>
         planes.CopyTo(_planes);
     }
 
-    /// <summary>How many planes there are.</summary>
+    /// <summary>Gets how many planes there are.</summary>
     public int Count { get; }
 
     /// <summary>A plane.</summary>
@@ -66,17 +64,17 @@ public readonly struct PlaneLayout : IEquatable<PlaneLayout>
             PixelFormat.I420 => new PlaneLayout([
                 new(0, w),
                 new(w * h, w / 2),
-                new((w * h) + ((w / 2) * (h / 2)), w / 2),
+                new((w * h) + (w / 2 * (h / 2)), w / 2),
             ]),
             PixelFormat.Yuva420 => new PlaneLayout([
                 new(0, w),
                 new(w * h, w / 2),
-                new((w * h) + ((w / 2) * (h / 2)), w / 2),
+                new((w * h) + (w / 2 * (h / 2)), w / 2),
                 new((w * h) + (2 * (w / 2) * (h / 2)), w),
             ]),
             PixelFormat.Bgra or PixelFormat.Rgba => new PlaneLayout([new(0, 4 * w)]),
             PixelFormat.Yuy2 or PixelFormat.Uyvy => new PlaneLayout([new(0, 2 * w)]),
-            _ => throw new ArgumentOutOfRangeException(nameof(format), format, null),
+            _ => throw new ArgumentOutOfRangeException(nameof(format), format, message: null),
         };
     }
 
@@ -90,7 +88,7 @@ public readonly struct PlaneLayout : IEquatable<PlaneLayout>
             PixelFormat.I420 => 3,
             PixelFormat.Yuva420 => 4,
             PixelFormat.Bgra or PixelFormat.Rgba or PixelFormat.Yuy2 or PixelFormat.Uyvy => 1,
-            _ => throw new ArgumentOutOfRangeException(nameof(format), format, null),
+            _ => throw new ArgumentOutOfRangeException(nameof(format), format, message: null),
         };
 
     /// <summary>How many rows a plane of a format has: half the height for 4:2:0 chroma.</summary>
@@ -128,7 +126,7 @@ public readonly struct PlaneLayout : IEquatable<PlaneLayout>
             PixelFormat.P010 or PixelFormat.Yuy2 or PixelFormat.Uyvy => 2 * visible.X,
             PixelFormat.I420 or PixelFormat.Yuva420 => chroma ? visible.X / 2 : visible.X,
             PixelFormat.Bgra or PixelFormat.Rgba => 4 * visible.X,
-            _ => throw new ArgumentOutOfRangeException(nameof(format), format, null),
+            _ => throw new ArgumentOutOfRangeException(nameof(format), format, message: null),
         };
         return (bytes, chroma ? visible.Y / 2 : visible.Y);
     }
@@ -145,7 +143,7 @@ public readonly struct PlaneLayout : IEquatable<PlaneLayout>
             PixelFormat.P010 => size.Width * size.Height * 3,
             PixelFormat.Bgra or PixelFormat.Rgba => size.Width * size.Height * 4,
             PixelFormat.Yuy2 or PixelFormat.Uyvy => size.Width * size.Height * 2,
-            _ => throw new ArgumentOutOfRangeException(nameof(format), format, null),
+            _ => throw new ArgumentOutOfRangeException(nameof(format), format, message: null),
         };
 
     /// <inheritdoc/>

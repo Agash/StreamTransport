@@ -21,7 +21,7 @@ internal sealed class AlphaLayerCeiling(double scale = 1)
 
     private readonly Lock _gate = new();
 
-    /// <summary>How many times the starting guess the encoder is taken to need.</summary>
+    /// <summary>Gets how many times the starting guess the encoder is taken to need.</summary>
     public double Scale
     {
         get

@@ -61,7 +61,7 @@ public sealed class RtxTests
         Assert.AreEqual(5000, header.SequenceNumber);
         Assert.AreEqual(0x12345678u, header.Timestamp);
         Assert.IsTrue(header.Marker);
-        CollectionAssert.AreEqual(payload, recoveredPayload.ToArray());
+        Assert.AreSequenceEqual(payload, recoveredPayload.ToArray());
     }
 
     // RFC 4588 section 4: the retransmission carries the original's CSRC list and header extension, right
@@ -80,17 +80,17 @@ public sealed class RtxTests
 
         byte[] rtx = new byte[64];
         Assert.IsTrue(RtxStream.TryWrap(original, rtx, 97, 2, 10, out int rtxLength));
-        CollectionAssert.AreEqual(
+        Assert.AreSequenceEqual(
             expected[12..24],
             rtx[12..24],
             "the CSRC list and the extension follow the fixed header"
         );
-        CollectionAssert.AreEqual(new byte[] { 0x13, 0x88 }, rtx[24..26], "then the OSN");
+        Assert.AreSequenceEqual(new byte[] { 0x13, 0x88 }, rtx[24..26], "then the OSN");
         Assert.AreEqual(expected.Length + 2, rtxLength);
 
         byte[] back = new byte[64];
         Assert.IsTrue(RtxStream.TryUnwrap(rtx.AsSpan(0, rtxLength), back, 96, 1, out int length));
-        CollectionAssert.AreEqual(expected, back[..length]);
+        Assert.AreSequenceEqual(expected, back[..length]);
     }
 
     [TestMethod]
@@ -119,12 +119,12 @@ public sealed class RtxTests
     public void SendHistory_RepeatsAPacketOnceUntilItHadTimeToArrive()
     {
         RtpSendHistory history = new();
-        TimeSpan spacing = TimeSpan.FromMilliseconds(50);
+        var spacing = TimeSpan.FromMilliseconds(50);
         byte[] got = new byte[RtpSendHistory.MaximumPacketLength];
         history.Store(7, new byte[20]);
 
         Assert.IsTrue(history.TryTakeForRepeat(7, TimeSpan.Zero, spacing, got, out _));
-        TimeSpan left = TimeSpan.FromMilliseconds(200);
+        var left = TimeSpan.FromMilliseconds(200);
         Assert.IsFalse(history.TryTakeForRepeat(7, left, spacing, got, out _), "still queued");
 
         history.OnRepeated(7, left);
@@ -142,13 +142,17 @@ public sealed class RtxTests
         List<ushort> asked = [];
         packets.OnReceived(65533, 0, asked, out _);
         packets.OnReceived(3, 0, asked, out _);
-        CollectionAssert.AreEqual(new ushort[] { 65534, 65535, 0, 1, 2 }, asked);
+        Assert.AreSequenceEqual(new ushort[] { 65534, 65535, 0, 1, 2 }, asked);
 
         packets.ClearUpTo(0);
 
         asked.Clear();
         packets.GetDueResends(20_000, 20_000, asked, out bool keyframe);
-        CollectionAssert.AreEquivalent(new ushort[] { 1, 2 }, asked);
+        Assert.AreSequenceEqual(
+            new ushort[] { 1, 2 },
+            asked,
+            Microsoft.VisualStudio.TestTools.UnitTesting.SequenceOrder.InAnyOrder
+        );
         Assert.IsFalse(keyframe);
     }
 }

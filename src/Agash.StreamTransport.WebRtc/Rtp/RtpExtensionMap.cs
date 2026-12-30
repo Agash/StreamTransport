@@ -33,13 +33,13 @@ public sealed record RtpExtensionMap(
     private const ushort OneByteProfile = 0xBEDE;
     private const ushort TwoByteProfile = 0x1000;
 
-    /// <summary>No extensions.</summary>
+    /// <summary>Gets no extensions.</summary>
     public static RtpExtensionMap None { get; } = new(0, 0, 0);
 
-    /// <summary>The identifiers this endpoint offers.</summary>
+    /// <summary>Gets the identifiers this endpoint offers.</summary>
     public static RtpExtensionMap Offered { get; } = new(1, 2, 3, 4, 5, 6, 7);
 
-    /// <summary>Whether any extension is in use.</summary>
+    /// <summary>Gets a value indicating whether any extension is in use.</summary>
     public bool IsEmpty =>
         AbsoluteCaptureTime == 0
         && VideoTiming == 0
@@ -50,12 +50,12 @@ public sealed record RtpExtensionMap(
         && VideoOrientation == 0;
 
     /// <summary>
-    /// The identifiers whose elements travel encrypted one by one (RFC 6904), from mappings under
+    /// Gets or initializes the identifiers whose elements travel encrypted one by one (RFC 6904), from mappings under
     /// <see cref="RtpExtensionUris.Encrypted"/>.
     /// </summary>
     public RtpExtensionIdSet Encrypted { get; init; }
 
-    /// <summary>The most bytes the extension block of a packet takes, its 4-byte header included.</summary>
+    /// <summary>Gets the most bytes the extension block of a packet takes, its 4-byte header included.</summary>
     public int MaximumBlockLength
     {
         get

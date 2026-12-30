@@ -39,7 +39,7 @@ public sealed partial class PeerConnection
     /// Raised when a new DTLS association has replaced the old one and media runs on its keys
     /// (RFC 8842 section 5).
     /// </summary>
-    public event Action<SrtpProtectionProfile>? DtlsAssociationRenewed;
+    public event EventHandler<SrtpProtectionProfile>? DtlsAssociationRenewed;
 
     /// <summary>
     /// Asks for a new DTLS association (RFC 8842 section 5.5): a re-offer with a new tls-id, setup actpass
@@ -166,7 +166,7 @@ public sealed partial class PeerConnection
     }
 
     // The restarted ICE session has its pair: the new association's handshake starts on it.
-    private void OnRestartCompleted()
+    private void OnRestartCompleted(object? sender, EventArgs e)
     {
         if (Volatile.Read(ref _pendingAssociation) is { } pending && pending.TryStart())
         {
@@ -200,13 +200,13 @@ public sealed partial class PeerConnection
                 ?? throw new DtlsException("The peer negotiated no SRTP protection profile.");
             SwitchTo(pending, dtls, keying);
             LogAssociationRenewed(_logger, dtls.NegotiatedProtocol, keying.Profile);
-            DtlsAssociationRenewed?.Invoke(keying.Profile);
+            DtlsAssociationRenewed?.Invoke(this, keying.Profile);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             // The old association still carries media; the failed one is dropped and the peer can ask again.
             LogReassociationFailed(_logger, exception);
-            _ = Interlocked.CompareExchange(ref _pendingAssociation, null, pending);
+            _ = Interlocked.CompareExchange(ref _pendingAssociation, value: null, pending);
             pending.Transport.Complete();
             if (dtls is not null)
             {

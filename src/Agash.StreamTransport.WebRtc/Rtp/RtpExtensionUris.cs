@@ -1,6 +1,3 @@
-using System.Buffers.Binary;
-using Agash.StreamTransport.WebRtc.Sdp;
-
 namespace Agash.StreamTransport.WebRtc.Rtp;
 
 /// <summary>The RTP header extensions this endpoint understands, by the URI that names each in SDP.</summary>

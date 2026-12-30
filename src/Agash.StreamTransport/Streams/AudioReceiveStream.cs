@@ -35,7 +35,7 @@ internal sealed partial class AudioReceiveStream : IAudioFrameConsumer, IAsyncDi
     private int _concealed;
     private int _recovered;
 
-    /// <summary>Opens a decoder and starts the worker.</summary>
+    /// <summary>Initializes a new instance of the <see cref="AudioReceiveStream"/> class: opens a decoder and starts the worker.</summary>
     /// <param name="format">The negotiated codec and its parameters.</param>
     /// <param name="sink">Where audio goes.</param>
     /// <param name="registry">Where the decoder comes from.</param>
@@ -73,13 +73,13 @@ internal sealed partial class AudioReceiveStream : IAudioFrameConsumer, IAsyncDi
         _worker = Task.Run(() => RunAsync(_stop.Token));
     }
 
-    /// <summary>Gaps filled by concealment.</summary>
+    /// <summary>Gets gaps filled by concealment.</summary>
     public int Concealed => Volatile.Read(ref _concealed);
 
-    /// <summary>Lost packets rebuilt from the packet after them.</summary>
+    /// <summary>Gets lost packets rebuilt from the packet after them.</summary>
     public int Recovered => Volatile.Read(ref _recovered);
 
-    /// <summary>Received frames decoded.</summary>
+    /// <summary>Gets received frames decoded.</summary>
     public int FramesDecoded => Volatile.Read(ref _framesDecoded);
 
     /// <summary>Takes a packet from the transport, on its receive thread; the stream owns it.</summary>

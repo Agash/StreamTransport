@@ -128,14 +128,14 @@ internal sealed partial class IceStateMachine
 
     public IceConnectionState State { get; private set; } = IceConnectionState.New;
 
-    /// <summary>When the machine next needs <see cref="HandleTimeout"/>; null before it starts.</summary>
+    /// <summary>Gets when the machine next needs <see cref="HandleTimeout"/>; null before it starts.</summary>
     public TimeSpan? NextTimeout { get; private set; }
 
-    /// <summary>The selected pair's smoothed round trip from its checks, once one has been answered.</summary>
+    /// <summary>Gets the selected pair's smoothed round trip from its checks, once one has been answered.</summary>
     public TimeSpan? SelectedRoundTrip => _selected?.RoundTrip;
 
     /// <summary>
-    /// The selected pair: the local endpoint's handle, the remote endpoint and both candidates' kinds;
+    /// Gets the selected pair: the local endpoint's handle, the remote endpoint and both candidates' kinds;
     /// null when none.
     /// </summary>
     public (
@@ -149,22 +149,22 @@ internal sealed partial class IceStateMachine
             : null;
 
     /// <summary>
-    /// Whether the agent can move media to another pair on its own: as the controlled agent it follows the
+    /// Gets a value indicating whether the agent can move media to another pair on its own: as the controlled agent it follows the
     /// controlling one; as the controlling agent before its first nomination or with renomination. When
     /// false, leaving the selected pair takes an ICE restart.
     /// </summary>
     public bool CanMovePath => MayNominate;
 
     /// <summary>
-    /// How often the selected path was shown to carry packets both ways: each answer to a check on the
+    /// Gets how often the selected path was shown to carry packets both ways: each answer to a check on the
     /// selected pair, and each newly selected pair.
     /// </summary>
     public long PathConfirmations { get; private set; }
 
-    /// <summary>Server-reflexive queries still waiting for a response.</summary>
+    /// <summary>Gets server-reflexive queries still waiting for a response.</summary>
     public int PendingGathers => _gatherInFlight.Count;
 
-    /// <summary>The agent's role now: the one it started with, or the one a role conflict settled on.</summary>
+    /// <summary>Gets the agent's role now: the one it started with, or the one a role conflict settled on.</summary>
     public IceRole Role { get; private set; }
 
     // Whether this agent may nominate now: always as the controlled agent, which never does; as the
@@ -1539,7 +1539,7 @@ internal sealed partial class IceStateMachine
         if (State != state)
         {
             State = state;
-            _events.Enqueue(new IceEvent(null, state));
+            _events.Enqueue(new IceEvent(Candidate: null, state));
         }
     }
 

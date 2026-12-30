@@ -18,7 +18,7 @@ internal sealed partial class TestSignalAudioInput : IAudioInput
     private readonly AudioConsumers _consumers;
     private CancellationTokenSource? _stop;
 
-    /// <summary>An input.</summary>
+    /// <summary>Initializes a new instance of the <see cref="TestSignalAudioInput"/> class: an input.</summary>
     /// <param name="generator">The signal.</param>
     /// <param name="info">What was opened.</param>
     /// <param name="loggers">Where it logs.</param>

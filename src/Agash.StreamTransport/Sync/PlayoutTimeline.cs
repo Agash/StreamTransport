@@ -42,7 +42,7 @@ internal sealed class PlayoutTimeline
     private bool _delaySet;
     private MediaTime _lastUpdate;
 
-    /// <summary>A timeline with buffer bounds.</summary>
+    /// <summary>Initializes a new instance of the <see cref="PlayoutTimeline"/> class: a timeline with buffer bounds.</summary>
     /// <param name="minDelay">The shortest buffer: decode and render headroom.</param>
     /// <param name="maxDelay">The longest buffer, bounding latency.</param>
     /// <param name="margin">Headroom above the measured jitter.</param>
@@ -53,17 +53,17 @@ internal sealed class PlayoutTimeline
         _margin = MediaTime.FromTimeSpan(margin).Nanoseconds;
     }
 
-    /// <summary>The buffer's bounds now: this side's own, or a sender's within this side's maximum.</summary>
+    /// <summary>Gets the buffer's bounds now: this side's own, or a sender's within this side's maximum.</summary>
     public (TimeSpan Minimum, TimeSpan Maximum) Bounds =>
         (new MediaTime(_minDelay).ToTimeSpan(), new MediaTime(_maxDelay).ToTimeSpan());
 
-    /// <summary>Whether a frame has set the estimates.</summary>
+    /// <summary>Gets a value indicating whether a frame has set the estimates.</summary>
     public bool IsAnchored => _streams[0].Seen || _streams[1].Seen;
 
-    /// <summary>The playout buffer depth now.</summary>
+    /// <summary>Gets the playout buffer depth now.</summary>
     public TimeSpan CurrentDelay => new MediaTime(_delay).ToTimeSpan();
 
-    /// <summary>The delay the buffer is moving toward.</summary>
+    /// <summary>Gets the delay the buffer is moving toward.</summary>
     public TimeSpan TargetDelay => new MediaTime(Target()).ToTimeSpan();
 
     /// <summary>

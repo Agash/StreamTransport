@@ -1,6 +1,5 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using Agash.StreamTransport.Media;
 using FF = FFmpeg.Interop;
 
 namespace Agash.StreamTransport.Codecs.FFmpeg.Tests;

@@ -22,7 +22,7 @@ public sealed partial class SpoutVideoSink : IVideoSink, IDisposable
     private readonly Lock _gate = new();
     private bool _disposed;
 
-    /// <summary>A Spout sender on a GPU.</summary>
+    /// <summary>Initializes a new instance of the <see cref="SpoutVideoSink"/> class: a Spout sender on a GPU.</summary>
     /// <param name="name">The sender's name, as receivers list it.</param>
     /// <param name="adapter">The GPU to share on; null for the system's default GPU.</param>
     /// <param name="loggerFactory">Where the sink and Spout log.</param>
@@ -53,7 +53,7 @@ public sealed partial class SpoutVideoSink : IVideoSink, IDisposable
     /// <inheritdoc/>
     public VideoConstraints Constraints { get; }
 
-    /// <summary>The sender's name.</summary>
+    /// <summary>Gets the sender's name.</summary>
     public string Name => _sender.Name;
 
     /// <inheritdoc/>

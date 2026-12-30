@@ -155,13 +155,13 @@ internal static class Serve
             }
 
             IVideoOutput output = await devices.CreateVideoOutputAsync(
-                null,
+                provider: null,
                 name,
                 cancellationToken
             );
             IAudioOutput speaker = await devices.CreateAudioOutputAsync(
-                null,
-                null,
+                provider: null,
+                name: null,
                 cancellationToken
             );
             return new HttpMediaSetup(

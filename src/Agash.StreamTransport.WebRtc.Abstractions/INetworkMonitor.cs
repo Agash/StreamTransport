@@ -11,11 +11,11 @@ namespace Agash.StreamTransport.WebRtc;
 /// </summary>
 public interface INetworkMonitor : IDisposable
 {
-    /// <summary>The current operational interfaces.</summary>
+    /// <summary>Gets the current operational interfaces.</summary>
     ImmutableArray<NetworkPathInfo> Current { get; }
 
     /// <summary>Raised when the set of operational interfaces changes, carrying the new snapshot.</summary>
-    event Action<ImmutableArray<NetworkPathInfo>>? NetworksChanged;
+    event EventHandler<ImmutableArray<NetworkPathInfo>>? NetworksChanged;
 
     /// <summary>Begin monitoring (idempotent). Populates <see cref="Current"/> and starts raising changes.</summary>
     void Start();

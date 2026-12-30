@@ -1,6 +1,3 @@
-using System.Buffers;
-using System.Collections.Immutable;
-
 namespace Agash.StreamTransport.Media;
 
 /// <summary>
@@ -20,20 +17,20 @@ public readonly ref struct EncodedVideoFrame(
     MediaTimestamp timestamp
 )
 {
-    /// <summary>The access unit.</summary>
+    /// <summary>Gets the access unit.</summary>
     public ReadOnlySpan<byte> Data { get; } = data;
 
-    /// <summary>The codec.</summary>
+    /// <summary>Gets the codec.</summary>
     public VideoCodecId Codec { get; } = codec;
 
-    /// <summary>Whether it can be decoded on its own.</summary>
+    /// <summary>Gets a value indicating whether it can be decoded on its own.</summary>
     public bool Keyframe { get; } = keyframe;
 
-    /// <summary>The timestamp of the frame it encodes.</summary>
+    /// <summary>Gets the timestamp of the frame it encodes.</summary>
     public MediaTimestamp Timestamp { get; } = timestamp;
 
     /// <summary>
-    /// How to turn the decoded picture upright: the orientation of the frame it encodes, which the transport
+    /// Gets or initializes how to turn the decoded picture upright: the orientation of the frame it encodes, which the transport
     /// signals beside the picture (RFC 7742 section 4) rather than rotating it.
     /// </summary>
     public VideoOrientation Orientation { get; init; }

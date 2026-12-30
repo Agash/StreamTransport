@@ -31,7 +31,7 @@ public sealed partial class V4l2VideoInputProvider : IVideoInputProvider
     private readonly ILogger _logger;
     private readonly string _directory;
 
-    /// <summary>The provider over <c>/dev</c>.</summary>
+    /// <summary>Initializes a new instance of the <see cref="V4l2VideoInputProvider"/> class: the provider over <c>/dev</c>.</summary>
     /// <param name="loggerFactory">Where inputs log.</param>
     public V4l2VideoInputProvider(ILoggerFactory? loggerFactory = null)
         : this("/dev", loggerFactory) { }

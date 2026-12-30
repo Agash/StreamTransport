@@ -16,7 +16,7 @@ public readonly record struct RtpExtensionIdSet
         _high = high;
     }
 
-    /// <summary>Whether the set holds none.</summary>
+    /// <summary>Gets a value indicating whether the set holds none.</summary>
     public bool IsEmpty => (_low | _midLow | _midHigh | _high) == 0;
 
     /// <summary>Whether the set holds an identifier.</summary>

@@ -66,7 +66,7 @@ public sealed class ProcessorTests
 
         // Video-range 128 is (128 - 16) * 255 / 219 in full range.
         Assert.AreEqual(PixelFormat.Bgra, recorder.Format.PixelFormat);
-        CollectionAssert.AreEqual(
+        Assert.AreSequenceEqual(
             new byte[] { 130, 130, 130, 255 },
             recorder.FirstPixel,
             "BGRA of grey"

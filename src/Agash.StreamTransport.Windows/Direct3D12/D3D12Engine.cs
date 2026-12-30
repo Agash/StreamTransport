@@ -20,14 +20,14 @@ internal sealed class D3D12Engine : IDisposable
     private readonly ComPtr<ID3D12Fence> _ordering;
     private readonly ComPtr<ID3D12GraphicsCommandList> _list;
     private readonly Submission[] _ring = new Submission[Ring];
-    private readonly AutoResetEvent _reached = new(false);
+    private readonly AutoResetEvent _reached = new(initialState: false);
     private readonly D3D12Shaders? _shaders;
     private ulong _ordered;
     private int _holders = 1;
     private int _slot = -1;
     private bool _recording;
 
-    /// <summary>An engine on a device, which it adds a reference to.</summary>
+    /// <summary>Initializes a new instance of the <see cref="D3D12Engine"/> class: an engine on a device, which it adds a reference to.</summary>
     /// <param name="device">The device.</param>
     /// <param name="direct">
     /// Run on a direct queue, which can also be handed to libraries that need one; a compute queue otherwise.
@@ -73,7 +73,7 @@ internal sealed class D3D12Engine : IDisposable
                     0,
                     type,
                     _ring[0].Allocator.Pointer,
-                    null,
+                    pInitialState: null,
                     ComPtr<ID3D12GraphicsCommandList>.Id,
                     (void**)&list
                 );
@@ -93,25 +93,25 @@ internal sealed class D3D12Engine : IDisposable
         }
     }
 
-    /// <summary>The device, borrowed.</summary>
+    /// <summary>Gets the device, borrowed.</summary>
     public ComPtr<ID3D12Device> Device => _device;
 
-    /// <summary>The engine's command queue, borrowed.</summary>
+    /// <summary>Gets the engine's command queue, borrowed.</summary>
     public ComPtr<ID3D12CommandQueue> Queue => _queue;
 
-    /// <summary>The textures and buffers of the device.</summary>
+    /// <summary>Gets the textures and buffers of the device.</summary>
     public D3D12Memory Memory { get; }
 
-    /// <summary>The adapter the device is on.</summary>
+    /// <summary>Gets the adapter the device is on.</summary>
     public GpuIdentity Adapter { get; }
 
-    /// <summary>The fence the engine's queue signals as its work completes, borrowed.</summary>
+    /// <summary>Gets the fence the engine's queue signals as its work completes, borrowed.</summary>
     public ComPtr<ID3D12Fence> Fence => _fence;
 
-    /// <summary>The fence value of the last submitted work.</summary>
+    /// <summary>Gets the fence value of the last submitted work.</summary>
     public ulong Submitted { get; private set; }
 
-    /// <summary>The fence value the engine's queue has reached.</summary>
+    /// <summary>Gets the fence value the engine's queue has reached.</summary>
     public ulong Completed =>
         // SAFETY: the method takes no pointer.
         unsafe(_fence.Object.GetCompletedValue());

@@ -47,12 +47,15 @@ public sealed class EncoderTests
         encoder.Flush(collector);
 
         Assert.IsTrue(collector.Units[0].Keyframe, "The first access unit is not a keyframe.");
-        CollectionAssert.AreEqual(
+        Assert.AreSequenceEqual(
             Enumerable.Range(0, FrameCount).Select(Pictures.Timestamp).ToList(),
             collector.Units.Select(static u => u.Timestamp).ToList(),
             "Access units do not carry the capture times of the frames, in order."
         );
-        var decoded = Reference.Decode(codec, collector.Units.Select(static u => u.Data));
+        List<(int Width, int Height, double MeanLuma)> decoded = Reference.Decode(
+            codec,
+            collector.Units.Select(static u => u.Data)
+        );
         Assert.HasCount(FrameCount, decoded);
         for (int i = 0; i < FrameCount; i++)
         {
@@ -251,7 +254,7 @@ public sealed class EncoderTests
         }
 
         encoder.Flush(collector);
-        CollectionAssert.AreEqual(
+        Assert.AreSequenceEqual(
             Enumerable.Range(0, frames).Select(Pictures.Timestamp).ToList(),
             collector.Units.Select(static u => u.Timestamp).ToList(),
             $"{info.ImplementationName} lost or reordered frames across its reopens."
@@ -391,7 +394,7 @@ public sealed class EncoderTests
             .Where(static p => p.u.Keyframe)
             .Select(static p => p.i)
             .ToList();
-        CollectionAssert.AreEqual(
+        Assert.AreSequenceEqual(
             new[] { 0, 8 },
             keyframes,
             $"{info.ImplementationName} made keyframes at [{string.Join(", ", keyframes)}] of {collector.Units.Count}."
@@ -401,10 +404,10 @@ public sealed class EncoderTests
     [TestMethod]
     public void CreateAll_OrdersBackendsByRank_ModernFirst()
     {
-        var factories = FFmpegVideoEncoderFactory.CreateAll();
+        ImmutableArray<FFmpegVideoEncoderFactory> factories = FFmpegVideoEncoderFactory.CreateAll();
 
         Assert.IsNotEmpty(factories);
-        CollectionAssert.AreEqual(
+        Assert.AreSequenceEqual(
             factories.Select(static f => f.Rank).OrderByDescending(static r => r).ToList(),
             factories.Select(static f => f.Rank).ToList()
         );

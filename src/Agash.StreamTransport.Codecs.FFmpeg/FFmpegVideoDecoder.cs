@@ -367,7 +367,7 @@ internal sealed partial class FFmpegVideoDecoder : IVideoDecoder, IVideoFrameRet
             {
                 // The next Decode or Flush throws it, where a failed frame asks for a keyframe.
                 LogDeliveryFailed(exception);
-                _ = Interlocked.CompareExchange(ref _deliveryFault, exception, null);
+                _ = Interlocked.CompareExchange(ref _deliveryFault, exception, comparand: null);
             }
             finally
             {
@@ -387,7 +387,7 @@ internal sealed partial class FFmpegVideoDecoder : IVideoDecoder, IVideoFrameRet
 
     private void ThrowDeliveryFault()
     {
-        if (Interlocked.Exchange(ref _deliveryFault, null) is { } fault)
+        if (Interlocked.Exchange(ref _deliveryFault, value: null) is { } fault)
         {
             ExceptionDispatchInfo.Throw(fault);
         }

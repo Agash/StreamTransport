@@ -16,7 +16,7 @@ internal sealed class VulkanVideoProcessor : IVideoProcessor, IVideoFrameRetaine
     private ulong _submitted;
     private bool _disposed;
 
-    /// <summary>A processor.</summary>
+    /// <summary>Initializes a new instance of the <see cref="VulkanVideoProcessor"/> class: a processor.</summary>
     /// <param name="info">What it makes of what.</param>
     /// <param name="processing">What was asked.</param>
     /// <param name="engine">The GPU.</param>

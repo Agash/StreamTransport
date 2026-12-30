@@ -61,7 +61,7 @@ public sealed class PacerTests
 
         TrafficClass[] order = [.. Run(queue, TimeSpan.Zero).Select(static p => p.Class)];
 
-        CollectionAssert.AreEqual(
+        Assert.AreSequenceEqual(
             new[]
             {
                 TrafficClass.Audio,
@@ -172,7 +172,7 @@ public sealed class PacerTests
         time.Advance(TimeSpan.FromMilliseconds(10));
         await sends.WaitForAsync(2);
 
-        CollectionAssert.AreEqual(
+        Assert.AreSequenceEqual(
             new[] { TimeSpan.FromMilliseconds(10), TimeSpan.FromMilliseconds(20) },
             sends.Times
         );
@@ -237,7 +237,7 @@ public sealed class PacerTests
         PacingQueue queue = new() { BitsPerSecond = 800_000 };
         queue.Enqueue(Packet(TrafficClass.Retransmission, 1000), TimeSpan.Zero);
         queue.Enqueue(Packet(TrafficClass.Video, 1000), TimeSpan.Zero);
-        TimeSpan turn = TimeSpan.FromMilliseconds(10);
+        var turn = TimeSpan.FromMilliseconds(10);
         _ = queue.Next(TimeSpan.Zero);
 
         PacedPacket unsent = queue.Next(turn).Packet!.Value;

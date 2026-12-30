@@ -1,14 +1,5 @@
 using System.Collections.Immutable;
-using System.Diagnostics.Metrics;
-using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
-using Agash.StreamTransport.Codecs.FFmpeg;
-using Agash.StreamTransport.Codecs.Opus;
 using Agash.StreamTransport.Media;
-using Agash.StreamTransport.WebRtc.Transport;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
-using FF = FFmpeg.Interop;
 
 namespace Agash.StreamTransport.Tests;
 

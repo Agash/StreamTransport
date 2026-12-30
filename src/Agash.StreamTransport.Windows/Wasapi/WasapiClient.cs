@@ -21,9 +21,9 @@ internal sealed class WasapiClient : IDisposable
     private static readonly Guid FloatSubFormat = new("00000003-0000-0010-8000-00aa00389b71");
 
     private readonly ComPtr<IAudioClient> _client;
-    private readonly AutoResetEvent _ready = new(false);
+    private readonly AutoResetEvent _ready = new(initialState: false);
 
-    /// <summary>A stream on a device.</summary>
+    /// <summary>Initializes a new instance of the <see cref="WasapiClient"/> class: a stream on a device.</summary>
     /// <param name="endpoint">Which device.</param>
     /// <param name="deviceId">A device of its own instead of the default; null for the default.</param>
     public WasapiClient(WasapiEndpoint endpoint, string? deviceId = null)
@@ -40,13 +40,13 @@ internal sealed class WasapiClient : IDisposable
         }
     }
 
-    /// <summary>The endpoint buffer's size in frames.</summary>
+    /// <summary>Gets the endpoint buffer's size in frames.</summary>
     public uint BufferFrames { get; }
 
-    /// <summary>Set by the device each period: data to take, or room to fill.</summary>
+    /// <summary>Gets set by the device each period: data to take, or room to fill.</summary>
     public WaitHandle Ready => _ready;
 
-    /// <summary>How long audio takes through the stream: its latency and its buffer.</summary>
+    /// <summary>Gets how long audio takes through the stream: its latency and its buffer.</summary>
     public TimeSpan Latency
     {
         get
@@ -63,7 +63,7 @@ internal sealed class WasapiClient : IDisposable
         }
     }
 
-    /// <summary>The frames there is room for in the endpoint buffer.</summary>
+    /// <summary>Gets the frames there is room for in the endpoint buffer.</summary>
     public uint Room
     {
         get
@@ -147,7 +147,7 @@ internal sealed class WasapiClient : IDisposable
                 BufferDuration,
                 0,
                 &format.Format,
-                null
+                AudioSessionGuid: null
             );
             _client.Object.GetBufferSize(&frames);
             _client.Object.SetEventHandle(_ready.SafeWaitHandle.DangerousGetHandle());

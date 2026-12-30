@@ -1,6 +1,3 @@
-using Agash.StreamTransport.Adaptation;
-using Agash.StreamTransport.Media;
-
 namespace Agash.StreamTransport;
 
 /// <summary>
@@ -9,7 +6,7 @@ namespace Agash.StreamTransport;
 /// </summary>
 public interface IMediaSessionFactory
 {
-    /// <summary>The descriptions the sessions' transport negotiates with.</summary>
+    /// <summary>Gets the descriptions the sessions' transport negotiates with.</summary>
     ISessionDescriptionFormat DescriptionFormat { get; }
 
     /// <summary>Makes a session with one peer.</summary>

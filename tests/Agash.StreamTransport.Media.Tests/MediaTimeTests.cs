@@ -1,5 +1,3 @@
-using Agash.StreamTransport.Media;
-
 namespace Agash.StreamTransport.Media.Tests;
 
 [TestClass]
@@ -10,7 +8,7 @@ public sealed class MediaTimeTests
     {
         // Linux and macOS timestamps tick in nanoseconds; ticks * 1e9 overflowed a long after about
         // 2.56 hours of uptime.
-        long threeHours = 3L * 3600 * 1_000_000_000;
+        const long threeHours = 3L * 3600 * 1_000_000_000;
 
         var time = MediaTime.FromTimestamp(threeHours, 1_000_000_000);
 

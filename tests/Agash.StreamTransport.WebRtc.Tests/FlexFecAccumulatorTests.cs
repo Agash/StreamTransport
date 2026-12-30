@@ -25,7 +25,7 @@ public sealed class FlexFecAccumulatorTests
         accumulator.Add(later[1], after, s_window);
 
         Assert.IsTrue(accumulator.TryComplete(2, out ReadOnlySpan<byte> repair));
-        CollectionAssert.AreEqual(
+        Assert.AreSequenceEqual(
             FlexFec.BuildRepair([Source(later[0]), Source(later[1])]),
             repair.ToArray()
         );
@@ -65,7 +65,7 @@ public sealed class FlexFecAccumulatorTests
                 Assert.AreEqual(i == groupSize - 1, complete);
             }
 
-            CollectionAssert.AreEqual(
+            Assert.AreSequenceEqual(
                 FlexFec.BuildRepair(CollectionsMarshal.AsSpan(sources)),
                 repair.ToArray()
             );
@@ -108,7 +108,7 @@ public sealed class FlexFecAccumulatorTests
 
         Assert.IsNotNull(recovered);
         Assert.AreEqual((ushort)104, recovered.Value.SequenceNumber);
-        CollectionAssert.AreEqual(lost![12..], body[..recovered.Value.BodyLength]);
+        Assert.AreSequenceEqual(lost![12..], body[..recovered.Value.BodyLength]);
     }
 
     private static byte[] Packet(Random random, ushort sequence, bool marker)

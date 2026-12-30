@@ -1,9 +1,6 @@
-using System.Collections.Immutable;
 using Agash.StreamTransport.Media;
 using Agash.StreamTransport.Windows.Spout;
-using Agash.StreamTransport.Windows.Wasapi;
 using Microsoft.Extensions.Logging;
-using Spout2.NET;
 
 namespace Agash.StreamTransport.Windows;
 

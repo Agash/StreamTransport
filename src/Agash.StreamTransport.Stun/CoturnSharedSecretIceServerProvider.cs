@@ -22,7 +22,7 @@ public sealed class CoturnSharedSecretIceServerProvider : IIceServerProvider
     private readonly string? _user;
     private readonly TimeProvider _time;
 
-    /// <summary>Create a provider for an external coturn server.</summary>
+    /// <summary>Initializes a new instance of the <see cref="CoturnSharedSecretIceServerProvider"/> class: create a provider for an external coturn server.</summary>
     /// <param name="stunUrls">STUN URLs to advertise (e.g. the same coturn's <c>stun:</c> URL).</param>
     /// <param name="turnUrls">TURN URLs to advertise (e.g. <c>turn:turn.example.com:3478?transport=udp</c>).</param>
     /// <param name="sharedSecret">The coturn <c>static-auth-secret</c>.</param>

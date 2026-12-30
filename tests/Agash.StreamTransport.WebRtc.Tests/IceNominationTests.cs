@@ -123,7 +123,7 @@ public sealed class IceNominationTests
 
         peer.Send(x, peer.Request(username: "nope:" + peer.Credentials.UsernameFragment));
 
-        Assert.IsFalse(peer.Answers().Any());
+        Assert.IsEmpty(peer.Answers());
     }
 
     // RFC 8489 sections 9.1.3 and 6.3.1: no MESSAGE-INTEGRITY is a 400, a bad USERNAME a 401, an unknown
@@ -138,7 +138,7 @@ public sealed class IceNominationTests
         peer.Send(x, peer.Request(username: "nope:" + peer.Credentials.UsernameFragment));
         peer.Send(x, peer.Request(unknownRequired: 0x7F01));
 
-        CollectionAssert.AreEqual(new[] { 400, 401, 420 }, peer.Errors().ToArray());
+        Assert.AreSequenceEqual(new[] { 400, 401, 420 }, peer.Errors().ToArray());
     }
 
     [TestMethod]

@@ -107,8 +107,8 @@ public sealed class ParserFuzzTests
                 new byte[key],
                 new byte[salt]
             );
-            using var sender = new SrtpSession(keying, true);
-            using var receiver = new SrtpSession(keying, false);
+            using var sender = new SrtpSession(keying, isDtlsClient: true);
+            using var receiver = new SrtpSession(keying, isDtlsClient: false);
             byte[] packet = new byte[512];
             byte[] rtp = Rtp(withExtension: true);
             rtp.CopyTo(packet, 0);
@@ -132,7 +132,7 @@ public sealed class ParserFuzzTests
     [TestMethod]
     public void Sdp_MutatedDescriptions_NeverThrow()
     {
-        string offer = """
+        const string offer = """
             v=0
             o=- 4611731400430051336 2 IN IP4 127.0.0.1
             s=-
@@ -419,7 +419,7 @@ public sealed class ParserFuzzTests
         byte[] buffer = new byte[256];
         int length = RtpPacket.Write(
             buffer,
-            true,
+            marker: true,
             96,
             1000,
             90000,
@@ -455,9 +455,9 @@ public sealed class ParserFuzzTests
             100,
             (CcfbMetric[])
                 [
-                    new CcfbMetric(true, 0, 10),
-                    new CcfbMetric(false, 0, 0),
-                    new CcfbMetric(true, 1, 20),
+                    new CcfbMetric(Received: true, 0, 10),
+                    new CcfbMetric(Received: false, 0, 0),
+                    new CcfbMetric(Received: true, 1, 20),
                 ]
         );
         return buffer[..Agash.StreamTransport.WebRtc.Rtcp.Ccfb.Build(buffer, 1, [report], 1234)];

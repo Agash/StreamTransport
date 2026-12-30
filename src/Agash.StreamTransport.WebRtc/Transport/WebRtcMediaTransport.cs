@@ -2,7 +2,6 @@ using System.Buffers;
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Net;
-using System.Security.Cryptography;
 using Agash.StreamTransport.Adaptation;
 using Agash.StreamTransport.Media;
 using Agash.StreamTransport.WebRtc.Ice;
@@ -20,7 +19,7 @@ namespace Agash.StreamTransport.WebRtc.Transport;
 /// channel, packetizes sent frames as RTP, and assembles received RTP back into frames with the sender's
 /// capture time, from abs-capture-time or else the sender reports.
 /// </summary>
-internal sealed partial class WebRtcMediaTransport : IMediaTransport
+internal sealed partial class WebRtcMediaTransport : IMediaTransport, ISignalingReceiver
 {
     // RTP payload size that fits a 1280-byte IPv6 minimum MTU after IP, UDP, RTP, extension and SRTP.
     private const int FirstVideoPayloadType = 96;
@@ -36,6 +35,7 @@ internal sealed partial class WebRtcMediaTransport : IMediaTransport
     private static readonly TimeSpan GatherLimit = TimeSpan.FromSeconds(3);
 
     private readonly ISignalingChannel _signaling;
+    private IDisposable? _incoming;
     private readonly MediaSessionRole _role;
     private readonly WebRtcTransportOptions _options;
     private readonly WebRtcTransportServices _services;
@@ -81,13 +81,13 @@ internal sealed partial class WebRtcMediaTransport : IMediaTransport
             - (long)(KeyframeRequestInterval.TotalSeconds * _time.TimestampFrequency);
     }
 
-    public event Action<TransportState>? StateChanged;
+    public event EventHandler<TransportState>? StateChanged;
 
-    public event Action<CapacityEstimate>? CapacityChanged;
+    public event EventHandler<CapacityEstimate>? CapacityChanged;
 
-    public event Action? KeyframeRequested;
+    public event EventHandler? KeyframeRequested;
 
-    public event Action<CircuitBreakerState>? CircuitBreakerChanged;
+    public event EventHandler<CircuitBreakerState>? CircuitBreakerChanged;
 
     public TransportState State =>
         _connection?.State switch
@@ -163,11 +163,16 @@ internal sealed partial class WebRtcMediaTransport : IMediaTransport
         connection.ConnectivityLost += OnConnectivityLost;
         connection.RtpReceived += OnRtp;
         connection.SenderReportReceived += OnSenderReport;
-        connection.KeyframeRequested += _ => KeyframeRequested?.Invoke();
-        connection.CapacityChanged += estimate => CapacityChanged?.Invoke(estimate);
-        connection.CircuitBreakerChanged += (state, _) => CircuitBreakerChanged?.Invoke(state);
-        _signaling.DescriptionReceived += OnDescriptionAsync;
-        _signaling.IceCandidateReceived += OnCandidateAsync;
+        connection.KeyframeRequested += (_, _) => KeyframeRequested?.Invoke(this, EventArgs.Empty);
+        connection.CapacityChanged += (_, estimate) => CapacityChanged?.Invoke(this, estimate);
+        connection.CircuitBreakerChanged += (_, change) =>
+            CircuitBreakerChanged?.Invoke(this, change.State);
+        _incoming = await _signaling.ConnectAsync(this, cancellationToken).ConfigureAwait(false);
+        if (Volatile.Read(ref _disposed) != 0)
+        {
+            _incoming.Dispose();
+        }
+
         _mobility = _services.Mobility?.Register(connection.TriggerNetworkRecovery);
 
         if (_role == MediaSessionRole.Offerer)
@@ -206,7 +211,7 @@ internal sealed partial class WebRtcMediaTransport : IMediaTransport
                 return false;
             case LateVideoStep.SkipAndRequestKeyframe:
                 LogVideoLate(connection.VideoQueueDelay);
-                KeyframeRequested?.Invoke();
+                KeyframeRequested?.Invoke(this, EventArgs.Empty);
                 return false;
             case LateVideoStep.Replace:
                 LogVideoReplaced(connection.DiscardQueuedVideo());
@@ -286,8 +291,7 @@ internal sealed partial class WebRtcMediaTransport : IMediaTransport
             return;
         }
 
-        _signaling.DescriptionReceived -= OnDescriptionAsync;
-        _signaling.IceCandidateReceived -= OnCandidateAsync;
+        _incoming?.Dispose();
         _mobility?.Dispose();
         if (_connection is not null)
         {
@@ -509,7 +513,7 @@ internal sealed partial class WebRtcMediaTransport : IMediaTransport
 
     // The path was lost with its credentials spent: the offering side restarts ICE, which the signaling
     // carries to the peer (a WHIP client by PATCH); the answering side waits for that restart.
-    private void OnConnectivityLost()
+    private void OnConnectivityLost(object? sender, EventArgs e)
     {
         if (_role == MediaSessionRole.Offerer && Volatile.Read(ref _disposed) == 0)
         {
@@ -529,7 +533,7 @@ internal sealed partial class WebRtcMediaTransport : IMediaTransport
         }
     }
 
-    private void OnStateChanged(PeerConnectionState state)
+    private void OnStateChanged(object? sender, PeerConnectionState state)
     {
         LogState(state);
         if (state == PeerConnectionState.Connected && !_connected.Task.IsCompleted)
@@ -553,7 +557,7 @@ internal sealed partial class WebRtcMediaTransport : IMediaTransport
             );
         }
 
-        StateChanged?.Invoke(State);
+        StateChanged?.Invoke(this, State);
     }
 
     // What was agreed, with the writers and assemblers for it.
@@ -651,34 +655,42 @@ internal sealed partial class WebRtcMediaTransport : IMediaTransport
         return new NegotiatedMedia(video, audio, Synchronized(videoSection, audioSection));
     }
 
-    private void OnRtp(RtpHeader header, ReadOnlyMemory<byte> payload)
+    private void OnRtp(object? sender, ReceivedRtpPacket packet)
     {
+        RtpHeader header = packet.Header;
         if (header.PayloadType == _videoPayloadType && _videoReceive is { } video)
         {
             _remoteVideoSsrc = header.Ssrc;
-            video.OnPacket(in header, payload.Span);
+            video.OnPacket(in header, packet.Payload.Span);
         }
         else if (header.PayloadType == _audioPayloadType && _audioReceive is { } audio)
         {
-            audio.OnPacket(in header, payload.Span);
+            audio.OnPacket(in header, packet.Payload.Span);
         }
     }
 
     // A sender report maps the stream's RTP clock to the sender's wall clock: the capture-time anchor
     // when the packets carry no abs-capture-time (as from a browser).
-    private void OnSenderReport(uint ssrc, ulong ntp, uint rtpTimestamp)
+    private void OnSenderReport(object? sender, ReceivedSenderReport report)
     {
-        if (ssrc == _remoteVideoSsrc)
+        if (report.Ssrc == _remoteVideoSsrc)
         {
-            _videoReceive?.OnSenderReport(new NtpTime(ntp), rtpTimestamp);
+            _videoReceive?.OnSenderReport(new NtpTime(report.NtpTimestamp), report.RtpTimestamp);
         }
         else
         {
-            _audioReceive?.OnSenderReport(ssrc, new NtpTime(ntp), rtpTimestamp);
+            _audioReceive?.OnSenderReport(
+                report.Ssrc,
+                new NtpTime(report.NtpTimestamp),
+                report.RtpTimestamp
+            );
         }
     }
 
-    private async Task OnDescriptionAsync(SessionDescription description)
+    async ValueTask ISignalingReceiver.OnDescriptionAsync(
+        SessionDescription description,
+        CancellationToken cancellationToken
+    )
     {
         if (_connection is not { } connection)
         {
@@ -699,7 +711,11 @@ internal sealed partial class WebRtcMediaTransport : IMediaTransport
             );
             if (description.Kind == SdpKind.Offer)
             {
-                await SendDescriptionAsync(SdpKind.Answer, connection.CreateAnswer(), default)
+                await SendDescriptionAsync(
+                        SdpKind.Answer,
+                        connection.CreateAnswer(),
+                        cancellationToken
+                    )
                     .ConfigureAwait(false);
             }
         }
@@ -710,13 +726,16 @@ internal sealed partial class WebRtcMediaTransport : IMediaTransport
         }
     }
 
-    private Task OnCandidateAsync(IceCandidateInit candidate)
+    ValueTask ISignalingReceiver.OnCandidateAsync(
+        IceCandidateInit candidate,
+        CancellationToken cancellationToken
+    )
     {
         if (string.IsNullOrEmpty(candidate.Candidate))
         {
             // The end of the peer's candidates (RFC 8838 section 14).
             _connection?.EndRemoteIceCandidates();
-            return Task.CompletedTask;
+            return ValueTask.CompletedTask;
         }
 
         if (WebRtcIceCandidate.TryParse(candidate.Candidate, out WebRtcIceCandidate parsed))
@@ -728,13 +747,13 @@ internal sealed partial class WebRtcMediaTransport : IMediaTransport
             LogUnparsableCandidate(candidate.Candidate);
         }
 
-        return Task.CompletedTask;
+        return ValueTask.CompletedTask;
     }
 
     // A channel that does not trickle gets the candidates inside the description instead; one gathered
     // after the description went out (an interface that came up mid-session) is sent on its own, and a
     // channel that cannot deliver it drops it.
-    private void OnLocalCandidate(WebRtcIceCandidate candidate)
+    private void OnLocalCandidate(object? sender, WebRtcIceCandidate candidate)
     {
         if (_signaling.SupportsTrickle || Volatile.Read(ref _describedCandidates))
         {

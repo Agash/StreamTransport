@@ -6,7 +6,7 @@ namespace Agash.StreamTransport.Media;
 /// </summary>
 public interface IVideoProcessor : IDisposable
 {
-    /// <summary>What it produces.</summary>
+    /// <summary>Gets what it produces.</summary>
     VideoProcessorInfo Info { get; }
 
     /// <summary>Processes a frame and hands the result to the consumer.</summary>

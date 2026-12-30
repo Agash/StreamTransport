@@ -5,7 +5,7 @@ namespace Agash.StreamTransport.Media;
 /// <summary>A family of audio outputs: devices of a platform audio API, virtual nodes, network streams.</summary>
 public interface IAudioOutputProvider
 {
-    /// <summary>The provider's name, used in output specs.</summary>
+    /// <summary>Gets the provider's name, used in output specs.</summary>
     string Name { get; }
 
     /// <summary>The devices this provider can play on now; none lists only its default device.</summary>

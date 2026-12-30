@@ -112,7 +112,10 @@ public sealed class GpuInputTests
 
         encoder.Flush(collector);
 
-        var decoded = Reference.Decode(codec, collector.Units.Select(static u => u.Data));
+        List<(int Width, int Height, double MeanLuma)> decoded = Reference.Decode(
+            codec,
+            collector.Units.Select(static u => u.Data)
+        );
         Assert.HasCount(FrameCount, decoded);
         for (int i = 0; i < FrameCount; i++)
         {
@@ -133,7 +136,7 @@ public sealed class GpuInputTests
             return picture;
         }
 
-        int luma = Pictures.Width * Pictures.Height;
+        const int luma = Pictures.Width * Pictures.Height;
         int paddedLuma = Pictures.Width * (Pictures.Height + padding);
         byte[] padded = new byte[paddedLuma * 3 / 2];
         Array.Fill(padded, (byte)128);

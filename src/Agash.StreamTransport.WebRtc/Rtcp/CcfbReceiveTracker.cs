@@ -1,5 +1,3 @@
-using System.Runtime.InteropServices;
-
 namespace Agash.StreamTransport.WebRtc.Rtcp;
 
 /// <summary>
@@ -147,11 +145,11 @@ internal sealed class CcfbReceiveTracker
                 Entry entry = _packets[(int)(begin + i - _first)];
                 values[i] = entry.Received
                     ? new CcfbMetric(
-                        true,
+                        Received: true,
                         entry.Ecn,
                         Ccfb.ArrivalTimeOffset(nowMicros - entry.ArrivalMicros)
                     )
-                    : new CcfbMetric(false, 0, 0);
+                    : new CcfbMetric(Received: false, 0, 0);
             }
 
             reports.Add(new CcfbStreamReport(ssrc, (ushort)begin, block));

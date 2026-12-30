@@ -31,7 +31,9 @@ public sealed class WakeSignalTests
 
         wake.Signal();
 
-        Assert.IsTrue(await waiting.AsTask().WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.IsTrue(
+            await waiting.AsTask().WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken)
+        );
     }
 
     [TestMethod]
@@ -48,7 +50,9 @@ public sealed class WakeSignalTests
         Assert.IsFalse(waiting.IsCompleted);
         time.Advance(TimeSpan.FromMilliseconds(50));
 
-        Assert.IsFalse(await waiting.AsTask().WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.IsFalse(
+            await waiting.AsTask().WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken)
+        );
         Assert.IsFalse(
             await wake.WaitUntilAsync(now, CancellationToken.None),
             "a deadline already passed ends the wait at once"
@@ -83,14 +87,18 @@ public sealed class WakeSignalTests
             CancellationToken.None
         );
         wake.Signal();
-        Assert.IsTrue(await first.AsTask().WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.IsTrue(
+            await first.AsTask().WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken)
+        );
 
         ValueTask<bool> second = wake.WaitAsync(CancellationToken.None);
         time.Advance(TimeSpan.FromMilliseconds(10));
         await Task.Yield();
         Assert.IsFalse(second.IsCompleted, "the first wait's deadline is not the second's");
         wake.Signal();
-        Assert.IsTrue(await second.AsTask().WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.IsTrue(
+            await second.AsTask().WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken)
+        );
     }
 
     [TestMethod]
@@ -116,10 +124,12 @@ public sealed class WakeSignalTests
         {
             WakeSignal wake = new();
             using CancellationTokenSource stop = new();
-            var cancel = Task.Run(stop.Cancel);
+            var cancel = Task.Run(stop.Cancel, TestContext.CancellationToken);
             try
             {
-                _ = await wake.WaitAsync(stop.Token).AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+                _ = await wake.WaitAsync(stop.Token)
+                    .AsTask()
+                    .WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken);
                 Assert.Fail("a wait with no signal ended without being cancelled");
             }
             catch (OperationCanceledException)
@@ -157,4 +167,6 @@ public sealed class WakeSignalTests
 
         Assert.AreEqual(0, GC.GetAllocatedBytesForCurrentThread() - before);
     }
+
+    public TestContext TestContext { get; set; }
 }

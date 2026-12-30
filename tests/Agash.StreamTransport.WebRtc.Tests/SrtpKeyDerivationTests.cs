@@ -1,5 +1,4 @@
 using System.Security.Cryptography;
-using Agash.StreamTransport.WebRtc;
 using Agash.StreamTransport.WebRtc.Srtp;
 using Dtls.Core;
 
@@ -142,7 +141,7 @@ public sealed class SrtpKeyDerivationTests
         bool ok = receiver.UnprotectRtp(packet, protectedLength, out int recovered);
         Assert.IsTrue(ok, $"unprotect failed for seq {seq}");
         Assert.AreEqual(plaintextLength, recovered);
-        CollectionAssert.AreEqual(payload, packet[12..recovered]);
+        Assert.AreSequenceEqual(payload, packet[12..recovered]);
     }
 
     private static byte[] Random(int n)

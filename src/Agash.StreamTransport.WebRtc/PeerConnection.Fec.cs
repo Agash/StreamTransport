@@ -295,7 +295,10 @@ public sealed partial class PeerConnection
 
                 CacheProtectedPacket(rtp.AsSpan(0, length));
                 int payloadOffset = length - payload.Length;
-                RtpReceived?.Invoke(header, rtp.AsMemory(payloadOffset, payload.Length));
+                RtpReceived?.Invoke(
+                    this,
+                    new ReceivedRtpPacket(header, rtp.AsMemory(payloadOffset, payload.Length))
+                );
             }
         }
         finally

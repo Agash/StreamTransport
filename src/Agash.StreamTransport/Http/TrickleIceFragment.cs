@@ -41,13 +41,13 @@ public sealed record TrickleIceFragment(
     /// </summary>
     public const string DefaultMediaLine = "audio 9 RTP/AVP 0";
 
-    /// <summary>The section's <c>a=ice-options</c> value, as in the offer or answer; null for none.</summary>
+    /// <summary>Gets or initializes the section's <c>a=ice-options</c> value, as in the offer or answer; null for none.</summary>
     public string? IceOptions { get; init; }
 
-    /// <summary>Whether the session is ICE lite (<c>a=ice-lite</c>), as in the offer or answer.</summary>
+    /// <summary>Gets or initializes a value indicating whether the session is ICE lite (<c>a=ice-lite</c>), as in the offer or answer.</summary>
     public bool IceLite { get; init; }
 
-    /// <summary>The session's <c>a=group:BUNDLE</c> value; null for none.</summary>
+    /// <summary>Gets or initializes the session's <c>a=group:BUNDLE</c> value; null for none.</summary>
     public string? BundleGroup { get; init; }
 
     /// <summary>

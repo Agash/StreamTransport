@@ -1,6 +1,3 @@
-using Agash.StreamTransport.Adaptation;
-using Agash.StreamTransport.Media;
-
 namespace Agash.StreamTransport;
 
 /// <summary>Counters of a session's media, for telemetry.</summary>

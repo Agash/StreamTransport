@@ -73,28 +73,28 @@ internal sealed class VulkanEngine
         Imports = new ImportCache(this);
     }
 
-    /// <summary>The GPU.</summary>
+    /// <summary>Gets the GPU.</summary>
     public VulkanGpu Gpu { get; }
 
-    /// <summary>The GPU, as its DRM render node.</summary>
+    /// <summary>Gets the GPU, as its DRM render node.</summary>
     public GpuIdentity Identity => Gpu.Identity;
 
-    /// <summary>The device's functions.</summary>
+    /// <summary>Gets the device's functions.</summary>
     public VkDeviceApi Api { get; }
 
-    /// <summary>The compute queue everything runs on.</summary>
+    /// <summary>Gets the compute queue everything runs on.</summary>
     public VulkanQueue Queue { get; }
 
-    /// <summary>Filters between texels and stays inside the image.</summary>
+    /// <summary>Gets filters between texels and stays inside the image.</summary>
     public VkSampler Sampler { get; }
 
-    /// <summary>BGRA or RGBA to NV12.</summary>
+    /// <summary>Gets the conversion of BGRA or RGBA to NV12.</summary>
     public ComputeKernel<RgbToYuvParameters> RgbToYuv { get; }
 
-    /// <summary>NV12 to BGRA or RGBA.</summary>
+    /// <summary>Gets the conversion of NV12 to BGRA or RGBA.</summary>
     public ComputeKernel<YuvToRgbParameters> YuvToRgb { get; }
 
-    /// <summary>Producers' DMA-BUF pictures, imported once and reused while they keep coming back.</summary>
+    /// <summary>Gets producers' DMA-BUF pictures, imported once and reused while they keep coming back.</summary>
     public ImportCache Imports { get; }
 
     /// <summary>The engine of a GPU: the one a DRM device names, or the first that can do the work.</summary>

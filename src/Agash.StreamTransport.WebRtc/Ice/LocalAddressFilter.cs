@@ -1,9 +1,6 @@
 using System.Collections.Immutable;
 using System.Net;
-using System.Net.NetworkInformation;
 using System.Net.Sockets;
-using Agash.StreamTransport.Adaptation;
-using Agash.StreamTransport.WebRtc.Ice.Sockets;
 
 namespace Agash.StreamTransport.WebRtc.Ice;
 

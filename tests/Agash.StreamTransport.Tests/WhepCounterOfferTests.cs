@@ -3,6 +3,8 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using Agash.StreamTransport.Http;
+using Agash.StreamTransport.WebRtc.Sdp;
+using Agash.StreamTransport.WebRtc.Transport;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 
@@ -48,19 +50,21 @@ public sealed class WhepCounterOfferTests
     {
         CounterOfferingHandler server = new();
         await using HttpSdpChannel channel = Channel(server, TimeProvider.System);
-        SessionDescription? offered = null;
-        channel.DescriptionReceived += description =>
-        {
-            offered = description;
-            return Task.CompletedTask;
-        };
+        RecordingSignalingReceiver receiver = new();
+        using IDisposable connection = await channel.ConnectAsync(
+            receiver,
+            TestContext.CancellationToken
+        );
 
         await channel.SendDescriptionAsync(
             new SessionDescription(SdpKind.Offer, Offer),
             TestContext.CancellationToken
         );
 
-        Assert.AreEqual(new SessionDescription(SdpKind.Offer, CounterOffer), offered);
+        Assert.AreEqual(
+            new SessionDescription(SdpKind.Offer, CounterOffer),
+            receiver.Descriptions.Single()
+        );
         Assert.AreEqual(new Uri("https://whep.example/whep/live/r1"), channel.Resource);
         Assert.IsFalse(channel.Answered.IsCompleted, "the session waits for this side's answer");
 
@@ -134,7 +138,14 @@ public sealed class WhepCounterOfferTests
     public async Task OfferCheck_TakesARealOfferAndRefusesItsAnswer()
     {
         using var certificate = Agash.StreamTransport.WebRtc.RtcCertificate.Generate();
-        Agash.StreamTransport.WebRtc.Sdp.SdpCodec h264 = new(96, "H264", 90000, null, null, []);
+        Agash.StreamTransport.WebRtc.Sdp.SdpCodec h264 = new(
+            96,
+            "H264",
+            90000,
+            Channels: null,
+            FormatParameters: null,
+            []
+        );
         await using var offerer = new Agash.StreamTransport.WebRtc.PeerConnection(
             new Agash.StreamTransport.WebRtc.PeerConnectionOptions
             {
@@ -165,11 +176,16 @@ public sealed class WhepCounterOfferTests
             },
             certificate
         );
-        var offer = offerer.CreateOffer();
+        SdpDescription offer = offerer.CreateOffer();
         answerer.SetRemoteDescription(offer, Agash.StreamTransport.WebRtc.Sdp.SdpType.Offer);
         string answer = Agash.StreamTransport.WebRtc.Sdp.SdpWriter.Write(answerer.CreateAnswer());
 
-        var format = Agash.StreamTransport.WebRtc.Transport.WebRtcSessionDescriptionFormat.Instance;
+        WebRtcSessionDescriptionFormat format = Agash
+            .StreamTransport
+            .WebRtc
+            .Transport
+            .WebRtcSessionDescriptionFormat
+            .Instance;
         string written = Agash.StreamTransport.WebRtc.Sdp.SdpWriter.Write(offer);
 
         Assert.IsTrue(format.IsValid(new SessionDescription(SdpKind.Offer, written)));
@@ -184,19 +200,18 @@ public sealed class WhepCounterOfferTests
     {
         CounterOfferingHandler server = new(type: "Application/SDP");
         await using HttpSdpChannel channel = Channel(server, TimeProvider.System);
-        SessionDescription? offered = null;
-        channel.DescriptionReceived += description =>
-        {
-            offered = description;
-            return Task.CompletedTask;
-        };
+        RecordingSignalingReceiver receiver = new();
+        using IDisposable connection = await channel.ConnectAsync(
+            receiver,
+            TestContext.CancellationToken
+        );
 
         await channel.SendDescriptionAsync(
             new SessionDescription(SdpKind.Offer, Offer),
             TestContext.CancellationToken
         );
 
-        Assert.AreEqual(SdpKind.Offer, offered?.Kind);
+        Assert.AreEqual(SdpKind.Offer, receiver.Descriptions.Single().Kind);
     }
 
     // Section 4.3.2: valid-until, when present, is an HTTP-date; one that is not makes the response
@@ -271,7 +286,7 @@ public sealed class WhepCounterOfferTests
             TestContext.CancellationToken
         );
 
-        Assert.AreEqual(trickled ? 1 : 0, server.Trickles.Count);
+        Assert.HasCount(trickled ? 1 : 0, server.Trickles);
         if (trickled)
         {
             Assert.AreEqual(offerTag ?? answerTag, server.Trickles[0]);

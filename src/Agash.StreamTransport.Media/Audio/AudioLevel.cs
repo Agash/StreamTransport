@@ -1,5 +1,4 @@
 using System.Numerics.Tensors;
-using System.Runtime.InteropServices;
 
 namespace Agash.StreamTransport.Media;
 
@@ -13,7 +12,7 @@ public readonly record struct AudioLevel
     /// <summary>The value of silence, and of anything quieter than -127 dBov.</summary>
     public const int Silent = 127;
 
-    /// <summary>A level.</summary>
+    /// <summary>Initializes a new instance of the <see cref="AudioLevel"/> struct: a level.</summary>
     /// <param name="decibelsBelowOverload">0 to 127.</param>
     /// <param name="voice">Whether the sender believes the audio holds voice, when it says.</param>
     public AudioLevel(int decibelsBelowOverload, bool? voice = null)
@@ -24,14 +23,14 @@ public readonly record struct AudioLevel
         Voice = voice;
     }
 
-    /// <summary>Digital silence.</summary>
+    /// <summary>Gets digital silence.</summary>
     public static AudioLevel Silence { get; } = new(Silent);
 
-    /// <summary>How far below full scale, in decibels: 0 to 127.</summary>
+    /// <summary>Gets the level as decibels below full scale: 0 to 127.</summary>
     public int DecibelsBelowOverload { get; }
 
     /// <summary>
-    /// Whether the sender believes the audio holds voice (the V bit); null when it does not say
+    /// Gets whether the sender believes the audio holds voice (the V bit); null when it does not say
     /// (<c>vad=off</c>, RFC 6464 section 4).
     /// </summary>
     public bool? Voice { get; }

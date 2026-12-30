@@ -20,7 +20,7 @@ public sealed partial class WasapiAudioSource : IAudioSource, IDisposable
     private readonly AudioConsumers _consumers;
     private Capture? _capture;
 
-    /// <summary>A source on an endpoint.</summary>
+    /// <summary>Initializes a new instance of the <see cref="WasapiAudioSource"/> class: a source on an endpoint.</summary>
     /// <param name="endpoint">The capture device, or an output to capture as it plays.</param>
     /// <param name="loggerFactory">Where the source logs.</param>
     public WasapiAudioSource(
@@ -86,7 +86,7 @@ public sealed partial class WasapiAudioSource : IAudioSource, IDisposable
     private sealed class Capture : IDisposable
     {
         private readonly WasapiAudioSource _source;
-        private readonly ManualResetEvent _stop = new(false);
+        private readonly ManualResetEvent _stop = new(initialState: false);
         private readonly Thread _thread;
 
         public Capture(WasapiAudioSource source)
@@ -117,7 +117,7 @@ public sealed partial class WasapiAudioSource : IAudioSource, IDisposable
                     _source._endpoint == WasapiEndpoint.DefaultOutputLoopback
                         ? new WasapiRenderer()
                         : null;
-                silence?.Fill(null);
+                silence?.Fill(source: null);
                 silence?.Start();
                 capture.Start();
                 _source.LogCapturing(_source._endpoint);
@@ -132,7 +132,7 @@ public sealed partial class WasapiAudioSource : IAudioSource, IDisposable
                     }
                     else
                     {
-                        silence?.Fill(null);
+                        silence?.Fill(source: null);
                     }
                 }
             }

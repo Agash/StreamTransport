@@ -1,12 +1,7 @@
 using System.Collections.Immutable;
 using System.Runtime.Versioning;
 using Agash.StreamTransport.Media;
-using FFmpeg.Interop.Native;
-using static FFmpeg.Interop.D3D11VAExtensions;
-using static FFmpeg.Interop.D3D12VAExtensions;
-using static FFmpeg.Interop.DrmExtensions;
-using static FFmpeg.Interop.HardwareFrameExtensions;
-using static FFmpeg.Interop.VideoToolboxExtensions;
+using FFmpeg.Interop;
 using FF = FFmpeg.Interop;
 
 namespace Agash.StreamTransport.Codecs.FFmpeg;
@@ -46,9 +41,13 @@ internal static class DmaBufs
     // its own descriptor.
     public static FF.DrmPrimeImage ToDrmPrime(DmaBufImage image)
     {
-        var objects = ImmutableArray.CreateBuilder<FF.DrmObject>(image.PlaneCount);
+        ImmutableArray<DrmObject>.Builder objects = ImmutableArray.CreateBuilder<FF.DrmObject>(
+            image.PlaneCount
+        );
         var identities = new List<(ulong, ulong)>(image.PlaneCount);
-        var planes = ImmutableArray.CreateBuilder<FF.DrmPlane>(image.PlaneCount);
+        ImmutableArray<DrmPlane>.Builder planes = ImmutableArray.CreateBuilder<FF.DrmPlane>(
+            image.PlaneCount
+        );
         for (int i = 0; i < image.PlaneCount; i++)
         {
             DmaBufPlane plane = image[i];

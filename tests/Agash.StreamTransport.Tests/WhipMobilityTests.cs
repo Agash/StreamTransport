@@ -1,9 +1,6 @@
-using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Net;
 using Agash.StreamTransport.AspNetCore;
-using Agash.StreamTransport.Codecs.FFmpeg;
-using Agash.StreamTransport.Codecs.Opus;
 using Agash.StreamTransport.Http;
 using Agash.StreamTransport.Media;
 using Agash.StreamTransport.TestSignal;
@@ -109,12 +106,20 @@ public sealed class WhipMobilityTests
             app.Services.GetRequiredService<IMediaSessionFactory>(),
             new Uri(Address(app), "/whip"),
             new MediaEndpoints { VideoSource = video },
-            Options(publisherSockets)
+            Options(publisherSockets),
+            cancellationToken: TestContext.CancellationToken
         );
         await using (publishing)
         {
-            await publishing.Session.Connected.WaitAsync(TimeSpan.FromSeconds(20));
-            await watch.UntilAsync(m => m.Frames >= 30, TimeSpan.FromSeconds(30));
+            await publishing.Session.Connected.WaitAsync(
+                TimeSpan.FromSeconds(20),
+                TestContext.CancellationToken
+            );
+            await watch.UntilAsync(
+                m => m.Frames >= 30,
+                TimeSpan.FromSeconds(30),
+                TestContext.CancellationToken
+            );
 
             lock (interfaces)
             {
@@ -129,10 +134,17 @@ public sealed class WhipMobilityTests
 
             monitor.Change();
 
-            await cellularPatched.Task.WaitAsync(TimeSpan.FromSeconds(20));
+            await cellularPatched.Task.WaitAsync(
+                TimeSpan.FromSeconds(20),
+                TestContext.CancellationToken
+            );
 
             int atChange = analyzer.Measure().Frames;
-            await watch.UntilAsync(m => m.Frames >= atChange + 60, TimeSpan.FromSeconds(30));
+            await watch.UntilAsync(
+                m => m.Frames >= atChange + 60,
+                TimeSpan.FromSeconds(30),
+                TestContext.CancellationToken
+            );
             Assert.AreEqual(TransportState.Connected, publishing.Session.State);
             Assert.IsEmpty(network.BoundOn(Wifi), "the socket on the network that went is closed.");
         }
@@ -190,19 +202,31 @@ public sealed class WhipMobilityTests
             app.Services.GetRequiredService<IMediaSessionFactory>(),
             new Uri(Address(app), "/whip"),
             new MediaEndpoints { VideoSource = video },
-            Options(network.Factory(Wifi), QuickConsent)
+            Options(network.Factory(Wifi), QuickConsent),
+            cancellationToken: TestContext.CancellationToken
         );
         await using (publishing)
         {
-            await publishing.Session.Connected.WaitAsync(TimeSpan.FromSeconds(20));
-            await watch.UntilAsync(m => m.Frames >= 30, TimeSpan.FromSeconds(30));
+            await publishing.Session.Connected.WaitAsync(
+                TimeSpan.FromSeconds(20),
+                TestContext.CancellationToken
+            );
+            await watch.UntilAsync(
+                m => m.Frames >= 30,
+                TimeSpan.FromSeconds(30),
+                TestContext.CancellationToken
+            );
 
             Volatile.Write(ref down, true);
-            await restarted.Task.WaitAsync(TimeSpan.FromSeconds(20));
+            await restarted.Task.WaitAsync(TimeSpan.FromSeconds(20), TestContext.CancellationToken);
             Volatile.Write(ref down, false);
 
             int atRestart = watch.Analyzer.Measure().Frames;
-            await watch.UntilAsync(m => m.Frames >= atRestart + 60, TimeSpan.FromSeconds(30));
+            await watch.UntilAsync(
+                m => m.Frames >= atRestart + 60,
+                TimeSpan.FromSeconds(30),
+                TestContext.CancellationToken
+            );
             Assert.AreEqual(TransportState.Connected, publishing.Session.State);
         }
     }
@@ -251,7 +275,7 @@ public sealed class WhipMobilityTests
     // The host's interfaces as far as mobility is told: a change is whatever the test says it is.
     private sealed class SimulatedNetworkMonitor : INetworkMonitor
     {
-        public event Action<ImmutableArray<NetworkPathInfo>>? NetworksChanged;
+        public event EventHandler<ImmutableArray<NetworkPathInfo>>? NetworksChanged;
 
         public ImmutableArray<NetworkPathInfo> Current { get; private set; } = [];
 
@@ -259,10 +283,15 @@ public sealed class WhipMobilityTests
 
         public void Change()
         {
-            Current = [new NetworkPathInfo("wwan0", "wwan0", NetworkAdapterType.Cellular, true)];
-            NetworksChanged?.Invoke(Current);
+            Current =
+            [
+                new NetworkPathInfo("wwan0", "wwan0", NetworkAdapterType.Cellular, IsUp: true),
+            ];
+            NetworksChanged?.Invoke(this, Current);
         }
 
         public void Dispose() { }
     }
+
+    public TestContext TestContext { get; set; }
 }

@@ -7,7 +7,7 @@ namespace Agash.StreamTransport.Codecs.Opus;
 /// <param name="options">Opus settings for every encoder it makes; defaults when null.</param>
 public sealed class OpusAudioEncoderFactory(OpusOptions? options = null) : IAudioEncoderFactory
 {
-    /// <summary>The PCM Opus encodes as it is.</summary>
+    /// <summary>Gets the PCM Opus encodes as it is.</summary>
     public static AudioConstraints Constraints { get; } =
         new([48_000, 24_000, 16_000, 12_000, 8_000], [SampleFormat.F32, SampleFormat.S16], 2);
 

@@ -2,7 +2,6 @@ using Agash.StreamTransport;
 using Agash.StreamTransport.Media;
 using Agash.StreamTransport.Sessions;
 using Agash.StreamTransport.TestSignal;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
 // Service registration lives in the namespace of IServiceCollection, as the framework's own does, so it

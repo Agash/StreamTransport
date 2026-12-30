@@ -1,9 +1,6 @@
-using System.Collections.Immutable;
 using System.Net;
-using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using Agash.StreamTransport.Adaptation;
-using Agash.StreamTransport.WebRtc.Ice.Sockets;
 
 namespace Agash.StreamTransport.WebRtc.Ice;
 
@@ -14,7 +11,7 @@ namespace Agash.StreamTransport.WebRtc.Ice;
 /// </summary>
 public interface IIceSocket : IDisposable
 {
-    /// <summary>The local address/port this socket is bound to.</summary>
+    /// <summary>Gets the local address/port this socket is bound to.</summary>
     IPEndPoint LocalEndPoint { get; }
 
     /// <summary>Sends a datagram to <paramref name="destination"/>, marked as given.</summary>

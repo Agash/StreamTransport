@@ -84,13 +84,13 @@ public sealed partial class PeerConnection
     /// Raised when the congestion controller produces a new estimate. The connection's pacer has already
     /// followed it; the media layer retunes the encoder from it. Never raised without a controller.
     /// </summary>
-    public event Action<CapacityEstimate>? CapacityChanged;
+    public event EventHandler<CapacityEstimate>? CapacityChanged;
 
-    /// <summary>The controller's latest estimate, or a zero estimate when no controller is attached.</summary>
+    /// <summary>Gets the controller's latest estimate, or a zero estimate when no controller is attached.</summary>
     public CapacityEstimate CurrentCapacity => _controller?.Current ?? default;
 
     /// <summary>
-    /// A snapshot of the transport's loss-recovery counters (lifetime totals): primary RTP packets sent, RTX
+    /// Gets a snapshot of the transport's loss-recovery counters (lifetime totals): primary RTP packets sent, RTX
     /// retransmissions sent, NACK'd sequences requested, RTX packets recovered on receive, and keyframe (PLI)
     /// requests sent. The send-side counters are meaningful on a sender, the recover/request counters on a
     /// receiver. Logged as per-second deltas by the media layer to localise loss in the pipeline.
@@ -105,7 +105,7 @@ public sealed partial class PeerConnection
         );
 
     /// <summary>
-    /// The aggregated transport health (loss + RTT + rate). Meaningful on the sending side once feedback has
+    /// Gets the aggregated transport health (loss + RTT + rate). Meaningful on the sending side once feedback has
     /// arrived; a zeroed snapshot otherwise.
     /// </summary>
     public TransportHealthMetrics CurrentHealth
@@ -125,7 +125,7 @@ public sealed partial class PeerConnection
 
     private TimeSpan Now => _time.GetElapsedTime(_origin);
 
-    /// <summary>How long the oldest video packet has waited to be sent.</summary>
+    /// <summary>Gets how long the oldest video packet has waited to be sent.</summary>
     public TimeSpan VideoQueueDelay => _pacer.VideoQueueDelay;
 
     /// <summary>
@@ -165,7 +165,7 @@ public sealed partial class PeerConnection
 
     // A report block's bytes: SSRC, begin and count, then two bytes a packet padded to 32 bits.
     private static int BlockLength(CcfbStreamReport report) =>
-        8 + (((report.Metrics.Length + 1) / 2) * 4);
+        8 + ((report.Metrics.Length + 1) / 2 * 4);
 
     [Microsoft.Extensions.Logging.LoggerMessage(
         EventId = 1158,
@@ -186,7 +186,7 @@ public sealed partial class PeerConnection
 
         // Feedback may have opened the send window.
         _pacer.Wake();
-        CapacityChanged?.Invoke(estimate);
+        CapacityChanged?.Invoke(this, estimate);
     }
 
     private void RestartCongestionControl(IcePath path)
@@ -398,7 +398,7 @@ public sealed partial class PeerConnection
                 );
                 _ = _controller.OnFeedback(
                     System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_observations),
-                    null,
+                    roundTrip: null,
                     now
                 );
             }

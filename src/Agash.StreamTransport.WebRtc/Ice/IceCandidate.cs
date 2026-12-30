@@ -14,7 +14,7 @@ public readonly record struct IceCandidate
     /// <summary>Component 1 (RTP). With rtcp-mux there is no component 2.</summary>
     public const int RtpComponent = 1;
 
-    /// <summary>Creates a candidate.</summary>
+    /// <summary>Initializes a new instance of the <see cref="IceCandidate"/> struct: creates a candidate.</summary>
     public IceCandidate(
         string foundation,
         int componentId,
@@ -39,22 +39,22 @@ public readonly record struct IceCandidate
         Global,
     }
 
-    /// <summary>An identifier shared by candidates of the same type, base, and protocol (RFC 8445 §5.1.1.3).</summary>
+    /// <summary>Gets an identifier shared by candidates of the same type, base, and protocol (RFC 8445 §5.1.1.3).</summary>
     public string Foundation { get; }
 
-    /// <summary>The component this candidate is for (1 = RTP).</summary>
+    /// <summary>Gets the component this candidate is for (1 = RTP).</summary>
     public int ComponentId { get; }
 
-    /// <summary>The candidate priority (RFC 8445 §5.1.2.1).</summary>
+    /// <summary>Gets the candidate priority (RFC 8445 §5.1.2.1).</summary>
     public uint Priority { get; }
 
-    /// <summary>The candidate transport address.</summary>
+    /// <summary>Gets the candidate transport address.</summary>
     public IPEndPoint Endpoint { get; }
 
-    /// <summary>The candidate type.</summary>
+    /// <summary>Gets the candidate type.</summary>
     public IceCandidateKind Kind { get; }
 
-    /// <summary>For reflexive/relayed candidates, the base address they map from; otherwise null.</summary>
+    /// <summary>Gets the base address of a reflexive or relayed candidate; null for others.</summary>
     public IPEndPoint? RelatedAddress { get; }
 
     /// <summary>
@@ -228,7 +228,7 @@ public readonly record struct IceCandidate
     {
         ulong g = controllingPriority;
         ulong d = controlledPriority;
-        return ((ulong)Math.Min(g, d) << 32) + (2 * Math.Max(g, d)) + (g > d ? 1UL : 0UL);
+        return (Math.Min(g, d) << 32) + (2 * Math.Max(g, d)) + (g > d ? 1UL : 0UL);
     }
 
     /// <summary>Formats the candidate as an SDP attribute value (without the leading <c>a=</c>).</summary>

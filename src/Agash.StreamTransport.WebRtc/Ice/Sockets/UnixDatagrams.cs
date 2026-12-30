@@ -34,7 +34,7 @@ internal sealed partial class UnixDatagrams : NativeDatagrams
     private readonly SafeFileHandle _ended;
     private readonly SafeFileHandle _open;
 
-    /// <summary>The datagrams of a socket.</summary>
+    /// <summary>Initializes a new instance of the <see cref="UnixDatagrams"/> class: the datagrams of a socket.</summary>
     /// <param name="socket">The socket.</param>
     /// <param name="system">How the system carries the traffic class.</param>
     public UnixDatagrams(Socket socket, UnixTrafficClass system)

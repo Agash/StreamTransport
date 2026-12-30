@@ -1,6 +1,3 @@
-using System.Collections.Immutable;
-using Dtls.Core;
-
 namespace Agash.StreamTransport.WebRtc.Sdp;
 
 /// <summary>An <c>a=ecn-capable-rtp:</c> attribute (RFC 6679 section 6.1).</summary>
@@ -16,9 +13,9 @@ public sealed record SdpEcnCapability(
     string? Ect
 )
 {
-    /// <summary>Whether the endpoint can mark the datagrams it sends.</summary>
+    /// <summary>Gets a value indicating whether the endpoint can mark the datagrams it sends.</summary>
     public bool CanSet => Mode is null or "setread" or "setonly";
 
-    /// <summary>Whether the endpoint can read the marks of the datagrams it receives.</summary>
+    /// <summary>Gets a value indicating whether the endpoint can read the marks of the datagrams it receives.</summary>
     public bool CanRead => Mode is null or "setread" or "readonly";
 }

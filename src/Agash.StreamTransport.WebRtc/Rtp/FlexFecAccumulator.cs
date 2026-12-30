@@ -30,10 +30,10 @@ internal sealed class FlexFecAccumulator
     // TryComplete handed out stays valid until then.
     private int _pendingClear;
 
-    /// <summary>How many packets the current group holds.</summary>
+    /// <summary>Gets how many packets the current group holds.</summary>
     public int Count { get; private set; }
 
-    /// <summary>The newest protected packet's timestamp: the repair's send time on the media clock.</summary>
+    /// <summary>Gets the newest protected packet's timestamp: the repair's send time on the media clock.</summary>
     public uint LatestTimestamp { get; private set; }
 
     /// <summary>Folds a cleartext RTP packet of the protected stream into the group.</summary>

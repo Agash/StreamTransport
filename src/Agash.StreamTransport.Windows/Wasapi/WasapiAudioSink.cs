@@ -18,7 +18,7 @@ public sealed partial class WasapiAudioSink : IAudioSink, IDisposable
 
     private readonly FloatRing _ring = new(BufferedSamples);
     private readonly ILogger _logger;
-    private readonly ManualResetEvent _stop = new(false);
+    private readonly ManualResetEvent _stop = new(initialState: false);
     private readonly TaskCompletionSource<TimeSpan> _started = new(
         TaskCreationOptions.RunContinuationsAsynchronously
     );
@@ -26,7 +26,7 @@ public sealed partial class WasapiAudioSink : IAudioSink, IDisposable
     private readonly string? _deviceId;
     private int _disposed;
 
-    /// <summary>A sink on an output device.</summary>
+    /// <summary>Initializes a new instance of the <see cref="WasapiAudioSink"/> class: a sink on an output device.</summary>
     /// <param name="loggerFactory">Where the sink logs.</param>
     /// <param name="deviceId">The device, as <see cref="WasapiAudioOutputProvider"/> lists it; the default when null.</param>
     public WasapiAudioSink(ILoggerFactory? loggerFactory = null, string? deviceId = null)
@@ -41,12 +41,12 @@ public sealed partial class WasapiAudioSink : IAudioSink, IDisposable
     public AudioConstraints Constraints { get; } = new([48_000], [SampleFormat.F32], 2);
 
     /// <summary>
-    /// How long audio takes from this sink to the speaker, once the device has started: what a session's
+    /// Gets how long audio takes from this sink to the speaker, once the device has started: what a session's
     /// audio output offset is measured against.
     /// </summary>
     public TimeSpan? OutputLatency { get; private set; }
 
-    /// <summary>Completes once the device has started; faults when there is no output device.</summary>
+    /// <summary>Gets completes once the device has started; faults when there is no output device.</summary>
     public Task Started => _started.Task;
 
     /// <inheritdoc/>

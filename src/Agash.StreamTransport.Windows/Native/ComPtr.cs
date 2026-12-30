@@ -11,31 +11,31 @@ internal readonly struct ComPtr<T> : IDisposable, IEquatable<ComPtr<T>>
 {
     private readonly T* _pointer;
 
-    /// <summary>Takes a pointer to an object.</summary>
+    /// <summary>Initializes a new instance of the <see cref="ComPtr{T}"/> struct: takes a pointer to an object.</summary>
     /// <safety>
     /// The pointer is null or a <typeparamref name="T"/>, whose reference lasts as long as this and every copy is used.
     /// </safety>
     /// <param name="pointer">The object.</param>
     public unsafe ComPtr(T* pointer) => _pointer = pointer;
 
-    /// <summary>Takes the address of an object, as frames and other libraries state it.</summary>
+    /// <summary>Initializes a new instance of the <see cref="ComPtr{T}"/> struct: takes the address of an object, as frames and other libraries state it.</summary>
     /// <safety>As for the pointer.</safety>
     /// <param name="address">The object.</param>
     public unsafe ComPtr(nint address) => _pointer = (T*)address;
 
-    /// <summary>The interface's identifier.</summary>
+    /// <summary>Gets the interface's identifier.</summary>
     public static Guid Id { get; } = typeof(T).GUID;
 
-    /// <summary>The object's pointer, for a native call.</summary>
+    /// <summary>Gets the object's pointer, for a native call.</summary>
     public T* Pointer => _pointer;
 
-    /// <summary>The object's address, for a frame or another library.</summary>
+    /// <summary>Gets the object's address, for a frame or another library.</summary>
     public nint Address => (nint)_pointer;
 
-    /// <summary>Whether there is no object.</summary>
+    /// <summary>Gets a value indicating whether there is no object.</summary>
     public bool IsNull => _pointer is null;
 
-    /// <summary>The object, to call its methods.</summary>
+    /// <summary>Gets the object, to call its methods.</summary>
     public ref T Object
     {
         get

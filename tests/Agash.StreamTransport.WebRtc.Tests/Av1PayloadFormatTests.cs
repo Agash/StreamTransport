@@ -31,9 +31,9 @@ public sealed class Av1PayloadFormatTests
         Assert.AreEqual(0x28, packet[0], "Z=0 Y=0 W=2 N=1");
         Assert.AreEqual(13, packet[1], "the first element's length");
         Assert.AreEqual(SequenceHeader << 3, packet[2], "the header without a size field");
-        CollectionAssert.AreEqual(sequence, packet[3..15]);
+        Assert.AreSequenceEqual(sequence, packet[3..15]);
         Assert.AreEqual(Frame << 3, packet[15], "the last element has no length");
-        CollectionAssert.AreEqual(frame, packet[16..]);
+        Assert.AreSequenceEqual(frame, packet[16..]);
     }
 
     [TestMethod]
@@ -51,7 +51,7 @@ public sealed class Av1PayloadFormatTests
 
         Assert.HasCount(1, packets);
         Assert.AreEqual(0x00, packets[0][0], "W=0 and no sequence start");
-        Assert.AreEqual(1 + (4 * 7), packets[0].Length);
+        Assert.HasCount(1 + (4 * 7), packets[0]);
     }
 
     [TestMethod]
@@ -76,7 +76,7 @@ public sealed class Av1PayloadFormatTests
 
         List<byte[]> packets = Packetize(unit, maxPayloadSize: 1100);
 
-        CollectionAssert.AreEqual(
+        Assert.AreSequenceEqual(
             new byte[] { 0x10, (Frame << 3) | 0x04, 0x28, 0xA1, 0xA2, 0xA3 },
             packets[0]
         );
@@ -89,7 +89,7 @@ public sealed class Av1PayloadFormatTests
 
         List<byte[]> packets = Packetize(unit, maxPayloadSize: 1100);
 
-        Assert.AreEqual(1 + 1 + 5 + 10, packets[0].Length);
+        Assert.HasCount(1 + 1 + 5 + 10, packets[0]);
     }
 
     [TestMethod]
@@ -117,19 +117,17 @@ public sealed class Av1PayloadFormatTests
         byte[] assembled = Depacketize(packets);
 
         Assert.IsTrue(packets.All(p => p.Length <= maxPayloadSize));
-        CollectionAssert.AreEqual(unit, assembled);
+        Assert.AreSequenceEqual(unit, assembled);
         Assert.AreEqual(
             RtpPayloadTraits.SequenceStart
                 | RtpPayloadTraits.Keyframe
                 | RtpPayloadTraits.SequenceParameters,
             Av1PayloadFormat.Instance.Inspect(packets[0])
         );
-        Assert.IsFalse(
-            packets
-                .Skip(1)
-                .Any(static p =>
-                    (Av1PayloadFormat.Instance.Inspect(p) & RtpPayloadTraits.SequenceStart) != 0
-                )
+        Assert.DoesNotContain(
+            static p =>
+                (Av1PayloadFormat.Instance.Inspect(p) & RtpPayloadTraits.SequenceStart) != 0,
+            packets.Skip(1)
         );
     }
 
@@ -144,7 +142,7 @@ public sealed class Av1PayloadFormatTests
 
         byte[] assembled = Depacketize([.. packets.Skip(1)]);
 
-        CollectionAssert.AreEqual((byte[])[.. Obu(TemporalDelimiter, []), .. small], assembled);
+        Assert.AreSequenceEqual((byte[])[.. Obu(TemporalDelimiter, []), .. small], assembled);
     }
 
     [TestMethod]
@@ -156,18 +154,18 @@ public sealed class Av1PayloadFormatTests
 
         byte[] assembled = Depacketize([.. large.Take(2), .. tail]);
 
-        CollectionAssert.AreEqual((byte[])[.. Obu(TemporalDelimiter, []), .. small], assembled);
+        Assert.AreSequenceEqual((byte[])[.. Obu(TemporalDelimiter, []), .. small], assembled);
     }
 
     [TestMethod]
     public void Depacketize_ElementLengthPastTheEnd_KeepsWhatCameBefore()
     {
         byte[] good = Obu(Frame, Body(4));
-        byte[] packet = [0x00, 5, (byte)(Frame << 3), .. Body(4), 40, 1, 2];
+        byte[] packet = [0x00, 5, (Frame << 3), .. Body(4), 40, 1, 2];
 
         byte[] assembled = Depacketize([packet]);
 
-        CollectionAssert.AreEqual((byte[])[.. Obu(TemporalDelimiter, []), .. good], assembled);
+        Assert.AreSequenceEqual((byte[])[.. Obu(TemporalDelimiter, []), .. good], assembled);
     }
 
     private static List<byte[]> Packetize(byte[] unit, int maxPayloadSize)

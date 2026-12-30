@@ -1,5 +1,3 @@
-using System.Collections.Immutable;
-
 namespace Agash.StreamTransport.Media;
 
 /// <summary>One way a video input can deliver frames: a pixel format, a size and a frame rate.</summary>

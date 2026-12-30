@@ -96,25 +96,25 @@ internal sealed record CommandLine(
         and received video from the decoder to the sink.
         """;
 
-    /// <summary>Allows a plain ws relay on another host, for a test network.</summary>
+    /// <summary>Gets or initializes a value indicating whether a plain ws relay is allowed on another host, for a test network.</summary>
     public bool Insecure { get; init; }
 
-    /// <summary>A WHIP endpoint to publish to or a WHEP endpoint to play, in place of a relay room.</summary>
+    /// <summary>Gets or initializes a WHIP endpoint to publish to or a WHEP endpoint to play, in place of a relay room.</summary>
     public Uri? HttpEndpoint { get; init; }
 
-    /// <summary>The bearer token for <see cref="HttpEndpoint"/>, or null.</summary>
+    /// <summary>Gets or initializes the bearer token for <see cref="HttpEndpoint"/>, or null.</summary>
     public string? Token { get; init; }
 
-    /// <summary>The most the congestion controller may send, in bits per second; its default when null.</summary>
+    /// <summary>Gets or initializes the most the congestion controller may send, in bits per second; its default when null.</summary>
     public long? MaxBitrate { get; init; }
 
-    /// <summary>How long the command runs, or null until it is stopped.</summary>
+    /// <summary>Gets or initializes how long the command runs, or null until it is stopped.</summary>
     public TimeSpan? Duration { get; init; }
 
-    /// <summary>Whether the metrics are printed at the end.</summary>
+    /// <summary>Gets or initializes a value indicating whether the metrics are printed at the end.</summary>
     public bool Counters { get; init; }
 
-    /// <summary>Where the encoded video sent or received is recorded, or null for nowhere.</summary>
+    /// <summary>Gets or initializes where the encoded video sent or received is recorded, or null for nowhere.</summary>
     public string? Record { get; init; }
 
     public static CommandLine Parse(string[] args)
@@ -122,17 +122,17 @@ internal sealed record CommandLine(
         if (args is ["list"])
         {
             return new CommandLine(
-                true,
-                false,
+                List: true,
+                Publish: false,
                 new Uri("ws://localhost"),
                 string.Empty,
-                null,
-                null,
+                Video: null,
+                Audio: null,
                 MediaSessionOptions.For(MediaProfile.InteractiveP2P),
-                false,
+                Verbose: false,
                 RepositoryFFmpeg(),
                 new VideoInputRequest(),
-                false
+                Measure: false
             );
         }
 
@@ -140,14 +140,14 @@ internal sealed record CommandLine(
         {
             Dictionary<string, string?> feedNamed = Named(feedOptions);
             return new CommandLine(
-                false,
-                true,
+                List: false,
+                Publish: true,
                 new Uri("ws://localhost"),
                 string.Empty,
                 input,
-                null,
+                Audio: null,
                 MediaSessionOptions.For(MediaProfile.InteractiveP2P),
-                false,
+                Verbose: false,
                 RepositoryFFmpeg(),
                 new VideoInputRequest
                 {
@@ -157,7 +157,7 @@ internal sealed record CommandLine(
                         : 30,
                     PixelFormat = PixelFormatOption(feedNamed),
                 },
-                false,
+                Measure: false,
                 output
             );
         }
@@ -281,7 +281,7 @@ internal sealed record CommandLine(
         };
         string http = args[0] == "publish" ? "whip" : "whep";
         return new CommandLine(
-            false,
+            List: false,
             args[0] == "publish",
             new Uri(
                 Value(named, http)
@@ -348,7 +348,7 @@ internal sealed record CommandLine(
     // Options as --name value pairs, with the few flags that take none.
     private static Dictionary<string, string?> Named(ReadOnlySpan<string> options)
     {
-        Dictionary<string, string?> named = new(StringComparer.Ordinal);
+        Dictionary<string, string?> named = [with(StringComparer.Ordinal)];
         for (int i = 0; i < options.Length; i++)
         {
             string key = options[i];

@@ -19,7 +19,7 @@ internal readonly struct HostImport : IDisposable
         _memory = memory;
     }
 
-    /// <summary>The buffer over the memory.</summary>
+    /// <summary>Gets the buffer over the memory.</summary>
     public VkBuffer Buffer { get; }
 
     /// <summary>Imports memory, where the GPU can and the memory is aligned as it needs.</summary>

@@ -1,4 +1,3 @@
-using System.Buffers;
 using System.Collections.Immutable;
 
 namespace Agash.StreamTransport.Media;
@@ -14,7 +13,7 @@ public sealed record VideoCodecFormat(
     ImmutableSortedDictionary<string, string> Parameters
 )
 {
-    /// <summary>A codec with no parameters.</summary>
+    /// <summary>Initializes a new instance of the <see cref="VideoCodecFormat"/> class: a codec with no parameters.</summary>
     /// <param name="codec">The codec.</param>
     public VideoCodecFormat(VideoCodecId codec)
         : this(codec, ImmutableSortedDictionary<string, string>.Empty) { }

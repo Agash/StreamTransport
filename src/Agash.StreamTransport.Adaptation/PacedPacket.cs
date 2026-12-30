@@ -13,11 +13,11 @@ namespace Agash.StreamTransport.Adaptation;
 public readonly record struct PacedPacket(byte[] Buffer, int Length, TrafficClass Class)
 {
     /// <summary>
-    /// Where the packet starts in <see cref="Buffer"/>. The bytes before it are free for a transport to
+    /// Gets or initializes where the packet starts in <see cref="Buffer"/>. The bytes before it are free for a transport to
     /// write its own header into, so the packet goes out without a copy (a TURN relay's ChannelData).
     /// </summary>
     public int Offset { get; init; }
 
-    /// <summary>The packet's bytes.</summary>
+    /// <summary>Gets the packet's bytes.</summary>
     public Memory<byte> Packet => Buffer.AsMemory(Offset, Length);
 }

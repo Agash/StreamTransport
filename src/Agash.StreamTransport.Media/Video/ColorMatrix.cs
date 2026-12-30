@@ -1,5 +1,3 @@
-using System.Runtime.CompilerServices;
-
 namespace Agash.StreamTransport.Media;
 
 /// <summary>The YUV to RGB matrix (ITU-T H.273 MatrixCoefficients).</summary>

@@ -17,7 +17,7 @@ internal sealed class CaptureBuffer
     private int _frames;
     private int _holds = 1;
 
-    /// <summary>Maps and exports a buffer.</summary>
+    /// <summary>Initializes a new instance of the <see cref="CaptureBuffer"/> class: maps and exports a buffer.</summary>
     /// <param name="device">The device.</param>
     /// <param name="index">Which buffer.</param>
     /// <param name="planes">Its memory planes, as the driver describes them.</param>
@@ -53,13 +53,13 @@ internal sealed class CaptureBuffer
         }
     }
 
-    /// <summary>Which of the driver's buffers it is.</summary>
+    /// <summary>Gets which of the driver's buffers it is.</summary>
     public uint Index { get; }
 
-    /// <summary>Whether a frame is on it, so the driver must not have it.</summary>
+    /// <summary>Gets a value indicating whether a frame is on it, so the driver must not have it.</summary>
     public bool InUse => Volatile.Read(ref _frames) != 0;
 
-    /// <summary>Whether a GPU can import the frame on it.</summary>
+    /// <summary>Gets a value indicating whether a GPU can import the frame on it.</summary>
     public bool Imports =>
         _device.Format.Imports
         && _memory.All(static m =>

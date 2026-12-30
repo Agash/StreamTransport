@@ -25,7 +25,7 @@ internal sealed class TransportFeedbackTracker
 
     public TransportFeedbackTracker() => Array.Fill(_sequenceAt, -1);
 
-    /// <summary>Whether anything arrived that a report has not covered.</summary>
+    /// <summary>Gets a value indicating whether anything arrived that a report has not covered.</summary>
     public bool HasNew => _highest >= 0 && _nextInFeedback <= _highest;
 
     /// <summary>Records a packet's arrival.</summary>

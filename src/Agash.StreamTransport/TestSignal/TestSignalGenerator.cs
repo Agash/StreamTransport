@@ -36,7 +36,7 @@ public sealed class TestSignalGenerator
     // given on them.
     private static readonly byte[] s_grain = BuildGrain();
 
-    /// <summary>A generator on a clock.</summary>
+    /// <summary>Initializes a new instance of the <see cref="TestSignalGenerator"/> class: a generator on a clock.</summary>
     /// <param name="timeProvider">The clock; the system's when null.</param>
     public TestSignalGenerator(TimeProvider? timeProvider = null)
     {
@@ -55,16 +55,16 @@ public sealed class TestSignalGenerator
         WallOrigin = second;
     }
 
-    /// <summary>The clock the signal runs on.</summary>
+    /// <summary>Gets the clock the signal runs on.</summary>
     public TimeProvider TimeProvider { get; }
 
-    /// <summary>The media clock over it.</summary>
+    /// <summary>Gets the media clock over it.</summary>
     public MediaClock Clock { get; }
 
-    /// <summary>The media time of the whole wall-clock second the signal started in; flashes fall on whole seconds after it.</summary>
+    /// <summary>Gets the media time of the whole wall-clock second the signal started in; flashes fall on whole seconds after it.</summary>
     public MediaTime Origin { get; }
 
-    /// <summary>The wall time at <see cref="Origin"/>.</summary>
+    /// <summary>Gets the wall time at <see cref="Origin"/>.</summary>
     public DateTimeOffset WallOrigin { get; }
 
     /// <summary>Fills interleaved float samples: silence, and the click at each whole second.</summary>
@@ -147,7 +147,7 @@ public sealed class TestSignalGenerator
         }
 
         // Restore the high bits from the receiver's own clock, choosing the closest candidate.
-        long mask = (1L << BarcodeBits) - 1;
+        const long mask = (1L << BarcodeBits) - 1;
         long nearMs = near.ToUnixTimeMilliseconds();
         long candidate = (nearMs & ~mask) | (long)bits;
         if (candidate - nearMs > mask / 2)
@@ -235,7 +235,7 @@ public sealed class TestSignalGenerator
         chroma[..(w * (h / 2))].Fill(128);
 
         // A bar sweeping across once a second shows motion.
-        double phase = ((time - Origin).TotalSeconds % 1 + 1) % 1;
+        double phase = (((time - Origin).TotalSeconds % 1) + 1) % 1;
         int bar = (int)(phase * (w - (w / 16)));
         for (int y = h / 4; y < h; y++)
         {

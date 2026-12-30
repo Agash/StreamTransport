@@ -16,7 +16,7 @@ public sealed partial class PeerConnection
     private long _sendLimit = long.MaxValue;
 
     /// <summary>
-    /// The most this side may send in total, in bits per second, as the peer's description limits it: its
+    /// Gets the most this side may send in total, in bits per second, as the peer's description limits it: its
     /// <c>b=CT</c>, or the sum of its limits on the sections this side sends when each has one. Null for no
     /// limit. The capacity estimate this side raises never exceeds it.
     /// </summary>
@@ -42,7 +42,7 @@ public sealed partial class PeerConnection
         }
 
         return new SdpBandwidth(
-            ApplicationSpecific: ((limit + HeaderBitsPerSecond) * 100 + 94) / 95,
+            ApplicationSpecific: (((limit + HeaderBitsPerSecond) * 100) + 94) / 95,
             TransportIndependent: limit
         );
     }

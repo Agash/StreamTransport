@@ -4,13 +4,13 @@ namespace Agash.StreamTransport.Media;
 /// <param name="timeProvider">The time source; the system's when null.</param>
 public sealed class MediaClock(TimeProvider? timeProvider = null)
 {
-    /// <summary>The clock over the system's time.</summary>
+    /// <summary>Gets the clock over the system's time.</summary>
     public static MediaClock System { get; } = new();
 
-    /// <summary>The time source.</summary>
+    /// <summary>Gets the time source.</summary>
     public TimeProvider TimeProvider { get; } = timeProvider ?? TimeProvider.System;
 
-    /// <summary>The current media time.</summary>
+    /// <summary>Gets the current media time.</summary>
     public MediaTime Now =>
         MediaTime.FromTimestamp(TimeProvider.GetTimestamp(), TimeProvider.TimestampFrequency);
 }

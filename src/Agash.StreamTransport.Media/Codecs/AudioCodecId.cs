@@ -9,7 +9,7 @@ namespace Agash.StreamTransport.Media;
 /// </summary>
 public readonly struct AudioCodecId : IEquatable<AudioCodecId>
 {
-    /// <summary>A codec by its RTP encoding name.</summary>
+    /// <summary>Initializes a new instance of the <see cref="AudioCodecId"/> struct: a codec by its RTP encoding name.</summary>
     /// <param name="name">The encoding name, such as <c>G722</c>.</param>
     public AudioCodecId(string name)
     {
@@ -17,13 +17,13 @@ public readonly struct AudioCodecId : IEquatable<AudioCodecId>
         Name = name;
     }
 
-    /// <summary>Opus.</summary>
+    /// <summary>Gets opus.</summary>
     public static AudioCodecId Opus { get; } = new("opus");
 
-    /// <summary>The codecs StreamTransport implements.</summary>
+    /// <summary>Gets the codecs StreamTransport implements.</summary>
     public static ImmutableArray<AudioCodecId> BuiltIn { get; } = [Opus];
 
-    /// <summary>The RTP encoding name; empty for a default value.</summary>
+    /// <summary>Gets the RTP encoding name; empty for a default value.</summary>
     public string Name => field ?? string.Empty;
 
     /// <summary>Whether two ids name the same codec.</summary>

@@ -1,5 +1,3 @@
-using System.Runtime.CompilerServices;
-
 namespace Agash.StreamTransport.Media;
 
 /// <summary>A frame's pixel format and geometry.</summary>
@@ -12,7 +10,7 @@ public readonly record struct VideoFormat(
     VideoRect VisibleRect
 )
 {
-    /// <summary>A format whose whole buffer is visible.</summary>
+    /// <summary>Initializes a new instance of the <see cref="VideoFormat"/> struct: a format whose whole buffer is visible.</summary>
     /// <param name="pixelFormat">The pixel layout.</param>
     /// <param name="width">Width in pixels.</param>
     /// <param name="height">Height in pixels.</param>

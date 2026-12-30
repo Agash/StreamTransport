@@ -13,7 +13,7 @@ internal sealed class VulkanBuffer : IDisposable
     private readonly nint _mapped;
     private bool _disposed;
 
-    /// <summary>A buffer.</summary>
+    /// <summary>Initializes a new instance of the <see cref="VulkanBuffer"/> class: a buffer.</summary>
     /// <param name="engine">The GPU.</param>
     /// <param name="size">Its bytes.</param>
     public VulkanBuffer(VulkanEngine engine, int size)
@@ -55,10 +55,10 @@ internal sealed class VulkanBuffer : IDisposable
         }
     }
 
-    /// <summary>The buffer.</summary>
+    /// <summary>Gets the buffer.</summary>
     public VkBuffer Handle { get; }
 
-    /// <summary>Its bytes.</summary>
+    /// <summary>Gets its bytes.</summary>
     public int Size { get; }
 
     /// <summary>Whether the buffer is on a device.</summary>

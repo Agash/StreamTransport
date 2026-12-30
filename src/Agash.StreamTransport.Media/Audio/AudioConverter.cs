@@ -52,7 +52,7 @@ public sealed class AudioConverter
     private byte[] _output = [];
     private float[] _scaled = [];
 
-    /// <summary>Creates a converter between two formats.</summary>
+    /// <summary>Initializes a new instance of the <see cref="AudioConverter"/> class: creates a converter between two formats.</summary>
     /// <param name="input">The PCM it is given.</param>
     /// <param name="output">The PCM it produces.</param>
     /// <exception cref="ArgumentOutOfRangeException">A rate or channel count is not positive.</exception>
@@ -84,14 +84,14 @@ public sealed class AudioConverter
         }
     }
 
-    /// <summary>The PCM it is given.</summary>
+    /// <summary>Gets the PCM it is given.</summary>
     public AudioFormat Input { get; }
 
-    /// <summary>The PCM it produces.</summary>
+    /// <summary>Gets the PCM it produces.</summary>
     public AudioFormat Output { get; }
 
     /// <summary>
-    /// How long input waits in the filter before the output for it is complete: the look-ahead of a rate
+    /// Gets how long input waits in the filter before the output for it is complete: the look-ahead of a rate
     /// change, zero without one. Timestamps already account for it.
     /// </summary>
     public TimeSpan Delay =>
@@ -248,7 +248,7 @@ public sealed class AudioConverter
                 double window =
                     Math.Abs(x) >= halfTaps
                         ? 0
-                        : Bessel0(KaiserBeta * Math.Sqrt(1 - ((x / halfTaps) * (x / halfTaps))))
+                        : Bessel0(KaiserBeta * Math.Sqrt(1 - (x / halfTaps * (x / halfTaps))))
                             / scale;
                 double sinc = x == 0 ? 1 : Math.Sin(Math.PI * cutoff * x) / (Math.PI * cutoff * x);
                 row[k] = (float)(cutoff * sinc * window);

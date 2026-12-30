@@ -14,7 +14,7 @@ internal sealed class VulkanConversion(
     VideoProcessing processing
 )
 {
-    /// <summary>The colour of what is made.</summary>
+    /// <summary>Gets the colour of what is made.</summary>
     public VideoColor Colour { get; } =
         output.PixelFormat == PixelFormat.Nv12
             ? processing.Color ?? VideoColor.Bt709

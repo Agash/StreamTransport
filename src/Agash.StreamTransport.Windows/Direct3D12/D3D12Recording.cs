@@ -10,7 +10,7 @@ internal readonly ref struct D3D12Recording(ComPtr<ID3D12GraphicsCommandList> li
 {
     private const uint AllSubresources = 0xFFFF_FFFF;
 
-    /// <summary>The command list, borrowed.</summary>
+    /// <summary>Gets the command list, borrowed.</summary>
     public ComPtr<ID3D12GraphicsCommandList> List => list;
 
     /// <summary>Takes a whole resource from one state to another.</summary>
@@ -23,13 +23,16 @@ internal readonly ref struct D3D12Recording(ComPtr<ID3D12GraphicsCommandList> li
         D3D12_RESOURCE_STATES after
     )
     {
-        D3D12_RESOURCE_BARRIER barrier = new() { Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION };
-        barrier.Transition = new D3D12_RESOURCE_TRANSITION_BARRIER
+        D3D12_RESOURCE_BARRIER barrier = new()
         {
-            pResource = resource.Pointer,
-            Subresource = AllSubresources,
-            StateBefore = before,
-            StateAfter = after,
+            Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION,
+            Transition = new D3D12_RESOURCE_TRANSITION_BARRIER
+            {
+                pResource = resource.Pointer,
+                Subresource = AllSubresources,
+                StateBefore = before,
+                StateAfter = after,
+            },
         };
 
         // SAFETY: the list copies the one barrier it is given.
@@ -84,8 +87,8 @@ internal readonly ref struct D3D12Recording(ComPtr<ID3D12GraphicsCommandList> li
         {
             pResource = texture.Pointer,
             Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX,
+            SubresourceIndex = subresource,
         };
-        location.SubresourceIndex = subresource;
         return location;
     }
 
@@ -98,8 +101,8 @@ internal readonly ref struct D3D12Recording(ComPtr<ID3D12GraphicsCommandList> li
         {
             pResource = buffer.Pointer,
             Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT,
+            PlacedFootprint = footprint,
         };
-        location.PlacedFootprint = footprint;
         return location;
     }
 
@@ -108,7 +111,7 @@ internal readonly ref struct D3D12Recording(ComPtr<ID3D12GraphicsCommandList> li
         // SAFETY: the list copies both locations, and no box copies everything.
         unsafe
         {
-            list.Object.CopyTextureRegion(&to, 0, 0, 0, &from, null);
+            list.Object.CopyTextureRegion(&to, 0, 0, 0, &from, pSrcBox: null);
         }
     }
 }

@@ -3,7 +3,6 @@ using System.Net.Sockets;
 using System.Net.WebSockets;
 using Agash.StreamTransport.Signaling;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Agash.StreamTransport.Tests;
 
@@ -50,12 +49,14 @@ public sealed class RelayIntegrationTests
         await using RoomClient publisherRoom = await RoomClient.ConnectAsync(
             relay.WebSocketUri,
             room,
-            PeerRole.Publisher
+            PeerRole.Publisher,
+            cancellationToken: TestContext.CancellationToken
         );
         await using RoomClient subscriberRoom = await RoomClient.ConnectAsync(
             relay.WebSocketUri,
             room,
-            PeerRole.Subscriber
+            PeerRole.Subscriber,
+            cancellationToken: TestContext.CancellationToken
         );
 
         var sink = new RecordingAudioSink(target: 10);
@@ -75,7 +76,7 @@ public sealed class RelayIntegrationTests
         );
         publisher.Start();
 
-        await sink.Reached.WaitAsync(TimeSpan.FromSeconds(50));
+        await sink.Reached.WaitAsync(TimeSpan.FromSeconds(50), TestContext.CancellationToken);
         Assert.IsGreaterThanOrEqualTo(10, sink.Frames);
     }
 
@@ -93,17 +94,20 @@ public sealed class RelayIntegrationTests
         await using RoomClient publisherRoom = await RoomClient.ConnectAsync(
             relay.WebSocketUri,
             room,
-            PeerRole.Publisher
+            PeerRole.Publisher,
+            cancellationToken: TestContext.CancellationToken
         );
         await using RoomClient sub1Room = await RoomClient.ConnectAsync(
             relay.WebSocketUri,
             room,
-            PeerRole.Subscriber
+            PeerRole.Subscriber,
+            cancellationToken: TestContext.CancellationToken
         );
         await using RoomClient sub2Room = await RoomClient.ConnectAsync(
             relay.WebSocketUri,
             room,
-            PeerRole.Subscriber
+            PeerRole.Subscriber,
+            cancellationToken: TestContext.CancellationToken
         );
 
         var sink1 = new RecordingAudioSink(target: 10);
@@ -133,7 +137,8 @@ public sealed class RelayIntegrationTests
 
         try
         {
-            await Task.WhenAll(sink1.Reached, sink2.Reached).WaitAsync(TimeSpan.FromSeconds(20));
+            await Task.WhenAll(sink1.Reached, sink2.Reached)
+                .WaitAsync(TimeSpan.FromSeconds(20), TestContext.CancellationToken);
         }
         catch (TimeoutException)
         {
@@ -238,24 +243,21 @@ public sealed class RelayIntegrationTests
         private async Task HandlePeerAsync(HttpListenerContext context)
         {
             HttpListenerWebSocketContext wsContext = await context
-                .AcceptWebSocketAsync(null)
+                .AcceptWebSocketAsync(subProtocol: null)
                 .ConfigureAwait(false);
             var transport = new WebSocketSignalingTransport(wsContext.WebSocket);
 
-            // The session has to exist before the handler can forward to it, but the handler has to be
-            // attached before Connect returns: Connect can route a message to this transport as soon as
-            // it is registered, and anything raised before the subscription is dropped on the floor. The
-            // indirection lets the subscription go up first and be bound to the session a moment later.
-            ISignalingSession? session = null;
-            transport.MessageReceived += message =>
-                session is null ? Task.CompletedTask : session.ReceiveAsync(message).AsTask();
-
-            await using ISignalingSession connected = _router.Connect(transport);
-            session = connected;
-
+            await using ISignalingSession session = _router.Connect(transport);
             try
             {
-                await transport.RunAsync(_cts.Token).ConfigureAwait(false);
+                await foreach (
+                    SignalingMessage message in transport
+                        .ReceiveAsync(_cts.Token)
+                        .ConfigureAwait(false)
+                )
+                {
+                    await session.ReceiveAsync(message, _cts.Token).ConfigureAwait(false);
+                }
             }
             catch (Exception)
             {
@@ -263,4 +265,6 @@ public sealed class RelayIntegrationTests
             }
         }
     }
+
+    public TestContext TestContext { get; set; }
 }

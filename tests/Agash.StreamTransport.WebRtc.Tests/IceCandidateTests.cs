@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Sockets;
 using Agash.StreamTransport.WebRtc.Ice;
 
 namespace Agash.StreamTransport.WebRtc.Tests;
@@ -33,7 +32,7 @@ public sealed class IceCandidateTests
             IPAddress.Parse("192.0.2.1"),
             1
         );
-        Assert.IsTrue(v6 > v4, "IPv6 host candidate must outrank IPv4 (IPv6-first).");
+        Assert.IsGreaterThan(v4, v6, "IPv6 host candidate must outrank IPv4 (IPv6-first).");
     }
 
     [TestMethod]
@@ -88,13 +87,13 @@ public sealed class IceCandidateTests
             IPAddress.Parse("192.0.2.1"),
             1
         );
-        Assert.IsTrue(host > srflx);
+        Assert.IsGreaterThan(srflx, host);
     }
 
     [TestMethod]
     public void ComputePairPriority_MatchesRfc8445Formula()
     {
-        uint g = 100,
+        const uint g = 100,
             d = 200;
         ulong expected = ((ulong)Math.Min(g, d) << 32) + (2 * Math.Max(g, d)) + (g > d ? 1UL : 0UL);
         Assert.AreEqual(expected, IceCandidate.ComputePairPriority(g, d));
@@ -117,7 +116,7 @@ public sealed class IceCandidateTests
         );
         string sdp = candidate.ToSdp();
         StringAssert.StartsWith(sdp, "candidate:");
-        StringAssert.Contains(sdp, "typ host");
+        Assert.Contains("typ host", sdp);
 
         Assert.IsTrue(IceCandidate.TryParse(sdp, out IceCandidate parsed));
         Assert.AreEqual(candidate.Foundation, parsed.Foundation);

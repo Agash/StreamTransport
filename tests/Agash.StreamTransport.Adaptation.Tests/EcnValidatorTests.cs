@@ -113,18 +113,21 @@ public sealed class EcnValidatorTests
 
     // A burst that takes marked and unmarked packets alike says nothing about the marks.
     [TestMethod]
-    [DataRow(8, EcnState.Testing, DisplayName = "while testing")]
-    [DataRow(40, EcnState.Capable, DisplayName = "once capable")]
-    public void OnFeedback_BurstOfLosses_KeepsThePath(int before, EcnState state)
+    [DataRow(0, DisplayName = "while testing")]
+    [DataRow(40, DisplayName = "once capable")]
+    public void OnFeedback_BurstOfLosses_KeepsThePath(int before)
     {
         EcnValidator validator = new();
         validator.Start();
-        validator.OnFeedback(Arrive(Send(validator, before), static sent => sent), Now);
+        List<PacketObservation> sent = Send(validator, before + 12);
+        validator.OnFeedback(Arrive(sent[..before], static mark => mark), Now);
 
+        // Sent while testing, mostly unmarked, and reported after the path became capable.
+        validator.OnFeedback(Arrive(sent[before..], static mark => mark), Now);
         validator.OnFeedback([.. Send(validator, 12, 200).Select(Lost)], Now);
         validator.OnFeedback(Arrive(Send(validator, 3, 300), static sent => sent), Now);
 
-        Assert.AreEqual(state, validator.State);
+        Assert.AreEqual(EcnState.Capable, validator.State);
     }
 
     // Section 7.4.1: heavy loss on a capable path goes back to the initiation, and a path that only had an outage is

@@ -9,11 +9,11 @@ namespace Agash.StreamTransport.Media;
 /// </summary>
 public interface IVideoInputProvider
 {
-    /// <summary>The provider's name, used in input specs such as <c>spout:OBS</c>.</summary>
+    /// <summary>Gets the provider's name, used in input specs such as <c>spout:OBS</c>.</summary>
     string Name { get; }
 
     /// <summary>
-    /// How strongly this provider is preferred for an input several of them find; higher wins. Native
+    /// Gets how strongly this provider is preferred for an input several of them find; higher wins. Native
     /// camera APIs rank above the FFmpeg fallback.
     /// </summary>
     int Rank { get; }

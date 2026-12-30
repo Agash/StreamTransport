@@ -300,7 +300,7 @@ public static class TransportFeedback
                     arrivals.Add(new TransportPacketArrival(sequence, arrival));
                     break;
                 default:
-                    arrivals.Add(new TransportPacketArrival(sequence, null));
+                    arrivals.Add(new TransportPacketArrival(sequence, ArrivalMicros: null));
                     break;
             }
         }

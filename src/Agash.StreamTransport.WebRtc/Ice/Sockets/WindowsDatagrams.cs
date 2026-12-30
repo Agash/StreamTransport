@@ -70,10 +70,10 @@ internal sealed partial class WindowsDatagrams : NativeDatagrams
     // WSARecvMsg is not exported: a socket is asked for it.
     private readonly nint _receiveMessage;
 
-    /// <summary>Whether this Windows takes a DSCP with a datagram.</summary>
+    /// <summary>Gets a value indicating whether this Windows takes a DSCP with a datagram.</summary>
     public static bool MarksDatagrams => _marksDatagrams.Value;
 
-    /// <summary>The datagrams of a socket.</summary>
+    /// <summary>Initializes a new instance of the <see cref="WindowsDatagrams"/> class: the datagrams of a socket.</summary>
     /// <param name="socket">The socket.</param>
     public WindowsDatagrams(Socket socket)
         : base(socket)
@@ -233,7 +233,16 @@ internal sealed partial class WindowsDatagrams : NativeDatagrams
                     BufferCount = 1,
                     Control = new() { Length = (uint)control.Length, Bytes = pControl },
                 };
-                if (SendMessage(Socket.SafeHandle, &message, 0, out _, null, null) == SocketError)
+                if (
+                    SendMessage(
+                        Socket.SafeHandle,
+                        &message,
+                        0,
+                        out _,
+                        overlapped: null,
+                        completion: null
+                    ) == SocketError
+                )
                 {
                     throw new SocketException(Marshal.GetLastPInvokeError());
                 }

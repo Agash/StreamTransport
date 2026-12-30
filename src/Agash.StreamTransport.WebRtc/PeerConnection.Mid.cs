@@ -61,7 +61,7 @@ public sealed partial class PeerConnection
 
             if (tables.ByPayloadType.TryGetValue(header.PayloadType, out string? section))
             {
-                _streamSections[header.Ssrc] = new SectionBinding(section, null);
+                _streamSections[header.Ssrc] = new SectionBinding(section, Sequence: null);
                 return section;
             }
 
@@ -80,7 +80,7 @@ public sealed partial class PeerConnection
     private void BuildSectionTables()
     {
         Dictionary<RtpMid, string> mids = [];
-        Dictionary<string, FrozenSet<byte>> payloadTypes = new(StringComparer.Ordinal);
+        Dictionary<string, FrozenSet<byte>> payloadTypes = [with(StringComparer.Ordinal)];
         Dictionary<byte, string?> byPayloadType = [];
         Dictionary<uint, RtpMid> localMids = [];
         foreach (NegotiatedMediaInfo section in NegotiatedMedia)
@@ -139,7 +139,7 @@ public sealed partial class PeerConnection
                 {
                     if (ssrc is { } signalled && !_streamSections.ContainsKey(signalled))
                     {
-                        _streamSections[signalled] = new SectionBinding(remote.Mid, null);
+                        _streamSections[signalled] = new SectionBinding(remote.Mid, Sequence: null);
                     }
                 }
             }

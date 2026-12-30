@@ -40,7 +40,7 @@ public sealed class RecoveryPolicy(RecoveryPolicyOptions? options = null)
             )
         )
         {
-            return new RecoveryPlan(0, true);
+            return new RecoveryPlan(0, Retransmit: true);
         }
 
         int frames = Math.Clamp(

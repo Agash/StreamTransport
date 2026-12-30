@@ -12,7 +12,7 @@ internal sealed class CaptureClock
     private readonly MediaTime _anchorMedia;
     private readonly NtpTime _anchorWall;
 
-    /// <summary>A mapping anchored now.</summary>
+    /// <summary>Initializes a new instance of the <see cref="CaptureClock"/> class: a mapping anchored now.</summary>
     /// <param name="clock">The media clock capture times are on.</param>
     public CaptureClock(MediaClock clock)
     {

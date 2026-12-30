@@ -12,7 +12,7 @@ internal sealed class WasapiCapture : IDisposable
     // Zeros for a packet WASAPI flags silent, grown to the largest such packet, never written.
     private byte[] _silence = [];
 
-    /// <summary>A stream from a device.</summary>
+    /// <summary>Initializes a new instance of the <see cref="WasapiCapture"/> class: a stream from a device.</summary>
     /// <param name="endpoint">Which device.</param>
     public WasapiCapture(WasapiEndpoint endpoint)
     {
@@ -28,7 +28,7 @@ internal sealed class WasapiCapture : IDisposable
         }
     }
 
-    /// <summary>Set by the device each period: there are packets to take.</summary>
+    /// <summary>Gets set by the device each period: there are packets to take.</summary>
     public WaitHandle Ready => _client.Ready;
 
     /// <summary>Starts the device.</summary>

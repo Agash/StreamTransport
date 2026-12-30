@@ -30,14 +30,14 @@ public sealed class CircuitBreaker(CircuitBreakerOptions? options = null)
     private TimeSpan _triggeringInterval;
     private TimeSpan _reducedAt;
 
-    /// <summary>The current state.</summary>
+    /// <summary>Gets the current state.</summary>
     public CircuitBreakerState State { get; private set; }
 
-    /// <summary>Why it last tripped.</summary>
+    /// <summary>Gets why it last tripped.</summary>
     public CircuitBreakerReason Reason { get; private set; }
 
     /// <summary>
-    /// The cap on the media rate while <see cref="CircuitBreakerState.Reduced"/>: a tenth of the rate that
+    /// Gets the cap on the media rate while <see cref="CircuitBreakerState.Reduced"/>: a tenth of the rate that
     /// tripped it; zero otherwise.
     /// </summary>
     public long ReducedBitsPerSecond { get; private set; }

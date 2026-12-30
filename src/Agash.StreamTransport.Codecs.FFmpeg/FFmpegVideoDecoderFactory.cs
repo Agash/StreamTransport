@@ -43,7 +43,7 @@ public sealed partial class FFmpegVideoDecoderFactory : IVideoDecoderFactory
     private readonly FFmpegCodecMetrics _metrics;
     private readonly ILogger _logger;
 
-    /// <summary>A factory for one backend.</summary>
+    /// <summary>Initializes a new instance of the <see cref="FFmpegVideoDecoderFactory"/> class: a factory for one backend.</summary>
     /// <param name="backend">The backend.</param>
     /// <param name="options">Shared options; defaults when null.</param>
     /// <param name="loggerFactory">Logging; none when null.</param>
@@ -70,14 +70,14 @@ public sealed partial class FFmpegVideoDecoderFactory : IVideoDecoderFactory
         _logger = _loggerFactory.CreateLogger<FFmpegVideoDecoderFactory>();
     }
 
-    /// <summary>The backend.</summary>
+    /// <summary>Gets the backend.</summary>
     public DecoderBackend Backend => _spec.Backend;
 
     /// <inheritdoc/>
     public int Rank => _spec.Rank;
 
     /// <summary>
-    /// The GPU surfaces the backend decodes into without a copy through memory, where its hardware is
+    /// Gets the GPU surfaces the backend decodes into without a copy through memory, where its hardware is
     /// present; empty for a backend that decodes into memory only.
     /// </summary>
     public ImmutableArray<VideoStorageKind> GpuStorages =>
@@ -370,7 +370,7 @@ public sealed partial class FFmpegVideoDecoderFactory : IVideoDecoderFactory
                     _logger,
                     codec.Name,
                     $"the GPU has no Vulkan Video decode for {id}",
-                    null
+                    exception: null
                 );
                 return false;
             }
@@ -409,7 +409,7 @@ public sealed partial class FFmpegVideoDecoderFactory : IVideoDecoderFactory
                     _logger,
                     codec.Name,
                     $"{frames} of {stream.Length} frames decoded, on the GPU: {hardware}",
-                    null
+                    exception: null
                 );
             }
 

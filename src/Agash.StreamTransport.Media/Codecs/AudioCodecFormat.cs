@@ -13,7 +13,7 @@ public sealed record AudioCodecFormat(
     ImmutableSortedDictionary<string, string> Parameters
 )
 {
-    /// <summary>A codec with no parameters.</summary>
+    /// <summary>Initializes a new instance of the <see cref="AudioCodecFormat"/> class: a codec with no parameters.</summary>
     /// <param name="codec">The codec.</param>
     public AudioCodecFormat(AudioCodecId codec)
         : this(codec, ImmutableSortedDictionary<string, string>.Empty) { }

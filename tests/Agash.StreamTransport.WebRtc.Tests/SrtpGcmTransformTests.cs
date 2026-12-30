@@ -38,7 +38,7 @@ public sealed class SrtpGcmTransformTests
         );
 
         Assert.AreEqual(Protected.Length, length);
-        CollectionAssert.AreEqual(Protected, buffer[..length]);
+        Assert.AreSequenceEqual(Protected, buffer[..length]);
     }
 
     [TestMethod]
@@ -56,7 +56,7 @@ public sealed class SrtpGcmTransformTests
 
         Assert.IsTrue(ok, "authentication should succeed for a genuine packet");
         Assert.AreEqual(Plaintext.Length, plaintextLength);
-        CollectionAssert.AreEqual(Plaintext, buffer[..plaintextLength]);
+        Assert.AreSequenceEqual(Plaintext, buffer[..plaintextLength]);
     }
 
     [TestMethod]
@@ -120,12 +120,12 @@ public sealed class SrtpGcmTransformTests
         using SrtpGcmTransform transform = Transform();
         int protectedLength = transform.ProtectRtp(7, buffer, originalLength, cryptex: false);
         // header + extension must be unchanged (authenticated, not encrypted).
-        CollectionAssert.AreEqual(packet[..28], buffer[..28]);
+        Assert.AreSequenceEqual(packet[..28], buffer[..28]);
 
         bool ok = transform.UnprotectRtp(7, buffer, protectedLength, out int recovered);
         Assert.IsTrue(ok);
         Assert.AreEqual(originalLength, recovered);
-        CollectionAssert.AreEqual(packet, buffer[..recovered]);
+        Assert.AreSequenceEqual(packet, buffer[..recovered]);
     }
 
     [TestMethod]
@@ -143,7 +143,7 @@ public sealed class SrtpGcmTransformTests
         tampered[10] ^= 1;
 
         Assert.IsTrue(transform.UnprotectRtcp(buffer, protectedLength, out int length));
-        CollectionAssert.AreEqual(rtcp, buffer[..length]);
+        Assert.AreSequenceEqual(rtcp, buffer[..length]);
         Assert.IsFalse(transform.UnprotectRtcp(tampered, protectedLength, out _));
     }
 

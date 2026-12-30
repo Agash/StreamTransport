@@ -5,10 +5,10 @@ namespace Agash.StreamTransport.Media;
 /// <summary>Makes audio encoders of one family.</summary>
 public interface IAudioEncoderFactory
 {
-    /// <summary>How strongly this family is preferred when several can do the job; higher wins.</summary>
+    /// <summary>Gets how strongly this family is preferred when several can do the job; higher wins.</summary>
     int Rank { get; }
 
-    /// <summary>The codec formats it can encode, for SDP.</summary>
+    /// <summary>Gets the codec formats it can encode, for SDP.</summary>
     ImmutableArray<AudioCodecFormat> SupportedFormats { get; }
 
     /// <summary>What an encoder for a format would take; null when it cannot encode it.</summary>

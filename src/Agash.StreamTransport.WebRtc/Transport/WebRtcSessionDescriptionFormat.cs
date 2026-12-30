@@ -12,7 +12,7 @@ public sealed class WebRtcSessionDescriptionFormat : ISessionDescriptionFormat
 {
     private WebRtcSessionDescriptionFormat() { }
 
-    /// <summary>The format.</summary>
+    /// <summary>Gets the format.</summary>
     public static WebRtcSessionDescriptionFormat Instance { get; } = new();
 
     /// <inheritdoc/>
@@ -41,7 +41,7 @@ public sealed class WebRtcSessionDescriptionFormat : ISessionDescriptionFormat
                 string.IsNullOrEmpty(section.IceUfrag)
                 || string.IsNullOrEmpty(section.IcePwd)
                 || section.Fingerprints.Length == 0
-                || (section.Setup == SdpSetup.ActPass) != offer
+                || section.Setup == SdpSetup.ActPass != offer
             )
             {
                 return false;

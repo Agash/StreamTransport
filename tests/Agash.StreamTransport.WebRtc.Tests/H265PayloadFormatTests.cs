@@ -14,9 +14,9 @@ public sealed class H265PayloadFormatTests
         byte[] au = [0, 0, 0, 1, 0x40, 0x01, 0xAA, 0xBB, 0xCC];
         List<byte[]> packets = Packetize(au, maxPayloadSize: 1100);
 
-        Assert.AreEqual(1, packets.Count);
+        Assert.HasCount(1, packets);
         // Single NAL packet payload is the NAL unit verbatim (no start code).
-        CollectionAssert.AreEqual(new byte[] { 0x40, 0x01, 0xAA, 0xBB, 0xCC }, packets[0]);
+        Assert.AreSequenceEqual(new byte[] { 0x40, 0x01, 0xAA, 0xBB, 0xCC }, packets[0]);
     }
 
     [TestMethod]
@@ -32,7 +32,7 @@ public sealed class H265PayloadFormatTests
         byte[] au = BuildAccessUnit((nalType: 19, nalPayload)); // type 19 = IDR_W_RADL
         List<byte[]> packets = Packetize(au, maxPayloadSize: 100);
 
-        Assert.IsTrue(packets.Count > 1, "a 302-byte NAL at MTU 100 must fragment");
+        Assert.IsGreaterThan(1, packets.Count, "a 302-byte NAL at MTU 100 must fragment");
         foreach (byte[] p in packets)
         {
             Assert.AreEqual(49, (p[0] >> 1) & 0x3F, "every fragment is an FU (type 49)");
@@ -76,7 +76,7 @@ public sealed class H265PayloadFormatTests
         }
 
         Assert.IsNotNull(assembled);
-        CollectionAssert.AreEqual(au, assembled);
+        Assert.AreSequenceEqual(au, assembled);
     }
 
     [TestMethod]
@@ -87,7 +87,7 @@ public sealed class H265PayloadFormatTests
         using var depacketizer = new H265Depacketizer();
 
         // FU packet: PayloadHdr (type 49 = 0x62,0x01), FU header with E bit set + original type 19, then data.
-        byte[] fuEnd = [0x62, 0x01, (byte)(0x40 | 19), 0xAA, 0xBB];
+        byte[] fuEnd = [0x62, 0x01, (0x40 | 19), 0xAA, 0xBB];
 
         // No exception is the assertion; whatever it returns, a subsequent clean frame must still work.
         Assert.IsTrue(depacketizer.TryPush(fuEnd, marker: true, out EncodedFrameBuffer stray));
@@ -100,7 +100,7 @@ public sealed class H265PayloadFormatTests
             completed,
             "the depacketizer must recover and assemble the next complete access unit."
         );
-        Assert.IsTrue(nextLength > 0, "the recovered access unit must be non-empty.");
+        Assert.IsGreaterThan(0, nextLength, "the recovered access unit must be non-empty.");
     }
 
     [TestMethod]
@@ -124,7 +124,7 @@ public sealed class H265PayloadFormatTests
         Assert.HasCount(1, packets);
         Assert.AreEqual(48, (packets[0][0] >> 1) & 0x3F, "Aggregation Packet");
         Assert.AreEqual(0x01, packets[0][1], "LayerId 0, TID 1 like its units");
-        Assert.AreEqual(2 + (4 * 2) + 20 + 40 + 8 + 200, packets[0].Length);
+        Assert.HasCount(2 + (4 * 2) + 20 + 40 + 8 + 200, packets[0]);
     }
 
     [TestMethod]
@@ -161,7 +161,7 @@ public sealed class H265PayloadFormatTests
             }
         }
 
-        CollectionAssert.AreEqual(au, assembled);
+        Assert.AreSequenceEqual(au, assembled);
     }
 
     // Runs the zero-alloc writer-based packetizer and materializes the produced payloads as arrays for assertions.
@@ -186,7 +186,7 @@ public sealed class H265PayloadFormatTests
         byte[] payload = new byte[length - 2];
         for (int i = 0; i < payload.Length; i++)
         {
-            payload[i] = (byte)(i * 7 + nalType);
+            payload[i] = (byte)((i * 7) + nalType);
         }
 
         return Concat(NalHeader(nalType), payload);

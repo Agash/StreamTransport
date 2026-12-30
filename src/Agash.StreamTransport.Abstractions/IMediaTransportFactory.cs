@@ -1,14 +1,9 @@
-using System.Collections.Immutable;
-using System.Net;
-using Agash.StreamTransport.Adaptation;
-using Agash.StreamTransport.Media;
-
 namespace Agash.StreamTransport;
 
 /// <summary>Makes the transport for each session.</summary>
 public interface IMediaTransportFactory
 {
-    /// <summary>The descriptions this factory's transports negotiate with.</summary>
+    /// <summary>Gets the descriptions this factory's transports negotiate with.</summary>
     ISessionDescriptionFormat DescriptionFormat { get; }
 
     /// <summary>Makes a transport, not yet connected.</summary>

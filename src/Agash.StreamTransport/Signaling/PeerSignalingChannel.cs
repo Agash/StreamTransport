@@ -1,7 +1,3 @@
-using System.Collections.Concurrent;
-using System.Collections.Immutable;
-using System.Net.WebSockets;
-
 namespace Agash.StreamTransport;
 
 /// <summary>
@@ -11,69 +7,12 @@ namespace Agash.StreamTransport;
 /// </summary>
 internal sealed class PeerSignalingChannel(RoomClient room, PeerId peer) : ISignalingChannel
 {
-    private readonly Lock _gate = new();
-    private readonly Queue<IceCandidateInit> _pendingIce = new();
-    private Func<SessionDescription, Task>? _descriptionReceived;
-    private Func<IceCandidateInit, Task>? _iceReceived;
-    private SessionDescription? _pendingDescription;
+    private readonly SignalingInbox _inbox = new();
 
-    // The remote offer (or its ICE) can arrive before the media session attaches its handlers - the
-    // publisher offers the moment the subscriber joins. Buffer until a handler subscribes, then flush, so
-    // negotiation is independent of which side wires up first.
-    public event Func<SessionDescription, Task>? DescriptionReceived
-    {
-        add
-        {
-            SessionDescription? flush;
-            lock (_gate)
-            {
-                _descriptionReceived += value;
-                flush = _pendingDescription;
-                _pendingDescription = null;
-            }
-
-            if (flush is { } description && value is not null)
-            {
-                _ = value(description);
-            }
-        }
-        remove
-        {
-            lock (_gate)
-            {
-                _descriptionReceived -= value;
-            }
-        }
-    }
-
-    public event Func<IceCandidateInit, Task>? IceCandidateReceived
-    {
-        add
-        {
-            IceCandidateInit[] flush;
-            lock (_gate)
-            {
-                _iceReceived += value;
-                flush = [.. _pendingIce];
-                _pendingIce.Clear();
-            }
-
-            if (value is not null)
-            {
-                foreach (IceCandidateInit candidate in flush)
-                {
-                    _ = value(candidate);
-                }
-            }
-        }
-        remove
-        {
-            lock (_gate)
-            {
-                _iceReceived -= value;
-            }
-        }
-    }
+    public ValueTask<IDisposable> ConnectAsync(
+        ISignalingReceiver receiver,
+        CancellationToken cancellationToken = default
+    ) => _inbox.ConnectAsync(receiver, cancellationToken);
 
     public Task SendDescriptionAsync(
         SessionDescription description,
@@ -104,33 +43,13 @@ internal sealed class PeerSignalingChannel(RoomClient room, PeerId peer) : ISign
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
-    internal Task DispatchDescriptionAsync(SessionDescription description)
-    {
-        Func<SessionDescription, Task>? handler;
-        lock (_gate)
-        {
-            handler = _descriptionReceived;
-            if (handler is null)
-            {
-                _pendingDescription = description;
-            }
-        }
+    internal ValueTask DeliverAsync(
+        SessionDescription description,
+        CancellationToken cancellationToken
+    ) => _inbox.DeliverAsync(description, cancellationToken);
 
-        return handler is null ? Task.CompletedTask : handler(description);
-    }
-
-    internal Task DispatchIceAsync(IceCandidateInit candidate)
-    {
-        Func<IceCandidateInit, Task>? handler;
-        lock (_gate)
-        {
-            handler = _iceReceived;
-            if (handler is null)
-            {
-                _pendingIce.Enqueue(candidate);
-            }
-        }
-
-        return handler is null ? Task.CompletedTask : handler(candidate);
-    }
+    internal ValueTask DeliverAsync(
+        IceCandidateInit candidate,
+        CancellationToken cancellationToken
+    ) => _inbox.DeliverAsync(candidate, cancellationToken);
 }

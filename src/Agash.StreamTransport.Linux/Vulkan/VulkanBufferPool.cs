@@ -65,7 +65,7 @@ internal sealed class VulkanBufferPool(VulkanEngine engine) : IDisposable
     /// <param name="buffer">The buffer.</param>
     internal sealed class Rented(VulkanBufferPool pool, VulkanBuffer buffer) : IDisposable
     {
-        /// <summary>The buffer.</summary>
+        /// <summary>Gets the buffer.</summary>
         public VulkanBuffer Buffer { get; } = buffer;
 
         /// <inheritdoc/>

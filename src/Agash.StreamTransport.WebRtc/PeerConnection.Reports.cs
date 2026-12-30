@@ -38,7 +38,7 @@ public sealed partial class PeerConnection
     private readonly Dictionary<uint, RtpReceiveStatistics> _receiveStatistics = [];
     private readonly Dictionary<uint, RemoteMember> _remoteMembers = [];
     private RtcpScheduler? _rtcpScheduler;
-    private RtcpMembership _membership = new(2, 0, false);
+    private RtcpMembership _membership = new(2, 0, WeSent: false);
     private long _bytesSent;
     private long _bytesReceived;
     private long _rateSampledAt = -1;
@@ -55,10 +55,10 @@ public sealed partial class PeerConnection
     /// timestamp that corresponds to it (RFC 3550 section 6.4.1): the mapping a receiver aligns a stream's
     /// RTP clock to the sender's wall clock with, when packets carry no capture time.
     /// </summary>
-    public event Action<uint, ulong, uint>? SenderReportReceived;
+    public event EventHandler<ReceivedSenderReport>? SenderReportReceived;
 
     /// <summary>
-    /// The round trip the peer's reception reports measured against this endpoint's sender reports
+    /// Gets the round trip the peer's reception reports measured against this endpoint's sender reports
     /// (RFC 3550 section 6.4.1), or zero before one arrived.
     /// </summary>
     public TimeSpan ReportedRoundTripTime =>
@@ -79,7 +79,7 @@ public sealed partial class PeerConnection
     }
 
     private static ulong MicrosToNtp(long micros) =>
-        ((ulong)(micros / 1_000_000) << 32) | ((ulong)(micros % 1_000_000) << 32) / 1_000_000;
+        ((ulong)(micros / 1_000_000) << 32) | (((ulong)(micros % 1_000_000) << 32) / 1_000_000);
 
     // A bandwidth every section states, summed; null when one does not.
     private static long? SumOf(SdpDescription? description, Func<SdpBandwidth, long?> select)
@@ -224,7 +224,10 @@ public sealed partial class PeerConnection
                 uint rtpTimestamp = System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(
                     body[12..]
                 );
-                SenderReportReceived?.Invoke(ssrc, ntp, rtpTimestamp);
+                SenderReportReceived?.Invoke(
+                    this,
+                    new ReceivedSenderReport(ssrc, ntp, rtpTimestamp)
+                );
                 NoteSenderClock(ntp, now);
                 lock (_reportGate)
                 {
@@ -712,7 +715,7 @@ public sealed partial class PeerConnection
 
     private async ValueTask StopReportsAsync()
     {
-        if (Interlocked.Exchange(ref _reportTimer, null) is { } timer)
+        if (Interlocked.Exchange(ref _reportTimer, value: null) is { } timer)
         {
             await timer.DisposeAsync().ConfigureAwait(false);
             SendReport(goodbye: true);

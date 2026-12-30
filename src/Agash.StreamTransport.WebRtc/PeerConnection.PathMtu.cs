@@ -58,16 +58,16 @@ public sealed partial class PeerConnection
     private int _datagramLimit;
 
     /// <summary>Raised with the new size when <see cref="MaximumDatagramSize"/> changes.</summary>
-    public event Action<int>? MaximumDatagramSizeChanged;
+    public event EventHandler<int>? MaximumDatagramSizeChanged;
 
     /// <summary>
-    /// The largest datagram the connection sends: what path MTU discovery has confirmed on the current
+    /// Gets the largest datagram the connection sends: what path MTU discovery has confirmed on the current
     /// path, or the base size while it has confirmed nothing larger or is not running.
     /// </summary>
     public int MaximumDatagramSize => Volatile.Read(ref _datagramLimit);
 
     /// <summary>
-    /// The largest RTP payload that fits <see cref="MaximumDatagramSize"/> with everything a packet and its
+    /// Gets the largest RTP payload that fits <see cref="MaximumDatagramSize"/> with everything a packet and its
     /// repairs add: the header and the largest extension block the negotiated extensions make, the SRTP
     /// tag, an RTX sequence number, a FlexFEC repair's CSRC and header for the longest mask the recovery
     /// policy can ask for, and the transport-wide sequence number, which a repair carries twice: its own
@@ -302,7 +302,7 @@ public sealed partial class PeerConnection
         if (Interlocked.Exchange(ref _datagramLimit, size) != size)
         {
             LogPathMtu(size);
-            MaximumDatagramSizeChanged?.Invoke(size);
+            MaximumDatagramSizeChanged?.Invoke(this, size);
         }
     }
 

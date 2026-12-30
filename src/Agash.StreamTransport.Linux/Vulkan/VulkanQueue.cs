@@ -28,7 +28,7 @@ internal sealed class VulkanQueue
     // The batch being recorded; read and written only by the thread holding the gate.
     private BatchSlot? _recording;
 
-    /// <summary>The queue of a new device.</summary>
+    /// <summary>Initializes a new instance of the <see cref="VulkanQueue"/> class: the queue of a new device.</summary>
     /// <param name="engine">The engine.</param>
     public VulkanQueue(VulkanEngine engine)
     {
@@ -51,13 +51,13 @@ internal sealed class VulkanQueue
         completion.Start();
     }
 
-    /// <summary>The queue's timeline as a DRM syncobj, which frames' sync points are on.</summary>
+    /// <summary>Gets the queue's timeline as a DRM syncobj, which frames' sync points are on.</summary>
     public int TimelineSyncobj { get; }
 
-    /// <summary>Whether the GPU was lost (a reset, a driver update): nothing runs on this device any more.</summary>
+    /// <summary>Gets a value indicating whether the GPU was lost (a reset, a driver update): nothing runs on this device any more.</summary>
     public bool IsLost => _lost;
 
-    /// <summary>The batch being recorded; only for the thread that began it.</summary>
+    /// <summary>Gets the batch being recorded; only for the thread that began it.</summary>
     /// <exception cref="InvalidOperationException">The batch has ended.</exception>
     public BatchSlot Recording =>
         _recording ?? throw new InvalidOperationException("The batch has ended.");

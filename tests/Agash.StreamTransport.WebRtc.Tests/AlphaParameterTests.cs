@@ -23,15 +23,12 @@ public sealed class AlphaParameterTests
         string value = FormatParameters.AlphaValue(ways);
 
         Assert.AreEqual("layer,stacked,side-by-side", value);
-        CollectionAssert.AreEqual(
-            ways,
-            FormatParameters.AlphaLayouts($"x-alpha={value}").ToArray()
-        );
+        Assert.AreSequenceEqual(ways, FormatParameters.AlphaLayouts($"x-alpha={value}").ToArray());
     }
 
     [TestMethod]
     public void AlphaLayouts_UnknownWay_IsLeftOut() =>
-        CollectionAssert.AreEqual(
+        Assert.AreSequenceEqual(
             new[] { AlphaLayout.PackStacked },
             FormatParameters.AlphaLayouts("x-alpha=hologram,stacked").ToArray()
         );

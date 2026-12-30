@@ -32,7 +32,7 @@ public sealed partial class PeerConnection
     /// next description this side writes names the new one; an application that can renegotiate sends one
     /// (RFC 5576 section 5 recommends it).
     /// </summary>
-    public event Action<uint, uint>? LocalSsrcChanged;
+    public event EventHandler<LocalSsrcChange>? LocalSsrcChanged;
 
     // The SSRC a stream set up with goes out as, and back.
     internal uint WireSsrc(uint setup) =>
@@ -178,7 +178,7 @@ public sealed partial class PeerConnection
         BuildSectionTables();
         LogSsrcCollision(_logger, colliding, replacement, reason);
         _ = SayGoodbyeAsync(colliding);
-        LocalSsrcChanged?.Invoke(colliding, replacement);
+        LocalSsrcChanged?.Invoke(this, new LocalSsrcChange(colliding, replacement));
     }
 
     // An SSRC the peer has signalled or sent from.

@@ -19,7 +19,7 @@ internal sealed partial class TestSignalVideoInput : IVideoInput
     private readonly VideoConsumers _consumers;
     private Pace? _pace;
 
-    /// <summary>An input.</summary>
+    /// <summary>Initializes a new instance of the <see cref="TestSignalVideoInput"/> class: an input.</summary>
     /// <param name="generator">The signal.</param>
     /// <param name="info">What was opened.</param>
     /// <param name="mode">The size, format and rate.</param>
@@ -129,7 +129,10 @@ internal sealed partial class TestSignalVideoInput : IVideoInput
             _clock = clock;
             _period = period;
             _start = clock.Now;
-            _wake = new DeadlineSignal(clock.TimeProvider, () => clock.Now.ToTimeSpan());
+            _wake = new DeadlineSignal(clock.TimeProvider, Now);
+
+            // Read on every call: a method group on the value would keep the first one.
+            TimeSpan Now() => clock.Now.ToTimeSpan();
         }
 
         // Called with the consumers' lock held, by a consumer inside its own frame too, so it does not wait.

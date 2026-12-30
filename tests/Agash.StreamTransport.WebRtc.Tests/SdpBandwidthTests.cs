@@ -36,7 +36,7 @@ public sealed class SdpBandwidthTests
         96,
         "H264",
         90000,
-        null,
+        Channels: null,
         "packetization-mode=1",
         ["nack", "nack pli"]
     );
@@ -117,7 +117,7 @@ public sealed class SdpBandwidthTests
         Assert.AreEqual(2_500_000, written.TransportIndependent);
         Assert.IsGreaterThanOrEqualTo(
             2_500_000,
-            (new SdpBandwidth(written.ApplicationSpecific)).MaximumRtpBitsPerSecond!.Value
+            new SdpBandwidth(written.ApplicationSpecific).MaximumRtpBitsPerSecond!.Value
         );
     }
 

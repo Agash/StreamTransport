@@ -1,5 +1,3 @@
-using System.Runtime.CompilerServices;
-
 namespace Agash.StreamTransport.Media;
 
 /// <summary>How to turn the buffer to show the picture upright: rotation after an optional mirror.</summary>

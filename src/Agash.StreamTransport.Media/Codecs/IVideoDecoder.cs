@@ -1,6 +1,3 @@
-using System.Buffers;
-using System.Collections.Immutable;
-
 namespace Agash.StreamTransport.Media;
 
 /// <summary>A video decoder: access units in, frames out to the consumer.</summary>
@@ -12,7 +9,7 @@ namespace Agash.StreamTransport.Media;
 /// </remarks>
 public interface IVideoDecoder : IDisposable
 {
-    /// <summary>What the decoder produces.</summary>
+    /// <summary>Gets what the decoder produces.</summary>
     VideoDecoderInfo Info { get; }
 
     /// <summary>Decodes an access unit.</summary>

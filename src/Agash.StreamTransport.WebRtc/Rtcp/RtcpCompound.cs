@@ -22,7 +22,7 @@ public readonly ref struct RtcpCompound
         private readonly ReadOnlySpan<byte> _packet = packet;
         private int _offset;
 
-        /// <summary>The current element.</summary>
+        /// <summary>Gets the current element.</summary>
         public RtcpElement Current { get; private set; }
 
         /// <summary>Advances to the next valid RTCP packet in the compound.</summary>

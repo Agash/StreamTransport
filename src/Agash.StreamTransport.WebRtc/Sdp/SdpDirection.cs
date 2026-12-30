@@ -1,6 +1,3 @@
-using System.Collections.Immutable;
-using Dtls.Core;
-
 namespace Agash.StreamTransport.WebRtc.Sdp;
 
 /// <summary>The direction of a media section (RFC 8866 §6.7).</summary>

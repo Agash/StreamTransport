@@ -1,7 +1,5 @@
-using System.Collections.Immutable;
 using Agash.StreamTransport.Media;
 using Agash.StreamTransport.TestSignal;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Agash.StreamTransport.Tests;
 
@@ -30,7 +28,11 @@ public sealed class TestSignalTests
         using (video.Connect(watch.ObserveVideoAtCapture(), VideoConstraints.Cpu(PixelFormat.Nv12)))
         using (audio.Connect(watch.ObserveAudioAtCapture()))
         {
-            await watch.UntilAsync(m => m.Pairs >= 3, TimeSpan.FromSeconds(15));
+            await watch.UntilAsync(
+                m => m.Pairs >= 3,
+                TimeSpan.FromSeconds(15),
+                TestContext.CancellationToken
+            );
         }
 
         TestSignalMeasurement measured = analyzer.Measure();
@@ -184,7 +186,7 @@ public sealed class TestSignalTests
 
         // The barcode's first row is opaque; the middle of the picture, away from the bar, is not.
         Assert.AreEqual(255, pixels[3]);
-        int background = ((size.Height / 2) * size.Width * 4) + (2 * 4);
+        int background = (size.Height / 2 * size.Width * 4) + (2 * 4);
         Assert.AreEqual(0, pixels[background + 3]);
         Assert.AreEqual(pixels[background], pixels[background + 1], "grey keeps B, G and R equal");
 
@@ -256,4 +258,6 @@ public sealed class TestSignalTests
             }
         }
     }
+
+    public TestContext TestContext { get; set; }
 }

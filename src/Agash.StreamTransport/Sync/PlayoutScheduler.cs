@@ -27,7 +27,7 @@ internal sealed partial class PlayoutScheduler : IAsyncDisposable
     private readonly Lane _video;
     private int _videoDropped;
 
-    /// <summary>A scheduler releasing on a timeline.</summary>
+    /// <summary>Initializes a new instance of the <see cref="PlayoutScheduler"/> class: a scheduler releasing on a timeline.</summary>
     /// <param name="timeline">The timeline that sets release times.</param>
     /// <param name="clock">The local media clock.</param>
     /// <param name="logger">The logger.</param>
@@ -40,7 +40,7 @@ internal sealed partial class PlayoutScheduler : IAsyncDisposable
         _video = new Lane(this, PlayoutStream.Video);
     }
 
-    /// <summary>The playout buffer depth now.</summary>
+    /// <summary>Gets the playout buffer depth now.</summary>
     public TimeSpan CurrentDelay
     {
         get
@@ -52,7 +52,7 @@ internal sealed partial class PlayoutScheduler : IAsyncDisposable
         }
     }
 
-    /// <summary>Pictures that came due while a later one was due too, and went unplayed.</summary>
+    /// <summary>Gets pictures that came due while a later one was due too, and went unplayed.</summary>
     public int VideoFramesDropped => Volatile.Read(ref _videoDropped);
 
     /// <summary>Bounds the buffer to a sender's playout delay range, within this side's maximum.</summary>
@@ -142,7 +142,10 @@ internal sealed partial class PlayoutScheduler : IAsyncDisposable
             _owner = owner;
             _stream = stream;
             MediaClock clock = owner._clock;
-            _wake = new DeadlineSignal(clock.TimeProvider, () => clock.Now.ToTimeSpan());
+            _wake = new DeadlineSignal(clock.TimeProvider, Now);
+
+            // Read on every call: a method group on the value would keep the first one.
+            TimeSpan Now() => clock.Now.ToTimeSpan();
 
             // A thread of its own, raised: what sync depends on is that it wakes at a slot, which the
             // thread pool does not promise while a game fills every core.

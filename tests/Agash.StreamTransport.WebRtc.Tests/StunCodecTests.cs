@@ -154,7 +154,7 @@ public sealed class StunCodecTests
         Assert.IsTrue(StunMessageReader.TryParse(message, out StunMessageReader reader));
         Assert.AreEqual(StunMessageClass.Request, reader.Class);
         Assert.AreEqual(StunMethod.Binding, reader.Method);
-        CollectionAssert.AreEqual(txId, reader.TransactionId.ToArray());
+        Assert.AreSequenceEqual(txId, reader.TransactionId.ToArray());
         Assert.IsTrue(reader.VerifyMessageIntegrity(ShortTermKey));
         Assert.IsTrue(reader.VerifyFingerprint());
     }
@@ -189,7 +189,7 @@ public sealed class StunCodecTests
                 out ReadOnlySpan<byte> value
             )
         );
-        CollectionAssert.AreEqual(Hex("0001a147e112a643"), value.ToArray());
+        Assert.AreSequenceEqual(Hex("0001a147e112a643"), value.ToArray());
     }
 
     private static byte[] Hex(string hex)

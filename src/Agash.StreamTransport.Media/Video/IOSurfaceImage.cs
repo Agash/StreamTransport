@@ -3,7 +3,7 @@ namespace Agash.StreamTransport.Media;
 /// <summary>An IOSurface (macOS), shared with Metal, Core Video and VideoToolbox.</summary>
 public readonly record struct IOSurfaceImage
 {
-    /// <summary>An IOSurface.</summary>
+    /// <summary>Initializes a new instance of the <see cref="IOSurfaceImage"/> struct: an IOSurface.</summary>
     /// <param name="surface">The IOSurfaceRef, borrowed.</param>
     /// <param name="device">The GPU the surface was last written on; null when its producer does not say.</param>
     /// <param name="sharedEvent">An MTLSharedEvent to wait on before reading, or zero.</param>
@@ -27,15 +27,15 @@ public readonly record struct IOSurfaceImage
         SignalValue = signalValue;
     }
 
-    /// <summary>The IOSurfaceRef, borrowed.</summary>
+    /// <summary>Gets the IOSurfaceRef, borrowed.</summary>
     public nint Surface { get; }
 
-    /// <summary>The GPU the surface was last written on; null when its producer does not say.</summary>
+    /// <summary>Gets the GPU the surface was last written on; null when its producer does not say.</summary>
     public GpuIdentity? Device { get; }
 
-    /// <summary>An MTLSharedEvent to wait on before reading, or zero.</summary>
+    /// <summary>Gets an MTLSharedEvent to wait on before reading, or zero.</summary>
     public nint SharedEvent { get; }
 
-    /// <summary>The value <see cref="SharedEvent"/> reaches when the producer is done.</summary>
+    /// <summary>Gets the value <see cref="SharedEvent"/> reaches when the producer is done.</summary>
     public ulong SignalValue { get; }
 }

@@ -28,7 +28,7 @@ internal static class MediaFoundationPlatform
             NativeMethods.MFEnumDeviceSources(wanted.Pointer, &devices, &count).ThrowIfFailed();
             try
             {
-                List<(string, string)> cameras = new((int)count);
+                List<(string, string)> cameras = [with((int)count)];
                 foreach (nint device in new ReadOnlySpan<nint>(devices, (int)count))
                 {
                     ComPtr<IMFActivate> camera = new(device);

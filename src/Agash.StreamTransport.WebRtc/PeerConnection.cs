@@ -1,6 +1,5 @@
 using System.Buffers;
 using System.Buffers.Binary;
-using System.Buffers.Text;
 using System.Collections.Concurrent;
 using System.Collections.Frozen;
 using System.Collections.Immutable;
@@ -8,7 +7,6 @@ using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using System.Net;
 using System.Net.Security;
-using System.Security.Cryptography;
 using Agash.StreamTransport.Adaptation;
 using Agash.StreamTransport.WebRtc.Ice;
 using Agash.StreamTransport.WebRtc.Rtcp;
@@ -123,7 +121,7 @@ public sealed partial class PeerConnection : IAsyncDisposable
     // IsOwnSource as a delegate, made once.
     private Func<uint, bool>? _isOwnSource;
 
-    /// <summary>Creates a peer connection.</summary>
+    /// <summary>Initializes a new instance of the <see cref="PeerConnection"/> class: creates a peer connection.</summary>
     /// <param name="options">The media and ICE configuration.</param>
     /// <param name="certificate">The certificate its DTLS handshake authenticates with; not disposed by it.</param>
     /// <param name="loggerFactory">Optional logging.</param>
@@ -196,20 +194,20 @@ public sealed partial class PeerConnection : IAsyncDisposable
     }
 
     /// <summary>Raised for each gathered local ICE candidate (trickle it to the peer via signaling).</summary>
-    public event Action<IceCandidate>? LocalIceCandidate;
+    public event EventHandler<IceCandidate>? LocalIceCandidate;
 
     /// <summary>Raised when the connection state changes.</summary>
-    public event Action<PeerConnectionState>? StateChanged;
+    public event EventHandler<PeerConnectionState>? StateChanged;
 
     /// <summary>
     /// Raised for each received, decrypted RTP packet (header + payload). The payload is a borrowed slice of
     /// the transport's reused receive buffer, valid only for the synchronous duration of the handler - copy
     /// it if you keep it (a depacketizer that assembles a frame already does). Zero-copy by design.
     /// </summary>
-    public event Action<RtpHeader, ReadOnlyMemory<byte>>? RtpReceived;
+    public event EventHandler<ReceivedRtpPacket>? RtpReceived;
 
     /// <summary>Raised when the peer requests a keyframe (PLI/FIR) for the given media SSRC.</summary>
-    public event Action<uint>? KeyframeRequested;
+    public event EventHandler<uint>? KeyframeRequested;
 
     /// <summary>
     /// Raised when consent to the path media used was lost and no other path is up (RFC 7675). The
@@ -217,22 +215,22 @@ public sealed partial class PeerConnection : IAsyncDisposable
     /// offered to the peer) to carry on; without one the connection fails after
     /// <see cref="IceTimings.FailureTimeout"/>.
     /// </summary>
-    public event Action? ConnectivityLost;
+    public event EventHandler? ConnectivityLost;
 
-    /// <summary>The current connection state.</summary>
+    /// <summary>Gets the current connection state.</summary>
     public PeerConnectionState State => (PeerConnectionState)Volatile.Read(ref _state);
 
     /// <summary>
-    /// The negotiated media per section, available once offer/answer completes (after <see cref="CreateAnswer"/>
+    /// Gets the negotiated media per section, available once offer/answer completes (after <see cref="CreateAnswer"/>
     /// on the answerer, or <see cref="SetRemoteDescription"/> with an answer on the offerer). The media layer
     /// reads the agreed codec + payload type + send SSRC from here.
     /// </summary>
     public ImmutableArray<NegotiatedMediaInfo> NegotiatedMedia { get; private set; } = [];
 
-    /// <summary>The local DTLS certificate fingerprint (advertised in offers/answers).</summary>
+    /// <summary>Gets the local DTLS certificate fingerprint (advertised in offers/answers).</summary>
     public DtlsFingerprint LocalFingerprint => _certificate.Fingerprint;
 
-    /// <summary>The path media takes, once ICE has selected one; null before and during a recovery.</summary>
+    /// <summary>Gets the path media takes, once ICE has selected one; null before and during a recovery.</summary>
     public IcePath? SelectedPath => _iceAgent?.SelectedPath;
 
     /// <summary>Creates the offer, generates local credentials, and starts gathering ICE candidates.</summary>
@@ -950,7 +948,7 @@ public sealed partial class PeerConnection : IAsyncDisposable
         }
 
         // After the agent: nothing arrives to unprotect any more, and a send racing the close fails.
-        Interlocked.Exchange(ref _srtp, null)?.Dispose();
+        Interlocked.Exchange(ref _srtp, value: null)?.Dispose();
         ForgetPreviousKeys();
     }
 
@@ -1458,14 +1456,14 @@ public sealed partial class PeerConnection : IAsyncDisposable
             agent.AddTurnServer(turn);
         }
 
-        agent.LocalCandidateGathered += c =>
+        agent.LocalCandidateGathered += (_, c) =>
         {
             lock (_localCandidates)
             {
                 _localCandidates.Add(c);
             }
 
-            LocalIceCandidate?.Invoke(c);
+            LocalIceCandidate?.Invoke(this, c);
         };
         _dtlsTransport = new IceDatagramTransport(agent);
         agent.DataReceived += OnTransportData;
@@ -1553,7 +1551,7 @@ public sealed partial class PeerConnection : IAsyncDisposable
         }
     }
 
-    private void OnIceStateChanged(IceConnectionState iceState)
+    private void OnIceStateChanged(object? sender, IceConnectionState iceState)
     {
         switch (iceState)
         {
@@ -1580,13 +1578,13 @@ public sealed partial class PeerConnection : IAsyncDisposable
                 if (!_restarting && _iceAgent is { CanMovePath: false })
                 {
                     LogConnectivityLost(_logger);
-                    ConnectivityLost?.Invoke();
+                    ConnectivityLost?.Invoke(this, EventArgs.Empty);
                 }
 
                 break;
             case IceConnectionState.Checking when _iceWasConnected && !_restarting:
                 LogConnectivityLost(_logger);
-                ConnectivityLost?.Invoke();
+                ConnectivityLost?.Invoke(this, EventArgs.Empty);
                 break;
             case IceConnectionState.Failed:
                 Settle("ice_failed");
@@ -1689,7 +1687,7 @@ public sealed partial class PeerConnection : IAsyncDisposable
             },
         };
 
-    private void OnTransportData(in IceDatagram datagram)
+    private void OnTransportData(object? sender, IceDatagram datagram)
     {
         Memory<byte> data = datagram.Data;
         byte ecn = datagram.Ecn;
@@ -1751,7 +1749,7 @@ public sealed partial class PeerConnection : IAsyncDisposable
         {
             if (RtcpFeedback.TryReadPli(element, out uint pliSsrc))
             {
-                KeyframeRequested?.Invoke(pliSsrc);
+                KeyframeRequested?.Invoke(this, pliSsrc);
             }
             else if (RtcpFeedback.TryReadNack(element, out uint nackSsrc, lost))
             {
@@ -1806,7 +1804,7 @@ public sealed partial class PeerConnection : IAsyncDisposable
                 _firSequences[(requester, target)] = sequence;
             }
 
-            KeyframeRequested?.Invoke(target);
+            KeyframeRequested?.Invoke(this, target);
         }
     }
 
@@ -2005,11 +2003,14 @@ public sealed partial class PeerConnection : IAsyncDisposable
 
         int payloadOffset = plaintextLength - payload.Length;
         RtpReceived?.Invoke(
-            header with
-            {
-                Mid = section,
-            },
-            packet.Slice(payloadOffset, payload.Length)
+            this,
+            new ReceivedRtpPacket(
+                header with
+                {
+                    Mid = section,
+                },
+                packet.Slice(payloadOffset, payload.Length)
+            )
         );
     }
 
@@ -2188,7 +2189,7 @@ public sealed partial class PeerConnection : IAsyncDisposable
             StartCongestionTimers();
         }
 
-        StateChanged?.Invoke(state);
+        StateChanged?.Invoke(this, state);
     }
 
     [LoggerMessage(

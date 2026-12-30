@@ -1,17 +1,10 @@
 using System.Collections.Concurrent;
-using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
-using System.Text;
 using Agash.StreamTransport.Http;
-using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Primitives;
-using WebRtcSdp = Agash.StreamTransport.WebRtc.Sdp;
 
 namespace Agash.StreamTransport.AspNetCore;
 
@@ -93,14 +86,16 @@ internal sealed partial class HttpMediaResources(ILogger<HttpMediaResources>? lo
 
             foreach (string candidate in fragment.Candidates)
             {
-                await resource.Channel.DeliverAsync(candidate, fragment.Mid).ConfigureAwait(false);
+                await resource
+                    .Channel.DeliverAsync(candidate, fragment.Mid, cancellationToken)
+                    .ConfigureAwait(false);
             }
 
             // RFC 8840 section 4.4: an empty candidate tells the session no more follow.
             if (fragment.EndOfCandidates)
             {
                 await resource
-                    .Channel.DeliverAsync(string.Empty, fragment.Mid)
+                    .Channel.DeliverAsync(string.Empty, fragment.Mid, cancellationToken)
                     .ConfigureAwait(false);
             }
 
@@ -163,7 +158,7 @@ internal sealed partial class HttpMediaResources(ILogger<HttpMediaResources>? lo
                 .AnswerAsync(offer, AnswerLimit, cancellationToken)
                 .ConfigureAwait(false);
             _resources[id] = resource;
-            session.StateChanged += state =>
+            session.StateChanged += (_, state) =>
             {
                 if (state is TransportState.Failed or TransportState.Closed)
                 {
@@ -287,16 +282,13 @@ internal sealed partial class HttpMediaResources(ILogger<HttpMediaResources>? lo
     // The server's side of WHIP and WHEP signaling: the offer in, the answer out, candidates inside both.
     private sealed class OfferChannel : ISignalingChannel
     {
+        private readonly SignalingInbox _inbox = new();
         private readonly TaskCompletionSource<string> _answer = new(
             TaskCreationOptions.RunContinuationsAsynchronously
         );
 
         // The answer to an ICE restart's offer, while one is out.
         private TaskCompletionSource<string>? _restart;
-
-        public event Func<SessionDescription, Task>? DescriptionReceived;
-
-        public event Func<IceCandidateInit, Task>? IceCandidateReceived;
 
         public bool SupportsTrickle => false;
 
@@ -313,11 +305,9 @@ internal sealed partial class HttpMediaResources(ILogger<HttpMediaResources>? lo
             _restart = answered;
             try
             {
-                if (DescriptionReceived is { } received)
-                {
-                    await received(new SessionDescription(SdpKind.Offer, offer))
-                        .ConfigureAwait(false);
-                }
+                await _inbox
+                    .DeliverAsync(new SessionDescription(SdpKind.Offer, offer), cancellationToken)
+                    .ConfigureAwait(false);
 
                 return await answered
                     .Task.WaitAsync(limit, cancellationToken)
@@ -330,13 +320,16 @@ internal sealed partial class HttpMediaResources(ILogger<HttpMediaResources>? lo
         }
 
         // A candidate the client trickled after its offer.
-        public async Task DeliverAsync(string candidate, string? mid)
-        {
-            if (IceCandidateReceived is { } received)
-            {
-                await received(new IceCandidateInit(candidate, mid, 0)).ConfigureAwait(false);
-            }
-        }
+        public ValueTask DeliverAsync(
+            string candidate,
+            string? mid,
+            CancellationToken cancellationToken
+        ) => _inbox.DeliverAsync(new IceCandidateInit(candidate, mid, 0), cancellationToken);
+
+        public ValueTask<IDisposable> ConnectAsync(
+            ISignalingReceiver receiver,
+            CancellationToken cancellationToken = default
+        ) => _inbox.ConnectAsync(receiver, cancellationToken);
 
         public async Task<string> AnswerAsync(
             string offer,
@@ -344,11 +337,9 @@ internal sealed partial class HttpMediaResources(ILogger<HttpMediaResources>? lo
             CancellationToken cancellationToken
         )
         {
-            if (DescriptionReceived is { } received)
-            {
-                await received(new SessionDescription(SdpKind.Offer, offer)).ConfigureAwait(false);
-            }
-
+            await _inbox
+                .DeliverAsync(new SessionDescription(SdpKind.Offer, offer), cancellationToken)
+                .ConfigureAwait(false);
             return await _answer.Task.WaitAsync(limit, cancellationToken).ConfigureAwait(false);
         }
 

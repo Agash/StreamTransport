@@ -24,8 +24,8 @@ public sealed class TransportFeedbackTests
         long at = 640_000 + 1_000;
         ushort sequence = 65_530;
         sent.Add(new(sequence++, at));
-        sent.Add(new(sequence++, null));
-        sent.Add(new(sequence++, null));
+        sent.Add(new(sequence++, ArrivalMicros: null));
+        sent.Add(new(sequence++, ArrivalMicros: null));
         at += 90_000;
         sent.Add(new(sequence++, at));
         at -= 2_000;
@@ -38,7 +38,7 @@ public sealed class TransportFeedbackTests
 
         for (int i = 0; i < 20; i++)
         {
-            sent.Add(new(sequence++, null));
+            sent.Add(new(sequence++, ArrivalMicros: null));
         }
 
         at += 1_000;
@@ -90,7 +90,7 @@ public sealed class TransportFeedbackTests
             1,
             2,
             0,
-            [new(100, 128_000), new(101, null), new(102, 128_750)],
+            [new(100, 128_000), new(101, ArrivalMicros: null), new(102, 128_750)],
             1200,
             out _
         );
@@ -142,7 +142,7 @@ public sealed class TransportFeedbackTests
         tracker.OnPacket(12, 3_000);
         List<TransportPacketArrival> first = [];
         tracker.TakeReport(first);
-        Assert.AreEqual(3, first.Count);
+        Assert.HasCount(3, first);
         Assert.IsNull(first[1].ArrivalMicros);
 
         tracker.OnPacket(11, 4_000);
@@ -152,7 +152,7 @@ public sealed class TransportFeedbackTests
 
         Assert.AreEqual((ushort)11, second[0].Sequence, "the late packet starts the next report");
         Assert.AreEqual(4_000, second[0].ArrivalMicros);
-        Assert.AreEqual(3, second.Count);
+        Assert.HasCount(3, second);
         Assert.IsFalse(tracker.HasNew);
     }
 
@@ -166,7 +166,7 @@ public sealed class TransportFeedbackTests
         List<TransportPacketArrival> report = [];
         tracker.TakeReport(report);
 
-        CollectionAssert.AreEqual(
+        Assert.AreSequenceEqual(
             new ushort[] { 65_535, 0, 1 },
             report.Select(static a => a.Sequence).ToArray()
         );
@@ -183,7 +183,7 @@ public sealed class TransportFeedbackTests
         byte[] payload = [1, 2, 3, 4, 5];
         int length = RtpPacket.Write(
             packet,
-            true,
+            marker: true,
             96,
             7,
             90_000,
@@ -208,7 +208,7 @@ public sealed class TransportFeedbackTests
         );
         Assert.AreEqual((ushort)0xBEEF, header.Extensions.TransportSequence);
         Assert.AreEqual(withCaptureTime ? 42UL : null, header.Extensions.AbsoluteCaptureTimeNtp);
-        CollectionAssert.AreEqual(payload, read.ToArray());
+        Assert.AreSequenceEqual(payload, read.ToArray());
         Assert.IsTrue(header.Marker);
         Assert.AreEqual((ushort)7, header.SequenceNumber);
     }
@@ -220,7 +220,14 @@ public sealed class TransportFeedbackTests
     public async Task BrowserLikePeer_FeedsTheControllerThroughTransportFeedback()
     {
         InMemoryIceNetwork network = new();
-        var videoCodec = new SdpCodec(96, "H265", 90000, null, null, ["nack", "nack pli"]);
+        var videoCodec = new SdpCodec(
+            96,
+            "H265",
+            90000,
+            Channels: null,
+            FormatParameters: null,
+            ["nack", "nack pli"]
+        );
         RecordingController controller = new();
         await using var sender = new PeerConnection(
             new PeerConnectionOptions
@@ -245,8 +252,8 @@ public sealed class TransportFeedbackTests
             },
             Certificate
         );
-        sender.LocalIceCandidate += c => receiver.AddRemoteIceCandidate(c);
-        receiver.LocalIceCandidate += c => sender.AddRemoteIceCandidate(c);
+        sender.LocalIceCandidate += (_, item) => receiver.AddRemoteIceCandidate(item);
+        receiver.LocalIceCandidate += (_, item) => sender.AddRemoteIceCandidate(item);
 
         // The receiver plays the browser: its offer lists transport-cc and not ack ccfb.
         SdpDescription offer = receiver.CreateOffer();

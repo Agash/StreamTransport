@@ -10,20 +10,20 @@ public sealed class CcfbTests
     {
         CcfbMetricStore store = new();
         Memory<CcfbMetric> first = store.Rent(1000);
-        first.Span.Fill(new CcfbMetric(true, 1, 7));
+        first.Span.Fill(new CcfbMetric(Received: true, 1, 7));
 
         // More than the first chunk has left, and more than a chunk: neither moves the first block.
         Memory<CcfbMetric> second = store.Rent(100);
         Memory<CcfbMetric> large = store.Rent(5000);
-        second.Span.Fill(new CcfbMetric(false, 0, 0));
-        large.Span.Fill(new CcfbMetric(true, 3, 1));
+        second.Span.Fill(new CcfbMetric(Received: false, 0, 0));
+        large.Span.Fill(new CcfbMetric(Received: true, 3, 1));
         Assert.IsTrue(first.Span.ToArray().All(static m => m is { Received: true, Ecn: 1 }));
-        Assert.AreEqual(5000, large.Length);
+        Assert.HasCount(5000, large);
 
         store.Clear();
         Memory<CcfbMetric> again = store.Rent(1000);
         Assert.IsTrue(again.Span.Overlaps(first.Span), "a cleared store hands out the same memory");
-        Assert.AreEqual(0, store.Rent(0).Length);
+        Assert.HasCount(0, store.Rent(0));
     }
 
     [TestMethod]
@@ -67,11 +67,11 @@ public sealed class CcfbTests
 
         Assert.AreEqual(0xFEED_BEEFu, senderSsrc);
         Assert.AreEqual(0xABCD_1234u, reportTimestamp);
-        Assert.AreEqual(2, parsed.Count);
+        Assert.HasCount(2, parsed);
 
         Assert.AreEqual(0x1111_1111u, parsed[0].Ssrc);
         Assert.AreEqual(1000, parsed[0].BeginSequence);
-        Assert.AreEqual(3, parsed[0].Metrics.ToArray().Length);
+        Assert.HasCount(3, parsed[0].Metrics.ToArray());
         Assert.IsTrue(parsed[0].Metrics.ToArray()[0].Received);
         Assert.AreEqual(100, parsed[0].Metrics.ToArray()[0].ArrivalTimeOffset);
         Assert.IsFalse(parsed[0].Metrics.ToArray()[1].Received);
@@ -87,7 +87,11 @@ public sealed class CcfbTests
     public void Build_PadsOddReportCountTo32BitBoundary()
     {
         // 1 metric (2 bytes) must be padded to 4; total = 8 (hdr) + 8 (stream hdr) + 4 (metric+pad) + 4 (RTS) = 24.
-        var stream = new CcfbStreamReport(1, 0, (CcfbMetric[])[new CcfbMetric(true, 0, 1)]);
+        var stream = new CcfbStreamReport(
+            1,
+            0,
+            (CcfbMetric[])[new CcfbMetric(Received: true, 0, 1)]
+        );
         byte[] buffer = new byte[64];
         int length = Ccfb.Build(buffer, 1, [stream], 0);
         Assert.AreEqual(0, length % 4);

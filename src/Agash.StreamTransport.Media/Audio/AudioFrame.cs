@@ -1,5 +1,3 @@
-using System.Buffers;
-using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 
 namespace Agash.StreamTransport.Media;
@@ -17,7 +15,7 @@ public readonly ref struct AudioFrame(
     MediaTimestamp timestamp
 )
 {
-    /// <summary>A frame of floats.</summary>
+    /// <summary>Initializes a new instance of the <see cref="AudioFrame"/> struct: a frame of floats.</summary>
     /// <param name="samples">The interleaved samples.</param>
     /// <param name="sampleRate">Samples per second per channel.</param>
     /// <param name="channels">Channels, interleaved.</param>
@@ -35,7 +33,7 @@ public readonly ref struct AudioFrame(
             timestamp
         ) { }
 
-    /// <summary>A frame of 16-bit integers.</summary>
+    /// <summary>Initializes a new instance of the <see cref="AudioFrame"/> struct: a frame of 16-bit integers.</summary>
     /// <param name="samples">The interleaved samples.</param>
     /// <param name="sampleRate">Samples per second per channel.</param>
     /// <param name="channels">Channels, interleaved.</param>
@@ -53,10 +51,10 @@ public readonly ref struct AudioFrame(
             timestamp
         ) { }
 
-    /// <summary>The interleaved samples.</summary>
+    /// <summary>Gets the interleaved samples.</summary>
     public ReadOnlySpan<byte> Samples { get; } = samples;
 
-    /// <summary>The samples of an <see cref="SampleFormat.F32"/> frame.</summary>
+    /// <summary>Gets the samples of an <see cref="SampleFormat.F32"/> frame.</summary>
     /// <exception cref="InvalidOperationException">The frame holds another sample type.</exception>
     // SAFETY: any four bytes are a float, and the processors this runs on read them from any address.
     public ReadOnlySpan<float> Floats =>
@@ -64,7 +62,7 @@ public readonly ref struct AudioFrame(
             ? unsafe(MemoryMarshal.Cast<byte, float>(Samples))
             : throw new InvalidOperationException($"The samples are {Format.SampleFormat}.");
 
-    /// <summary>The samples of an <see cref="SampleFormat.S16"/> frame.</summary>
+    /// <summary>Gets the samples of an <see cref="SampleFormat.S16"/> frame.</summary>
     /// <exception cref="InvalidOperationException">The frame holds another sample type.</exception>
     // SAFETY: any two bytes are a short, and the processors this runs on read them from any address.
     public ReadOnlySpan<short> Shorts =>
@@ -72,16 +70,16 @@ public readonly ref struct AudioFrame(
             ? unsafe(MemoryMarshal.Cast<byte, short>(Samples))
             : throw new InvalidOperationException($"The samples are {Format.SampleFormat}.");
 
-    /// <summary>Their format.</summary>
+    /// <summary>Gets their format.</summary>
     public AudioFormat Format { get; } = format;
 
-    /// <summary>When the first sample was captured.</summary>
+    /// <summary>Gets when the first sample was captured.</summary>
     public MediaTimestamp Timestamp { get; } = timestamp;
 
-    /// <summary>Samples per channel.</summary>
+    /// <summary>Gets samples per channel.</summary>
     public int SampleCount => Samples.Length / Format.BytesPerFrame;
 
-    /// <summary>How long the frame plays.</summary>
+    /// <summary>Gets how long the frame plays.</summary>
     public TimeSpan Duration => new ClockRate(Format.SampleRate).ToTimeSpan(SampleCount);
 
     /// <summary>Keeps the frame past the call, in pooled memory.</summary>

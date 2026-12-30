@@ -7,11 +7,11 @@ namespace Agash.StreamTransport.Adaptation;
 /// </summary>
 public interface ICongestionController
 {
-    /// <summary>The latest estimate.</summary>
+    /// <summary>Gets the latest estimate.</summary>
     CapacityEstimate Current { get; }
 
     /// <summary>
-    /// The ECT codepoint the controller's congestion response suits: ECT(1) for a scalable (L4S) response,
+    /// Gets the ECT codepoint the controller's congestion response suits: ECT(1) for a scalable (L4S) response,
     /// ECT(0) for a classic one (RFC 9331 section 4.3: a classic response must not tag ECT(1)), not-ECT
     /// when it does not use ECN. The transport marks with it once the path is validated.
     /// </summary>

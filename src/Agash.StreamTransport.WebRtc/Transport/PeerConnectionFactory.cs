@@ -21,7 +21,7 @@ public sealed class PeerConnectionFactory(
     IMeterFactory? meterFactory = null
 )
 {
-    /// <summary>The clock the connections run on.</summary>
+    /// <summary>Gets the clock the connections run on.</summary>
     public TimeProvider TimeProvider { get; } = timeProvider ?? TimeProvider.System;
 
     /// <summary>Makes a peer connection.</summary>

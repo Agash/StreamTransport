@@ -18,7 +18,7 @@ public sealed class CryptexTests
         96,
         "H264",
         90000,
-        null,
+        Channels: null,
         "packetization-mode=1",
         ["nack", "nack pli"]
     );
@@ -125,7 +125,7 @@ public sealed class CryptexTests
 
         _ = transform.ProtectRtp(0, buffer, plain.Length, cryptex: false);
 
-        CollectionAssert.AreEqual(plain[..20], buffer[..20]);
+        Assert.AreSequenceEqual(plain[..20], buffer[..20]);
     }
 
     // Section 4: negotiated both ways, the wire shows a 0xC0DE block and no MID; with either side off, the
@@ -165,12 +165,12 @@ public sealed class CryptexTests
             0xBBBB_0001,
             receiverCryptex
         );
-        sender.LocalIceCandidate += receiver.AddRemoteIceCandidate;
-        receiver.LocalIceCandidate += sender.AddRemoteIceCandidate;
+        sender.LocalIceCandidate += (_, item) => receiver.AddRemoteIceCandidate(item);
+        receiver.LocalIceCandidate += (_, item) => sender.AddRemoteIceCandidate(item);
         TaskCompletionSource<RtpHeader> received = new(
             TaskCreationOptions.RunContinuationsAsynchronously
         );
-        receiver.RtpReceived += (header, _) => received.TrySetResult(header);
+        receiver.RtpReceived += (_, packet) => received.TrySetResult(packet.Header);
         receiver.SetRemoteDescription(sender.CreateOffer(), SdpType.Offer);
         sender.SetRemoteDescription(receiver.CreateAnswer(), SdpType.Answer);
 
@@ -182,7 +182,7 @@ public sealed class CryptexTests
             i++
         )
         {
-            _ = sender.TrySendRtp(96, 0xAAAA_0001, i * 3000, true, [0x65, 1, 2, 3]);
+            _ = sender.TrySendRtp(96, 0xAAAA_0001, i * 3000, marker: true, [0x65, 1, 2, 3]);
         }
 
         RtpHeader header = await received.Task;
@@ -247,8 +247,8 @@ public sealed class CryptexTests
 
         int length = protect.ProtectRtp(0, buffer, plain.Length / 2, cryptex: true);
 
-        CollectionAssert.AreEqual(expected, buffer[..length], section);
+        Assert.AreSequenceEqual(expected, buffer[..length], section);
         Assert.IsTrue(unprotect.UnprotectRtp(0, buffer, length, out int plaintextLength), section);
-        CollectionAssert.AreEqual(Convert.FromHexString(plain), buffer[..plaintextLength], section);
+        Assert.AreSequenceEqual(Convert.FromHexString(plain), buffer[..plaintextLength], section);
     }
 }

@@ -27,16 +27,16 @@ public readonly ref struct StunMessageReader
         Method = method;
     }
 
-    /// <summary>The message class.</summary>
+    /// <summary>Gets the message class.</summary>
     public StunMessageClass Class { get; }
 
-    /// <summary>The message method.</summary>
+    /// <summary>Gets the message method.</summary>
     public StunMethod Method { get; }
 
-    /// <summary>The 12-byte transaction id (RFC 8489 §5).</summary>
+    /// <summary>Gets the 12-byte transaction id (RFC 8489 §5).</summary>
     public ReadOnlySpan<byte> TransactionId => Raw.Slice(8, StunHeader.TransactionIdLength);
 
-    /// <summary>The raw datagram this reader borrows.</summary>
+    /// <summary>Gets the raw datagram this reader borrows.</summary>
     public ReadOnlySpan<byte> Raw { get; }
 
     /// <summary>

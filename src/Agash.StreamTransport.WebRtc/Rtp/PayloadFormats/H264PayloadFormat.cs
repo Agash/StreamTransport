@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using Agash.StreamTransport.Media;
 using Agash.StreamTransport.WebRtc.Sdp;
 
 namespace Agash.StreamTransport.WebRtc.Rtp.PayloadFormats;
@@ -21,7 +20,7 @@ public sealed class H264PayloadFormat : RtpPayloadFormat
 
     private H264PayloadFormat() { }
 
-    /// <summary>The format.</summary>
+    /// <summary>Gets the format.</summary>
     public static H264PayloadFormat Instance { get; } = new();
 
     /// <inheritdoc/>

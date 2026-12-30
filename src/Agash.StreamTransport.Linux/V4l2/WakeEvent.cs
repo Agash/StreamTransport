@@ -11,7 +11,7 @@ internal sealed class WakeEvent : IDisposable
 
     private readonly int _fd = EventFd(0, Flags);
 
-    /// <summary>An event that is not set.</summary>
+    /// <summary>Initializes a new instance of the <see cref="WakeEvent"/> class: an event that is not set.</summary>
     /// <exception cref="IOException">The process has no descriptor left.</exception>
     public WakeEvent()
     {

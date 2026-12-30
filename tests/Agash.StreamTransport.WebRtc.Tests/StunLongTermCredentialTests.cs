@@ -29,7 +29,7 @@ public sealed class StunLongTermCredentialTests
         Span<byte> userhash = stackalloc byte[32];
         StunLongTermCredential.Userhash(Username, Realm, userhash);
 
-        CollectionAssert.AreEqual(SampleRequest.AsSpan(24, 32).ToArray(), userhash.ToArray());
+        Assert.AreSequenceEqual(SampleRequest.AsSpan(24, 32).ToArray(), userhash.ToArray());
     }
 
     // The password after OpaqueString processing is "TheMatrIX"; the algorithm is SHA-256.
@@ -79,7 +79,7 @@ public sealed class StunLongTermCredentialTests
         writer.AddAttribute(StunAttributeType.PasswordAlgorithm, algorithm);
         writer.AddMessageIntegritySha256(key);
 
-        CollectionAssert.AreEqual(SampleRequest, buffer[..writer.Length]);
+        Assert.AreSequenceEqual(SampleRequest, buffer[..writer.Length]);
     }
 
     // Section 9.2: "obMatJos2" and the base64 of the 24 feature bits, bit 0 the most significant.
@@ -108,7 +108,7 @@ public sealed class StunLongTermCredentialTests
     // Section 18.5.1.1: MD5 of username ":" realm ":" password, as section 9.2.2's example gives it.
     [TestMethod]
     public void Md5Key_MatchesTheSection922Example() =>
-        CollectionAssert.AreEqual(
+        Assert.AreSequenceEqual(
             Convert.FromHexString("8493fbc53ba582fb4c044c456bdc40eb"),
             StunLongTermCredential.Key(
                 StunPasswordAlgorithm.Md5,

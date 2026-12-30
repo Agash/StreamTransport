@@ -47,7 +47,10 @@ public sealed class SpoutTests
             } while (!keeper.Kept.IsCompleted && await frames.WaitForNextTickAsync(expiry.Token));
         }
 
-        using VideoFrameLease kept = await keeper.Kept.WaitAsync(TimeSpan.FromSeconds(5));
+        using VideoFrameLease kept = await keeper.Kept.WaitAsync(
+            TimeSpan.FromSeconds(5),
+            TestContext.CancellationToken
+        );
         Assert.AreEqual(new VideoFormat(PixelFormat.Bgra, Width, Height), kept.Frame.Format);
         Assert.AreEqual(
             TimestampKind.Observation,
@@ -55,7 +58,7 @@ public sealed class SpoutTests
             "Spout carries no capture time"
         );
         Assert.IsTrue(kept.Frame.Storage.TryGetValue(out D3D12Image image));
-        CollectionAssert.AreEqual(pixels, gpu.Download(image, 1)[0]);
+        Assert.AreSequenceEqual(pixels, gpu.Download(image, 1)[0]);
     }
 
     // A received frame is lent for GPU reads ordered before Spout's release, so the processor converts
@@ -110,7 +113,10 @@ public sealed class SpoutTests
             } while (!keeper.Kept.IsCompleted && await frames.WaitForNextTickAsync(expiry.Token));
         }
 
-        using VideoFrameLease kept = await keeper.Kept.WaitAsync(TimeSpan.FromSeconds(5));
+        using VideoFrameLease kept = await keeper.Kept.WaitAsync(
+            TimeSpan.FromSeconds(5),
+            TestContext.CancellationToken
+        );
         Assert.IsTrue(converter.Lent, "the frame did not name a release queue to read it in place");
         Assert.IsTrue(kept.Frame.Storage.TryGetValue(out D3D12Image output));
         byte[][] planes = gpu.Download(output, 2);
@@ -172,7 +178,7 @@ public sealed class SpoutTests
                     sink.Render(
                         new VideoFormat(drawn.PixelFormat, Width, Height),
                         new Drawing(processor, frame),
-                        static (in VideoTarget target, scoped in Drawing drawing) =>
+                        static (in target, scoped in drawing) =>
                             drawing.Processor.TryProcess(in drawing.Frame, in target)
                     ),
                     "the processor did not draw into the sink's texture"
@@ -180,12 +186,12 @@ public sealed class SpoutTests
             } while (!keeper.Kept.IsCompleted && await frames.WaitForNextTickAsync(expiry.Token));
         }
 
-        using VideoFrameLease kept = await keeper.Kept.WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.IsTrue(kept.Frame.Storage.TryGetValue(out D3D12Image image));
-        CollectionAssert.AreEqual(
-            new byte[] { 130, 130, 130, 255 },
-            gpu.Download(image, 1)[0][..4]
+        using VideoFrameLease kept = await keeper.Kept.WaitAsync(
+            TimeSpan.FromSeconds(5),
+            TestContext.CancellationToken
         );
+        Assert.IsTrue(kept.Frame.Storage.TryGetValue(out D3D12Image image));
+        Assert.AreSequenceEqual(new byte[] { 130, 130, 130, 255 }, gpu.Download(image, 1)[0][..4]);
     }
 
     [TestMethod]
@@ -280,4 +286,6 @@ public sealed class SpoutTests
             }
         }
     }
+
+    public TestContext TestContext { get; set; }
 }

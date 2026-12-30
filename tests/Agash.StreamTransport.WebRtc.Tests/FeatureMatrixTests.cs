@@ -25,12 +25,12 @@ public sealed class FeatureMatrixTests
         96,
         "H264",
         90000,
-        null,
+        Channels: null,
         "packetization-mode=1",
         ["nack", "nack pli", "ccm tmmbr"]
     );
 
-    private static readonly SdpCodec Opus = new(111, "opus", 48000, 2, null, []);
+    private static readonly SdpCodec Opus = new(111, "opus", 48000, 2, FormatParameters: null, []);
 
     public TestContext TestContext { get; set; } = null!;
 
@@ -75,8 +75,8 @@ public sealed class FeatureMatrixTests
         };
         await using PeerConnection sender = Peer(network, "10.0.0.1", sending: true);
         await using PeerConnection receiver = Peer(network, "10.0.0.2", sending: false);
-        receiver.RtpReceived += (header, _) => seen.Headers.Enqueue(header);
-        sender.KeyframeRequested += _ => Interlocked.Increment(ref seen.KeyframeRequests);
+        receiver.RtpReceived += (_, packet) => seen.Headers.Enqueue(packet.Header);
+        sender.KeyframeRequested += (_, _) => Interlocked.Increment(ref seen.KeyframeRequests);
 
         SdpDescription offer = sender.CreateOffer();
         if (feature == "transport-cc")
@@ -300,7 +300,7 @@ public sealed class FeatureMatrixTests
                 96,
                 SenderVideo,
                 i * 3000,
-                true,
+                marker: true,
                 video,
                 new RtpExtensionValues(
                     AbsoluteCaptureTimeNtp: 0x0123_4567_89AB_CDEF,
@@ -311,7 +311,7 @@ public sealed class FeatureMatrixTests
                 111,
                 SenderAudio,
                 i * 960,
-                false,
+                marker: false,
                 audio,
                 new RtpExtensionValues(AudioLevel: 30)
             );
@@ -325,11 +325,11 @@ public sealed class FeatureMatrixTests
         Func<SdpDescription, SdpDescription> answer
     )
     {
-        sender.LocalIceCandidate += receiver.AddRemoteIceCandidate;
-        receiver.LocalIceCandidate += sender.AddRemoteIceCandidate;
+        sender.LocalIceCandidate += (_, item) => receiver.AddRemoteIceCandidate(item);
+        receiver.LocalIceCandidate += (_, item) => sender.AddRemoteIceCandidate(item);
         TaskCompletionSource connected = new(TaskCreationOptions.RunContinuationsAsynchronously);
         int up = 0;
-        void OnState(PeerConnectionState state)
+        void OnState(object? _, PeerConnectionState state)
         {
             if (state == PeerConnectionState.Connected && Interlocked.Increment(ref up) == 2)
             {

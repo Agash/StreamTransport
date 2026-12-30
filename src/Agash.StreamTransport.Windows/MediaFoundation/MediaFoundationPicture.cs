@@ -21,7 +21,7 @@ internal readonly record struct MediaFoundationPicture(
         Mirrored: true
     );
 
-    /// <summary>The bytes from one row to the next, for a buffer that does not say so itself.</summary>
+    /// <summary>Gets the bytes from one row to the next, for a buffer that does not say so itself.</summary>
     public int Stride =>
         StatedStride is { } stated and not 0
             ? stated

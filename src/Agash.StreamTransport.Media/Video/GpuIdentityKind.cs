@@ -1,5 +1,3 @@
-using System.Runtime.CompilerServices;
-
 namespace Agash.StreamTransport.Media;
 
 /// <summary>How a <see cref="GpuIdentity"/> names its GPU.</summary>

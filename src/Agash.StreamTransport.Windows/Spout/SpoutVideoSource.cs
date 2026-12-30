@@ -22,7 +22,7 @@ public sealed partial class SpoutVideoSource : IVideoSource, IDisposable
     private readonly VideoConsumers _consumers;
     private Receiving? _receiving;
 
-    /// <summary>A source of a Spout sender's frames.</summary>
+    /// <summary>Initializes a new instance of the <see cref="SpoutVideoSource"/> class: a source of a Spout sender's frames.</summary>
     /// <param name="options">What to receive; defaults when null.</param>
     /// <param name="loggerFactory">Where the source and Spout log.</param>
     public SpoutVideoSource(

@@ -23,11 +23,11 @@ internal sealed class IceSwitchboard
 
     public TimeSpan Now { get; private set; }
 
-    /// <summary>How many connectivity checks (binding requests) have been delivered.</summary>
+    /// <summary>Gets how many connectivity checks (binding requests) have been delivered.</summary>
     public int ChecksDelivered { get; private set; }
 
     /// <summary>
-    /// Whether gathered candidates reach the other peer, as trickle over signaling does; off, a peer learns
+    /// Gets or sets a value indicating whether gathered candidates reach the other peer, as trickle over signaling does; off, a peer learns
     /// a new address only from the checks that arrive from it (peer-reflexive).
     /// </summary>
     public bool Trickle { get; set; } = true;
@@ -346,7 +346,7 @@ internal sealed class IceSwitchboard
 
         public bool Connected => Machine.State == IceConnectionState.Connected;
 
-        /// <summary>The local address of the selected pair, or null.</summary>
+        /// <summary>Gets the local address of the selected pair, or null.</summary>
         public IPAddress? SelectedAddress =>
             Machine.Selected is { } selected ? Endpoints[selected.Local].Address : null;
     }

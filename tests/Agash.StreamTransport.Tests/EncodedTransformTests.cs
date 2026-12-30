@@ -1,5 +1,4 @@
 using Agash.StreamTransport.Media;
-using Agash.StreamTransport.Sessions;
 using Agash.StreamTransport.TestSignal;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -29,7 +28,7 @@ public sealed class EncodedTransformTests
             send.Frames,
             "the receiver sees no more than was sent"
         );
-        Assert.IsTrue(receive.Keyframes > 0, "the first frame received is a keyframe");
+        Assert.IsGreaterThan(0, receive.Keyframes, "the first frame received is a keyframe");
     }
 
     [TestMethod]
@@ -74,7 +73,7 @@ public sealed class EncodedTransformTests
         Assert.AreEqual(3, next.Frames);
         Assert.AreEqual(3, recorder.FramesRecorded);
         Assert.AreEqual(0, recorder.FramesDropped);
-        CollectionAssert.AreEqual(units.SelectMany(static u => u).ToArray(), output.ToArray());
+        Assert.AreSequenceEqual(units.SelectMany(static u => u).ToArray(), output.ToArray());
     }
 
     private static async Task RunAsync(

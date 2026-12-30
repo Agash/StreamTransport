@@ -189,7 +189,7 @@ internal sealed class PathSimulator(ScreamCongestionController controller, int s
             reports.Add(
                 new PacketReport(
                     id,
-                    true,
+                    Received: true,
                     ReportArrivalTimes ? arrived : null,
                     ce ? EcnCodepoint.Ce : EcnCodepoint.Ect1
                 )
@@ -201,7 +201,9 @@ internal sealed class PathSimulator(ScreamCongestionController controller, int s
         {
             if (!got.Contains(id))
             {
-                reports.Add(new PacketReport(id, false, null, EcnCodepoint.NotEct));
+                reports.Add(
+                    new PacketReport(id, Received: false, ArrivedAt: null, EcnCodepoint.NotEct)
+                );
             }
         }
 

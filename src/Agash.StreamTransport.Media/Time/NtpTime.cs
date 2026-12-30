@@ -11,9 +11,9 @@ public readonly record struct NtpTime(ulong Value)
     private const long NanosecondsPerSecond = 1_000_000_000;
     private static readonly DateTimeOffset Epoch = new(1900, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
-    /// <summary>Nanoseconds since the NTP epoch.</summary>
+    /// <summary>Gets nanoseconds since the NTP epoch.</summary>
     public long Nanoseconds =>
-        (long)(Value >> 32) * NanosecondsPerSecond
+        ((long)(Value >> 32) * NanosecondsPerSecond)
         + (long)(((Value & 0xFFFF_FFFF) * NanosecondsPerSecond) >> 32);
 
     /// <summary>A later instant.</summary>

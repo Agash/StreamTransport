@@ -1,8 +1,6 @@
-using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Net;
 using Agash.StreamTransport.Adaptation;
-using Agash.StreamTransport.WebRtc;
 using Agash.StreamTransport.WebRtc.Rtp;
 using Agash.StreamTransport.WebRtc.Rtp.PayloadFormats;
 using Agash.StreamTransport.WebRtc.Sdp;
@@ -32,7 +30,7 @@ public sealed class PeerConnectionTests
     public async Task OfferAnswer_ConnectsAndDeliversEncryptedRtp()
     {
         InMemoryIceNetwork network = new();
-        var opusCodec = new SdpCodec(111, "opus", 48000, 2, null, []);
+        var opusCodec = new SdpCodec(111, "opus", 48000, 2, FormatParameters: null, []);
         var offererOptions = new PeerConnectionOptions
         {
             SocketFactory = network.Factory(IPAddress.Parse("10.0.0.1")),
@@ -48,8 +46,8 @@ public sealed class PeerConnectionTests
         await using var answerer = new PeerConnection(answererOptions, Certificate);
 
         // Trickle ICE both ways.
-        offerer.LocalIceCandidate += c => answerer.AddRemoteIceCandidate(c);
-        answerer.LocalIceCandidate += c => offerer.AddRemoteIceCandidate(c);
+        offerer.LocalIceCandidate += (_, item) => answerer.AddRemoteIceCandidate(item);
+        answerer.LocalIceCandidate += (_, item) => offerer.AddRemoteIceCandidate(item);
 
         var offererConnected = new TaskCompletionSource(
             TaskCreationOptions.RunContinuationsAsynchronously
@@ -57,14 +55,14 @@ public sealed class PeerConnectionTests
         var answererConnected = new TaskCompletionSource(
             TaskCreationOptions.RunContinuationsAsynchronously
         );
-        offerer.StateChanged += s =>
+        offerer.StateChanged += (_, s) =>
         {
             if (s == PeerConnectionState.Connected)
             {
                 offererConnected.TrySetResult();
             }
         };
-        answerer.StateChanged += s =>
+        answerer.StateChanged += (_, s) =>
         {
             if (s == PeerConnectionState.Connected)
             {
@@ -75,8 +73,8 @@ public sealed class PeerConnectionTests
         var received = new TaskCompletionSource<(RtpHeader Header, byte[] Payload)>(
             TaskCreationOptions.RunContinuationsAsynchronously
         );
-        answerer.RtpReceived += (header, payload) =>
-            received.TrySetResult((header, payload.ToArray()));
+        answerer.RtpReceived += (_, packet) =>
+            received.TrySetResult((packet.Header, packet.Payload.ToArray()));
 
         // Offer / answer exchange.
         SdpDescription offer = offerer.CreateOffer();
@@ -85,7 +83,7 @@ public sealed class PeerConnectionTests
         offerer.SetRemoteDescription(answer, SdpType.Answer);
 
         await Task.WhenAll(offererConnected.Task, answererConnected.Task)
-            .WaitAsync(TimeSpan.FromSeconds(60));
+            .WaitAsync(TimeSpan.FromSeconds(60), TestContext.CancellationToken);
         Assert.AreEqual(PeerConnectionState.Connected, offerer.State);
         Assert.AreEqual(PeerConnectionState.Connected, answerer.State);
 
@@ -103,13 +101,16 @@ public sealed class PeerConnectionTests
             )
         );
 
-        (RtpHeader header, byte[] got) = await received.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        (RtpHeader header, byte[] got) = await received.Task.WaitAsync(
+            TimeSpan.FromSeconds(30),
+            TestContext.CancellationToken
+        );
         Assert.AreEqual(111, header.PayloadType);
         Assert.AreEqual(0x1111_1111u, header.Ssrc);
         Assert.AreEqual(160u, header.Timestamp);
         Assert.IsTrue(header.Marker);
         Assert.AreEqual(captureNtp, header.AbsoluteCaptureTimeNtp);
-        CollectionAssert.AreEqual(payload, got);
+        Assert.AreSequenceEqual(payload, got);
     }
 
     [TestMethod]
@@ -120,7 +121,7 @@ public sealed class PeerConnectionTests
         // Connect, then force a mobility recovery on the sender. A packet sent AFTER recovery must still
         // decrypt at the receiver - which only works if the SRTP session (keys + rollover counter) was
         // preserved across the re-probe, the core mobility guarantee.
-        var opus = new SdpCodec(111, "opus", 48000, 2, null, []);
+        var opus = new SdpCodec(111, "opus", 48000, 2, FormatParameters: null, []);
         var offererOptions = new PeerConnectionOptions
         {
             SocketFactory = network.Factory(IPAddress.Parse("10.0.0.1")),
@@ -135,13 +136,13 @@ public sealed class PeerConnectionTests
         await using var offerer = new PeerConnection(offererOptions, Certificate);
         await using var answerer = new PeerConnection(answererOptions, Certificate);
 
-        offerer.LocalIceCandidate += c => answerer.AddRemoteIceCandidate(c);
-        answerer.LocalIceCandidate += c => offerer.AddRemoteIceCandidate(c);
+        offerer.LocalIceCandidate += (_, item) => answerer.AddRemoteIceCandidate(item);
+        answerer.LocalIceCandidate += (_, item) => offerer.AddRemoteIceCandidate(item);
 
         var firstConnected = new TaskCompletionSource(
             TaskCreationOptions.RunContinuationsAsynchronously
         );
-        offerer.StateChanged += s =>
+        offerer.StateChanged += (_, s) =>
         {
             if (s == PeerConnectionState.Connected)
             {
@@ -152,7 +153,7 @@ public sealed class PeerConnectionTests
         var answererConnected = new TaskCompletionSource(
             TaskCreationOptions.RunContinuationsAsynchronously
         );
-        answerer.StateChanged += s =>
+        answerer.StateChanged += (_, s) =>
         {
             if (s == PeerConnectionState.Connected)
             {
@@ -161,7 +162,7 @@ public sealed class PeerConnectionTests
         };
 
         Arrivals received = new();
-        answerer.RtpReceived += (header, _) => received.Record(header.Timestamp);
+        answerer.RtpReceived += (_, packet) => received.Record(packet.Header.Timestamp);
 
         SdpDescription offer = offerer.CreateOffer();
         answerer.SetRemoteDescription(offer, SdpType.Offer);
@@ -169,13 +170,13 @@ public sealed class PeerConnectionTests
         offerer.SetRemoteDescription(answer, SdpType.Answer);
 
         await Task.WhenAll(firstConnected.Task, answererConnected.Task)
-            .WaitAsync(TimeSpan.FromSeconds(60));
+            .WaitAsync(TimeSpan.FromSeconds(60), TestContext.CancellationToken);
 
         byte[] payload = [0xCA, 0xFE, 0xBA, 0xBE];
         Assert.IsTrue(
             offerer.TrySendRtp(111, 0x1111_1111, rtpTimestamp: 1000, marker: true, payload)
         );
-        await received.Of(1000).WaitAsync(TimeSpan.FromSeconds(5));
+        await received.Of(1000).WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken);
 
         // Force the path recovery. The PeerConnection stays Connected (DTLS/SRTP never drop - the whole point);
         // only ICE re-probes underneath. Re-send the post-recovery packet until ICE re-nominates and it lands
@@ -198,7 +199,7 @@ public sealed class PeerConnectionTests
     public async Task IceRestart_RotatesCredentials_AndPreservesSrtpSession()
     {
         InMemoryIceNetwork network = new();
-        var opus = new SdpCodec(111, "opus", 48000, 2, null, []);
+        var opus = new SdpCodec(111, "opus", 48000, 2, FormatParameters: null, []);
         var offererOptions = new PeerConnectionOptions
         {
             SocketFactory = network.Factory(IPAddress.Parse("10.0.0.1")),
@@ -213,13 +214,13 @@ public sealed class PeerConnectionTests
         await using var offerer = new PeerConnection(offererOptions, Certificate);
         await using var answerer = new PeerConnection(answererOptions, Certificate);
 
-        offerer.LocalIceCandidate += c => answerer.AddRemoteIceCandidate(c);
-        answerer.LocalIceCandidate += c => offerer.AddRemoteIceCandidate(c);
+        offerer.LocalIceCandidate += (_, item) => answerer.AddRemoteIceCandidate(item);
+        answerer.LocalIceCandidate += (_, item) => offerer.AddRemoteIceCandidate(item);
 
         var firstConnected = new TaskCompletionSource(
             TaskCreationOptions.RunContinuationsAsynchronously
         );
-        offerer.StateChanged += s =>
+        offerer.StateChanged += (_, s) =>
         {
             if (s == PeerConnectionState.Connected)
             {
@@ -229,7 +230,7 @@ public sealed class PeerConnectionTests
         var answererConnected = new TaskCompletionSource(
             TaskCreationOptions.RunContinuationsAsynchronously
         );
-        answerer.StateChanged += s =>
+        answerer.StateChanged += (_, s) =>
         {
             if (s == PeerConnectionState.Connected)
             {
@@ -238,20 +239,20 @@ public sealed class PeerConnectionTests
         };
 
         Arrivals received = new();
-        answerer.RtpReceived += (header, _) => received.Record(header.Timestamp);
+        answerer.RtpReceived += (_, packet) => received.Record(packet.Header.Timestamp);
 
         SdpDescription offer = offerer.CreateOffer();
         answerer.SetRemoteDescription(offer, SdpType.Offer);
         offerer.SetRemoteDescription(answerer.CreateAnswer(), SdpType.Answer);
         await Task.WhenAll(firstConnected.Task, answererConnected.Task)
-            .WaitAsync(TimeSpan.FromSeconds(60));
+            .WaitAsync(TimeSpan.FromSeconds(60), TestContext.CancellationToken);
 
         string ufragBefore = offer.Media[0].IceUfrag;
         byte[] payload = [0xDE, 0xAD, 0xBE, 0xEF];
         Assert.IsTrue(
             offerer.TrySendRtp(111, 0x3333_3333, rtpTimestamp: 1000, marker: true, payload)
         );
-        await received.Of(1000).WaitAsync(TimeSpan.FromSeconds(5));
+        await received.Of(1000).WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken);
 
         // Full ICE restart: fresh credentials + re-gather, re-offered; the answerer restarts on the new ufrag.
         SdpDescription restartOffer = offerer.RestartIce();
@@ -285,7 +286,14 @@ public sealed class PeerConnectionTests
         // Proves the congestion loop is actually wired in a live connection (CCFB timer + estimate event +
         // controller integration run end to end). It does not assert backoff behaviour - that needs a lossy
         // link; SCReAM's algorithm itself is unit-tested separately.
-        var videoCodec = new SdpCodec(96, "H265", 90000, null, null, ["nack", "nack pli"]);
+        var videoCodec = new SdpCodec(
+            96,
+            "H265",
+            90000,
+            Channels: null,
+            FormatParameters: null,
+            ["nack", "nack pli"]
+        );
         var senderOptions = new PeerConnectionOptions
         {
             SocketFactory = network.Factory(IPAddress.Parse("10.0.0.1")),
@@ -304,14 +312,14 @@ public sealed class PeerConnectionTests
         );
         await using var receiver = new PeerConnection(receiverOptions, Certificate);
 
-        sender.LocalIceCandidate += c => receiver.AddRemoteIceCandidate(c);
-        receiver.LocalIceCandidate += c => sender.AddRemoteIceCandidate(c);
+        sender.LocalIceCandidate += (_, item) => receiver.AddRemoteIceCandidate(item);
+        receiver.LocalIceCandidate += (_, item) => sender.AddRemoteIceCandidate(item);
 
         var bothConnected = new TaskCompletionSource(
             TaskCreationOptions.RunContinuationsAsynchronously
         );
         int connected = 0;
-        void OnState(PeerConnectionState s)
+        void OnState(object? _, PeerConnectionState s)
         {
             if (s == PeerConnectionState.Connected && Interlocked.Increment(ref connected) == 2)
             {
@@ -325,14 +333,14 @@ public sealed class PeerConnectionTests
         var estimate = new TaskCompletionSource<CapacityEstimate>(
             TaskCreationOptions.RunContinuationsAsynchronously
         );
-        sender.CapacityChanged += e => estimate.TrySetResult(e);
+        sender.CapacityChanged += (_, e) => estimate.TrySetResult(e);
 
         SdpDescription offer = sender.CreateOffer();
         receiver.SetRemoteDescription(offer, SdpType.Offer);
         SdpDescription answer = receiver.CreateAnswer();
         sender.SetRemoteDescription(answer, SdpType.Answer);
 
-        await bothConnected.Task.WaitAsync(TimeSpan.FromSeconds(60));
+        await bothConnected.Task.WaitAsync(TimeSpan.FromSeconds(60), TestContext.CancellationToken);
 
         // Send media so the receiver has arrivals to report back via CCFB.
         byte[] payload = new byte[800];
@@ -343,13 +351,18 @@ public sealed class PeerConnectionTests
             TimeSpan.FromMilliseconds(10),
             TimeSpan.FromSeconds(30)
         );
-        CapacityEstimate got = await estimate.Task.WaitAsync(TimeSpan.FromSeconds(1));
-        Assert.IsTrue(
-            got.TargetBitsPerSecond > 0,
+        CapacityEstimate got = await estimate.Task.WaitAsync(
+            TimeSpan.FromSeconds(1),
+            TestContext.CancellationToken
+        );
+        Assert.IsGreaterThan(
+            0,
+            got.TargetBitsPerSecond,
             "the controller should produce a positive target bitrate."
         );
-        Assert.IsTrue(
-            got.PacingBitsPerSecond >= got.TargetBitsPerSecond,
+        Assert.IsGreaterThanOrEqualTo(
+            got.TargetBitsPerSecond,
+            got.PacingBitsPerSecond,
             "pacing rate should not be below the target."
         );
     }
@@ -388,9 +401,30 @@ public sealed class PeerConnectionTests
         // A browser offers several H.264 profiles; the answer takes the first that one of ours matches.
         ImmutableArray<SdpCodec> browser =
         [
-            new(102, "H264", 90000, null, "packetization-mode=1;profile-level-id=4d001f", []),
-            new(104, "H264", 90000, null, "packetization-mode=1;profile-level-id=42e01f", []),
-            new(106, "H264", 90000, null, "packetization-mode=1;profile-level-id=640c1f", []),
+            new(
+                102,
+                "H264",
+                90000,
+                Channels: null,
+                "packetization-mode=1;profile-level-id=4d001f",
+                []
+            ),
+            new(
+                104,
+                "H264",
+                90000,
+                Channels: null,
+                "packetization-mode=1;profile-level-id=42e01f",
+                []
+            ),
+            new(
+                106,
+                "H264",
+                90000,
+                Channels: null,
+                "packetization-mode=1;profile-level-id=640c1f",
+                []
+            ),
         ];
         await using var offerer = new PeerConnection(
             new PeerConnectionOptions
@@ -423,7 +457,8 @@ public sealed class PeerConnectionTests
             answered.PayloadType,
             "Main matches none of ours; Constrained Baseline does"
         );
-        StringAssert.Contains(answered.FormatParameters, "profile-level-id=42e034");
+        Assert.IsNotNull(answered.FormatParameters);
+        Assert.Contains("profile-level-id=42e034", answered.FormatParameters);
     }
 
     [TestMethod]
@@ -433,7 +468,7 @@ public sealed class PeerConnectionTests
             102,
             "H264",
             90000,
-            null,
+            Channels: null,
             "packetization-mode=1;profile-level-id=42e01f",
             []
         );
@@ -442,7 +477,7 @@ public sealed class PeerConnectionTests
             120,
             "H264",
             90000,
-            null,
+            Channels: null,
             "level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e034",
             ["nack"]
         );
@@ -490,8 +525,22 @@ public sealed class PeerConnectionTests
     public async Task OfferAnswer_NarrowsToMutuallySupportedCodec()
     {
         // Offerer advertises two video codecs; the answerer supports only H265.
-        var h265 = new SdpCodec(96, "H265", 90000, null, null, ["nack", "nack pli"]);
-        var av1 = new SdpCodec(98, "AV1", 90000, null, null, ["nack", "nack pli"]);
+        var h265 = new SdpCodec(
+            96,
+            "H265",
+            90000,
+            Channels: null,
+            FormatParameters: null,
+            ["nack", "nack pli"]
+        );
+        var av1 = new SdpCodec(
+            98,
+            "AV1",
+            90000,
+            Channels: null,
+            FormatParameters: null,
+            ["nack", "nack pli"]
+        );
         var offererOptions = new PeerConnectionOptions
         {
             SocketFactory = OfflineNetwork.Factory(IPAddress.Parse("10.0.0.1")),
@@ -507,13 +556,13 @@ public sealed class PeerConnectionTests
         await using var answerer = new PeerConnection(answererOptions, Certificate);
 
         SdpDescription offer = offerer.CreateOffer();
-        Assert.AreEqual(2, offer.Media[0].Codecs.Length, "the offer advertises both codecs.");
+        Assert.HasCount(2, offer.Media[0].Codecs, "the offer advertises both codecs.");
 
         answerer.SetRemoteDescription(offer, SdpType.Offer);
         SdpDescription answer = answerer.CreateAnswer();
 
         // The answer keeps only the codec the answerer supports, in the offerer's payload-type space.
-        Assert.AreEqual(1, answer.Media[0].Codecs.Length);
+        Assert.HasCount(1, answer.Media[0].Codecs);
         Assert.AreEqual("H265", answer.Media[0].Codecs[0].EncodingName);
         Assert.AreEqual(96, answer.Media[0].Codecs[0].PayloadType);
 
@@ -539,7 +588,7 @@ public sealed class PeerConnectionTests
             96,
             "H264",
             90000,
-            null,
+            Channels: null,
             "packetization-mode=1",
             ["nack", "nack pli"]
         );
@@ -557,14 +606,14 @@ public sealed class PeerConnectionTests
         await using var sender = new PeerConnection(senderOptions, Certificate);
         await using var receiver = new PeerConnection(receiverOptions, Certificate);
 
-        sender.LocalIceCandidate += c => receiver.AddRemoteIceCandidate(c);
-        receiver.LocalIceCandidate += c => sender.AddRemoteIceCandidate(c);
+        sender.LocalIceCandidate += (_, item) => receiver.AddRemoteIceCandidate(item);
+        receiver.LocalIceCandidate += (_, item) => sender.AddRemoteIceCandidate(item);
 
         var bothConnected = new TaskCompletionSource(
             TaskCreationOptions.RunContinuationsAsynchronously
         );
         int connectedCount = 0;
-        void OnState(PeerConnectionState s)
+        void OnState(object? _, PeerConnectionState s)
         {
             if (
                 s == PeerConnectionState.Connected
@@ -581,19 +630,24 @@ public sealed class PeerConnectionTests
         var keyframeRequested = new TaskCompletionSource<uint>(
             TaskCreationOptions.RunContinuationsAsynchronously
         );
-        sender.KeyframeRequested += ssrc => keyframeRequested.TrySetResult(ssrc);
+        sender.KeyframeRequested += (_, ssrc) => keyframeRequested.TrySetResult(ssrc);
 
         SdpDescription offer = sender.CreateOffer();
         receiver.SetRemoteDescription(offer, SdpType.Offer);
         SdpDescription answer = receiver.CreateAnswer();
         sender.SetRemoteDescription(answer, SdpType.Answer);
 
-        await bothConnected.Task.WaitAsync(TimeSpan.FromSeconds(60));
+        await bothConnected.Task.WaitAsync(TimeSpan.FromSeconds(60), TestContext.CancellationToken);
 
         // The receiver asks the sender (by the sender's media SSRC) for a keyframe; it arrives as SRTCP PLI.
-        await receiver.RequestKeyframeAsync(0xAAAA_0001);
+        await receiver.RequestKeyframeAsync(0xAAAA_0001, TestContext.CancellationToken);
 
-        uint requestedSsrc = await keyframeRequested.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        uint requestedSsrc = await keyframeRequested.Task.WaitAsync(
+            TimeSpan.FromSeconds(30),
+            TestContext.CancellationToken
+        );
         Assert.AreEqual(0xAAAA_0001u, requestedSsrc);
     }
+
+    public TestContext TestContext { get; set; }
 }

@@ -15,7 +15,7 @@ public sealed class DtlsAssociationTests
 
     private static readonly RtcCertificate Certificate = RtcCertificate.Generate();
 
-    private static readonly SdpCodec Opus = new(111, "opus", 48000, 2, null, []);
+    private static readonly SdpCodec Opus = new(111, "opus", 48000, 2, FormatParameters: null, []);
 
     [TestMethod]
     public async Task Offer_CarriesTlsId_OnTheTransportSectionOnly()
@@ -29,7 +29,7 @@ public sealed class DtlsAssociationTests
         Assert.IsTrue(SdpReader.IsTlsId(tlsId), "20 to 255 characters of the attribute's alphabet");
         Assert.IsGreaterThanOrEqualTo(24, tlsId.Length, "at least 120 random bits");
         Assert.IsTrue(offer.Media.Skip(1).All(static m => m.TlsId is null));
-        StringAssert.Contains(SdpWriter.Write(offer), $"a=tls-id:{tlsId}\r\n");
+        Assert.Contains($"a=tls-id:{tlsId}\r\n", SdpWriter.Write(offer));
     }
 
     [TestMethod]
@@ -144,11 +144,12 @@ public sealed class DtlsAssociationTests
             );
 
         Assert.IsTrue(SdpReader.TryParse(sdp, out SdpDescription description));
-        CollectionAssert.AreEquivalent(
+        Assert.AreSequenceEqual(
             new[] { Certificate.Fingerprint, sha512 },
-            description.Media[0].Fingerprints.ToArray()
+            description.Media[0].Fingerprints.ToArray(),
+            Microsoft.VisualStudio.TestTools.UnitTesting.SequenceOrder.InAnyOrder
         );
-        StringAssert.Contains(SdpWriter.Write(description), $"a=fingerprint:{sha512}\r\n");
+        Assert.Contains($"a=fingerprint:{sha512}\r\n", SdpWriter.Write(description));
 
         string md5Only = Offer(tlsId: null)
             .Replace(

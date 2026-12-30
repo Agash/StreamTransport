@@ -1,7 +1,3 @@
-using System.Collections.Immutable;
-using System.Text.Json;
-using System.Text.Json.Serialization;
-
 namespace Agash.StreamTransport;
 
 /// <summary>
@@ -11,7 +7,7 @@ namespace Agash.StreamTransport;
 /// </summary>
 public interface ISignalingSession : IAsyncDisposable
 {
-    /// <summary>The peer's id once it has completed the hello handshake, or null before then.</summary>
+    /// <summary>Gets the peer's id once it has completed the hello handshake, or null before then.</summary>
     PeerId? PeerId { get; }
 
     /// <summary>Hand an inbound message from this peer's transport to the router for processing/routing.</summary>

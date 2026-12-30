@@ -24,7 +24,7 @@ internal sealed class SyncMonitor(MediaClock clock, StreamTransportMetrics metri
     private bool _audioSeen;
     private double? _smoothedTicks;
 
-    /// <summary>The smoothed A/V offset; null until audio and video have both been presented.</summary>
+    /// <summary>Gets the smoothed A/V offset; null until audio and video have both been presented.</summary>
     public TimeSpan? Offset
     {
         get

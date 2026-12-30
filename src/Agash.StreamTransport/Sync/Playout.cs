@@ -19,7 +19,7 @@ internal sealed class Playout : IAsyncDisposable
     private readonly Stack<AudioEntry> _audioEntries = new();
     private long _audioOffsetTicks;
 
-    /// <summary>Playout as the options ask.</summary>
+    /// <summary>Initializes a new instance of the <see cref="Playout"/> class: playout as the options ask.</summary>
     /// <param name="options">The session options.</param>
     /// <param name="clock">The local media clock.</param>
     /// <param name="logger">The logger.</param>
@@ -49,7 +49,7 @@ internal sealed class Playout : IAsyncDisposable
     }
 
     /// <summary>
-    /// How much later audio plays than its slot: the video output path's latency less the audio
+    /// Gets or sets how much later audio plays than its slot: the video output path's latency less the audio
     /// output's, so the two reach the viewer together (#14). Negative plays audio earlier.
     /// </summary>
     public TimeSpan AudioOutputOffset
@@ -58,16 +58,16 @@ internal sealed class Playout : IAsyncDisposable
         set => Interlocked.Exchange(ref _audioOffsetTicks, value.Ticks);
     }
 
-    /// <summary>The longest a frame waits for its slot, or zero when frames play on arrival.</summary>
+    /// <summary>Gets the longest a frame waits for its slot, or zero when frames play on arrival.</summary>
     public TimeSpan MaxDelay { get; }
 
-    /// <summary>The measured lip sync, smoothed: positive when audio lags video; null until measured.</summary>
+    /// <summary>Gets the measured lip sync, smoothed: positive when audio lags video; null until measured.</summary>
     public TimeSpan? AvSyncOffset => _sync.Offset;
 
-    /// <summary>Pictures that went unshown because playout fell behind and a later one was due.</summary>
+    /// <summary>Gets pictures that went unshown because playout fell behind and a later one was due.</summary>
     public int VideoFramesLate => _scheduler?.VideoFramesDropped ?? 0;
 
-    /// <summary>The playout buffer depth, or zero when frames play on arrival.</summary>
+    /// <summary>Gets the playout buffer depth, or zero when frames play on arrival.</summary>
     public TimeSpan CurrentDelay => _scheduler?.CurrentDelay ?? TimeSpan.Zero;
 
     /// <summary>

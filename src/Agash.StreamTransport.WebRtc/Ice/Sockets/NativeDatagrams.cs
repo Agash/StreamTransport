@@ -31,17 +31,17 @@ internal abstract class NativeDatagrams : IDisposable
         Senders = new SenderCache(Ipv6);
     }
 
-    /// <summary>Whether the system has the calls: Linux, macOS, and Windows from build 20348.</summary>
+    /// <summary>Gets a value indicating whether the system has the calls: Linux, macOS, and Windows from build 20348.</summary>
     public static bool IsSupported { get; } =
         !OperatingSystem.IsWindows() || OperatingSystem.IsWindowsVersionAtLeast(10, 0, 20348);
 
-    /// <summary>The socket, in blocking mode.</summary>
+    /// <summary>Gets the socket, in blocking mode.</summary>
     protected Socket Socket { get; }
 
-    /// <summary>Whether it is an IPv6 socket.</summary>
+    /// <summary>Gets a value indicating whether it is an IPv6 socket.</summary>
     protected bool Ipv6 { get; }
 
-    /// <summary>The endpoints datagrams came from.</summary>
+    /// <summary>Gets the endpoints datagrams came from.</summary>
     protected SenderCache Senders { get; }
 
     /// <summary>The native datagrams of a socket, which is asked to report received traffic classes.</summary>

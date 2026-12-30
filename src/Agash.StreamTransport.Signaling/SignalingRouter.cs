@@ -18,7 +18,7 @@ public sealed class SignalingRouter : ISignalingRouter
     private readonly ILogger _logger;
     private readonly SignalingMetrics _metrics;
 
-    /// <summary>Create a router. ICE servers handed to joining peers come from <paramref name="iceServers"/>.</summary>
+    /// <summary>Initializes a new instance of the <see cref="SignalingRouter"/> class: create a router. ICE servers handed to joining peers come from <paramref name="iceServers"/>.</summary>
     /// <param name="iceServers">
     /// Supplies the ICE servers advertised in each <see cref="WelcomeMessage"/>. Pass a STUN or external
     /// TURN provider; when null, peers are told no ICE servers and rely on host-candidate connectivity.

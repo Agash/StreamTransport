@@ -21,10 +21,10 @@ internal sealed class VulkanPicture(
 {
     private int _planes = planes;
 
-    /// <summary>The GPU.</summary>
+    /// <summary>Gets the GPU.</summary>
     public VulkanEngine Engine { get; } = engine;
 
-    /// <summary>The image.</summary>
+    /// <summary>Gets the image.</summary>
     public VkImage Image { get; } = image;
 
     /// <summary>Destroys an image and frees its memory.</summary>

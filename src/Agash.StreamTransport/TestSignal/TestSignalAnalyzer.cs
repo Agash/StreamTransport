@@ -51,7 +51,7 @@ public sealed partial class TestSignalAnalyzer
     private int _unreadable;
     private int _withAlpha;
 
-    /// <summary>An analyzer on a clock.</summary>
+    /// <summary>Initializes a new instance of the <see cref="TestSignalAnalyzer"/> class: an analyzer on a clock.</summary>
     /// <param name="timeProvider">The clock; the system's when null.</param>
     /// <param name="logger">Where frames it cannot measure are reported.</param>
     public TestSignalAnalyzer(
@@ -65,7 +65,7 @@ public sealed partial class TestSignalAnalyzer
     }
 
     /// <summary>
-    /// The level, in [0, 1], audio must reach to count as a click; 0.1 by default, which a click at the
+    /// Gets or sets the level, in [0, 1], audio must reach to count as a click; 0.1 by default, which a click at the
     /// generator's level reaches through any output. A recording made at a lower volume needs it lower.
     /// </summary>
     public float ClickThreshold
@@ -80,7 +80,7 @@ public sealed partial class TestSignalAnalyzer
     } = 0.1f;
 
     /// <summary>
-    /// Whether the video's alpha is measured too, for a signal sent as BGRA: the analyzer then asks for BGRA,
+    /// Gets or initializes a value indicating whether the video's alpha is measured too, for a signal sent as BGRA: the analyzer then asks for BGRA,
     /// so a session unpacks the alpha for it.
     /// </summary>
     public bool MeasuresAlpha { get; init; }

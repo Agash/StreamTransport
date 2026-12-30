@@ -1,5 +1,3 @@
-using System.Runtime.CompilerServices;
-
 namespace Agash.StreamTransport.Media;
 
 /// <summary>The transfer characteristic (ITU-T H.273 TransferCharacteristics).</summary>

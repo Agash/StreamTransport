@@ -11,13 +11,13 @@ public sealed class DiffServTests
 {
     private static readonly RtcCertificate Certificate = RtcCertificate.Generate();
 
-    private static readonly SdpCodec Opus = new(111, "opus", 48000, 2, null, []);
+    private static readonly SdpCodec Opus = new(111, "opus", 48000, 2, FormatParameters: null, []);
 
     private static readonly SdpCodec H264 = new(
         96,
         "H264",
         90000,
-        null,
+        Channels: null,
         "packetization-mode=1",
         ["nack", "nack pli"]
     );
@@ -68,10 +68,10 @@ public sealed class DiffServTests
         };
         await using PeerConnection sender = Peer(network, "10.0.0.1", 0xA1, 0xB1, priority);
         await using PeerConnection receiver = Peer(network, "10.0.0.2", 0xA2, 0xB2, priority);
-        sender.LocalIceCandidate += receiver.AddRemoteIceCandidate;
-        receiver.LocalIceCandidate += sender.AddRemoteIceCandidate;
+        sender.LocalIceCandidate += (_, item) => receiver.AddRemoteIceCandidate(item);
+        receiver.LocalIceCandidate += (_, item) => sender.AddRemoteIceCandidate(item);
         TaskCompletionSource connected = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        sender.StateChanged += state =>
+        sender.StateChanged += (_, state) =>
         {
             if (state == PeerConnectionState.Connected)
             {
@@ -86,8 +86,8 @@ public sealed class DiffServTests
         for (uint i = 0; i < 10; i++)
         {
             _ = await frames.WaitForNextTickAsync(TestContext.CancellationToken);
-            _ = sender.TrySendRtp(111, 0xA1, i * 960, true, [1, 2, 3]);
-            _ = sender.TrySendRtp(96, 0xB1, i * 3000, true, [0x65, 1]);
+            _ = sender.TrySendRtp(111, 0xA1, i * 960, marker: true, [1, 2, 3]);
+            _ = sender.TrySendRtp(96, 0xB1, i * 3000, marker: true, [0x65, 1]);
         }
 
         DiffServCodepoint audio =
@@ -96,7 +96,7 @@ public sealed class DiffServTests
                 : DiffServCodepoint.Default;
         DiffServCodepoint video =
             priority == NetworkPriority.Medium ? DiffServCodepoint.Af42 : DiffServCodepoint.Default;
-        Assert.IsTrue(seen.Any(static p => p.Kind == 0), "STUN and DTLS were sent");
+        Assert.Contains(static p => p.Kind == 0, seen, "STUN and DTLS were sent");
         Assert.IsTrue(seen.Any(static p => p.Kind == 111) && seen.Any(static p => p.Kind == 96));
         Assert.IsTrue(
             seen.Where(static p => p.Kind == 0).All(static p => p.Dscp == DiffServCodepoint.Default)

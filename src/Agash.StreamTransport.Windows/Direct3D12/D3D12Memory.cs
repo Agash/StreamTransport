@@ -16,7 +16,7 @@ internal sealed class D3D12Memory(ComPtr<ID3D12Device> device)
     );
 
     /// <summary>
-    /// Whether shaders write NV12 textures in place, through views of their luma and chroma planes,
+    /// Gets a value indicating whether shaders write NV12 textures in place, through views of their luma and chroma planes,
     /// instead of through separate planes copied in.
     /// </summary>
     public bool StoresNv12 => _storesNv12.Value;
@@ -117,7 +117,7 @@ internal sealed class D3D12Memory(ComPtr<ID3D12Device> device)
                     0,
                     placed,
                     count,
-                    null,
+                    pRowSizeInBytes: null,
                     &total
                 );
             }
@@ -187,7 +187,7 @@ internal sealed class D3D12Memory(ComPtr<ID3D12Device> device)
                 flags,
                 &description,
                 state,
-                null,
+                pOptimizedClearValue: null,
                 ComPtr<ID3D12Resource>.Id,
                 (void**)&created
             );

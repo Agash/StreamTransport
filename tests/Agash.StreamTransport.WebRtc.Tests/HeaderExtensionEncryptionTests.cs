@@ -30,13 +30,13 @@ public sealed class HeaderExtensionEncryptionTests
 
     private static readonly RtcCertificate Certificate = RtcCertificate.Generate();
 
-    private static readonly SdpCodec Opus = new(111, "opus", 48000, 2, null, []);
+    private static readonly SdpCodec Opus = new(111, "opus", 48000, 2, FormatParameters: null, []);
 
     private static readonly SdpCodec H264 = new(
         96,
         "H264",
         90000,
-        null,
+        Channels: null,
         "packetization-mode=1",
         ["nack", "nack pli"]
     );
@@ -89,7 +89,7 @@ public sealed class HeaderExtensionEncryptionTests
 
         _ = transform.ProtectRtp(0, buffer, 56, cryptex: false);
 
-        CollectionAssert.AreEqual(Convert.FromHexString(Plaintext)[..40], buffer[..40]);
+        Assert.AreSequenceEqual(Convert.FromHexString(Plaintext)[..40], buffer[..40]);
     }
 
     // Section 4: both sides offering encrypted elements and no Cryptex, the capture time's element header
@@ -118,16 +118,16 @@ public sealed class HeaderExtensionEncryptionTests
         };
         await using PeerConnection sender = Peer(network, "10.0.0.1", 0xAAAA_0001);
         await using PeerConnection receiver = Peer(network, "10.0.0.2", 0xBBBB_0001);
-        sender.LocalIceCandidate += receiver.AddRemoteIceCandidate;
-        receiver.LocalIceCandidate += sender.AddRemoteIceCandidate;
+        sender.LocalIceCandidate += (_, item) => receiver.AddRemoteIceCandidate(item);
+        receiver.LocalIceCandidate += (_, item) => sender.AddRemoteIceCandidate(item);
         TaskCompletionSource<RtpHeader> received = new(
             TaskCreationOptions.RunContinuationsAsynchronously
         );
-        receiver.RtpReceived += (header, _) =>
+        receiver.RtpReceived += (_, packet) =>
         {
-            if (header.AbsoluteCaptureTimeNtp is not null)
+            if (packet.Header.AbsoluteCaptureTimeNtp is not null)
             {
-                received.TrySetResult(header);
+                received.TrySetResult(packet.Header);
             }
         };
         receiver.SetRemoteDescription(sender.CreateOffer(), SdpType.Offer);
@@ -150,7 +150,7 @@ public sealed class HeaderExtensionEncryptionTests
                 96,
                 0xAAAA_0001,
                 i * 3000,
-                true,
+                marker: true,
                 [0x65, 1],
                 new RtpExtensionValues(Capture)
             );
@@ -189,7 +189,7 @@ public sealed class HeaderExtensionEncryptionTests
         SdpExtension[] offered = [.. peer.CreateOffer().Media.SelectMany(static m => m.Extensions)];
 
         Assert.IsTrue(RtpExtensionMap.Conflicting(offered).IsEmpty);
-        RtpExtensionMap map = RtpExtensionMap.From(offered);
+        var map = RtpExtensionMap.From(offered);
         Assert.IsTrue(map.Encrypted.Contains(map.AudioLevel));
         Assert.IsTrue(map.Encrypted.Contains(map.VideoTiming));
         Assert.IsTrue(map.Encrypted.Contains(map.AbsoluteCaptureTime));
@@ -215,8 +215,8 @@ public sealed class HeaderExtensionEncryptionTests
 
         int length = transform.ProtectRtp(0, buffer, 56, cryptex: false, Encrypted);
 
-        CollectionAssert.AreEqual(expected, buffer[..length]);
+        Assert.AreSequenceEqual(expected, buffer[..length]);
         Assert.IsTrue(transform.UnprotectRtp(0, buffer, length, out int plain, Encrypted));
-        CollectionAssert.AreEqual(Convert.FromHexString(Plaintext), buffer[..plain]);
+        Assert.AreSequenceEqual(Convert.FromHexString(Plaintext), buffer[..plain]);
     }
 }

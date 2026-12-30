@@ -1,6 +1,5 @@
 using Agash.StreamTransport.Codecs.Opus;
 using Agash.StreamTransport.Media;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
 // Service registration lives in the namespace of IServiceCollection, as the framework's own does, so it

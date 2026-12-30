@@ -1,12 +1,9 @@
-using System.Buffers;
-using System.Collections.Immutable;
-
 namespace Agash.StreamTransport.Media;
 
 /// <summary>An audio decoder.</summary>
 public interface IAudioDecoder : IDisposable
 {
-    /// <summary>The PCM format it produces.</summary>
+    /// <summary>Gets the PCM format it produces.</summary>
     AudioFormat Output { get; }
 
     /// <summary>Decodes a packet.</summary>

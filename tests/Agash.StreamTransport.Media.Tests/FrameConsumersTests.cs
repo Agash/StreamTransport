@@ -19,7 +19,7 @@ public sealed class FrameConsumersTests(TestContext context)
         first.Dispose();
         second.Dispose();
 
-        CollectionAssert.AreEqual(new[] { 1, 2, 1, 0 }, runs);
+        Assert.AreSequenceEqual(new[] { 1, 2, 1, 0 }, runs);
     }
 
     [TestMethod]
@@ -101,7 +101,7 @@ public sealed class FrameConsumersTests(TestContext context)
         connection = consumers.Connect(consumer, Nv12);
         source = new Thread(() =>
         {
-            ready.Wait();
+            ready.Wait(context.CancellationToken);
             Deliver(consumers);
             Deliver(consumers);
         });
@@ -125,14 +125,14 @@ public sealed class FrameConsumersTests(TestContext context)
             new Consumer(() =>
             {
                 entered.Set();
-                leave.Wait();
+                leave.Wait(context.CancellationToken);
             }),
             Nv12
         );
-        Task delivering = Task.Run(() => Deliver(consumers), context.CancellationToken);
+        var delivering = Task.Run(() => Deliver(consumers), context.CancellationToken);
         entered.Wait(context.CancellationToken);
 
-        Task disconnecting = Task.Run(connection.Dispose, context.CancellationToken);
+        var disconnecting = Task.Run(connection.Dispose, context.CancellationToken);
         Task first = await Task.WhenAny(
             disconnecting,
             Task.Delay(
@@ -162,7 +162,7 @@ public sealed class FrameConsumersTests(TestContext context)
         consumers.Dispose();
         connection.Dispose();
 
-        CollectionAssert.AreEqual(new[] { "run", "stop", "close" }, calls);
+        Assert.AreSequenceEqual(new[] { "run", "stop", "close" }, calls);
         Assert.ThrowsExactly<ObjectDisposedException>(() =>
             consumers.Connect(new Consumer(), Nv12)
         );

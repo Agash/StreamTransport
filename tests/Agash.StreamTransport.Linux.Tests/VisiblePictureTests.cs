@@ -30,7 +30,7 @@ public sealed class VisiblePictureTests
     [DataRow(PixelFormat.Nv12)]
     public void Readback_ReadsThePictureAlone(PixelFormat format)
     {
-        PaddedPicture around = PaddedPicture.Around(format);
+        var around = PaddedPicture.Around(format);
         PooledDmaBuf surface = Upload(around);
         try
         {
@@ -52,7 +52,7 @@ public sealed class VisiblePictureTests
     [DataRow(PixelFormat.Nv12)]
     public void SharedPicturesCopy_CopiesThePictureAlone(PixelFormat format)
     {
-        PaddedPicture around = PaddedPicture.Around(format);
+        var around = PaddedPicture.Around(format);
         PooledDmaBuf surface = Upload(around);
         VulkanImage[] shared = VulkanPictures.Export(
             TestDmaBufs.Engine,

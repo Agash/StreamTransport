@@ -35,37 +35,37 @@ public sealed record VideoFrameTimingReport(
     TimeSpan? SenderClockOffset
 )
 {
-    /// <summary>From capture until the encoder took the frame: capture, conversion and the encoder's queue.</summary>
+    /// <summary>Gets the time from capture until the encoder took the frame: capture, conversion and the encoder's queue.</summary>
     public TimeSpan EncodeQueue => EncodeStart;
 
-    /// <summary>The encoder's time on the frame.</summary>
+    /// <summary>Gets the encoder's time on the frame.</summary>
     public TimeSpan Encode => EncodeFinish - EncodeStart;
 
-    /// <summary>From the encoder's output to the packets queued.</summary>
+    /// <summary>Gets the time from the encoder's output to the packets queued.</summary>
     public TimeSpan Packetize => PacketizationFinish - EncodeFinish;
 
-    /// <summary>The frame's packets waiting in the pacer, until the last left.</summary>
+    /// <summary>Gets the frame's packets waiting in the pacer, until the last left.</summary>
     public TimeSpan Pacer => PacerExit - PacketizationFinish;
 
-    /// <summary>From the last packet leaving the sender to it arriving here; null without the clock offset.</summary>
+    /// <summary>Gets the time from the last packet leaving the sender to it arriving here; null without the clock offset.</summary>
     public TimeSpan? Network =>
         SenderClockOffset is { } offset
             ? Between(Capture + PacerExit + offset, LastPacketReceived)
             : null;
 
-    /// <summary>How long the frame's packets took to arrive, first to last.</summary>
+    /// <summary>Gets how long the frame's packets took to arrive, first to last.</summary>
     public TimeSpan Receive => Between(FirstPacketReceived, LastPacketReceived);
 
-    /// <summary>From the last packet to decoding: reassembly, recovery and the decoder's queue.</summary>
+    /// <summary>Gets the time from the last packet to decoding: reassembly, recovery and the decoder's queue.</summary>
     public TimeSpan Assembly => Between(LastPacketReceived, DecodeStart);
 
-    /// <summary>The decoder's time on the frame.</summary>
+    /// <summary>Gets the decoder's time on the frame.</summary>
     public TimeSpan Decode => Between(DecodeStart, DecodeFinish);
 
-    /// <summary>From decoded to presented: the playout buffer, which lip-syncs and absorbs jitter.</summary>
+    /// <summary>Gets the time from decoded to presented: the playout buffer, which lip-syncs and absorbs jitter.</summary>
     public TimeSpan Playout => Between(DecodeFinish, Presented);
 
-    /// <summary>From capture to presentation; null without the clock offset.</summary>
+    /// <summary>Gets the time from capture to presentation; null without the clock offset.</summary>
     public TimeSpan? EndToEnd =>
         SenderClockOffset is { } offset ? Between(Capture + offset, Presented) : null;
 

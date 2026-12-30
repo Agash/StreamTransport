@@ -1,4 +1,3 @@
-using Agash.StreamTransport.Codecs.FFmpeg;
 using Agash.StreamTransport.Media;
 
 namespace Agash.StreamTransport.Codecs.FFmpeg.Tests;

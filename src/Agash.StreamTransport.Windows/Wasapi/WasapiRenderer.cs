@@ -8,7 +8,7 @@ internal sealed class WasapiRenderer : IDisposable
     private readonly WasapiClient _client;
     private readonly ComPtr<IAudioRenderClient> _render;
 
-    /// <summary>A stream into an output device.</summary>
+    /// <summary>Initializes a new instance of the <see cref="WasapiRenderer"/> class: a stream into an output device.</summary>
     /// <param name="deviceId">The device; null for the default output.</param>
     public WasapiRenderer(string? deviceId = null)
     {
@@ -28,10 +28,10 @@ internal sealed class WasapiRenderer : IDisposable
     /// <param name="samples">The samples.</param>
     public delegate void Source(Span<float> samples);
 
-    /// <summary>Set by the device each period: there is room to fill.</summary>
+    /// <summary>Gets set by the device each period: there is room to fill.</summary>
     public WaitHandle Ready => _client.Ready;
 
-    /// <summary>How long audio takes to the speaker.</summary>
+    /// <summary>Gets how long audio takes to the speaker.</summary>
     public TimeSpan Latency => _client.Latency;
 
     /// <summary>Starts the device; what was filled in before plays first.</summary>

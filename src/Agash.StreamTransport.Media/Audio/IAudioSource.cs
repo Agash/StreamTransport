@@ -1,13 +1,9 @@
-using System.Buffers;
-using System.Collections.Concurrent;
-using System.Runtime.InteropServices;
-
 namespace Agash.StreamTransport.Media;
 
 /// <summary>A source of audio that pushes frames to its consumer as they are made.</summary>
 public interface IAudioSource
 {
-    /// <summary>The format the source produces.</summary>
+    /// <summary>Gets the format the source produces.</summary>
     AudioFormat Format { get; }
 
     /// <summary>Starts delivering frames to a consumer.</summary>

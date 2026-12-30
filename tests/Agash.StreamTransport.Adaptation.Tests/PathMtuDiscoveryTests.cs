@@ -94,7 +94,7 @@ public sealed class PathMtuDiscoveryTests
 
         List<int> probed = DriveToCompletion(search, Start, 1500);
 
-        CollectionAssert.AreEqual(new[] { 1200, 1326, 1389, 1420, 1452 }, probed);
+        Assert.AreSequenceEqual(new[] { 1200, 1326, 1389, 1420, 1452 }, probed);
         Assert.AreEqual(1452, search.Current);
         Assert.AreEqual(PathMtuState.SearchComplete, search.State);
     }
@@ -106,7 +106,7 @@ public sealed class PathMtuDiscoveryTests
 
         List<int> probed = DriveToCompletion(search, Start, 1500);
 
-        CollectionAssert.AreEqual(
+        Assert.AreSequenceEqual(
             new[]
             {
                 1200,
@@ -236,7 +236,7 @@ public sealed class PathMtuDiscoveryTests
         Assert.AreEqual(1200, search.Current);
         Assert.AreEqual(PathMtuState.Base, search.State);
         List<int> probed = DriveToCompletion(search, Start, 1300);
-        CollectionAssert.AreEqual(new[] { 1200, 1326 }, probed.Take(2).ToArray());
+        Assert.AreSequenceEqual(new[] { 1200, 1326 }, probed.Take(2).ToArray());
         Assert.IsLessThanOrEqualTo(1300, search.Current);
         Assert.IsGreaterThan(1300 - 20, search.Current);
     }

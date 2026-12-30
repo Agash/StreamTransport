@@ -5,5 +5,5 @@ namespace Agash.StreamTransport.WebRtc;
 /// <param name="Receive">Whose media the peer's repairs protect, or null when it sends none.</param>
 internal sealed record FecConfiguration(FecSender? Send, FecReceiver? Receive)
 {
-    public static FecConfiguration None { get; } = new(null, null);
+    public static FecConfiguration None { get; } = new(Send: null, Receive: null);
 }

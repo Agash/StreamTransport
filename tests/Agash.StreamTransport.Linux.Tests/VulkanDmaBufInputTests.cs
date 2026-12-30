@@ -43,7 +43,7 @@ public sealed class VulkanDmaBufInputTests
                     destination
                 );
 
-                CollectionAssert.AreEqual(
+                Assert.AreSequenceEqual(
                     luma.Concat(chroma).ToArray(),
                     Downloaded(destination),
                     $"frame {pts}"

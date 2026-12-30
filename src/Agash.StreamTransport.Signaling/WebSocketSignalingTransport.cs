@@ -1,4 +1,5 @@
 using System.Net.WebSockets;
+using System.Runtime.CompilerServices;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -8,8 +9,8 @@ namespace Agash.StreamTransport;
 /// Carries <see cref="SignalingMessage"/>s over a duplex WebSocket, in the canonical
 /// <see cref="SignalingJson"/> format. Symmetric: the relay wraps a server-accepted socket and the
 /// room-aware client wraps a <see cref="ClientWebSocket"/>. Implements
-/// <see cref="IDuplexSignalingTransport"/>: send via <see cref="SendAsync"/>, pump inbound via
-/// <see cref="RunAsync"/> raising <see cref="MessageReceived"/>. Set <paramref name="ownsSocket"/> so
+/// <see cref="IDuplexSignalingTransport"/>: send via <see cref="SendAsync"/>, read via
+/// <see cref="ReceiveAsync"/>. Set <paramref name="ownsSocket"/> so
 /// disposing the transport closes and disposes the socket (the client owns its socket; the relay handler
 /// keeps ownership of the request socket).
 /// </summary>
@@ -31,9 +32,6 @@ public sealed partial class WebSocketSignalingTransport(
 
     private readonly SemaphoreSlim _sendLock = new(1, 1);
 
-    /// <summary>Raised for each inbound signaling message.</summary>
-    public event Func<SignalingMessage, Task>? MessageReceived;
-
     /// <inheritdoc/>
     public async ValueTask SendAsync(
         SignalingMessage message,
@@ -54,8 +52,10 @@ public sealed partial class WebSocketSignalingTransport(
         }
     }
 
-    /// <summary>Pump inbound frames until the socket closes or the token is cancelled.</summary>
-    public async Task RunAsync(CancellationToken cancellationToken = default)
+    /// <inheritdoc/>
+    public async IAsyncEnumerable<SignalingMessage> ReceiveAsync(
+        [EnumeratorCancellation] CancellationToken cancellationToken = default
+    )
     {
         byte[] buffer = new byte[64 * 1024];
         while (socket.State == WebSocketState.Open && !cancellationToken.IsCancellationRequested)
@@ -73,14 +73,14 @@ public sealed partial class WebSocketSignalingTransport(
                 catch (WebSocketException exception)
                 {
                     LogConnectionLost(exception, exception.WebSocketErrorCode);
-                    return;
+                    yield break;
                 }
 
                 if (result.MessageType == WebSocketMessageType.Close)
                 {
                     LogClosedByPeer(result.CloseStatus, result.CloseStatusDescription);
                     await AnswerCloseAsync().ConfigureAwait(false);
-                    return;
+                    yield break;
                 }
 
                 message.Write(buffer, 0, result.Count);
@@ -100,9 +100,9 @@ public sealed partial class WebSocketSignalingTransport(
                 continue;
             }
 
-            if (parsed is not null && MessageReceived is { } handler)
+            if (parsed is not null)
             {
-                await handler(parsed).ConfigureAwait(false);
+                yield return parsed;
             }
         }
     }
@@ -120,7 +120,11 @@ public sealed partial class WebSocketSignalingTransport(
                 if (socket.State == WebSocketState.Open)
                 {
                     await socket
-                        .CloseAsync(WebSocketCloseStatus.NormalClosure, null, timeout.Token)
+                        .CloseAsync(
+                            WebSocketCloseStatus.NormalClosure,
+                            statusDescription: null,
+                            timeout.Token
+                        )
                         .ConfigureAwait(false);
                 }
             }
@@ -150,7 +154,11 @@ public sealed partial class WebSocketSignalingTransport(
         try
         {
             await socket
-                .CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, timeout.Token)
+                .CloseOutputAsync(
+                    WebSocketCloseStatus.NormalClosure,
+                    statusDescription: null,
+                    timeout.Token
+                )
                 .ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is WebSocketException or OperationCanceledException)

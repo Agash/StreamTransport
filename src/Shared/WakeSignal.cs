@@ -36,10 +36,10 @@ internal sealed class WakeSignal : IValueTaskSource<bool>, IThreadPoolWorkItem
     private int _armedFor = -1;
     private int _state;
 
-    /// <summary>A wake-up for a loop that only waits for signals.</summary>
+    /// <summary>Initializes a new instance of the <see cref="WakeSignal"/> class: a wake-up for a loop that only waits for signals.</summary>
     public WakeSignal() { }
 
-    /// <summary>A wake-up for a loop that also waits for deadlines.</summary>
+    /// <summary>Initializes a new instance of the <see cref="WakeSignal"/> class: a wake-up for a loop that also waits for deadlines.</summary>
     /// <param name="timeProvider">The clock the deadline's timer runs on.</param>
     /// <param name="now">The loop's clock now, which deadlines are on.</param>
     public WakeSignal(TimeProvider timeProvider, Func<TimeSpan> now)
@@ -99,7 +99,7 @@ internal sealed class WakeSignal : IValueTaskSource<bool>, IThreadPoolWorkItem
     }
 
     // A signal's completion, on the pool.
-    void IThreadPoolWorkItem.Execute() => _core.SetResult(true);
+    void IThreadPoolWorkItem.Execute() => _core.SetResult(result: true);
 
     bool IValueTaskSource<bool>.GetResult(short token) => _core.GetResult(token);
 
@@ -121,7 +121,7 @@ internal sealed class WakeSignal : IValueTaskSource<bool>, IThreadPoolWorkItem
     {
         if (TakePending())
         {
-            return new ValueTask<bool>(true);
+            return new ValueTask<bool>(result: true);
         }
 
         cancellationToken.ThrowIfCancellationRequested();
@@ -140,7 +140,7 @@ internal sealed class WakeSignal : IValueTaskSource<bool>, IThreadPoolWorkItem
         {
             // A signal came in between the check and the wait.
             _state = Idle;
-            return new ValueTask<bool>(true);
+            return new ValueTask<bool>(result: true);
         }
 
         // A cancellation before the wait was set found no wait to end; the token says.
@@ -170,7 +170,7 @@ internal sealed class WakeSignal : IValueTaskSource<bool>, IThreadPoolWorkItem
             )
             {
                 _ = _timer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
-                return new ValueTask<bool>(false);
+                return new ValueTask<bool>(result: false);
             }
         }
 
@@ -187,7 +187,7 @@ internal sealed class WakeSignal : IValueTaskSource<bool>, IThreadPoolWorkItem
             && Interlocked.CompareExchange(ref _state, Idle, Waiting) == Waiting
         )
         {
-            _core.SetResult(false);
+            _core.SetResult(result: false);
         }
     }
 

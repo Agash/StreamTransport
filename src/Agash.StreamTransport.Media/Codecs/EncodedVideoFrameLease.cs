@@ -1,5 +1,4 @@
 using System.Buffers;
-using System.Collections.Immutable;
 
 namespace Agash.StreamTransport.Media;
 
@@ -21,19 +20,19 @@ public sealed class EncodedVideoFrameLease : IDisposable
         Orientation = frame.Orientation;
     }
 
-    /// <summary>How to turn the decoded picture upright.</summary>
+    /// <summary>Gets how to turn the decoded picture upright.</summary>
     public VideoOrientation Orientation { get; }
 
-    /// <summary>The codec.</summary>
+    /// <summary>Gets the codec.</summary>
     public VideoCodecId Codec { get; }
 
-    /// <summary>Whether it can be decoded on its own.</summary>
+    /// <summary>Gets a value indicating whether it can be decoded on its own.</summary>
     public bool Keyframe { get; }
 
-    /// <summary>The timestamp of the frame it encodes.</summary>
+    /// <summary>Gets the timestamp of the frame it encodes.</summary>
     public MediaTimestamp Timestamp { get; }
 
-    /// <summary>The access unit, valid while the lease is.</summary>
+    /// <summary>Gets the access unit, valid while the lease is.</summary>
     /// <exception cref="ObjectDisposedException">The lease was released.</exception>
     public EncodedVideoFrame Frame
     {

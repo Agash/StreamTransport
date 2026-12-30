@@ -2,7 +2,6 @@ using Agash.StreamTransport.Media;
 using Agash.StreamTransport.Windows;
 using Agash.StreamTransport.Windows.Direct3D12;
 using Agash.StreamTransport.Windows.MediaFoundation;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
 // Service registration lives in the namespace of IServiceCollection, as the framework's own does, so it

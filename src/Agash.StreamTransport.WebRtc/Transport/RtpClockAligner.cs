@@ -13,7 +13,7 @@ internal sealed class RtpClockAligner(ClockRate rate)
     private readonly Lock _gate = new();
     private (NtpTime Capture, uint Timestamp)? _anchor;
 
-    /// <summary>Whether a capture time has been seen.</summary>
+    /// <summary>Gets a value indicating whether a capture time has been seen.</summary>
     public bool IsAnchored
     {
         get

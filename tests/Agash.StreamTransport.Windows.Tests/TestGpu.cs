@@ -22,7 +22,7 @@ internal sealed class TestGpu : IDisposable
     {
         try
         {
-            using ComPtr<ID3D12Device> device = D3D12Devices.Create(null);
+            using ComPtr<ID3D12Device> device = D3D12Devices.Create(adapter: null);
             return new TestGpu(new D3D12Engine(device, direct: true));
         }
         catch (COMException exception)
@@ -35,7 +35,12 @@ internal sealed class TestGpu : IDisposable
     // A texture holding the given planes, each tightly packed row by row, as a frame states it.
     public D3D12Image Upload(DXGI_FORMAT format, int width, int height, params byte[][] planes)
     {
-        ComPtr<ID3D12Resource> texture = _engine.Memory.CreateTexture(format, width, height, false);
+        ComPtr<ID3D12Resource> texture = _engine.Memory.CreateTexture(
+            format,
+            width,
+            height,
+            unorderedAccess: false
+        );
         _textures.Add(texture);
         D3D12_PLACED_SUBRESOURCE_FOOTPRINT[] footprints = Footprints(
             texture,
@@ -139,9 +144,9 @@ internal sealed class TestGpu : IDisposable
         unsafe
         {
             byte* mapped;
-            buffer.Object.Map(0, null, (void**)&mapped);
+            buffer.Object.Map(0, pReadRange: null, (void**)&mapped);
             use(new Span<byte>(mapped, (int)size));
-            buffer.Object.Unmap(0, null);
+            buffer.Object.Unmap(0, pWrittenRange: null);
         }
     }
 

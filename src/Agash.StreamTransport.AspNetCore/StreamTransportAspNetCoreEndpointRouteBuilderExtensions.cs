@@ -1,18 +1,11 @@
-using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
-using System.Security.Cryptography;
 using System.Text;
 using Agash.StreamTransport;
 using Agash.StreamTransport.AspNetCore;
 using Agash.StreamTransport.Http;
-using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Primitives;
 using WebRtcSdp = Agash.StreamTransport.WebRtc.Sdp;
 
 // Endpoint mapping lives in the namespace of IEndpointRouteBuilder, as the framework's own does, so it
@@ -71,21 +64,17 @@ public static class StreamTransportAspNetCoreEndpointRouteBuilderExtensions
         ArgumentNullException.ThrowIfNull(endpoints);
         ArgumentNullException.ThrowIfNull(handler);
         RouteGroupBuilder group = endpoints.MapGroup(pattern);
-        group.MapPost("", (RequestDelegate)(context => OfferAsync(context, handler, protocol)));
-        group.MapMethods("", [HttpMethods.Options], (RequestDelegate)Options);
+        group.MapPost("", context => OfferAsync(context, handler, protocol));
+        group.MapMethods("", [HttpMethods.Options], Options);
         group.MapMethods(
             "",
             [HttpMethods.Get, HttpMethods.Head],
-            (RequestDelegate)(protocol == "WHEP" ? WhepProfile : NoContent)
+            protocol == "WHEP" ? WhepProfile : NoContent
         );
-        group.MapMethods(
-            "/{resource}",
-            [HttpMethods.Get, HttpMethods.Head],
-            (RequestDelegate)ResourceNoContent
-        );
-        group.MapMethods("/{resource}", [HttpMethods.Options], (RequestDelegate)ResourceOptions);
-        group.MapDelete("/{resource}", (RequestDelegate)DeleteAsync);
-        group.MapMethods("/{resource}", [HttpMethods.Patch], (RequestDelegate)TrickleAsync);
+        group.MapMethods("/{resource}", [HttpMethods.Get, HttpMethods.Head], ResourceNoContent);
+        group.MapMethods("/{resource}", [HttpMethods.Options], ResourceOptions);
+        group.MapDelete("/{resource}", DeleteAsync);
+        group.MapMethods("/{resource}", [HttpMethods.Patch], TrickleAsync);
         return group;
     }
 

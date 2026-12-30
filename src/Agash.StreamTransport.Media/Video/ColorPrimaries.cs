@@ -1,5 +1,3 @@
-using System.Runtime.CompilerServices;
-
 namespace Agash.StreamTransport.Media;
 
 /// <summary>The colour primaries (ITU-T H.273 ColourPrimaries).</summary>

@@ -78,7 +78,7 @@ public sealed class TrickleIceTests
 
         string applied = fragment.ApplyTo(Offer);
 
-        StringAssert.Contains(applied, "a=" + Cellular + "\r\na=end-of-candidates\r\nm=audio");
+        Assert.Contains("a=" + Cellular + "\r\na=end-of-candidates\r\nm=audio", applied);
     }
 
     // RFC 9725 section 4.3.3: a restart's body carries the ice-options and ice-lite of the description.
@@ -96,7 +96,7 @@ public sealed class TrickleIceTests
         string body = TrickleIceFragment.FromFirstSection(offer).Format();
 
         StringAssert.StartsWith(body, "a=ice-lite\r\n");
-        StringAssert.Contains(body, "a=ice-options:trickle ice2 renomination\r\n");
+        Assert.Contains("a=ice-options:trickle ice2 renomination\r\n", body);
         Assert.IsTrue(TrickleIceFragment.TryParse(body, out TrickleIceFragment read));
         Assert.IsTrue(read.IceLite);
         Assert.AreEqual("trickle ice2 renomination", read.IceOptions);
@@ -135,7 +135,7 @@ public sealed class TrickleIceTests
                 + "a=ice-ufrag:NewU\r\na=ice-pwd:NewPasswordNewPassword\r\n",
             applied
         );
-        CollectionAssert.AreEqual(
+        Assert.AreSequenceEqual(
             new[] { "candidate:1 1 udp 2130706431 192.0.2.1 50000 typ host" },
             TrickleIceFragment.FromFirstSection(Offer).Candidates.ToArray()
         );
@@ -152,12 +152,11 @@ public sealed class TrickleIceTests
                 + "a=candidate:7 1 udp 2130706431 203.0.113.5 40000 typ host\r\n",
         };
         await using HttpSdpChannel channel = Channel(server);
-        List<SessionDescription> answers = [];
-        channel.DescriptionReceived += d =>
-        {
-            answers.Add(d);
-            return Task.CompletedTask;
-        };
+        RecordingSignalingReceiver receiver = new();
+        using IDisposable connection = await channel.ConnectAsync(
+            receiver,
+            TestContext.CancellationToken
+        );
         await channel.SendDescriptionAsync(
             new SessionDescription(SdpKind.Offer, Offer),
             TestContext.CancellationToken
@@ -186,9 +185,10 @@ public sealed class TrickleIceTests
         );
         Assert.AreEqual("Rst1", sent.UsernameFragment);
         Assert.HasCount(1, sent.Candidates, "the restart carries the new session's candidates.");
+        SessionDescription[] answers = [.. receiver.Descriptions];
         Assert.HasCount(2, answers);
-        StringAssert.Contains(answers[1].Sdp, "a=ice-ufrag:SrvU");
-        StringAssert.Contains(answers[1].Sdp, "203.0.113.5 40000");
+        Assert.Contains("a=ice-ufrag:SrvU", answers[1].Sdp);
+        Assert.Contains("203.0.113.5 40000", answers[1].Sdp);
         Assert.AreEqual(
             "\"r2\"",
             server.Patches[1].IfMatch,
@@ -229,11 +229,11 @@ public sealed class TrickleIceTests
         Assert.AreEqual(TrickleIceFragment.MediaType, type);
         Assert.IsTrue(TrickleIceFragment.TryParse(body, out TrickleIceFragment first));
         Assert.AreEqual("EsAw", first.UsernameFragment);
-        CollectionAssert.AreEqual(new[] { Cellular }, first.Candidates.ToArray());
+        Assert.AreSequenceEqual(new[] { Cellular }, first.Candidates.ToArray());
         Assert.IsTrue(
             TrickleIceFragment.TryParse(server.Patches[1].Body, out TrickleIceFragment next)
         );
-        CollectionAssert.AreEqual(new[] { Reflexive }, next.Candidates.ToArray());
+        Assert.AreSequenceEqual(new[] { Reflexive }, next.Candidates.ToArray());
     }
 
     [TestMethod]

@@ -15,12 +15,12 @@ public sealed class MediaStreamIdentityTests
         96,
         "H264",
         90000,
-        null,
+        Channels: null,
         "packetization-mode=1",
         []
     );
 
-    private static readonly SdpCodec Opus = new(111, "opus", 48000, 2, null, []);
+    private static readonly SdpCodec Opus = new(111, "opus", 48000, 2, FormatParameters: null, []);
 
     // Section 2: msid-id [SP msid-appdata], each 1*64 token-char; "-" is a track in no MediaStream.
     [TestMethod]

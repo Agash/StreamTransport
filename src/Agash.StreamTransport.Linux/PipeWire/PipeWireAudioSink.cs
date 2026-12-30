@@ -21,7 +21,7 @@ public sealed class PipeWireAudioSink : IAudioSink, IDisposable
     private readonly FloatRing _ring = new(BufferedSamples);
     private readonly PipeWireAudioOutput _output;
 
-    /// <summary>A sink that plays from when it is made.</summary>
+    /// <summary>Initializes a new instance of the <see cref="PipeWireAudioSink"/> class: a sink that plays from when it is made.</summary>
     /// <param name="context">A started connection to the daemon.</param>
     /// <param name="options">Where to play; defaults when null.</param>
     public PipeWireAudioSink(PipeWireContext context, PipeWireAudioOptions? options = null)
@@ -54,11 +54,11 @@ public sealed class PipeWireAudioSink : IAudioSink, IDisposable
     /// <inheritdoc/>
     public AudioConstraints Constraints { get; } = new([48_000], [SampleFormat.F32], 2);
 
-    /// <summary>The node's id once the daemon has assigned one.</summary>
+    /// <summary>Gets the node's id once the daemon has assigned one.</summary>
     public uint? NodeId => _output.NodeId;
 
     /// <summary>
-    /// How long audio takes from this sink to the device: what waits in its buffer, plus PipeWire's
+    /// Gets how long audio takes from this sink to the device: what waits in its buffer, plus PipeWire's
     /// playback latency. What a session's audio output offset is measured against. Null until the
     /// stream is running.
     /// </summary>
@@ -66,7 +66,7 @@ public sealed class PipeWireAudioSink : IAudioSink, IDisposable
         _output.PlaybackLatency is { } playback
             ? playback
                 + TimeSpan.FromTicks(
-                    (long)_ring.Count
+                    _ring.Count
                         * TimeSpan.TicksPerSecond
                         / (
                             PipeWireAudioSource.Transport.SampleRate

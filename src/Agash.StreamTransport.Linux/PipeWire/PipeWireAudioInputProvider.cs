@@ -1,10 +1,7 @@
 using System.Collections.Immutable;
-using System.Globalization;
 using Agash.StreamTransport.Media;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 using PipeWire.NET;
-using PipeWire.NET.Graph;
 
 namespace Agash.StreamTransport.Linux.PipeWire;
 

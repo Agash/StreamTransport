@@ -62,7 +62,7 @@ public sealed class CcfbReceiveTrackerTests
         tracker.OnPacket(10, 0, 0);
         tracker.OnPacket(12, 1000, 0);
         CcfbStreamReport first = Single(tracker, 2000);
-        CollectionAssert.AreEqual(
+        Assert.AreSequenceEqual(
             new[] { true, false, true },
             first.Metrics.ToArray().Select(static m => m.Received).ToArray()
         );
@@ -130,7 +130,7 @@ public sealed class CcfbReceiveTrackerTests
     {
         Assert.AreEqual(Ccfb.ArrivalTimeUnknown, Ccfb.ArrivalTimeOffset(-1));
         Assert.AreEqual((ushort)512, Ccfb.ArrivalTimeOffset(500_000));
-        Assert.AreEqual((ushort)0x1FFD, Ccfb.ArrivalTimeOffset(8189L * 1_000_000 / 1024 + 1));
+        Assert.AreEqual((ushort)0x1FFD, Ccfb.ArrivalTimeOffset((8189L * 1_000_000 / 1024) + 1));
         Assert.AreEqual(Ccfb.ArrivalTimeOverRange, Ccfb.ArrivalTimeOffset(10_000_000));
     }
 

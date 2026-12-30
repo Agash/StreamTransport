@@ -36,7 +36,7 @@ internal sealed class SrtpGcmTransform : ISrtpTransform, IDisposable
     private HeaderExtensionEncryption? _header;
     private bool _disposed;
 
-    /// <summary>A transform from session keys directly, as the RFC 7714 test vectors give them.</summary>
+    /// <summary>Initializes a new instance of the <see cref="SrtpGcmTransform"/> class: a transform from session keys directly, as the RFC 7714 test vectors give them.</summary>
     internal SrtpGcmTransform(byte[] rtpKey, byte[] rtpSalt, byte[] rtcpKey, byte[] rtcpSalt)
     {
         ArgumentOutOfRangeException.ThrowIfNotEqual(rtpSalt.Length, SaltLength);

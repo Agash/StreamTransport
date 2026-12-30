@@ -1,10 +1,5 @@
 using System.Collections.Immutable;
-using System.Net;
-using Agash.StreamTransport.Adaptation;
-using Agash.StreamTransport.WebRtc.Ice;
-using Agash.StreamTransport.WebRtc.Rtp.PayloadFormats;
 using Agash.StreamTransport.WebRtc.Sdp;
-using Agash.StreamTransport.WebRtc.Turn;
 
 namespace Agash.StreamTransport.WebRtc;
 
@@ -28,14 +23,14 @@ public sealed record NegotiatedMediaInfo(
 )
 {
     /// <summary>
-    /// The most RTP this endpoint may send on the section, in bits per second, as the peer's
+    /// Gets or initializes the most RTP this endpoint may send on the section, in bits per second, as the peer's
     /// <c>b=TIAS</c> or <c>b=AS</c> sets it (RFC 8829 section 5.10); null for no limit.
     /// </summary>
     public long? SendLimitBitsPerSecond { get; init; }
 
-    /// <summary>The track the peer sends on the section (<c>a=msid</c>); null when it names none.</summary>
+    /// <summary>Gets or initializes the track the peer sends on the section (<c>a=msid</c>); null when it names none.</summary>
     public MediaTrackIdentity? RemoteTrack { get; init; }
 
-    /// <summary>The peer's RTCP CNAME for the section's source (RFC 3550 section 6.5.1); null when unsaid.</summary>
+    /// <summary>Gets or initializes the peer's RTCP CNAME for the section's source (RFC 3550 section 6.5.1); null when unsaid.</summary>
     public string? RemoteCname { get; init; }
 }

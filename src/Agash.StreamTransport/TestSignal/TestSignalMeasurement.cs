@@ -1,9 +1,3 @@
-using System.Buffers;
-using System.Numerics.Tensors;
-using Agash.StreamTransport.Media;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
-
 namespace Agash.StreamTransport.TestSignal;
 
 /// <summary>What a <see cref="TestSignalAnalyzer"/> has measured.</summary>

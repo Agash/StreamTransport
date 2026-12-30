@@ -6,19 +6,19 @@ namespace Agash.StreamTransport.Linux.Vulkan;
 /// <param name="commands">The command buffer.</param>
 internal sealed class BatchSlot(VkCommandBuffer commands)
 {
-    /// <summary>The command buffer.</summary>
+    /// <summary>Gets the command buffer.</summary>
     public VkCommandBuffer Commands { get; } = commands;
 
-    /// <summary>The timeline value of the last batch submitted in the slot.</summary>
+    /// <summary>Gets or sets the timeline value of the last batch submitted in the slot.</summary>
     public ulong Value { get; set; }
 
-    /// <summary>The points the batch waits on, each on a semaphore of the batch's own.</summary>
+    /// <summary>Gets the points the batch waits on, each on a semaphore of the batch's own.</summary>
     public List<(VkSemaphore Semaphore, ulong Value)> Waits { get; } = [];
 
-    /// <summary>The points the batch signals, each on a semaphore of the batch's own.</summary>
+    /// <summary>Gets the points the batch signals, each on a semaphore of the batch's own.</summary>
     public List<(VkSemaphore Semaphore, ulong Value)> Signals { get; } = [];
 
-    /// <summary>What to let go of once the batch has run.</summary>
+    /// <summary>Gets what to let go of once the batch has run.</summary>
     public List<BatchRelease> Releases { get; } = [];
 
     /// <summary>Lets go of the batch's semaphores with what else it holds.</summary>

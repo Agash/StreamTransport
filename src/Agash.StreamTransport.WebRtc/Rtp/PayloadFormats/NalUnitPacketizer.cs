@@ -1,6 +1,3 @@
-using System.Buffers;
-using Agash.StreamTransport.Media;
-
 namespace Agash.StreamTransport.WebRtc.Rtp.PayloadFormats;
 
 /// <summary>
@@ -19,7 +16,7 @@ public abstract class NalUnitPacketizer : IRtpPacketizer
     // The payload limit of the frame being packetized.
     private int _maxPayloadSize;
 
-    /// <summary>Sets the codec's header sizes.</summary>
+    /// <summary>Initializes a new instance of the <see cref="NalUnitPacketizer"/> class: sets the codec's header sizes.</summary>
     /// <param name="nalHeaderSize">The size of the codec's NAL unit header, which an aggregation header matches.</param>
     /// <param name="fragmentHeaderSize">The size of the headers that open each fragmentation unit.</param>
     protected NalUnitPacketizer(int nalHeaderSize, int fragmentHeaderSize)

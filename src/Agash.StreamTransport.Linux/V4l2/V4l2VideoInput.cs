@@ -20,7 +20,7 @@ internal sealed partial class V4l2VideoInput : IVideoInput, IVideoFrameRetainer
     private volatile bool _failed;
     private CaptureBuffer? _delivering;
 
-    /// <summary>Opens a node.</summary>
+    /// <summary>Initializes a new instance of the <see cref="V4l2VideoInput"/> class: opens a node.</summary>
     /// <param name="info">The node.</param>
     /// <param name="mode">The mode it captures in.</param>
     /// <param name="loggers">Where it logs.</param>

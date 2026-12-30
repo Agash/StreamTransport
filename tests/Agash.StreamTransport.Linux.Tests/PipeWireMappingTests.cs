@@ -30,7 +30,10 @@ public sealed class PipeWireMappingTests
             PipeWireMapping.Timestamp(40_000_000, queued, Now),
             "a running time from zero is not a monotonic time"
         );
-        Assert.AreEqual(MediaTimestamp.Observed(Now), PipeWireMapping.Timestamp(null, null, Now));
+        Assert.AreEqual(
+            MediaTimestamp.Observed(Now),
+            PipeWireMapping.Timestamp(presentation: null, queued: null, Now)
+        );
     }
 
     [TestMethod]

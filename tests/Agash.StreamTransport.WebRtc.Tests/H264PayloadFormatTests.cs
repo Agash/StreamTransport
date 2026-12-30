@@ -15,7 +15,7 @@ public sealed class H264PayloadFormatTests
         List<byte[]> packets = Packetize(WithStartCodes(nal), maxPayloadSize: 1100);
 
         Assert.HasCount(1, packets);
-        CollectionAssert.AreEqual(nal, packets[0]);
+        Assert.AreSequenceEqual(nal, packets[0]);
     }
 
     [TestMethod]
@@ -31,9 +31,9 @@ public sealed class H264PayloadFormatTests
         byte[] stap = packets[0];
         Assert.AreEqual(24, stap[0] & 0x1F, "STAP-A");
         Assert.AreEqual(0x60, stap[0] & 0x60, "the highest NRI of the units");
-        Assert.AreEqual(1 + (3 * 2) + 12 + 5 + 60, stap.Length);
+        Assert.HasCount(1 + (3 * 2) + 12 + 5 + 60, stap);
         Assert.AreEqual(12, (stap[1] << 8) | stap[2]);
-        CollectionAssert.AreEqual(sps, stap[3..15]);
+        Assert.AreSequenceEqual(sps, stap[3..15]);
     }
 
     [TestMethod]
@@ -67,7 +67,7 @@ public sealed class H264PayloadFormatTests
 
         Assert.HasCount(2, packets);
         Assert.AreEqual(24, packets[0][0] & 0x1F, "a and b share a STAP-A");
-        CollectionAssert.AreEqual(c, packets[1]);
+        Assert.AreSequenceEqual(c, packets[1]);
     }
 
     [TestMethod]
@@ -80,7 +80,7 @@ public sealed class H264PayloadFormatTests
         List<byte[]> packets = Packetize(stream, maxPayloadSize: 1100);
 
         Assert.HasCount(1, packets);
-        Assert.AreEqual(1 + 2 + 10 + 2 + 20, packets[0].Length);
+        Assert.HasCount(1 + 2 + 10 + 2 + 20, packets[0]);
     }
 
     [TestMethod]
@@ -99,7 +99,7 @@ public sealed class H264PayloadFormatTests
 
         byte[] assembled = Depacketize(Packetize(accessUnit, maxPayloadSize));
 
-        CollectionAssert.AreEqual(accessUnit, assembled);
+        Assert.AreSequenceEqual(accessUnit, assembled);
     }
 
     [TestMethod]
@@ -111,7 +111,7 @@ public sealed class H264PayloadFormatTests
 
         byte[] assembled = Depacketize([.. packets.Skip(1)]);
 
-        CollectionAssert.AreEqual(WithStartCodes(single), assembled);
+        Assert.AreSequenceEqual(WithStartCodes(single), assembled);
     }
 
     [TestMethod]
@@ -124,7 +124,7 @@ public sealed class H264PayloadFormatTests
 
         byte[] assembled = Depacketize(packets);
 
-        CollectionAssert.AreEqual(WithStartCodes(single), assembled);
+        Assert.AreSequenceEqual(WithStartCodes(single), assembled);
     }
 
     [TestMethod]
@@ -135,7 +135,7 @@ public sealed class H264PayloadFormatTests
 
         byte[] assembled = Depacketize([stap]);
 
-        CollectionAssert.AreEqual(WithStartCodes(a), assembled);
+        Assert.AreSequenceEqual(WithStartCodes(a), assembled);
     }
 
     internal static List<byte[]> Packetize(byte[] accessUnit, int maxPayloadSize)

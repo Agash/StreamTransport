@@ -1,4 +1,3 @@
-using Agash.StreamTransport.Codecs.FFmpeg;
 using Agash.StreamTransport.Media;
 using Agash.StreamTransport.Tests;
 using Agash.StreamTransport.WebRtc.Transport;
@@ -76,11 +75,11 @@ public sealed class GpuAlphaSessionTests
                 }
             );
 
-            await receiver.StartAsync();
-            await sender.StartAsync();
+            await receiver.StartAsync(TestContext.CancellationToken);
+            await sender.StartAsync(TestContext.CancellationToken);
             await Task.WhenAll(sender.Connected, receiver.Connected)
-                .WaitAsync(TimeSpan.FromSeconds(20));
-            await sink.Reached.WaitAsync(TimeSpan.FromSeconds(60));
+                .WaitAsync(TimeSpan.FromSeconds(20), TestContext.CancellationToken);
+            await sink.Reached.WaitAsync(TimeSpan.FromSeconds(60), TestContext.CancellationToken);
         }
 
         using VideoFrameLease last = sink.Last!;
@@ -89,7 +88,7 @@ public sealed class GpuAlphaSessionTests
             "the sink got a texture"
         );
         byte[] received = gpu.Download(image, 1)[0];
-        int row = Height / 2;
+        const int row = Height / 2;
         foreach (int x in (int[])[Width / 4, Width / 2, Width * 3 / 4])
         {
             Assert.AreEqual(
@@ -212,4 +211,6 @@ public sealed class GpuAlphaSessionTests
             protected override void Release() { }
         }
     }
+
+    public TestContext TestContext { get; set; }
 }
