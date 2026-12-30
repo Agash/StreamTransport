@@ -22,7 +22,7 @@ public sealed class EcnValidator(TimeSpan? retryInterval = null)
     // Marked packets arriving cleared or rewritten, or lost while unmarked ones arrive, that fail the path.
     private const int FailureThreshold = 3;
 
-    // Consecutive marked packets lost, with none arriving in between, that fail a path already capable.
+    // Consecutive marked packets lost, with none arriving in between, that put a capable path back to the test.
     private const int CapableLossRun = 16;
 
     private readonly TimeSpan _retryInterval = retryInterval ?? TimeSpan.FromMinutes(2);
@@ -32,7 +32,7 @@ public sealed class EcnValidator(TimeSpan? retryInterval = null)
     private int _validated;
     private int _broken;
     private int _markedLost;
-    private int _unmarkedDelivered;
+    private bool _unmarkedSinceLoss;
     private TimeSpan _failedAt;
 
     /// <summary>Raised when <see cref="State"/> changes.</summary>
@@ -102,13 +102,20 @@ public sealed class EcnValidator(TimeSpan? retryInterval = null)
             if (observation.Outcome == PacketOutcome.Lost)
             {
                 // A path MTU probe lost to its size would read as marked packets being dropped.
-                _markedLost += marked && observation.Packet.Class != TrafficClass.Probe ? 1 : 0;
+                if (marked && observation.Packet.Class != TrafficClass.Probe)
+                {
+                    // While testing, a loss speaks against the mark only when unmarked packets get through around
+                    // it: a burst takes both, and counts once.
+                    _markedLost += State == EcnState.Capable || _unmarkedSinceLoss ? 1 : 0;
+                    _unmarkedSinceLoss = false;
+                }
+
                 continue;
             }
 
             if (!marked)
             {
-                _unmarkedDelivered++;
+                _unmarkedSinceLoss = true;
                 continue;
             }
 
@@ -125,12 +132,8 @@ public sealed class EcnValidator(TimeSpan? retryInterval = null)
             }
         }
 
-        // A blackhole: marked packets keep vanishing while unmarked ones get through, or, once everything is
-        // marked, a run of losses with nothing arriving, which RFC 6679 section 7.4.1 answers by sending
-        // not-ECT to see whether the marks are the cause.
-        bool blackhole =
-            (_markedLost >= FailureThreshold && _unmarkedDelivered >= FailureThreshold)
-            || (State == EcnState.Capable && _markedLost >= CapableLossRun);
+        // A blackhole: marked packets keep vanishing while the unmarked ones between them get through.
+        bool blackhole = State == EcnState.Testing && _markedLost >= FailureThreshold;
         if (_broken >= FailureThreshold || blackhole)
         {
             _failedAt = now;
@@ -140,6 +143,13 @@ public sealed class EcnValidator(TimeSpan? retryInterval = null)
         {
             Enter(EcnState.Capable);
         }
+        else if (State == EcnState.Capable && _markedLost >= CapableLossRun)
+        {
+            // With everything marked, an outage and a path that drops marks look alike. RFC 6679 section 7.4.1
+            // sends not-ECT to tell them apart and goes back to the initiation, which is what testing does: a path
+            // that only had an outage is capable again within a few packets.
+            Enter(EcnState.Testing);
+        }
     }
 
     private void Enter(EcnState state)
@@ -147,7 +157,7 @@ public sealed class EcnValidator(TimeSpan? retryInterval = null)
         _validated = 0;
         _broken = 0;
         _markedLost = 0;
-        _unmarkedDelivered = 0;
+        _unmarkedSinceLoss = false;
         _sent = 0;
         _marked.Clear();
         _markedOrder.Clear();

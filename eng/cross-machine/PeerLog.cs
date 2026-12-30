@@ -74,6 +74,10 @@ internal sealed partial class PeerLog
         {
             await process.WaitForExitAsync(overrun.Token);
             await Task.WhenAll(output, errors);
+            if (process.ExitCode != 0)
+            {
+                Add($"streamtransport: the tool ended with exit code {process.ExitCode}.");
+            }
         }
         catch (OperationCanceledException)
         {

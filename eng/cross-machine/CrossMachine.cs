@@ -4,6 +4,7 @@
 #:include Scenarios.cs
 #:include PeerLog.cs
 #:include PacketCapture.cs
+#:include LinkProbe.cs
 #:package System.IO.Hashing
 #:property PublishAot=false
 #:property GenerateDocumentationFile=false
@@ -28,8 +29,10 @@ using System.Diagnostics;
 //     }
 //   }
 //
-// "unsteadyNetwork": true on a machine whose link stalls by itself turns late frames into notes, and has it
-// receive its own stream as well.
+// "receivesItself": true has a machine receive its own stream as well.
+//
+// Each machine reached over ssh is pinged during a run. What comes late while its link stands still is noted
+// and is no failure.
 //
 // Every run's logs and captures are in artifacts/cross-machine/<scenario>-<publisher>/.
 

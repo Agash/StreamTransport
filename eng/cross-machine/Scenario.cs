@@ -7,6 +7,9 @@ internal sealed record Scenario(string Name, string[] Publisher, string[] Subscr
     // Lip sync a viewer does not notice (ITU-R BT.1359: 45 ms early to 125 ms late).
     private const double MostOffset = 45;
 
+    // A station that scans once in a run stops for less than one hundredth of it.
+    private const double MostStalled = 0.02;
+
     /// <summary>Checks beyond the ones every run has: the publisher's log and one subscriber's.</summary>
     public Func<PeerLog, PeerLog, IEnumerable<string>> Check { get; init; } = static (_, _) => [];
 
@@ -53,6 +56,16 @@ internal sealed record Scenario(string Name, string[] Publisher, string[] Subscr
             }
         }
 
+        Dictionary<string, LinkProbe> links = [];
+        foreach ((string name, Machine machine) in fleet.Machines)
+        {
+            if (machine.Host is { } host)
+            {
+                links[name] = new LinkProbe();
+                running.Add(links[name].RunAsync(host, TimeSpan.FromSeconds(publishing)));
+            }
+        }
+
         PeerLog published = new();
         running.Add(
             published.FollowAsync(
@@ -78,10 +91,7 @@ internal sealed record Scenario(string Name, string[] Publisher, string[] Subscr
         Dictionary<string, PeerLog> received = [];
         foreach ((string name, Machine machine) in fleet.Machines)
         {
-            // A machine with an unsteady network also receives its own stream, which shows its receiver without it.
-            if (
-                string.Equals(name, publisher, StringComparison.Ordinal) && !machine.UnsteadyNetwork
-            )
+            if (string.Equals(name, publisher, StringComparison.Ordinal) && !machine.ReceivesItself)
             {
                 continue;
             }
@@ -110,17 +120,36 @@ internal sealed record Scenario(string Name, string[] Publisher, string[] Subscr
 
         await Task.WhenAll(running);
 
-        List<string> problems = [.. published.Complaints.Select(c => $"{publisher}: {c}")];
-        List<string> notes = [];
+        // The breaker answers a link that stands still as RFC 8083 section 4.3 asks.
+        bool stalled = links.Values.Any(static l => l.Share >= MostStalled);
+        ILookup<bool, string> complaints = published.Complaints.ToLookup(c =>
+            stalled && c.Contains("Circuit breaker", StringComparison.Ordinal)
+        );
+        List<string> problems = [.. complaints[false].Select(c => $"{publisher}: {c}")];
+        List<string> notes = [.. complaints[true].Select(c => $"{publisher}: {c}")];
         foreach ((string name, PeerLog log) in received)
         {
             bool local = string.Equals(name, publisher, StringComparison.Ordinal) && !Wire.Relayed;
-            bool steady =
-                local
-                || !(
-                    fleet.Machines[publisher].UnsteadyNetwork
-                    || fleet.Machines[name].UnsteadyNetwork
+            LinkProbe[] crossed = local
+                ? []
+                :
+                [
+                    .. links
+                        .Where(l =>
+                            string.Equals(l.Key, publisher, StringComparison.Ordinal)
+                            || string.Equals(l.Key, name, StringComparison.Ordinal)
+                            || (Wire.Relayed && IsTurnServer(fleet.Machines[l.Key]))
+                        )
+                        .Select(static l => l.Value),
+                ];
+            bool steady = crossed.Sum(static l => l.Share) < MostStalled;
+            if (!steady)
+            {
+                notes.Add(
+                    $"{name}: the link stood still for {crossed.Sum(static l => l.Share):P1} of the run"
                 );
+            }
+
             problems.AddRange(log.Complaints.Where(c => !IsLate(c)).Select(c => $"{name}: {c}"));
             problems.AddRange(
                 Connected(log).Concat(Check(published, log)).Select(p => $"{name}: {p}")
@@ -146,6 +175,10 @@ internal sealed record Scenario(string Name, string[] Publisher, string[] Subscr
                     .Concat(InTime(log, seconds))
                     .Select(p => $"{name}: {p}")
             );
+            // One short stop moves the click that falls into it, and nothing else.
+            (crossed.Any(static l => l.Stopped) ? notes : problems).AddRange(
+                SingleClicks(log).Select(p => $"{name}: {p}")
+            );
         }
 
         foreach ((string name, string file) in captures)
@@ -156,6 +189,11 @@ internal sealed record Scenario(string Name, string[] Publisher, string[] Subscr
         }
 
         return new Outcome(problems, notes);
+
+        bool IsTurnServer(Machine machine) =>
+            fleet.Turn is { } turn
+            && machine.Host is { } host
+            && turn.Url.Contains(host, StringComparison.Ordinal);
 
         static bool IsLate(string complaint) =>
             complaint.Contains("frames behind", StringComparison.Ordinal);
@@ -204,13 +242,23 @@ internal sealed record Scenario(string Name, string[] Publisher, string[] Subscr
             yield return $"{measured.Frames} frames, fewer than {least}";
         }
 
+        if (measured.Clicks < seconds - 8 || Math.Abs(measured.MeanOffset) > MostOffset)
+        {
+            yield return $"mean A/V offset {measured.MeanOffset} ms over {measured.Clicks} clicks";
+        }
+    }
+
+    private static IEnumerable<string> SingleClicks(PeerLog log)
+    {
         if (
-            measured.Clicks < seconds - 8
-            || Math.Abs(measured.LeastOffset) > MostOffset
-            || Math.Abs(measured.MostOffset) > MostOffset
+            log.Measured is { } measured
+            && (
+                Math.Abs(measured.LeastOffset) > MostOffset
+                || Math.Abs(measured.MostOffset) > MostOffset
+            )
         )
         {
-            yield return $"A/V offset {measured.MeanOffset} ms ({measured.LeastOffset} to {measured.MostOffset}) over {measured.Clicks} clicks";
+            yield return $"A/V offset {measured.LeastOffset} to {measured.MostOffset} ms at single clicks";
         }
     }
 }

@@ -253,7 +253,7 @@ internal sealed partial class TurnAllocation : IIceSocket
 
                 byte[] waiting = ArrayPool<byte>.Shared.Rent(data.Length);
                 data.Span.CopyTo(waiting);
-                permission.Queue.Enqueue((destination, waiting, data.Length));
+                permission.Queue.Enqueue(new(destination, waiting, data.Length, marking));
                 if (request)
                 {
                     _ = RequestPermissionAsync(destination.Address);
@@ -272,7 +272,8 @@ internal sealed partial class TurnAllocation : IIceSocket
             _ = BindAsync(peer);
         }
 
-        await RelayAsync(peer, buffer, offset, length, cancellationToken).ConfigureAwait(false);
+        await RelayAsync(peer, buffer, offset, length, marking, cancellationToken)
+            .ConfigureAwait(false);
     }
 
     /// <inheritdoc/>
@@ -284,10 +285,11 @@ internal sealed partial class TurnAllocation : IIceSocket
         while (true)
         {
             int length;
+            byte trafficClass;
             try
             {
                 ThrowIfGone();
-                length = await _connection
+                (length, trafficClass) = await _connection
                     .ReceiveAsync(buffer, cancellationToken)
                     .ConfigureAwait(false);
             }
@@ -303,7 +305,7 @@ internal sealed partial class TurnAllocation : IIceSocket
 
             if (Unwrap(buffer.Span[..length], out int dataLength) is { } source)
             {
-                return new IceReceiveResult(dataLength, source);
+                return new IceReceiveResult(dataLength, source, trafficClass);
             }
         }
     }
@@ -324,14 +326,14 @@ internal sealed partial class TurnAllocation : IIceSocket
             {
                 // Releases the relay now instead of when its lifetime runs out. A 437 answer means it
                 // was already gone, which is as good (RFC 8656 section 8.3), so nothing waits for one.
-                Span<byte> buffer = stackalloc byte[RequestCapacity];
+                byte[] buffer = new byte[RequestCapacity];
                 int length = WriteRequest(
                     buffer,
                     StunMethod.Refresh,
                     NewTransaction(),
                     static (ref w) => w.AddUInt32(StunAttributeType.Lifetime, 0)
                 );
-                _connection.SendFinal(buffer[..length]);
+                _connection.SendFinal(buffer.AsMemory(0, length));
             }
             catch (Exception exception)
                 when (exception is IOException or SocketException or ObjectDisposedException)
@@ -670,12 +672,12 @@ internal sealed partial class TurnAllocation : IIceSocket
                 timeout.Token,
                 cancellationToken
             );
-            await _connection.SendAsync(request, cancellationToken).ConfigureAwait(false);
+            await _connection.SendAsync(request, default, cancellationToken).ConfigureAwait(false);
             try
             {
                 while (true)
                 {
-                    int length = await _connection
+                    (int length, _) = await _connection
                         .ReceiveAsync(buffer, linked.Token)
                         .ConfigureAwait(false);
                     if (IsResponseTo(buffer.AsSpan(0, length), transaction))
@@ -731,7 +733,9 @@ internal sealed partial class TurnAllocation : IIceSocket
                         timeout.Token,
                         cancellationToken
                     );
-                    await _connection.SendAsync(request, cancellationToken).ConfigureAwait(false);
+                    await _connection
+                        .SendAsync(request, default, cancellationToken)
+                        .ConfigureAwait(false);
                     try
                     {
                         response = await completion
@@ -795,7 +799,7 @@ internal sealed partial class TurnAllocation : IIceSocket
                 w.AddXorAddress(StunAttributeType.XorPeerAddress, new(address, 0))
             )
             .ConfigureAwait(false);
-        List<(IPEndPoint Destination, byte[] Data, int Length)> waiting;
+        List<WaitingDatagram> waiting;
         lock (_gate)
         {
             if (!_permissions.TryGetValue(address, out Permission? permission))
@@ -814,9 +818,9 @@ internal sealed partial class TurnAllocation : IIceSocket
             {
                 permission.State = PermissionState.Failed;
                 permission.RetryAt = Now + FailureRetry;
-                foreach ((IPEndPoint _, byte[] data, int _) in waiting)
+                foreach (WaitingDatagram datagram in waiting)
                 {
-                    ArrayPool<byte>.Shared.Return(data);
+                    ArrayPool<byte>.Shared.Return(datagram.Data);
                 }
 
                 waiting.Clear();
@@ -840,9 +844,11 @@ internal sealed partial class TurnAllocation : IIceSocket
         Reschedule();
         try
         {
-            foreach ((IPEndPoint destination, byte[] data, int length) in waiting)
+            foreach (
+                (IPEndPoint destination, byte[] data, int length, IpMarking marking) in waiting
+            )
             {
-                await SendAsync(data.AsMemory(0, length), destination, default, _lifetime.Token)
+                await SendAsync(data.AsMemory(0, length), destination, marking, _lifetime.Token)
                     .ConfigureAwait(false);
             }
         }
@@ -859,9 +865,9 @@ internal sealed partial class TurnAllocation : IIceSocket
         }
         finally
         {
-            foreach ((IPEndPoint _, byte[] data, int _) in waiting)
+            foreach (WaitingDatagram datagram in waiting)
             {
-                ArrayPool<byte>.Shared.Return(data);
+                ArrayPool<byte>.Shared.Return(datagram.Data);
             }
         }
     }
@@ -963,6 +969,7 @@ internal sealed partial class TurnAllocation : IIceSocket
         Memory<byte> buffer,
         int offset,
         int length,
+        IpMarking marking,
         CancellationToken cancellationToken
     )
     {
@@ -980,7 +987,7 @@ internal sealed partial class TurnAllocation : IIceSocket
                 WriteSendIndicationHeader(frame.Span, peer.Endpoint, header, length, padding);
             }
 
-            await _connection.SendAsync(frame, cancellationToken).ConfigureAwait(false);
+            await _connection.SendAsync(frame, marking, cancellationToken).ConfigureAwait(false);
             return;
         }
 
@@ -992,7 +999,7 @@ internal sealed partial class TurnAllocation : IIceSocket
                 ? WriteChannelData(copy, peer.Channel, data)
                 : WriteSendIndication(copy, peer.Endpoint, data);
             await _connection
-                .SendAsync(copy.AsMemory(0, framed), cancellationToken)
+                .SendAsync(copy.AsMemory(0, framed), marking, cancellationToken)
                 .ConfigureAwait(false);
         }
         finally
@@ -1577,6 +1584,14 @@ internal sealed partial class TurnAllocation : IIceSocket
         }
     }
 
+    /// <summary>A datagram that waits for its peer's permission, in a pooled buffer.</summary>
+    private readonly record struct WaitingDatagram(
+        IPEndPoint Destination,
+        byte[] Data,
+        int Length,
+        IpMarking Marking
+    );
+
     private sealed class Permission
     {
         public PermissionState State { get; set; }
@@ -1586,7 +1601,7 @@ internal sealed partial class TurnAllocation : IIceSocket
         public TimeSpan RetryAt { get; set; }
 
         // Datagrams waiting for the permission, in pooled buffers.
-        public Queue<(IPEndPoint Destination, byte[] Data, int Length)> Queue { get; } = new();
+        public Queue<WaitingDatagram> Queue { get; } = new();
     }
 
     private sealed class Peer(IPEndPoint endpoint, ushort channel)

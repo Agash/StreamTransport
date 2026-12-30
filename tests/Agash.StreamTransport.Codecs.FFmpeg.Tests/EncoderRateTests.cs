@@ -33,7 +33,7 @@ public sealed class EncoderRateTests
     {
         EncoderRate rate = new(Start);
         _ = Run(rate, 0, 10, static _ => Start);
-        Assert.AreEqual(2_000_000, rate.Next(Time(10), 2_000_000));
+        Assert.AreEqual(3_000_000, rate.Next(Time(10), 3_000_000));
 
         for (int i = 11; i < 40; i++)
         {
@@ -41,6 +41,16 @@ public sealed class EncoderRateTests
         }
 
         Assert.AreEqual(Start, rate.Next(Time(40), Start));
+    }
+
+    [TestMethod]
+    public void Next_RateDoubles_IsGivenAtOnce()
+    {
+        EncoderRate rate = new(Start);
+        _ = Run(rate, 0, 10, static _ => Start);
+
+        Assert.AreEqual(100_000, rate.Next(Time(10), 100_000));
+        Assert.AreEqual(2_000_000, rate.Next(Time(11), 2_000_000));
     }
 
     [TestMethod]

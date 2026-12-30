@@ -111,6 +111,38 @@ public sealed class EcnValidatorTests
         Assert.AreEqual(EcnState.Failed, validator.State);
     }
 
+    // A burst that takes marked and unmarked packets alike says nothing about the marks.
+    [TestMethod]
+    [DataRow(8, EcnState.Testing, DisplayName = "while testing")]
+    [DataRow(40, EcnState.Capable, DisplayName = "once capable")]
+    public void OnFeedback_BurstOfLosses_KeepsThePath(int before, EcnState state)
+    {
+        EcnValidator validator = new();
+        validator.Start();
+        validator.OnFeedback(Arrive(Send(validator, before), static sent => sent), Now);
+
+        validator.OnFeedback([.. Send(validator, 12, 200).Select(Lost)], Now);
+        validator.OnFeedback(Arrive(Send(validator, 3, 300), static sent => sent), Now);
+
+        Assert.AreEqual(state, validator.State);
+    }
+
+    // Section 7.4.1: heavy loss on a capable path goes back to the initiation, and a path that only had an outage is
+    // capable again.
+    [TestMethod]
+    public void OnFeedback_OutageOnACapablePath_TestsItAgain()
+    {
+        EcnValidator validator = new();
+        validator.Start();
+        validator.OnFeedback(Arrive(Send(validator, 40), static sent => sent), Now);
+
+        validator.OnFeedback([.. Send(validator, 40, 100).Select(Lost)], Now);
+
+        Assert.AreEqual(EcnState.Testing, validator.State);
+        validator.OnFeedback(Arrive(Send(validator, 40, 200), static sent => sent), Now);
+        Assert.AreEqual(EcnState.Capable, validator.State);
+    }
+
     // Section 7.4.1: after a failure, try again later.
     [TestMethod]
     public void MarkFor_AfterTheRetryInterval_TestsAgain()
@@ -133,10 +165,10 @@ public sealed class EcnValidatorTests
     }
 
     // Packets sent as marked, as observations carrying the codepoint they were sent with.
-    private static List<PacketObservation> Send(EcnValidator validator, int count) =>
+    private static List<PacketObservation> Send(EcnValidator validator, int count, int from = 0) =>
         [
             .. Enumerable
-                .Range(0, count)
+                .Range(from, count)
                 .Select(i =>
                 {
                     EcnCodepoint sent = validator.MarkFor(i, EcnCodepoint.Ect1, Now);
@@ -148,6 +180,12 @@ public sealed class EcnValidatorTests
                     );
                 }),
         ];
+
+    private static PacketObservation Lost(PacketObservation sent) =>
+        sent with
+        {
+            Outcome = PacketOutcome.Lost,
+        };
 
     private static PacketObservation[] Arrive(
         List<PacketObservation> sent,

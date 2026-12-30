@@ -22,9 +22,8 @@ internal sealed record TurnAccess(string Url, string User, string Password);
 /// <param name="Tool">The command line tool's path on the machine.</param>
 /// <param name="Ssh">Who and where for ssh; null for this machine.</param>
 /// <param name="Prefix">What the tool is started through, or null.</param>
-/// <param name="UnsteadyNetwork">
-/// Whether its link stalls by itself, as ping shows. What a stall causes is then noted and not a failure: late
-/// frames, and a lip sync that is out while one stream waits.
+/// <param name="ReceivesItself">
+/// Whether it also receives its own stream, which shows its receiver without its network.
 /// </param>
 /// <param name="Capture">A command writing a pcap of UDP to its output, with {seconds} for how long.</param>
 internal sealed record Machine(
@@ -32,7 +31,7 @@ internal sealed record Machine(
     string? Ssh = null,
     string? Prefix = null,
     string? Capture = null,
-    bool UnsteadyNetwork = false
+    bool ReceivesItself = false
 )
 {
     /// <summary>Starts the tool.</summary>
@@ -40,6 +39,9 @@ internal sealed record Machine(
         Ssh is null
             ? Launch(Tool, arguments)
             : Remote($"{Prefix} {Tool} {string.Join(' ', arguments.Select(Quote))}");
+
+    /// <summary>Where it is on the network; null for this machine.</summary>
+    public string? Host => Ssh?[(Ssh.IndexOf('@', StringComparison.Ordinal) + 1)..];
 
     /// <summary>Starts capturing packets, when the machine can.</summary>
     public Process? StartCapture(int seconds) =>

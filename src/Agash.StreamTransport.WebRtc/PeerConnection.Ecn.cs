@@ -1,6 +1,7 @@
 using Agash.StreamTransport.Adaptation;
 using Agash.StreamTransport.WebRtc.Ice;
 using Agash.StreamTransport.WebRtc.Sdp;
+using Microsoft.Extensions.Logging;
 
 namespace Agash.StreamTransport.WebRtc;
 
@@ -129,8 +130,16 @@ public sealed partial class PeerConnection
         _controller?.UseEcn(
             state is EcnState.Testing or EcnState.Capable ? _ecnAgreed : EcnCodepoint.NotEct
         );
+        LogEcnState(_logger, state);
         EcnStateChanged?.Invoke(state);
     }
+
+    [LoggerMessage(
+        EventId = 1212,
+        Level = LogLevel.Debug,
+        Message = "ECN on this path: {State} (RFC 6679 section 7.2)"
+    )]
+    private static partial void LogEcnState(ILogger logger, EcnState state);
 
     // A new path may not carry what the old one did.
     private void OnPathChanged(IcePath? path)

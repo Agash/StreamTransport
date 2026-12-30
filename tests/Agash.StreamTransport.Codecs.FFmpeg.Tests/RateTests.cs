@@ -116,7 +116,7 @@ public sealed class RateTests(TestContext context)
         random.NextBytes(noise);
         foreach (ref byte level in noise)
         {
-            level = (byte)(100 + (level & 31));
+            level = (byte)(108 + (level & 15));
         }
 
         return pixels;

@@ -2,6 +2,8 @@ using System.Buffers.Binary;
 using System.Net;
 using System.Net.Security;
 using System.Net.Sockets;
+using Agash.StreamTransport.Adaptation;
+using Agash.StreamTransport.WebRtc.Ice;
 
 namespace Agash.StreamTransport.WebRtc.Turn;
 
@@ -28,17 +30,17 @@ internal abstract class TurnConnection : IDisposable
     {
         if (server.Transport == TurnTransport.Udp)
         {
-            var udp = new Socket(endpoint.AddressFamily, SocketType.Dgram, ProtocolType.Udp);
-            try
-            {
-                await udp.ConnectAsync(endpoint, cancellationToken).ConfigureAwait(false);
-                return new UdpTurnConnection(udp);
-            }
-            catch
-            {
-                udp.Dispose();
-                throw;
-            }
+            // Connecting asks the system which of this host's addresses reaches the server.
+            using var route = new Socket(
+                endpoint.AddressFamily,
+                SocketType.Dgram,
+                ProtocolType.Udp
+            );
+            await route.ConnectAsync(endpoint, cancellationToken).ConfigureAwait(false);
+            return new UdpTurnConnection(
+                UdpIceSocketFactory.Bind(((IPEndPoint)route.LocalEndPoint!).Address),
+                endpoint
+            );
         }
 
         var tcp = new Socket(endpoint.AddressFamily, SocketType.Stream, ProtocolType.Tcp)
@@ -84,22 +86,26 @@ internal abstract class TurnConnection : IDisposable
 
     /// <summary>Sends one message or frame.</summary>
     /// <param name="message">The message.</param>
+    /// <param name="marking">Its DSCP and ECN codepoint; a byte stream has none of its own per message.</param>
     /// <param name="cancellationToken">Cancels the send.</param>
     /// <returns>A task that completes when the message is handed to the network.</returns>
     public abstract ValueTask SendAsync(
         ReadOnlyMemory<byte> message,
+        IpMarking marking,
         CancellationToken cancellationToken
     );
 
     /// <summary>Sends one message without waiting, for the deallocation on shutdown.</summary>
     /// <param name="message">The message.</param>
-    public abstract void SendFinal(ReadOnlySpan<byte> message);
+    public abstract void SendFinal(ReadOnlyMemory<byte> message);
 
     /// <summary>Receives the next message or frame into <paramref name="buffer"/>.</summary>
     /// <param name="buffer">Where to put it.</param>
     /// <param name="cancellationToken">Cancels the receive.</param>
-    /// <returns>Its length, or 0 for a frame too large for the buffer, which is skipped.</returns>
-    public abstract ValueTask<int> ReceiveAsync(
+    /// <returns>
+    /// Its length, 0 for a frame too large for the buffer, which is skipped, and the traffic class it came with.
+    /// </returns>
+    public abstract ValueTask<(int Length, byte TrafficClass)> ReceiveAsync(
         Memory<byte> buffer,
         CancellationToken cancellationToken
     );
@@ -107,22 +113,50 @@ internal abstract class TurnConnection : IDisposable
     /// <inheritdoc/>
     public abstract void Dispose();
 
-    private sealed class UdpTurnConnection(Socket socket) : TurnConnection
+    /// <summary>
+    /// A datagram each way, with its IP header fields: the server copies DSCP and ECN between the two sides
+    /// (RFC 8656 section 15), so a relayed path carries them like a direct one.
+    /// </summary>
+    private sealed class UdpTurnConnection(IIceSocket socket, IPEndPoint server) : TurnConnection
     {
+        /// <inheritdoc/>
         public override bool IsReliable => false;
 
-        public override async ValueTask SendAsync(
+        /// <inheritdoc/>
+        public override ValueTask SendAsync(
             ReadOnlyMemory<byte> message,
+            IpMarking marking,
             CancellationToken cancellationToken
-        ) => _ = await socket.SendAsync(message, cancellationToken).ConfigureAwait(false);
+        ) => socket.SendAsync(message, server, marking, cancellationToken);
 
-        public override void SendFinal(ReadOnlySpan<byte> message) => _ = socket.Send(message);
+        /// <inheritdoc/>
+        public override void SendFinal(ReadOnlyMemory<byte> message)
+        {
+            // Not waited for: the process may be on its way out, and a datagram is handed over at once.
+            _ = socket.SendAsync(message, server, default, CancellationToken.None).AsTask();
+        }
 
-        public override ValueTask<int> ReceiveAsync(
+        /// <inheritdoc/>
+        public override async ValueTask<(int Length, byte TrafficClass)> ReceiveAsync(
             Memory<byte> buffer,
             CancellationToken cancellationToken
-        ) => socket.ReceiveAsync(buffer, cancellationToken);
+        )
+        {
+            while (true)
+            {
+                IceReceiveResult received = await socket
+                    .ReceiveAsync(buffer, cancellationToken)
+                    .ConfigureAwait(false);
 
+                // The socket takes datagrams from anyone; the link is with the server alone.
+                if (received.RemoteEndPoint.Equals(server))
+                {
+                    return (received.Length, received.TrafficClass);
+                }
+            }
+        }
+
+        /// <inheritdoc/>
         public override void Dispose() => socket.Dispose();
     }
 
@@ -137,6 +171,7 @@ internal abstract class TurnConnection : IDisposable
 
         public override async ValueTask SendAsync(
             ReadOnlyMemory<byte> message,
+            IpMarking marking,
             CancellationToken cancellationToken
         )
         {
@@ -160,7 +195,7 @@ internal abstract class TurnConnection : IDisposable
             }
         }
 
-        public override void SendFinal(ReadOnlySpan<byte> message)
+        public override void SendFinal(ReadOnlyMemory<byte> message)
         {
             if (!_writer.Wait(0))
             {
@@ -169,8 +204,8 @@ internal abstract class TurnConnection : IDisposable
 
             try
             {
-                stream.Write(message);
-                stream.Write(Padding.AsSpan(0, PaddingOf(message)));
+                stream.Write(message.Span);
+                stream.Write(Padding.AsSpan(0, PaddingOf(message.Span)));
                 stream.Flush();
             }
             finally
@@ -179,7 +214,7 @@ internal abstract class TurnConnection : IDisposable
             }
         }
 
-        public override async ValueTask<int> ReceiveAsync(
+        public override async ValueTask<(int Length, byte TrafficClass)> ReceiveAsync(
             Memory<byte> buffer,
             CancellationToken cancellationToken
         )
@@ -199,11 +234,11 @@ internal abstract class TurnConnection : IDisposable
                     : length;
             if (content > buffer.Length)
             {
-                return 0;
+                return (0, 0);
             }
 
             _frame.AsSpan(0, content).CopyTo(buffer.Span);
-            return content;
+            return (content, 0);
         }
 
         public override void Dispose()

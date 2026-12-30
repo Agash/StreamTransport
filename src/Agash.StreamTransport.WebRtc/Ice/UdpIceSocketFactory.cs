@@ -71,18 +71,35 @@ public sealed class UdpIceSocketFactory : IIceSocketFactory
     {
         try
         {
-            var raw = new Socket(address.AddressFamily, SocketType.Dgram, ProtocolType.Udp);
-            raw.Bind(new IPEndPoint(address, 0));
-            ForbidFragmentation(raw);
-            // The native socket reads and sets the ECN field per datagram (recvmsg/sendmsg on POSIX, WSARecvMsg
-            // and WSASendMsg on Windows 10 build 20348 and later); older Windows gets the managed socket.
-            socket = NativeDatagrams.IsSupported ? new EcnUdpSocket(raw) : new UdpIceSocket(raw);
+            socket = Bind(address);
             return true;
         }
         catch (SocketException)
         {
             socket = null!;
             return false; // family unavailable / address not bindable.
+        }
+    }
+
+    /// <summary>A UDP socket on an address, at a port the system picks.</summary>
+    /// <param name="address">The local address.</param>
+    /// <returns>The socket.</returns>
+    /// <exception cref="SocketException">The address cannot be bound.</exception>
+    internal static IIceSocket Bind(IPAddress address)
+    {
+        var raw = new Socket(address.AddressFamily, SocketType.Dgram, ProtocolType.Udp);
+        try
+        {
+            raw.Bind(new IPEndPoint(address, 0));
+            ForbidFragmentation(raw);
+            // The native socket reads and sets the ECN field per datagram (recvmsg/sendmsg on POSIX, WSARecvMsg
+            // and WSASendMsg on Windows 10 build 20348 and later); older Windows gets the managed socket.
+            return NativeDatagrams.IsSupported ? new EcnUdpSocket(raw) : new UdpIceSocket(raw);
+        }
+        catch
+        {
+            raw.Dispose();
+            throw;
         }
     }
 

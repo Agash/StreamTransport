@@ -1,13 +1,14 @@
 using System.Collections.Immutable;
 using Agash.StreamTransport.Media;
+using Agash.StreamTransport.Threading;
 using Microsoft.Extensions.Logging;
 
 namespace Agash.StreamTransport.TestSignal;
 
 /// <summary>
-/// The test signal's video: a frame a tick on the generator's clock while a consumer is connected, captured as it is
+/// The test signal's video: a frame a period on the generator's clock while a consumer is connected, captured as it is
 /// made, as a camera stamps a frame when it takes it. Stamped with a schedule instead, a frame would leave up to a
-/// period after its own capture time, and a late tick would send the frames it missed in a burst.
+/// period after its own capture time.
 /// </summary>
 internal sealed partial class TestSignalVideoInput : IVideoInput
 {
@@ -16,7 +17,7 @@ internal sealed partial class TestSignalVideoInput : IVideoInput
     private readonly bool _grain;
     private readonly ILogger _logger;
     private readonly VideoConsumers _consumers;
-    private CancellationTokenSource? _stop;
+    private Pace? _pace;
 
     /// <summary>An input.</summary>
     /// <param name="generator">The signal.</param>
@@ -57,28 +58,30 @@ internal sealed partial class TestSignalVideoInput : IVideoInput
     {
         if (connected.IsEmpty)
         {
-            _stop?.Cancel();
-            _stop = null;
+            _pace?.Stop();
+            _pace = null;
         }
-        else if (_stop is null)
+        else if (_pace is null)
         {
-            _stop = new CancellationTokenSource();
-            _ = PushAsync(_stop.Token);
+            Pace pace = new(_generator.Clock, Period);
+            _pace = pace;
+            new Thread(() => Push(pace)) { IsBackground = true, Name = "Test signal" }.Start();
         }
     }
 
-    private async Task PushAsync(CancellationToken cancellationToken)
+    private TimeSpan Period => TimeSpan.FromSeconds(1 / (_mode.FrameRate ?? 30));
+
+    private void Push(Pace pace)
     {
         VideoSize size = _mode.Size;
-        var period = TimeSpan.FromSeconds(1 / (_mode.FrameRate ?? 30));
+        TimeSpan period = Period;
         byte[] nv12 = new byte[size.Width * size.Height * 3 / 2];
         byte[] bgra =
             _mode.PixelFormat == PixelFormat.Bgra ? new byte[size.Width * size.Height * 4] : [];
         MediaTime previous = _generator.Clock.Now;
-        using PeriodicTimer timer = new(period, _generator.TimeProvider);
-        try
+        using (pace)
         {
-            while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))
+            while (pace.WaitForNext())
             {
                 MediaTime time = _generator.Clock.Now;
                 bool flash = _generator.IsFlash(previous, time, period);
@@ -104,12 +107,60 @@ internal sealed partial class TestSignalVideoInput : IVideoInput
                 _consumers.Deliver(in frame);
             }
         }
-        catch (OperationCanceledException)
-        {
-            // Deliberately not logged: cancellation is how the signal stops.
-        }
     }
 
     [LoggerMessage(2910, LogLevel.Warning, "A consumer failed to take a test signal frame.")]
     private partial void LogConsumerFailed(Exception exception);
+
+    // When each frame is due, counted from the first: a timer with whole milliseconds would send 62.5 frames a second
+    // for 60. Frames whose time passed while one was made are left out, as a camera leaves them out.
+    private sealed class Pace : IDisposable
+    {
+        private readonly Lock _gate = new();
+        private readonly MediaClock _clock;
+        private readonly TimeSpan _period;
+        private readonly MediaTime _start;
+        private readonly DeadlineSignal _wake;
+        private long _frame;
+        private volatile bool _stopped;
+
+        public Pace(MediaClock clock, TimeSpan period)
+        {
+            _clock = clock;
+            _period = period;
+            _start = clock.Now;
+            _wake = new DeadlineSignal(clock.TimeProvider, () => clock.Now.ToTimeSpan());
+        }
+
+        // Called with the consumers' lock held, by a consumer inside its own frame too, so it does not wait.
+        public void Stop()
+        {
+            // The thread leaves as soon as it sees the flag, and lets go of the signal it is woken with.
+            lock (_gate)
+            {
+                _stopped = true;
+                _wake.Signal();
+            }
+        }
+
+        public bool WaitForNext()
+        {
+            _frame = Math.Max(_frame + 1, (long)((_clock.Now - _start) / _period) + 1);
+            MediaTime due = _start + (_period * _frame);
+            while (!_stopped && _clock.Now < due)
+            {
+                _wake.WaitUntil(due.ToTimeSpan());
+            }
+
+            return !_stopped;
+        }
+
+        public void Dispose()
+        {
+            lock (_gate)
+            {
+                _wake.Dispose();
+            }
+        }
+    }
 }

@@ -44,6 +44,29 @@ public sealed class TestSignalTests
         );
     }
 
+    // 60 a second are 16.67 ms apart; a timer of whole milliseconds sends 62.5, and a rate cap then takes frames out.
+    [TestMethod]
+    [Timeout(20_000)]
+    public async Task Video_AtSixtyASecond_IsNotFaster()
+    {
+        const int count = 121;
+        using IVideoInput video = await new TestSignalVideoInputProvider(
+            new TestSignalGenerator()
+        ).OpenAsync(
+            new VideoInputInfo("test", "signal", "Test signal", MediaInputKind.Generated, []),
+            new VideoInputRequest { Size = new VideoSize(320, 180), FrameRate = 60 },
+            CancellationToken.None
+        );
+        CaptureTimes times = new(count);
+        using (video.Connect(times, VideoConstraints.Cpu(PixelFormat.Nv12)))
+        {
+            (MediaTime first, MediaTime last) = await times.Taken;
+
+            // The first may be late by up to a frame.
+            Assert.IsGreaterThan((count - 2) / 60d, (last - first).TotalSeconds);
+        }
+    }
+
     // What is measured on the picture is read the same with grain in it.
     [TestMethod]
     public void Grain_ChangesEveryPictureAndLeavesWhatIsMeasured()
@@ -209,5 +232,28 @@ public sealed class TestSignalTests
 
         Assert.AreEqual(0, measured.Frames);
         Assert.AreEqual(1, measured.Unreadable);
+    }
+
+    private sealed class CaptureTimes(int count) : IVideoFrameConsumer
+    {
+        private readonly TaskCompletionSource<(MediaTime First, MediaTime Last)> _taken = new(
+            TaskCreationOptions.RunContinuationsAsynchronously
+        );
+        private MediaTime _first;
+        private int _seen;
+
+        public Task<(MediaTime First, MediaTime Last)> Taken => _taken.Task;
+
+        public void OnFrame(in VideoFrame frame)
+        {
+            if (_seen++ == 0)
+            {
+                _first = frame.Timestamp.Time;
+            }
+            else if (_seen == count)
+            {
+                _ = _taken.TrySetResult((_first, frame.Timestamp.Time));
+            }
+        }
     }
 }

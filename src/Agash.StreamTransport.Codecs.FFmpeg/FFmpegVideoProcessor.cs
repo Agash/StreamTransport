@@ -113,15 +113,6 @@ internal sealed class FFmpegVideoProcessor(
         bool stacked
     ) => stacked ? packed.GetRow(height + row)[..width] : packed.GetRow(row)[width..(2 * width)];
 
-    // Alpha travels as the packed frame's luma, in the frame's range, as grey (a, a, a) does through the
-    // GPU processors' matrix: 16-235 in a limited-range frame, 0-255 in a full-range one. A frame packed
-    // by one processor then unpacks the same in any other.
-    private static byte ToLuma(byte alpha, bool full) =>
-        full ? alpha : (byte)(16 + (((219 * alpha) + 127) / 255));
-
-    private static byte FromLuma(byte luma, bool full) =>
-        full ? luma : (byte)Math.Clamp((((luma - 16) * 255) + 109) / 219, 0, 255);
-
     // Chroma is left-sited everywhere in StreamTransport, as the codecs assume and the GPU processors
     // write and read it; swscale sites the conversion by it.
     private static void SetColor(FF.Frame frame, VideoColor color)
@@ -170,7 +161,7 @@ internal sealed class FFmpegVideoProcessor(
             : _work.GetPlane(3);
         FF.ImagePlane luma = _output.GetWritablePlane(0);
         bool full = target.Range == ColorRange.Full;
-        byte solid = ToLuma(byte.MaxValue, full);
+        byte solid = AlphaRows.ToLuma(byte.MaxValue, full);
         for (int row = 0; row < height; row++)
         {
             Span<byte> line = luma.GetRow(row);
@@ -188,9 +179,13 @@ internal sealed class FFmpegVideoProcessor(
             }
 
             ReadOnlySpan<byte> alphaRow = a.GetRow(row);
-            for (int x = 0; x < width; x++)
+            if (packedRgb)
             {
-                alphaLine[x] = ToLuma(packedRgb ? alphaRow[(4 * x) + 3] : alphaRow[x], full);
+                AlphaRows.ToLumaFromPixels(alphaRow[..(4 * width)], alphaLine, full);
+            }
+            else
+            {
+                AlphaRows.ToLuma(alphaRow[..width], alphaLine, full);
             }
         }
 
@@ -203,13 +198,11 @@ internal sealed class FFmpegVideoProcessor(
             for (int row = 0; row < chromaHeight; row++)
             {
                 Span<byte> line = chroma.GetRow(row);
-                ReadOnlySpan<byte> uRow = u.GetRow(row);
-                ReadOnlySpan<byte> vRow = v.GetRow(row);
-                for (int x = 0; x < chromaWidth; x++)
-                {
-                    line[2 * x] = uRow[x];
-                    line[(2 * x) + 1] = vRow[x];
-                }
+                AlphaRows.Interleave(
+                    u.GetRow(row)[..chromaWidth],
+                    v.GetRow(row)[..chromaWidth],
+                    line
+                );
 
                 Span<byte> neutral = stacked
                     ? chroma.GetRow(chromaHeight + row)[..(2 * chromaWidth)]
@@ -273,12 +266,11 @@ internal sealed class FFmpegVideoProcessor(
             FF.ImagePlane alphaPlane = _output.GetWritablePlane(3);
             for (int row = 0; row < height; row++)
             {
-                Span<byte> line = alphaPlane.GetRow(row);
-                ReadOnlySpan<byte> packed = AlphaRow(packedLuma, row, width, height, stacked);
-                for (int x = 0; x < width; x++)
-                {
-                    line[x] = FromLuma(packed[x], full);
-                }
+                AlphaRows.FromLuma(
+                    AlphaRow(packedLuma, row, width, height, stacked),
+                    alphaPlane.GetRow(row),
+                    full
+                );
             }
 
             return;
@@ -288,13 +280,12 @@ internal sealed class FFmpegVideoProcessor(
         FF.ImagePlane pixels = _output.GetWritablePlane(0);
         for (int row = 0; row < height; row++)
         {
-            Span<byte> line = pixels.GetRow(row);
-            rgb.GetRow(row)[..(width * 4)].CopyTo(line);
-            ReadOnlySpan<byte> packed = AlphaRow(packedLuma, row, width, height, stacked);
-            for (int x = 0; x < width; x++)
-            {
-                line[(4 * x) + 3] = FromLuma(packed[x], full);
-            }
+            AlphaRows.WithAlpha(
+                rgb.GetRow(row)[..(4 * width)],
+                AlphaRow(packedLuma, row, width, height, stacked),
+                pixels.GetRow(row),
+                full
+            );
         }
     }
 }

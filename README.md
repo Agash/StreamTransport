@@ -92,7 +92,8 @@ wrap any source or sink for one.
 
 Logging goes through `ILogger` with source-generated messages and an event id per message; ids are
 allocated per package (see `CONTRIBUTING.md`). Metrics and traces cost nothing until something listens.
-With DI the meters come from the host's `IMeterFactory`.
+With DI the meters come from the host's `IMeterFactory`. The macOS SDK turns metrics off in optimised apps; set
+`<MetricsSupport>true</MetricsSupport>` in the app's project to keep them.
 
 | Meter and activity source | Package |
 |---|---|

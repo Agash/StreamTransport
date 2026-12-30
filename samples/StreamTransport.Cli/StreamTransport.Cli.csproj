@@ -16,6 +16,8 @@
     <AssemblyName>streamtransport</AssemblyName>
     <IsPackable>false</IsPackable>
     <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- The macOS SDK turns metrics off in an optimised app, and this tool prints them. -->
+    <MetricsSupport>true</MetricsSupport>
   </PropertyGroup>
 
   <ItemGroup>
