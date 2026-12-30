@@ -14,7 +14,6 @@
   <PropertyGroup Condition="'$(BuildMacOS)' != 'true'">
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <IsPackable>false</IsPackable>
-    <GenerateDocumentationFile>false</GenerateDocumentationFile>
   </PropertyGroup>
 
   <ItemGroup Condition="'$(BuildMacOS)' == 'true'">

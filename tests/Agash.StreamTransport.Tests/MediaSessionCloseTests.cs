@@ -18,7 +18,7 @@ public sealed class MediaSessionCloseTests(TestContext context)
     [Timeout(30_000, CooperativeCancellation = true)]
     public async Task Dispose_WhileConnecting_LeavesNoSourceConnected()
     {
-        // The peer's answer is applied just as the session closes, so the transport reports it all the same.
+        // The peer's answer is applied as the session closes, so the transport reports it all the same.
         TaskCompletionSource<NegotiatedMedia> answer = new(
             TaskCreationOptions.RunContinuationsAsynchronously
         );
@@ -29,7 +29,15 @@ public sealed class MediaSessionCloseTests(TestContext context)
         IMediaSession session = Create(services, signaling, source);
         await session.StartAsync(context.CancellationToken);
 
+        // A session that did not wait for its transport would be closed by now, and build its streams afterwards.
         Task closing = session.DisposeAsync().AsTask();
+        await Assert.ThrowsExactlyAsync<TimeoutException>(() =>
+            closing.WaitAsync(
+                TimeSpan.FromMilliseconds(500),
+                TimeProvider.System,
+                context.CancellationToken
+            )
+        );
         answer.SetResult(_agreed);
         await closing;
 

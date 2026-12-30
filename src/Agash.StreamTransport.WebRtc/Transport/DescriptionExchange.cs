@@ -1,4 +1,3 @@
-using System.Globalization;
 using Agash.StreamTransport.WebRtc.Sdp;
 using Microsoft.Extensions.Logging;
 using WebRtcIceCandidate = Agash.StreamTransport.WebRtc.Ice.IceCandidate;

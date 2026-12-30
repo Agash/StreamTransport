@@ -362,7 +362,7 @@ internal sealed partial class FFmpegVideoEncoder : IVideoEncoder
         }
 
         RateTarget held = session.Held;
-        TimeSpan passed = CodecTime.ToTimeSpan(Math.Max(0, pts - (session.GivenAt ?? pts)));
+        var passed = CodecTime.ToTimeSpan(Math.Max(0, pts - (session.GivenAt ?? pts)));
         long limit = Math.Max(
             ceiling.For(held, _setup.Configuration.Size),
             AlphaLayerCeiling.Fallen(session.Given.Ceiling, passed)

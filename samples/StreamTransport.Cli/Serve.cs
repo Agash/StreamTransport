@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Agash.StreamTransport;
 using Agash.StreamTransport.AspNetCore;
 using Agash.StreamTransport.Media;
@@ -5,6 +6,7 @@ using Agash.StreamTransport.TestSignal;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -100,6 +102,11 @@ internal static partial class Serve
         </body></html>
         """;
 
+    [SuppressMessage(
+        "Maintainability",
+        "CA1506",
+        Justification = "The command is the host: it registers the services, opens the inputs and maps the endpoints."
+    )]
     public static async Task<int> RunAsync(
         CommandLine command,
         Action<IServiceCollection> addMedia,
@@ -141,9 +148,8 @@ internal static partial class Serve
         );
         app.MapWhip("/whip/{name}", async (context, cancellationToken) =>
             analyzer is null
-                // ! The route has this parameter.
                 ? await PlayAsync(
-                    (string)context.Request.RouteValues["name"]!,
+                    context.GetRouteValue("name")?.ToString() ?? "WHIP",
                     devices,
                     command.Session,
                     cancellationToken

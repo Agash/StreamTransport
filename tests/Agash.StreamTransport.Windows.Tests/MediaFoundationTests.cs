@@ -1,5 +1,7 @@
+using System.Buffers;
 using System.Collections.Immutable;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Threading.Channels;
 using Agash.StreamTransport.Codecs.FFmpeg;
 using Agash.StreamTransport.Media;
@@ -34,6 +36,26 @@ public sealed class MediaFoundationTests
             Assert.AreEqual(mode.PixelFormat, seen.Format.PixelFormat);
             Assert.AreEqual(mode.Size, seen.Format.CodedSize);
         }
+    }
+
+    [TestMethod]
+    public async Task Retain_InMemory_KeepsTheCamerasOwnBuffersUnchanged()
+    {
+        using IVideoInput input = await OpenAsync();
+        // ! The test fails here when there is none.
+        VideoInputMode mode = input.Mode!.Value;
+        Keeping keeping = new(kept: 4, frames: 20);
+        using (input.Connect(keeping, VideoConstraints.Cpu(mode.PixelFormat)))
+        {
+            await keeping.Done.Task.WaitAsync(
+                _frameWait,
+                TimeProvider.System,
+                TestContext.CancellationToken
+            );
+        }
+
+        // Read after the camera has filled other buffers and the capture has ended.
+        keeping.CheckAndRelease();
     }
 
     [TestMethod]
@@ -289,6 +311,49 @@ public sealed class MediaFoundationTests
             using D3D11Copies copies = new(format.CodedSize);
             using FF.Frame memory = copies.Read(image);
             return MeanOf(memory.GetPlane(0));
+        }
+    }
+
+    // Keeps the first frames and notes what they held, while the camera goes on.
+    private sealed class Keeping(int kept, int frames) : IVideoFrameConsumer
+    {
+        private readonly List<(VideoFrameLease Lease, byte[] Hash)> _kept = [];
+        private int _seen;
+
+        public TaskCompletionSource Done { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public void OnFrame(in VideoFrame frame)
+        {
+            if (_kept.Count < kept)
+            {
+                VideoFrameLease lease = frame.Retain();
+                if (!frame.GetPlane(0).Overlaps(lease.Frame.GetPlane(0)))
+                {
+                    _ = Done.TrySetException(
+                        new InvalidOperationException("The kept frame is a copy.")
+                    );
+                }
+
+                _kept.Add((lease, SHA256.HashData(frame.GetPlane(0))));
+            }
+
+            if (++_seen == frames)
+            {
+                _ = Done.TrySetResult();
+            }
+        }
+
+        public void CheckAndRelease()
+        {
+            Assert.HasCount(kept, _kept);
+            foreach ((VideoFrameLease lease, byte[] hash) in _kept)
+            {
+                Assert.IsTrue(lease.TryPinPlane(0, out MemoryHandle pin));
+                pin.Dispose();
+                Assert.AreSequenceEqual(hash, SHA256.HashData(lease.Frame.GetPlane(0)));
+                lease.Dispose();
+            }
         }
     }
 

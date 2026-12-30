@@ -66,6 +66,44 @@ public sealed class IceRestartOfferTests
         );
     }
 
+    // RFC 9143 section 7.1.3: the tagged section carries the transport, here the second one; the first repeats nothing of
+    // it. A restart shows in the tagged section's credentials (RFC 8839 section 4.4.1.1.1).
+    [TestMethod]
+    public async Task RestartOffer_TheTaggedSectionIsNotTheFirst_TheAnswererRestarts()
+    {
+        InMemoryIceNetwork network = new();
+        await using PeerConnection offerer = Peer(network, "10.0.0.1", 0xA1, 0xB1);
+        await using PeerConnection answerer = Peer(network, "10.0.0.2", 0xA2, 0xB2);
+        SdpDescription offer = Retagged(offerer.CreateOffer());
+        answerer.SetRemoteDescription(offer, SdpType.Offer);
+        SdpDescription first = answerer.CreateAnswer();
+        offerer.SetRemoteDescription(first, SdpType.Answer);
+
+        answerer.SetRemoteDescription(offer, SdpType.Offer);
+        SdpDescription same = answerer.CreateAnswer();
+        answerer.SetRemoteDescription(Retagged(offerer.RestartIce()), SdpType.Offer);
+        SdpDescription restarted = answerer.CreateAnswer();
+
+        Assert.AreEqual(first.TransportSection.IceUfrag, same.TransportSection.IceUfrag);
+        Assert.AreNotEqual(first.TransportSection.IceUfrag, restarted.TransportSection.IceUfrag);
+    }
+
+    // The same offer with its second section tagged and the first without the transport's credentials.
+    private static SdpDescription Retagged(SdpDescription offer) =>
+        offer with
+        {
+            BundleGroup = ["1", "0"],
+            Media =
+            [
+                offer.Media[0] with
+                {
+                    IceUfrag = string.Empty,
+                    IcePwd = string.Empty,
+                },
+                offer.Media[1],
+            ],
+        };
+
     private static PeerConnection Peer(
         InMemoryIceNetwork network,
         string address,

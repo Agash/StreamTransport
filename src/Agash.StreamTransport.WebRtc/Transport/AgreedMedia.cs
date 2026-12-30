@@ -1,5 +1,3 @@
-using Agash.StreamTransport.Media;
-
 namespace Agash.StreamTransport.WebRtc.Transport;
 
 /// <summary>What the connection's descriptions agreed, for the session and for the transport's streams.</summary>

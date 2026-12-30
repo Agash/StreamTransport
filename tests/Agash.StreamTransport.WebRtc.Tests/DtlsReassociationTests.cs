@@ -102,6 +102,34 @@ public sealed class DtlsReassociationTests
         Assert.IsFalse(renewed);
     }
 
+    // The certificate kept for a declined renewal is that of the association that runs, however often it was offered anew.
+    [TestMethod]
+    [Timeout(60_000, CooperativeCancellation = true)]
+    public async Task Renewal_OfferedTwiceAndDeclined_KeepsTheFirstCertificate()
+    {
+        InMemoryIceNetwork network = new();
+        using var first = RtcCertificate.Generate();
+        using var second = RtcCertificate.Generate();
+        using var third = RtcCertificate.Generate();
+        await using PeerConnection a = Peer(network, "10.0.0.1", 0xAAAA_0001, first);
+        await using PeerConnection b = Peer(network, "10.0.0.2", 0xBBBB_0001, first);
+        SdpDescription firstAnswer = await ConnectAsync(a, b);
+
+        _ = a.RenewDtlsAssociation(second);
+        b.SetRemoteDescription(a.RenewDtlsAssociation(third), SdpType.Offer);
+        SdpDescription answer = b.CreateAnswer();
+        a.SetRemoteDescription(
+            answer with
+            {
+                Media = [answer.Media[0] with { TlsId = firstAnswer.Media[0].TlsId }],
+            },
+            SdpType.Answer
+        );
+
+        Assert.AreEqual(first.Fingerprint, a.LocalFingerprint);
+        await FlowsAsync(a, b, 0xAAAA_0001);
+    }
+
     // After close_notify the peer sends nothing more (RFC 9846 section 6.1): the other side closes at once,
     // long before ICE consent runs out (30 s, RFC 7675 section 5.1).
     [TestMethod]

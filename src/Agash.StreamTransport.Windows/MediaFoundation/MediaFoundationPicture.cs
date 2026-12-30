@@ -39,41 +39,43 @@ internal readonly record struct MediaFoundationPicture(
     /// <param name="memory">The whole buffer.</param>
     /// <param name="pitch">The bytes from one row to the next, negative when the bottom row comes first.</param>
     /// <param name="timestamp">When it was captured.</param>
+    /// <param name="retainer">Who keeps it for a consumer that asks; without one it is copied.</param>
     /// <returns>The frame, over the buffer.</returns>
-    public VideoFrame Frame(ReadOnlySpan<byte> memory, int pitch, MediaTimestamp timestamp)
+    public VideoFrame Frame(
+        ReadOnlySpan<byte> memory,
+        int pitch,
+        MediaTimestamp timestamp,
+        IVideoFrameRetainer? retainer = null
+    )
     {
         int stride = Math.Abs(pitch);
-        int luma = stride * Format.CodedSize.Height;
-        return Format.PixelFormat switch
-        {
-            PixelFormat.Nv12 => VideoFrame.FromPlanes(
-                Format,
-                timestamp,
-                memory[..luma],
-                stride,
-                memory.Slice(luma, luma / 2),
-                stride,
-                color: Color
-            ),
-            PixelFormat.I420 => VideoFrame.FromPlanes(
-                Format,
-                timestamp,
-                memory[..luma],
-                stride,
-                memory.Slice(luma, luma / 4),
-                stride / 2,
-                memory.Slice(luma + (luma / 4), luma / 4),
-                stride / 2,
-                color: Color
-            ),
-            _ => VideoFrame.FromPlanes(
-                Format,
-                timestamp,
-                memory[..luma],
-                stride,
-                color: Color,
-                orientation: pitch < 0 ? _bottomUp : default
-            ),
-        };
+        bool two = Format.PixelFormat is PixelFormat.Nv12 or PixelFormat.I420;
+        bool three = Format.PixelFormat == PixelFormat.I420;
+        int chroma = three ? stride / 2 : stride;
+        return VideoFrame.FromPlanes(
+            Format,
+            timestamp,
+            Plane(memory, pitch, 0),
+            stride,
+            two ? Plane(memory, pitch, 1) : default,
+            two ? chroma : 0,
+            three ? Plane(memory, pitch, 2) : default,
+            three ? chroma : 0,
+            color: Color,
+            orientation: !two && pitch < 0 ? _bottomUp : default,
+            retainer: retainer
+        );
+    }
+
+    /// <summary>A plane of a picture in memory: the chroma follows the luma without a gap.</summary>
+    /// <param name="memory">The whole buffer.</param>
+    /// <param name="pitch">The bytes from one row to the next, negative when the bottom row comes first.</param>
+    /// <param name="index">Which plane.</param>
+    /// <returns>Its rows.</returns>
+    public ReadOnlySpan<byte> Plane(ReadOnlySpan<byte> memory, int pitch, int index)
+    {
+        int luma = Math.Abs(pitch) * Format.CodedSize.Height;
+        int chroma = Format.PixelFormat == PixelFormat.I420 ? luma / 4 : luma / 2;
+        return index == 0 ? memory[..luma] : memory.Slice(luma + ((index - 1) * chroma), chroma);
     }
 }

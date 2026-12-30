@@ -2,7 +2,6 @@ using System.Collections.Immutable;
 using Agash.StreamTransport.Adaptation;
 using Agash.StreamTransport.WebRtc.Rtp;
 using Agash.StreamTransport.WebRtc.Srtp;
-using Dtls.Core;
 using Microsoft.Extensions.Logging;
 
 namespace Agash.StreamTransport.WebRtc.Sdp;
@@ -174,6 +173,25 @@ internal sealed partial class SessionNegotiator(
             : [tagged, .. accepted.Where(mid => mid != tagged)];
     }
 
+    [LoggerMessage(
+        EventId = 1103,
+        Level = LogLevel.Warning,
+        Message = "The {Kind} section {Mid} is rejected: the peers share no codec for it."
+    )]
+    private static partial void LogNoCodec(ILogger logger, SdpMediaKind kind, string mid);
+
+    [LoggerMessage(
+        EventId = 1180,
+        Level = LogLevel.Warning,
+        Message = "The {Kind} section {Mid} is rejected: {Reason}"
+    )]
+    private static partial void LogRefused(
+        ILogger logger,
+        SdpMediaKind kind,
+        string mid,
+        string reason
+    );
+
     private static NegotiatedMediaInfo Accepted(
         SdpMediaDescription remote,
         MediaLine line,
@@ -232,25 +250,6 @@ internal sealed partial class SessionNegotiator(
             ? null
             : "outside the offered BUNDLE group, and only one transport runs";
     }
-
-    [LoggerMessage(
-        EventId = 1103,
-        Level = LogLevel.Warning,
-        Message = "The {Kind} section {Mid} is rejected: the peers share no codec for it."
-    )]
-    private static partial void LogNoCodec(ILogger logger, SdpMediaKind kind, string mid);
-
-    [LoggerMessage(
-        EventId = 1180,
-        Level = LogLevel.Warning,
-        Message = "The {Kind} section {Mid} is rejected: {Reason}"
-    )]
-    private static partial void LogRefused(
-        ILogger logger,
-        SdpMediaKind kind,
-        string mid,
-        string reason
-    );
 
     private SdpDescription FirstOffer()
     {

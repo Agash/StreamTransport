@@ -13,6 +13,9 @@ internal sealed class MediaFoundationSamples : IVideoFrameRetainer
     // The sample whose frame the consumer is being handed, for Retain.
     private ComPtr<IMFSample> _delivering;
 
+    // The picture in memory the consumer is being handed, for Retain.
+    private MediaFoundationMemory? _memory;
+
     /// <summary>Hands a sample on.</summary>
     /// <param name="sample">The sample, borrowed.</param>
     /// <param name="time">Its time, in 100 ns units.</param>
@@ -45,12 +48,20 @@ internal sealed class MediaFoundationSamples : IVideoFrameRetainer
     /// Keeps the sample, which holds the texture its frame is in; Media Foundation reuses the texture once every
     /// hold on the sample is released.
     /// </remarks>
-    public VideoFrameLease Retain(in VideoFrame frame) =>
-        _delivering.IsNull
+    public VideoFrameLease Retain(in VideoFrame frame)
+    {
+        if (_memory is { } memory)
+        {
+            memory.Hold();
+            return new MediaFoundationMemoryLease(memory, in frame);
+        }
+
+        return _delivering.IsNull
             ? throw new InvalidOperationException(
                 "A Media Foundation frame can only be kept while it is being delivered."
             )
             : Lease.Of(in frame, _delivering.Share());
+    }
 
     // A sample time is 100 ns ticks of the performance counter, as the media clock counts.
     private static MediaTimestamp Timestamp(long hundredNanoseconds)
@@ -74,68 +85,24 @@ internal sealed class MediaFoundationSamples : IVideoFrameRetainer
         }
     }
 
-    private static void HandMemory(
+    private void HandMemory(
         ComPtr<IMFSample> sample,
         MediaFoundationPicture picture,
         MediaTimestamp timestamp,
         IVideoFrameConsumer consumer
     )
     {
-        byte* start;
-        uint length;
-
-        // SAFETY: a locked buffer states its memory, which stays as it is until it is unlocked.
-        unsafe
+        MediaFoundationMemory memory = new(sample, picture);
+        _memory = memory;
+        try
         {
-            IMFMediaBuffer* contiguous;
-            sample.Object.ConvertToContiguousBuffer(&contiguous);
-            using ComPtr<IMFMediaBuffer> buffer = new(contiguous);
-            if (buffer.TryQuery(out ComPtr<IMF2DBuffer2> planar))
-            {
-                using (planar)
-                {
-                    byte* top;
-                    int pitch;
-                    planar.Object.Lock2DSize(
-                        MF2DBuffer_LockFlags.MF2DBuffer_LockFlags_Read,
-                        &top,
-                        &pitch,
-                        &start,
-                        &length
-                    );
-                    try
-                    {
-                        VideoFrame frame = picture.Frame(
-                            new ReadOnlySpan<byte>(start, (int)length),
-                            pitch,
-                            timestamp
-                        );
-                        consumer.OnFrame(in frame);
-                    }
-                    finally
-                    {
-                        planar.Object.Unlock2D();
-                    }
-                }
-
-                return;
-            }
-
-            uint capacity;
-            buffer.Object.Lock(&start, &capacity, &length);
-            try
-            {
-                VideoFrame frame = picture.Frame(
-                    new ReadOnlySpan<byte>(start, (int)length),
-                    picture.Stride,
-                    timestamp
-                );
-                consumer.OnFrame(in frame);
-            }
-            finally
-            {
-                buffer.Object.Unlock();
-            }
+            VideoFrame frame = memory.Frame(timestamp, this);
+            consumer.OnFrame(in frame);
+        }
+        finally
+        {
+            _memory = null;
+            memory.Release();
         }
     }
 

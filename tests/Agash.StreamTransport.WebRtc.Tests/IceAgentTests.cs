@@ -189,6 +189,25 @@ public sealed class IceAgentTests
     }
 
     [TestMethod]
+    public async Task Restart_AfterClosing_BindsNothing()
+    {
+        InMemoryIceNetwork network = new();
+        var address = IPAddress.Parse("10.0.0.1");
+        IceAgent agent = new(
+            IceCredentials.Generate(),
+            IceRole.Controlling,
+            socketFactory: network.Factory(address)
+        );
+        agent.Start();
+        Assert.HasCount(1, network.BoundOn(address));
+        await agent.DisposeAsync();
+
+        agent.Restart(IceCredentials.Generate());
+
+        Assert.IsEmpty(network.BoundOn(address));
+    }
+
+    [TestMethod]
     [Timeout(30_000, CooperativeCancellation = true)]
     public async Task Restart_KeepsMediaOnTheOldPath_UntilTheNewOneCarriesIt()
     {

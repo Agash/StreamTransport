@@ -80,7 +80,10 @@ public sealed partial class WasapiAudioSink : IAudioSink, IDisposable
         {
             using var priority = ProAudioThread.Enter();
             using WasapiRenderer renderer = new(_deviceId);
-            renderer.Fill(Next);
+
+            // One delegate for every period of the device.
+            WasapiRenderer.Source next = Next;
+            renderer.Fill(next);
             renderer.Start();
             TimeSpan latency = renderer.Latency;
             OutputLatency = latency;
@@ -88,7 +91,7 @@ public sealed partial class WasapiAudioSink : IAudioSink, IDisposable
             WaitHandle[] waits = [renderer.Ready, _stop];
             while (WaitHandle.WaitAny(waits) == 0)
             {
-                renderer.Fill(Next);
+                renderer.Fill(next);
             }
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
