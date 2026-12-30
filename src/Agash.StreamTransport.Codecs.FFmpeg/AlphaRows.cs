@@ -156,14 +156,12 @@ internal static class AlphaRows
         int x = 0;
         for (; x <= u.Length - Vector128<byte>.Count; x += Vector128<byte>.Count)
         {
-            (Vector128<ushort> uLow, Vector128<ushort> uHigh) = Vector128.Widen(
-                Vector128.Create(u[x..])
-            );
-            (Vector128<ushort> vLow, Vector128<ushort> vHigh) = Vector128.Widen(
+            (Vector128<byte> low, Vector128<byte> high) = Vector128.Zip(
+                Vector128.Create(u[x..]),
                 Vector128.Create(v[x..])
             );
-            (uLow | (vLow << 8)).AsByte().CopyTo(pairs[(2 * x)..]);
-            (uHigh | (vHigh << 8)).AsByte().CopyTo(pairs[((2 * x) + 16)..]);
+            low.CopyTo(pairs[(2 * x)..]);
+            high.CopyTo(pairs[((2 * x) + Vector128<byte>.Count)..]);
         }
 
         for (; x < u.Length; x++)

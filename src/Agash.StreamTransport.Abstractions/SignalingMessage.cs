@@ -17,4 +17,4 @@ namespace Agash.StreamTransport;
 [JsonDerivedType(typeof(PeerLeftMessage), "peer_left")]
 [JsonDerivedType(typeof(PeerControlMessage), "peer_control")]
 [JsonDerivedType(typeof(SignalingErrorMessage), "error")]
-public abstract record SignalingMessage;
+public closed record SignalingMessage;

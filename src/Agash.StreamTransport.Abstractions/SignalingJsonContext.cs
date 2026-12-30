@@ -7,6 +7,8 @@ namespace Agash.StreamTransport;
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     UseStringEnumConverter = true,
+    // RFC 8259 section 4: parsers disagree on which of two equal names counts, so a message with both is refused.
+    AllowDuplicateProperties = false,
     RespectNullableAnnotations = true,
     RespectRequiredConstructorParameters = true
 )]

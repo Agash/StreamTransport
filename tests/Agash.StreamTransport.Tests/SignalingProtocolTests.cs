@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using Agash.StreamTransport.Stun;
 
 namespace Agash.StreamTransport.Tests;
@@ -95,6 +96,12 @@ public sealed class SignalingProtocolTests
             "STUN is advertised too."
         );
     }
+
+    [TestMethod]
+    public void Deserialize_FieldSentTwice_IsRefused() =>
+        Assert.ThrowsExactly<JsonException>(() =>
+            SignalingJson.Deserialize("""{"type":"peer_left","peerId":"a","peerId":"b"}""")
+        );
 
     private sealed class FixedClock(DateTimeOffset now) : TimeProvider
     {
