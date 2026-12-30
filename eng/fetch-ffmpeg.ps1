@@ -18,7 +18,7 @@ $root = Split-Path -Parent $PSScriptRoot
 $dest = Join-Path $root 'native/ffmpeg'
 
 $repository = 'Agash/FFmpeg.Interop'
-$commit = '98fbfaa3d598f9b6099d1f289dcca197e6d3877e'
+$commit = 'f3e8548880c313e234b0aa79cf5621cd9d70c968'
 
 foreach ($rid in $Rids) {
     $ridDir = Join-Path $dest $rid
