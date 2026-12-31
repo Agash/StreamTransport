@@ -105,9 +105,11 @@ internal sealed partial class UnixAddressChanges : IDisposable
             BinaryPrimitives.ReadInt32LittleEndian(message[(index * 4)..]);
     }
 
+    /// <safety>Takes numbers and returns a new descriptor.</safety>
     [LibraryImport("libc", EntryPoint = "socket", SetLastError = true)]
     private static safe partial int CreateSocket(int family, int type, int protocol);
 
+    /// <safety>The address is only read, and callers pass the length of its span.</safety>
     [LibraryImport("libc", EntryPoint = "bind", SetLastError = true)]
     private static safe partial int Bind(
         SafeSocketHandle socket,
@@ -115,6 +117,7 @@ internal sealed partial class UnixAddressChanges : IDisposable
         int length
     );
 
+    /// <safety>The request used reads one filter of this layout.</safety>
     [LibraryImport("libc", EntryPoint = "ioctl", SetLastError = true)]
     private static safe partial int Control(
         SafeSocketHandle socket,
@@ -122,6 +125,7 @@ internal sealed partial class UnixAddressChanges : IDisposable
         in KernelEventFilter filter
     );
 
+    /// <safety>The request used reads one filter of this layout.</safety>
     [LibraryImport("libc", EntryPoint = "ioctl", SetLastError = true)]
     private static safe partial int Control(
         SafeSocketHandle socket,

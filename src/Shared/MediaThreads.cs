@@ -38,10 +38,12 @@ internal static partial class MediaThreads
         }
     }
 
+    /// <safety>Takes numbers and changes the calling thread alone.</safety>
     [LibraryImport("libSystem", EntryPoint = "pthread_set_qos_class_self_np")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
     private static safe partial int SetQosClass(uint qos, int relativePriority);
 
+    /// <safety>Takes numbers; the priority of a thread is all it changes.</safety>
     [LibraryImport("libc", EntryPoint = "setpriority")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
     private static safe partial int SetPriority(int which, uint who, int priority);

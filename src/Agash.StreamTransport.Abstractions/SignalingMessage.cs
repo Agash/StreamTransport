@@ -8,6 +8,10 @@ namespace Agash.StreamTransport;
 /// clients send <see cref="HelloMessage"/>). Polymorphic JSON uses a <c>type</c> discriminator so the
 /// shape is identical across the WebSocket relay and a SignalR hub.
 /// </summary>
+/// <remarks>
+/// The types are listed for their names on the wire: inferred from the closed hierarchy, a discriminator would be the
+/// type's name in .NET.
+/// </remarks>
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
 [JsonDerivedType(typeof(HelloMessage), "hello")]
 [JsonDerivedType(typeof(WelcomeMessage), "welcome")]

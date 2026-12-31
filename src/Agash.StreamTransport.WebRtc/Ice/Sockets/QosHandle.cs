@@ -54,15 +54,17 @@ internal sealed partial class QosHandle : SafeHandleZeroOrMinusOneIsInvalid
     /// <inheritdoc/>
     protected override bool ReleaseHandle() => CloseHandle(handle);
 
+    /// <safety>The version is read and the handle written, each a variable of its size.</safety>
     [LibraryImport("qwave.dll", EntryPoint = "QOSCreateHandle")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static safe partial bool CreateHandle(in QosVersion version, out nint handle);
 
+    /// <safety>Called once, by <see cref="ReleaseHandle"/>, with the handle the system gave.</safety>
     [LibraryImport("qwave.dll", EntryPoint = "QOSCloseHandle")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static safe partial bool CloseHandle(nint handle);
 
-    // The destination is a whole sockaddr, whose family says how long it is.
+    /// <safety>The destination is a whole sockaddr, whose family says how long it is; both handles are kept open for the call.</safety>
     [LibraryImport("qwave.dll", EntryPoint = "QOSAddSocketToFlow")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static safe partial bool AddSocketToFlow(
@@ -74,7 +76,7 @@ internal sealed partial class QosHandle : SafeHandleZeroOrMinusOneIsInvalid
         ref uint flow
     );
 
-    // The value is as long as the size says: this operation takes an int. No overlapped structure is passed.
+    /// <safety>The value is as long as the size says: the one operation used takes an int. No overlapped structure is passed.</safety>
     [LibraryImport("qwave.dll", EntryPoint = "QOSSetFlow")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static safe partial bool SetFlow(

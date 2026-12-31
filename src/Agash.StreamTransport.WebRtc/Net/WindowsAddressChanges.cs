@@ -1,4 +1,4 @@
-#pragma warning disable IDE0380 // The modifier makes the callers vouch for what they pass (see the safety notes); the rule only looks at the body.
+#pragma warning disable IDE0380 // The modifier makes the callers vouch for what they pass (see the safety notes); the rule only looks at the body. TODO(dotnet/roslyn#85842): not needed from Roslyn 5.13 on.
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -109,6 +109,7 @@ internal sealed partial class WindowsAddressChanges : IDisposable
         out nint notification
     );
 
+    /// <safety>Callers pass a notification they registered, once; it waits for a callback that is running.</safety>
     [LibraryImport("iphlpapi.dll", EntryPoint = "CancelMibChangeNotify2")]
     private static safe partial int Cancel(nint notification);
 

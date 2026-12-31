@@ -1,4 +1,4 @@
-#pragma warning disable IDE0380 // The modifier makes the callers vouch for what they pass (see the safety notes); the rule only looks at the body.
+#pragma warning disable IDE0380 // The modifier makes the callers vouch for what they pass (see the safety notes); the rule only looks at the body. TODO(dotnet/roslyn#85842): not needed from Roslyn 5.13 on.
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;

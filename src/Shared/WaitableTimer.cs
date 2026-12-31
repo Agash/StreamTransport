@@ -36,7 +36,7 @@ internal sealed partial class WaitableTimer : WaitHandle
         _ = SetTimer(SafeWaitHandle, in relative, 0, 0, 0, resume: false);
     }
 
-    // No security attributes and no name are passed.
+    /// <safety>No security attributes and no name are passed; the handle is owned by what is returned.</safety>
     [LibraryImport("kernel32", EntryPoint = "CreateWaitableTimerExW")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static safe partial SafeWaitHandle CreateTimer(
@@ -46,7 +46,7 @@ internal sealed partial class WaitableTimer : WaitHandle
         uint access
     );
 
-    // No completion routine is passed.
+    /// <safety>The time is only read, and no completion routine is passed.</safety>
     [LibraryImport("kernel32", EntryPoint = "SetWaitableTimer")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [return: MarshalAs(UnmanagedType.Bool)]

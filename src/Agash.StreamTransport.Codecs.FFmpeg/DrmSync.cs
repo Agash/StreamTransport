@@ -88,6 +88,7 @@ internal static partial class DrmSync
         }
     }
 
+    /// <safety>The path is passed as a string that ends, and only read.</safety>
     [LibraryImport(
         "libc",
         EntryPoint = "open",
@@ -96,9 +97,11 @@ internal static partial class DrmSync
     )]
     private static safe partial int Open(string path, int flags);
 
+    /// <safety>Takes descriptors by number and writes the handle to a variable of its size.</safety>
     [LibraryImport("libdrm.so.2", EntryPoint = "drmSyncobjFDToHandle", SetLastError = true)]
     private static safe partial int SyncobjFromDescriptor(int fd, int objectFd, out uint handle);
 
+    /// <safety>One handle and one point are passed by reference; every caller passes a count of 1.</safety>
     [LibraryImport("libdrm.so.2", EntryPoint = "drmSyncobjTimelineWait", SetLastError = true)]
     private static safe partial int WaitTimeline(
         int fd,
@@ -110,6 +113,7 @@ internal static partial class DrmSync
         out uint firstSignaled
     );
 
+    /// <safety>Takes numbers: a handle that does not exist is an error the call returns.</safety>
     [LibraryImport("libdrm.so.2", EntryPoint = "drmSyncobjDestroy")]
     private static safe partial int DestroySyncobj(int fd, uint handle);
 }
