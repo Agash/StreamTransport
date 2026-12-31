@@ -56,6 +56,7 @@
 ### Fixed
 
 - WebRTC
+  - Wall times in sender reports and capture times were off by the pause of a busy machine as a connection started.
   - An ICE restart offer had no BUNDLE group and dropped the video.
   - A restart was missed, and packets were given to the wrong media section, when the peer's first section is not the
     bundled one.
@@ -89,6 +90,10 @@
   - Joining a room whose link closed before the welcome waited forever.
   - Peers that joined at the same moment could miss each other.
   - WHIP and WHEP sessions stayed open when starting them failed.
+- Test signal
+  - A flash drawn late by a busy source counted as an offset between audio and video.
+  - The first click was never counted.
+  - A generator made on a busy machine could stamp every picture with a wrong wall time.
 - Sources
   - A source that had ended with an error never started again.
   - The same consumer connected twice lost the wrong connection.

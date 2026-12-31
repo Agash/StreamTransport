@@ -38,8 +38,8 @@ public sealed class TestSignalTests
         }
 
         TestSignalMeasurement measured = analyzer.Measure();
-        // The flash is the frame nearest its click's sample, so they are at most half a period apart.
-        Assert.IsLessThan(45, Math.Abs(measured.MeanOffset.TotalMilliseconds), measured.ToString());
+        Assert.IsLessThan(3, measured.MinOffset.Duration().TotalMilliseconds, measured.ToString());
+        Assert.IsLessThan(3, measured.MaxOffset.Duration().TotalMilliseconds, measured.ToString());
         Assert.IsLessThan(45, measured.MeanLatency.TotalMilliseconds, measured.ToString());
         Assert.IsGreaterThan(
             -5,
@@ -167,6 +167,43 @@ public sealed class TestSignalTests
         {
             Assert.AreEqual(second, flashes[second - 1], 0.025);
         }
+    }
+
+    // A busy source draws the flash late, or half a frame early; neither is an offset between the streams.
+    [TestMethod]
+    [DataRow(-16, false)]
+    [DataRow(0, false)]
+    [DataRow(100, false)]
+    [DataRow(100, true)]
+    public void Measure_FlashDrawnOffItsSecond_IsNoOffset(int drawnLate, bool recorded)
+    {
+        VideoSize size = new(640, 360);
+        TestSignalGenerator generator = new();
+        TestSignalAnalyzer analyzer = new();
+        var videoDelay = TimeSpan.FromMilliseconds(70);
+        var audioDelay = TimeSpan.FromMilliseconds(50);
+        MediaTime second = generator.Origin + TimeSpan.FromSeconds(2);
+        MediaTime drawn = second + TimeSpan.FromMilliseconds(drawnLate);
+        byte[] picture = new byte[size.Width * size.Height * 3 / 2];
+        int luma = size.Width * size.Height;
+        generator.Draw(picture.AsSpan(0, luma), picture.AsSpan(luma), size, drawn, flash: true);
+        float[] click = new float[4800];
+        TestSignalGenerator.Fill(click, 1, 48_000, 2 * 48_000);
+
+        analyzer.ObserveVideo(
+            picture,
+            size.Width,
+            size,
+            drawn + videoDelay,
+            recorded ? null : generator.WallTime(drawn + videoDelay)
+        );
+        analyzer.ObserveAudio(click, 1, 48_000, second + audioDelay);
+
+        TestSignalMeasurement measured = analyzer.Measure();
+        Assert.AreEqual(1, measured.Pairs);
+        Assert.AreEqual(-20, measured.MeanOffset.TotalMilliseconds, 1.5);
+        Assert.AreEqual(recorded ? 0 : 1, measured.Frames);
+        Assert.AreEqual(0, measured.Unreadable);
     }
 
     [TestMethod]

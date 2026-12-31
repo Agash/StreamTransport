@@ -51,8 +51,7 @@ public sealed class TestSignalGenerator
 
         // Flashes and clicks fall on whole wall-clock seconds, so a camera drawing the same pattern on
         // its own clock (a virtual camera fed on another machine) lines up with this signal's audio.
-        MediaTime now = Clock.Now;
-        DateTimeOffset wall = TimeProvider.GetUtcNow();
+        (MediaTime now, DateTimeOffset wall) = Clock.ReadWithWallTime();
         DateTimeOffset second = new(
             wall.Ticks - (wall.Ticks % TimeSpan.TicksPerSecond),
             TimeSpan.Zero
@@ -141,9 +140,8 @@ public sealed class TestSignalGenerator
     /// <param name="duration">How long a frame shows.</param>
     /// <returns>Whether it flashes.</returns>
     /// <remarks>
-    /// With frames on time that is the frame nearest the second, at most half a frame from the click either way, so the
-    /// offset a receiver measures carries no bias from where frames fall. Every second has its flash however unevenly
-    /// the frames come.
+    /// With frames on time that is the frame nearest the second, at most half a frame from the click either way. Every
+    /// second has its flash however unevenly the frames come, and the flash's barcode tells how far from the second it is.
     /// </remarks>
     public bool IsFlash(MediaTime previous, MediaTime time, TimeSpan duration)
     {

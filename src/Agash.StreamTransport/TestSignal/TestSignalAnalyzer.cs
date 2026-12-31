@@ -59,7 +59,9 @@ public sealed partial class TestSignalAnalyzer
     private DateTimeOffset? _settledMaxAt;
     private bool _flashing;
     private bool _clicking;
-    private long _silentSamples = long.MaxValue;
+
+    // Silent before the first sample, so a click right at the start counts; far from the end of its range.
+    private long _silentSamples = int.MaxValue;
     private int _unreadable;
     private int _withAlpha;
 
@@ -191,7 +193,8 @@ public sealed partial class TestSignalAnalyzer
 
     /// <summary>
     /// Notes one video picture shown at <paramref name="at"/>: a flash when its centre is white, and its
-    /// barcode's latency when <paramref name="received"/> says when it reached this machine.
+    /// barcode's latency when <paramref name="received"/> says when it reached this machine. The barcode also tells how
+    /// far from its second the flash was drawn, which is taken out of the offset.
     /// </summary>
     /// <param name="luma">The picture's luma plane.</param>
     /// <param name="stride">The bytes from one luma row to the next.</param>
@@ -256,6 +259,16 @@ public sealed partial class TestSignalAnalyzer
         VideoStorageKind storage
     );
 
+    // How far a flash's frame was made from the whole second its click is at, before it or after. A source that could not
+    // make every frame flashes late, which is no offset of the link.
+    private static TimeSpan PastSecond(DateTimeOffset made)
+    {
+        long ticks = made.Ticks % TimeSpan.TicksPerSecond;
+        return TimeSpan.FromTicks(
+            ticks < TimeSpan.TicksPerSecond / 2 ? ticks : ticks - TimeSpan.TicksPerSecond
+        );
+    }
+
     private void Observe(
         ReadOnlySpan<byte> luma,
         int stride,
@@ -265,18 +278,21 @@ public sealed partial class TestSignalAnalyzer
         DateTimeOffset? received
     )
     {
+        // A recording was made within years of now, which is near enough to restore the barcode's upper bits.
+        DateTimeOffset now = received ?? _time.GetUtcNow();
+        DateTimeOffset? made = TestSignalGenerator.TryReadBarcode(
+            luma,
+            stride,
+            step,
+            size,
+            now,
+            out DateTimeOffset sent
+        )
+            ? sent
+            : null;
         TimeSpan? latency =
-            received is { } now
-            && TestSignalGenerator.TryReadBarcode(
-                luma,
-                stride,
-                step,
-                size,
-                now,
-                out DateTimeOffset sent
-            )
-            && (now - sent).Duration() <= MaxLatency
-                ? now - sent
+            received is not null && now - made is { } age && age.Duration() <= MaxLatency
+                ? age
                 : null;
 
         // The centre of the frame is white in a flash and dark otherwise.
@@ -294,7 +310,7 @@ public sealed partial class TestSignalAnalyzer
         bool flash = samples > 0 && sum / samples > 180;
         lock (_gate)
         {
-            if (latency is { } value && received is { } shown)
+            if (latency is { } value)
             {
                 _latencyCount++;
                 _latencyTicks += value.Ticks;
@@ -302,17 +318,17 @@ public sealed partial class TestSignalAnalyzer
                 if (value > _latencyMax)
                 {
                     _latencyMax = value;
-                    _latencyMaxAt = shown;
+                    _latencyMaxAt = now;
                 }
 
-                _firstFrameAt ??= shown;
+                _firstFrameAt ??= now;
                 if (
-                    shown - _firstFrameAt >= StartUp
+                    now - _firstFrameAt >= StartUp
                     && (_settledMaxAt is null || value > _settledMax)
                 )
                 {
                     _settledMax = value;
-                    _settledMaxAt = shown;
+                    _settledMaxAt = now;
                 }
             }
             else if (received is not null)
@@ -322,7 +338,7 @@ public sealed partial class TestSignalAnalyzer
 
             if (flash && !_flashing)
             {
-                _flashes.Add(at);
+                _flashes.Add(made is { } drawn ? at - PastSecond(drawn) : at);
             }
 
             _flashing = flash;
