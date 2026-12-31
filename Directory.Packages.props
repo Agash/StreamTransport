@@ -4,12 +4,12 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageVersion Include="DotNet.ReproducibleBuilds" Version="2.0.5" />
-    <PackageVersion Include="Dtls.Core" Version="0.1.0-dev2" />
-    <PackageVersion Include="FFmpeg.Interop" Version="0.2.0-dev6" />
-    <PackageVersion Include="FFmpeg.Interop.Native" Version="0.2.0-dev6" />
+    <PackageVersion Include="Dtls.Core" Version="0.1.0-dev3" />
+    <PackageVersion Include="FFmpeg.Interop" Version="0.2.0-dev7" />
+    <PackageVersion Include="FFmpeg.Interop.Native" Version="0.2.0-dev7" />
     <PackageVersion Include="libclang.runtime.win-x64" Version="23.1.5" />
     <PackageVersion Include="libClangSharp.runtime.win-x64" Version="23.1.5" />
-    <PackageVersion Include="LibOpus.Interop" Version="0.1.0-dev4" />
+    <PackageVersion Include="LibOpus.Interop" Version="0.1.0-dev5" />
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="11.0.1" />
     <PackageVersion Include="Microsoft.Extensions.Logging" Version="11.0.1" />
     <PackageVersion Include="Microsoft.Extensions.Logging.Console" Version="11.0.1" />
@@ -18,9 +18,9 @@
     <PackageVersion Include="Microsoft.Testing.Extensions.HangDump" Version="2.5.3" />
     <PackageVersion Include="MinVer" Version="8.0.0" />
     <PackageVersion Include="MSTest" Version="4.5.3" />
-    <PackageVersion Include="PipeWire.NET.Media" Version="0.4.0-dev3" />
-    <PackageVersion Include="Spout2.NET" Version="0.2.0-dev2" />
-    <PackageVersion Include="Syphon.NET" Version="0.2.0-dev2" />
+    <PackageVersion Include="PipeWire.NET.Media" Version="0.4.0-dev4" />
+    <PackageVersion Include="Spout2.NET" Version="0.2.0-dev3" />
+    <PackageVersion Include="Syphon.NET" Version="0.2.0-dev3" />
     <!-- Hardware CRC-32 for STUN FINGERPRINT. -->
     <PackageVersion Include="System.IO.Hashing" Version="11.0.1" />
     <!-- TensorPrimitives: vectorized span math (audio level, sample conversion, FEC parity). -->
