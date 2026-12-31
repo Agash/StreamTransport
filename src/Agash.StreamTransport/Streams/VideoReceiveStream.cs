@@ -165,6 +165,8 @@ internal sealed partial class VideoReceiveStream : IVideoFrameConsumer, IAsyncDi
     /// <param name="frame">The decoded frame.</param>
     public void OnFrame(in VideoFrame frame)
     {
+        Interlocked.Increment(ref _framesDecoded);
+        _metrics.VideoFramesDecoded.Add(1, StreamTransportMetrics.Codec(_setup.Format.Codec));
         VideoFrame shown = frame;
         lock (_timingGate)
         {
@@ -354,8 +356,6 @@ internal sealed partial class VideoReceiveStream : IVideoFrameConsumer, IAsyncDi
                 (_clock.Now - started).TotalSeconds,
                 StreamTransportMetrics.Codec(_setup.Format.Codec)
             );
-            Interlocked.Increment(ref _framesDecoded);
-            _metrics.VideoFramesDecoded.Add(1, StreamTransportMetrics.Codec(_setup.Format.Codec));
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {

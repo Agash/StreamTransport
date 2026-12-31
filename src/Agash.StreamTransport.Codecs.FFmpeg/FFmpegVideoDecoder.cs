@@ -42,6 +42,7 @@ internal sealed partial class FFmpegVideoDecoder : IVideoDecoder, IVideoFrameRet
     private readonly FF.Frame _converted = new();
     private readonly FF.Frame _mapped = new();
     private readonly TimestampRing _timestamps = new();
+    private readonly DecodeProgress _progress = new();
     private readonly Lock _deliveryGate = new();
     private readonly SemaphoreSlim _free = new(InFlight, InFlight);
     private readonly SemaphoreSlim _ready = new(0, InFlight + 1);
@@ -117,12 +118,26 @@ internal sealed partial class FFmpegVideoDecoder : IVideoDecoder, IVideoFrameRet
 
             _lastPts = pts;
             _timestamps.Add(pts, frame.Timestamp);
+            _progress.OnGiven(pts);
             _packet.CopyFrom(frame.Data);
             _packet.PresentationTimestamp = pts;
             _packet.TimeBase = CodecTime.Base;
+            bool damaged = false;
             foreach (FF.Frame decoded in _decoder.Decode(_packet))
             {
+                _progress.OnPicture(decoded.PresentationTimestamp ?? pts);
+                damaged |= IsDamaged(decoded);
                 Deliver(decoded, consumer);
+            }
+
+            // FFmpeg reports success for a frame it skipped or patched up; the picture stays wrong until a keyframe.
+            if (damaged || _progress.HasStalled())
+            {
+                throw new InvalidDataException(
+                    damaged
+                        ? $"{Info.ImplementationName} concealed damage in a picture."
+                        : $"{Info.ImplementationName} takes frames and gives no pictures."
+                );
             }
         }
     }
@@ -193,6 +208,17 @@ internal sealed partial class FFmpegVideoDecoder : IVideoDecoder, IVideoFrameRet
             _downloads.Dispose();
             _converted.Dispose();
             _mapped.Dispose();
+        }
+    }
+
+    // Whether FFmpeg says a picture, or one it was predicted from, was decoded with errors.
+    private static bool IsDamaged(FF.Frame frame)
+    {
+        // SAFETY: the frame is alive while its fields are read.
+        unsafe
+        {
+            return (frame.NativePointer->flags & LibAVUtil.AV_FRAME_FLAG_CORRUPT) != 0
+                || frame.NativePointer->decode_error_flags != 0;
         }
     }
 

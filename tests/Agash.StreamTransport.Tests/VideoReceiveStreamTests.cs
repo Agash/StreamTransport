@@ -159,6 +159,15 @@ public sealed class VideoReceiveStreamTests
             _started.TrySetResult();
             Decode.Wait();
             Decoding?.Invoke();
+            VideoSize size = new(2, 2);
+            consumer.OnFrame(
+                new VideoFrame(
+                    new CpuImage(PlaneLayout.Packed(PixelFormat.Nv12, size)),
+                    new VideoFormat(PixelFormat.Nv12, 2, 2),
+                    frame.Timestamp,
+                    new byte[6]
+                )
+            );
             if (++_decoded == expected)
             {
                 _done.TrySetResult();

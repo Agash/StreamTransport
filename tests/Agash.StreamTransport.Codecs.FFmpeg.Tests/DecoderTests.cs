@@ -66,6 +66,47 @@ public sealed class DecoderTests
         }
     }
 
+    // FFmpeg skips a frame whose slice it cannot read and reports success, and every frame after it that refers to it.
+    [TestMethod]
+    [DataRow("H264")]
+    [DataRow("H265")]
+    public void Decode_FramesDamagedInTheirSlices_IsRefusedWithinThreeFrames(string name)
+    {
+        VideoCodecId codec = name == "H264" ? VideoCodecId.H264 : VideoCodecId.H265;
+        List<(byte[] Data, MediaTimestamp Timestamp)> stream = Streams.Encode(codec, FrameCount);
+        FFmpegVideoDecoderFactory factory = new(DecoderBackend.Software);
+        using IVideoDecoder decoder = factory.Create(
+            new VideoCodecFormat(codec),
+            VideoConstraints.Cpu(PixelFormat.I420)
+        );
+        LumaRecorder recorder = new();
+        int refused = -1;
+        for (int i = 0; i < FrameCount && refused < 0; i++)
+        {
+            (byte[] data, MediaTimestamp timestamp) = stream[i];
+            if (i is 5 or 6)
+            {
+                // Past the start code and the NAL unit's header: the slice header.
+                data.AsSpan(6, Math.Min(8, data.Length - 6)).Fill(0xFF);
+            }
+
+            try
+            {
+                decoder.Decode(
+                    new EncodedVideoFrame(data, codec, keyframe: false, timestamp),
+                    recorder
+                );
+            }
+            catch (Exception exception)
+                when (exception is InvalidDataException or global::FFmpeg.Interop.FFmpegException)
+            {
+                refused = i;
+            }
+        }
+
+        Assert.IsInRange(5, 7, refused);
+    }
+
     [TestMethod]
     public void Retain_DecodedFrame_KeepsItsPixelsAfterTheDecoderMovesOn()
     {
