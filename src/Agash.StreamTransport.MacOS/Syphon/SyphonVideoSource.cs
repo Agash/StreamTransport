@@ -185,7 +185,7 @@ public sealed partial class SyphonVideoSource : IVideoSource, IDisposable
                     new MTLOrigin(0, 0, 0)
                 );
                 blit.EndEncoding();
-                long observedAt = frame.ObservedAtNanoseconds;
+                TimeSpan observedAt = frame.ObservedAt;
                 _completions.Commit(commands, failure => HandOn(copy, size, observedAt, failure));
             }
             catch
@@ -197,7 +197,12 @@ public sealed partial class SyphonVideoSource : IVideoSource, IDisposable
         }
 
         // Runs once a copy completed, in order: the copy goes to every consumer.
-        private void HandOn(PooledSurface copy, VideoSize size, long observedAt, string? failure)
+        private void HandOn(
+            PooledSurface copy,
+            VideoSize size,
+            TimeSpan observedAt,
+            string? failure
+        )
         {
             try
             {
@@ -212,7 +217,7 @@ public sealed partial class SyphonVideoSource : IVideoSource, IDisposable
                     // SAFETY: the copy is held while it is delivered, and by each frame kept.
                     new VideoStorage(unsafe(new IOSurfaceImage(copy.Handle, _engine.Identity))),
                     new VideoFormat(PixelFormat.Bgra, size.Width, size.Height),
-                    MediaTimestamp.Observed(new MediaTime(observedAt)),
+                    MediaTimestamp.Observed(MediaTime.Zero + observedAt),
                     color: VideoColor.Srgb,
                     retainer: this
                 );

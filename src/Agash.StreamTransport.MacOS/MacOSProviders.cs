@@ -3,6 +3,7 @@ using Agash.StreamTransport.MacOS.Audio;
 using Agash.StreamTransport.MacOS.Syphon;
 using Agash.StreamTransport.Media;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Syphon.NET;
 
 namespace Agash.StreamTransport.MacOS;
@@ -23,7 +24,13 @@ public sealed class SyphonVideoInputProvider(
     private static readonly TimeSpan AnswerTime = TimeSpan.FromMilliseconds(500);
 
     private readonly Lazy<SyphonServerDirectory> _directory = new(() =>
-        new SyphonServerDirectory(loggerFactory, timeProvider)
+        new SyphonServerDirectory(
+            new SyphonServerDirectoryOptions
+            {
+                LoggerFactory = loggerFactory ?? NullLoggerFactory.Instance,
+                TimeProvider = timeProvider ?? TimeProvider.System,
+            }
+        )
     );
     private readonly Lazy<Task> _answered = new(() =>
         Task.Delay(AnswerTime, timeProvider ?? TimeProvider.System)
@@ -50,7 +57,7 @@ public sealed class SyphonVideoInputProvider(
         [
             .. directory.Servers.Select(s => new VideoInputInfo(
                 Name,
-                s.Uuid,
+                s.Id,
                 Title(s),
                 MediaInputKind.Application,
                 []
@@ -70,7 +77,7 @@ public sealed class SyphonVideoInputProvider(
     {
         ArgumentNullException.ThrowIfNull(input);
         SyphonServerDescription server = await _directory
-            .Value.WaitForServerAsync(s => s.Uuid == input.Id, cancellationToken)
+            .Value.WaitForServerAsync(s => s.Id == input.Id, cancellationToken)
             .ConfigureAwait(false);
         return new VideoInput(new SyphonVideoSource(server, loggerFactory: loggerFactory), input);
     }
@@ -86,9 +93,9 @@ public sealed class SyphonVideoInputProvider(
 
     // What people see: the server's name with its application's, or the application's alone.
     private static string Title(SyphonServerDescription server) =>
-        server.Name.Length == 0 ? server.AppName
-        : server.AppName.Length == 0 ? server.Name
-        : $"{server.AppName} - {server.Name}";
+        server.Name.Length == 0 ? server.ApplicationName
+        : server.ApplicationName.Length == 0 ? server.Name
+        : $"{server.ApplicationName} - {server.Name}";
 }
 
 /// <summary>Received video published as a Syphon server.</summary>

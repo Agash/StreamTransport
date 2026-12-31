@@ -16,8 +16,8 @@ namespace Agash.StreamTransport.Windows.Spout;
 public sealed partial class SpoutVideoSink : IVideoSink, IDisposable
 {
     private readonly D3D12Engine _engine;
-    private readonly SpoutDevice _device;
-    private readonly SpoutSender _sender;
+    private readonly SpoutD3D12Device _device;
+    private readonly SpoutSender<D3D12Texture> _sender;
     private readonly ILogger _logger;
     private readonly Lock _gate = new();
     private bool _disposed;
@@ -37,12 +37,16 @@ public sealed partial class SpoutVideoSink : IVideoSink, IDisposable
         _logger = loggers.CreateLogger<SpoutVideoSink>();
         using ComPtr<ID3D12Device> device = D3D12Devices.Create(adapter);
         _engine = new D3D12Engine(device, direct: true);
-        _device = SpoutDevice.FromD3D12Device(
-            _engine.Device.Address,
-            _engine.Queue.Address,
-            loggers
+        // SAFETY: the engine's device and queue live until Dispose, after Spout has let go of them.
+        _device =
+            unsafe(
+            SpoutD3D12Device.FromDevice(
+                _engine.Device.Address,
+                _engine.Queue.Address,
+                new SpoutDeviceOptions { LoggerFactory = loggers }
+            )
         );
-        _sender = new SpoutSender(name, _device, new SpoutSenderOptions { ShaderWritable = true });
+        _sender = _device.CreateSender(name, new SpoutSenderOptions { ShaderWritable = true });
         Constraints = new VideoConstraints(
             [VideoStorageKind.D3D12],
             [PixelFormat.Bgra, PixelFormat.Rgba],
@@ -73,7 +77,8 @@ public sealed partial class SpoutVideoSink : IVideoSink, IDisposable
 
             // Spout's copy runs on the engine's queue, so the queue waits for the frame's producer first.
             _engine.WaitForProducer(image.Sync);
-            if (!_sender.Send(new D3D12Texture(image.Resource)))
+            // SAFETY: the frame's texture is alive during the call.
+            if (!_sender.TrySend(unsafe(new D3D12Texture(image.Resource))))
             {
                 LogDropped(_sender.Name);
             }
@@ -108,7 +113,7 @@ public sealed partial class SpoutVideoSink : IVideoSink, IDisposable
                     format.CodedSize.Width,
                     format.CodedSize.Height,
                     shared,
-                    out SpoutSenderFrame frame
+                    out SpoutSenderFrame<D3D12Texture> frame
                 )
             )
             {
@@ -125,7 +130,7 @@ public sealed partial class SpoutVideoSink : IVideoSink, IDisposable
                         // SAFETY: the texture is Spout's until the frame is disposed, and the queue the engine's.
                         unsafe(
                             new D3D12Image(
-                                frame.D3D12Texture.Resource,
+                                frame.Texture.NativePointer,
                                 0,
                                 _engine.Adapter,
                                 new D3D12Sync(releaseQueue: _engine.Queue.Address)

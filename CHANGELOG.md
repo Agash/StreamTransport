@@ -12,6 +12,7 @@
 | An own `ISignalingChannel` handing messages over by itself | `SignalingInbox` for the receiving half, or `DirectSignalingChannel` within one process |
 | `new D3D11Image(…)`, `new IOSurfaceImage(…)` and the other images of raw handles | the same in an `unsafe` context: the caller vouches for the handle |
 | ICE, SRTP, SDP and RTP internals that were public | internal; `PeerConnection` and its options are the API |
+| `PipeWireVideoSourceOptions.StayWithTheSource` | `EndsWithTarget` |
 | Command-line options that were not known were ignored | they are refused |
 
 ### Added

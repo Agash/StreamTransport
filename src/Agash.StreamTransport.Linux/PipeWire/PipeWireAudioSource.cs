@@ -82,15 +82,16 @@ public sealed partial class PipeWireAudioSource : IAudioSource, IDisposable
     )]
     private PipeWireAudioCapture Start()
     {
-        PipeWireAudioCapture capture = new(_context, _options.NodeName);
-        capture.FrameReady += Deliver;
-        if (_options.CaptureOutput)
+        PipeWireAudioCapture capture = new(_context, _options.NodeName)
         {
-            capture.ExtraProperties = new Dictionary<string, string>(StringComparer.Ordinal)
-            {
-                [PipeWireKeys.PW_KEY_STREAM_CAPTURE_SINK] = "true",
-            };
-        }
+            ExtraProperties = _options.CaptureOutput
+                ? new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    [PipeWireKeys.StreamCaptureSink] = "true",
+                }
+                : null,
+        };
+        capture.FrameReady += Deliver;
 
         try
         {
@@ -115,7 +116,7 @@ public sealed partial class PipeWireAudioSource : IAudioSource, IDisposable
     }
 
     // Runs on the PipeWire loop thread; the samples are the daemon's buffer, read in place.
-    private void Deliver(PipeWireAudioCapture sender, PipeWireAudioFrame frame)
+    private void Deliver(object? sender, PipeWireAudioFrame frame)
     {
         if (
             frame.Format != AudioSampleFormat.F32Le
@@ -127,8 +128,8 @@ public sealed partial class PipeWireAudioSource : IAudioSource, IDisposable
             return;
         }
 
-        MediaTime captured = frame.QueuedTimeNs is { } queued
-            ? new MediaTime(queued - frame.DelayNs)
+        MediaTime captured = frame.Timing.QueuedTime is { } queued
+            ? MediaTime.Zero + (queued - frame.Timing.Delay)
             : MediaClock.System.Now;
         AudioFrame audio = new(frame.Samples, Transport, MediaTimestamp.Captured(captured));
         _consumers.OnFrame(in audio);

@@ -35,8 +35,10 @@ public sealed class PipeWireAudioSink : IAudioSink, IDisposable
             format.SampleRate,
             format.Channels,
             AudioSampleFormat.F32Le
-        );
-        _output.FillSamples += Fill;
+        )
+        {
+            FillSamples = Fill,
+        };
         try
         {
             _output.Connect(
@@ -99,18 +101,12 @@ public sealed class PipeWireAudioSink : IAudioSink, IDisposable
     public void Dispose() => _output.Dispose();
 
     // Runs on the PipeWire loop thread: queued audio, then silence for the rest of the buffer.
-    private int Fill(
-        PipeWireAudioOutput sender,
-        Span<byte> samples,
-        int sampleRate,
-        int channels,
-        AudioSampleFormat format
-    )
+    private int Fill(AudioBuffer buffer)
     {
         // SAFETY: any bytes are valid floats.
-        Span<float> floats = unsafe(MemoryMarshal.Cast<byte, float>(samples));
+        Span<float> floats = unsafe(MemoryMarshal.Cast<byte, float>(buffer.Samples));
         int read = _ring.Read(floats);
         floats[read..].Clear();
-        return samples.Length;
+        return buffer.Samples.Length;
     }
 }

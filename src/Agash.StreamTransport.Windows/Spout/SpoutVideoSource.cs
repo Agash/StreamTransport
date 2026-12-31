@@ -89,8 +89,8 @@ public sealed partial class SpoutVideoSource : IVideoSource, IDisposable
     {
         private readonly SpoutVideoSource _source;
         private readonly D3D12Engine _engine;
-        private readonly SpoutDevice _device;
-        private readonly SpoutReceiver _receiver;
+        private readonly SpoutD3D12Device _device;
+        private readonly SpoutReceiver<D3D12Texture> _receiver;
         private readonly CancellationTokenSource _stop = new();
         private readonly Task _running;
         private D3D12TexturePool? _copies;
@@ -105,13 +105,16 @@ public sealed partial class SpoutVideoSource : IVideoSource, IDisposable
             _engine = new D3D12Engine(device, direct: true);
             try
             {
-                _device = SpoutDevice.FromD3D12Device(
-                    _engine.Device.Address,
-                    _engine.Queue.Address,
-                    source._loggers
+                // SAFETY: the engine's device and queue live until Release, after Spout has let go of them.
+                _device =
+                    unsafe(
+                    SpoutD3D12Device.FromDevice(
+                        _engine.Device.Address,
+                        _engine.Queue.Address,
+                        new SpoutDeviceOptions { LoggerFactory = source._loggers }
+                    )
                 );
-                _receiver = new SpoutReceiver(
-                    _device,
+                _receiver = _device.CreateReceiver(
                     new SpoutReceiverOptions
                     {
                         SenderName = source._options.SenderName,
@@ -238,7 +241,7 @@ public sealed partial class SpoutVideoSource : IVideoSource, IDisposable
             }
         }
 
-        private void Deliver(in SpoutFrame frame)
+        private void Deliver(in SpoutFrame<D3D12Texture> frame)
         {
             if (!frame.IsNew)
             {
@@ -263,7 +266,7 @@ public sealed partial class SpoutVideoSource : IVideoSource, IDisposable
                     // SAFETY: the texture is Spout's until the frame is disposed, and the queue the engine's.
                     unsafe(
                         new D3D12Image(
-                            frame.D3D12Texture.Resource,
+                            frame.Texture.NativePointer,
                             0,
                             _engine.Adapter,
                             new D3D12Sync(releaseQueue: _engine.Queue.Address)
@@ -271,7 +274,7 @@ public sealed partial class SpoutVideoSource : IVideoSource, IDisposable
                     )
                 ),
                 new VideoFormat(pixelFormat, frame.Width, frame.Height),
-                MediaTimestamp.Observed(new MediaTime(frame.ObservedAtNanoseconds)),
+                MediaTimestamp.Observed(MediaTime.Zero + frame.ObservedAt),
                 color: VideoColor.Srgb,
                 retainer: this
             );

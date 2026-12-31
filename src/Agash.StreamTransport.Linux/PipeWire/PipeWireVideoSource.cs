@@ -10,7 +10,9 @@ using PipeWire.NET.Media;
 using Vortice.Vulkan;
 using PipeWireFormat = PipeWire.NET.Media.PixelFormat;
 using PipeWireFrame = PipeWire.NET.Media.VideoFrame;
+using PipeWirePlane = PipeWire.NET.Media.VideoPlane;
 using PixelFormat = Agash.StreamTransport.Media.PixelFormat;
+using VideoFormat = Agash.StreamTransport.Media.VideoFormat;
 using VideoFrame = Agash.StreamTransport.Media.VideoFrame;
 
 namespace Agash.StreamTransport.Linux.PipeWire;
@@ -43,7 +45,6 @@ public sealed partial class PipeWireVideoSource : IVideoSource, IDisposable
     private PipeWireVideoCapture? _capture;
     private VulkanEngine? _engine;
     private PipeWireFormat? _refused;
-    private BufferRetainer? _retainer;
 
     /// <summary>Initializes a new instance of the <see cref="PipeWireVideoSource"/> class: a source of a PipeWire node's frames.</summary>
     /// <param name="context">A started connection to the daemon.</param>
@@ -78,8 +79,8 @@ public sealed partial class PipeWireVideoSource : IVideoSource, IDisposable
 
     private static MediaTimestamp Timestamp(in PipeWireFrame frame) =>
         PipeWireMapping.Timestamp(
-            frame.PresentationTimestampNs,
-            frame.QueuedTimeNs,
+            frame.Timing.PresentationTime,
+            frame.Timing.QueuedTime,
             MediaClock.System.Now
         );
 
@@ -131,7 +132,6 @@ public sealed partial class PipeWireVideoSource : IVideoSource, IDisposable
         // frame is let go, which GPU readers do once their work has run.
         PipeWireVideoCapture capture = new(_context, _options.NodeName) { WaitAcquireOnGpu = true };
         capture.FrameReady += Deliver;
-        _retainer = new BufferRetainer(capture);
         try
         {
             capture.Connect(
@@ -139,7 +139,7 @@ public sealed partial class PipeWireVideoSource : IVideoSource, IDisposable
                 new VideoCaptureOptions
                 {
                     PreferredFormats = [.. preferred],
-                    StayWithTheSource = _options.StayWithTheSource,
+                    EndsWithTarget = _options.EndsWithTarget,
                     PreferredWidth = _options.PreferredSize.Width,
                     PreferredHeight = _options.PreferredSize.Height,
                     PreferredFrameRate = _options.PreferredFrameRate,
@@ -189,16 +189,12 @@ public sealed partial class PipeWireVideoSource : IVideoSource, IDisposable
         List<DmaBufFormatModifiers> formats = [];
         if (bgra.Length > 0)
         {
-            formats.Add(
-                new DmaBufFormatModifiers(PipeWireFormat.Bgra, [.. bgra.Select(m => (long)m)])
-            );
+            formats.Add(new DmaBufFormatModifiers(PipeWireFormat.Bgra, [.. bgra]));
         }
 
         if (nv12.Length > 0)
         {
-            formats.Add(
-                new DmaBufFormatModifiers(PipeWireFormat.Nv12, [.. nv12.Select(m => (long)m)])
-            );
+            formats.Add(new DmaBufFormatModifiers(PipeWireFormat.Nv12, [.. nv12]));
         }
 
         if (formats.Count == 0)
@@ -210,7 +206,7 @@ public sealed partial class PipeWireVideoSource : IVideoSource, IDisposable
     }
 
     // Runs on the PipeWire loop thread; the frame is the producer's buffer, read in place.
-    private void Deliver(PipeWireVideoCapture sender, PipeWireFrame frame)
+    private void Deliver(object? sender, PipeWireFrame frame)
     {
         PixelFormat? format = PipeWireMapping.ToMedia(frame.Format);
         if (
@@ -222,7 +218,7 @@ public sealed partial class PipeWireVideoSource : IVideoSource, IDisposable
         {
             DeliverShared(in frame, shared);
         }
-        else if (format is { } mapped && frame.HostPlaneCount >= PlaneLayout.PlaneCount(mapped))
+        else if (format is { } mapped && frame.PixelPlaneCount >= PlaneLayout.PlaneCount(mapped))
         {
             DeliverMapped(in frame, mapped);
         }
@@ -233,33 +229,51 @@ public sealed partial class PipeWireVideoSource : IVideoSource, IDisposable
         }
     }
 
+    // The producer's buffer is kept while it is delivered, and by each consumer that retains the frame: it stays the
+    // producer's memory, read in place, until the last of them lets go.
     private void DeliverShared(in PipeWireFrame frame, PixelFormat format)
     {
-        Span<DmaBufPlane> planes = stackalloc DmaBufPlane[frame.Planes.Length];
-        for (int i = 0; i < planes.Length; i++)
+        using HeldFrameLease held = Hold(in frame, format);
+        VideoFrame video = held.Frame;
+        _consumers.Deliver(in video);
+    }
+
+    private HeldFrameLease Hold(in PipeWireFrame frame, PixelFormat format)
+    {
+        OwnedVideoFrame kept = frame.Hold();
+        try
         {
-            planes[i] = new DmaBufPlane(
-                (int)frame.Planes[i].Fd,
-                (int)frame.Planes[i].Offset,
-                frame.Planes[i].Stride
+            // The kept frame's descriptors are the buffer's for as long as the stream has it, so a GPU imports
+            // each buffer once.
+            PipeWireFrame picture = kept.Frame;
+            Span<DmaBufPlane> planes = stackalloc DmaBufPlane[picture.Planes.Length];
+            for (int i = 0; i < planes.Length; i++)
+            {
+                PipeWirePlane plane = picture.Planes[i];
+                planes[i] = new DmaBufPlane(plane.Fd, (int)plane.Offset, plane.Stride);
+            }
+
+            // Under explicit sync the frame carries its acquire point, which readers wait for on their GPU.
+            DrmSyncTimeline? ready = picture.SyncTimeline is { AcquireFd: { } fd } timeline
+                ? new DrmSyncTimeline(fd, timeline.AcquirePoint, -1, 0)
+                : null;
+            // ! A frame in DMA-BUFs only arrives after the GPU's modifiers were offered.
+            GpuIdentity gpu = _engine!.Identity;
+            return new HeldFrameLease(
+                kept,
+                new VideoStorage(
+                    new DmaBufImage(planes, picture.DrmFourcc, picture.Modifier, gpu, ready)
+                ),
+                new VideoFormat(format, picture.Width, picture.Height),
+                Timestamp(in picture),
+                PipeWireMapping.ToMedia(picture.Color, format)
             );
         }
-
-        // Under explicit sync the frame carries its acquire point, which readers wait for on their GPU.
-        DrmSyncTimeline? ready = frame.SyncTimeline is { AcquireFd: >= 0 } timeline
-            ? new DrmSyncTimeline(timeline.AcquireFd, timeline.AcquirePoint, -1, 0)
-            : null;
-        // ! A frame in DMA-BUFs only arrives after the GPU's modifiers were offered.
-        VideoFrame video = new(
-            new VideoStorage(
-                new DmaBufImage(planes, frame.DrmFourcc, frame.Modifier, _engine!.Identity, ready)
-            ),
-            new VideoFormat(format, frame.Width, frame.Height),
-            Timestamp(in frame),
-            color: PipeWireMapping.ToMedia(frame.Color, format),
-            retainer: _retainer
-        );
-        _consumers.Deliver(in video);
+        catch
+        {
+            kept.Dispose();
+            throw;
+        }
     }
 
     private void DeliverMapped(in PipeWireFrame frame, PixelFormat format)
@@ -268,12 +282,12 @@ public sealed partial class PipeWireVideoSource : IVideoSource, IDisposable
         var video = VideoFrame.FromPlanes(
             new VideoFormat(format, frame.Width, frame.Height),
             Timestamp(in frame),
-            frame.GetHostPlane(0),
-            frame.GetHostStride(0),
-            count > 1 ? frame.GetHostPlane(1) : default,
-            count > 1 ? frame.GetHostStride(1) : 0,
-            count > 2 ? frame.GetHostPlane(2) : default,
-            count > 2 ? frame.GetHostStride(2) : 0,
+            frame.GetPixels(0),
+            frame.GetStride(0),
+            count > 1 ? frame.GetPixels(1) : default,
+            count > 1 ? frame.GetStride(1) : 0,
+            count > 2 ? frame.GetPixels(2) : default,
+            count > 2 ? frame.GetStride(2) : 0,
             color: PipeWireMapping.ToMedia(frame.Color, format)
         );
         _consumers.Deliver(in video);
@@ -303,25 +317,14 @@ public sealed partial class PipeWireVideoSource : IVideoSource, IDisposable
     )]
     private partial void LogNoGpu(Exception exception);
 
-    // A kept shared-buffer frame holds the producer's buffer, so the frame stays the producer's memory,
-    // read in place, until its lease is released. Retaining works from the consumer's call, inside the
-    // capture's handler, as frames are meant to be kept.
-    private sealed class BufferRetainer(PipeWireVideoCapture capture) : IVideoFrameRetainer
+    private sealed class HeldFrameLease(
+        OwnedVideoFrame kept,
+        VideoStorage storage,
+        VideoFormat format,
+        MediaTimestamp timestamp,
+        VideoColor color
+    ) : VideoFrameLease(storage, format, timestamp, color, default, TimeSpan.Zero)
     {
-        public VideoFrameLease Retain(in VideoFrame frame) =>
-            new HeldFrameLease(in frame, capture.HoldCurrentFrame());
-    }
-
-    private sealed class HeldFrameLease(in VideoFrame frame, PipeWireFrameHold hold)
-        : VideoFrameLease(
-            frame.Storage,
-            frame.Format,
-            frame.Timestamp,
-            frame.Color,
-            frame.Orientation,
-            frame.Duration
-        )
-    {
-        protected override void Release() => hold.Dispose();
+        protected override void Release() => kept.Dispose();
     }
 }

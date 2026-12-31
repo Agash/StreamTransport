@@ -15,7 +15,7 @@ public sealed record PipeWireVideoSourceOptions
     /// Gets or initializes a value indicating whether the stream ends when its node goes away, rather than letting the daemon attach it to another:
     /// frames from somewhere else are worse than none for a source that names what it reads.
     /// </summary>
-    public bool StayWithTheSource { get; init; } = true;
+    public bool EndsWithTarget { get; init; } = true;
 
     /// <summary>Gets or initializes the size to ask for; producers of other sizes still connect.</summary>
     public VideoSize PreferredSize { get; init; } = new(1920, 1080);

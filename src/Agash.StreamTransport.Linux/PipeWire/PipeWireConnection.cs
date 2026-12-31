@@ -75,7 +75,7 @@ public sealed class PipeWireConnection(ILoggerFactory? loggerFactory = null) : I
         {
             await context.StartAsync(cancellationToken).ConfigureAwait(false);
             registry = new PipeWireRegistry(context);
-            await registry.WaitForInitialEnumerationAsync(cancellationToken).ConfigureAwait(false);
+            await registry.ReadyAsync(cancellationToken).ConfigureAwait(false);
             return (context, registry);
         }
         catch

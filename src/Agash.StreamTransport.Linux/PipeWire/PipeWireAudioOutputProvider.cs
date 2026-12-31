@@ -36,11 +36,11 @@ public sealed class PipeWireAudioOutputProvider(PipeWireConnection connection)
             new AudioOutputInfo(Name, string.Empty, "Default output", IsDefault: true),
             .. registry
                 .Current.GetAudioSinks()
-                .Where(static sink => sink.NodeName is not null)
+                .Where(static sink => sink.Name is not null)
                 .Select(sink => new AudioOutputInfo(
                     Name,
-                    sink.NodeName!,
-                    sink.Description ?? sink.NodeName!
+                    sink.Name!,
+                    sink.Description ?? sink.Name!
                 )),
         ];
     }

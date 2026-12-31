@@ -80,13 +80,13 @@ public sealed class PipeWireVideoInputProvider(
         return new VideoInputInfo(
             Name,
             id,
-            node.Description ?? node.NodeName ?? id,
+            node.Description ?? node.Name ?? id,
             camera ? MediaInputKind.Camera : MediaInputKind.Application,
             []
         )
         {
             DeviceKey = path,
-            PublishedName = node.NodeName,
+            PublishedName = node.Name,
         };
     }
 }

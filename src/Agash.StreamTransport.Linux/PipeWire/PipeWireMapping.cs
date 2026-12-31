@@ -48,8 +48,8 @@ internal static class PipeWireMapping
             },
             color.Range switch
             {
-                VideoColorRange.Full_0_255 => ColorRange.Full,
-                VideoColorRange.Limited_16_235 => ColorRange.Limited,
+                VideoColorRange.Full => ColorRange.Full,
+                VideoColorRange.Limited => ColorRange.Limited,
                 _ => rgb ? ColorRange.Full : ColorRange.Unspecified,
             },
             color.Primaries switch
@@ -72,8 +72,8 @@ internal static class PipeWireMapping
             },
             color.ChromaSite switch
             {
-                VideoChromaSite.None => ChromaSiting.Center,
-                VideoChromaSite.HCosited => ChromaSiting.Left,
+                VideoChromaSite.Centered => ChromaSiting.Center,
+                VideoChromaSite.CositedHorizontally => ChromaSiting.Left,
                 VideoChromaSite.Cosited => ChromaSiting.TopLeft,
                 _ => ChromaSiting.Unspecified,
             }
@@ -84,8 +84,8 @@ internal static class PipeWireMapping
         new(
             color.Range switch
             {
-                ColorRange.Full => VideoColorRange.Full_0_255,
-                ColorRange.Limited => VideoColorRange.Limited_16_235,
+                ColorRange.Full => VideoColorRange.Full,
+                ColorRange.Limited => VideoColorRange.Limited,
                 _ => VideoColorRange.Unknown,
             },
             color.Matrix switch
@@ -114,10 +114,10 @@ internal static class PipeWireMapping
             },
             color.ChromaSiting switch
             {
-                ChromaSiting.Center => VideoChromaSite.None,
-                ChromaSiting.Left => VideoChromaSite.HCosited,
+                ChromaSiting.Center => VideoChromaSite.Centered,
+                ChromaSiting.Left => VideoChromaSite.CositedHorizontally,
                 ChromaSiting.TopLeft => VideoChromaSite.Cosited,
-                _ => VideoChromaSite.Unknown,
+                _ => VideoChromaSite.None,
             }
         );
 
@@ -138,13 +138,13 @@ internal static class PipeWireMapping
     /// clock; otherwise the frame is stamped with the graph cycle it was queued in, which is when it
     /// was observed.
     /// </summary>
-    public static MediaTimestamp Timestamp(long? presentation, long? queued, MediaTime now)
+    public static MediaTimestamp Timestamp(TimeSpan? presentation, TimeSpan? queued, MediaTime now)
     {
-        if (presentation is { } pts && Math.Abs(now.Nanoseconds - pts) < _plausibleSkew.Ticks * 100)
+        if (presentation is { } pts && (now - (MediaTime.Zero + pts)).Duration() < _plausibleSkew)
         {
-            return MediaTimestamp.Captured(new MediaTime(pts));
+            return MediaTimestamp.Captured(MediaTime.Zero + pts);
         }
 
-        return MediaTimestamp.Observed(queued is { } q ? new MediaTime(q) : now);
+        return MediaTimestamp.Observed(queued is { } cycle ? MediaTime.Zero + cycle : now);
     }
 }

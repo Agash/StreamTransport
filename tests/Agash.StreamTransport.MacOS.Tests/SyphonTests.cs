@@ -168,7 +168,7 @@ public sealed class SyphonTests
             CancellationToken.None
         );
 
-        Assert.Contains(sink.Description.Uuid, inputs.Select(static i => i.Id));
+        Assert.Contains(sink.Description.Id, inputs.Select(static i => i.Id));
     }
 
     [TestMethod]

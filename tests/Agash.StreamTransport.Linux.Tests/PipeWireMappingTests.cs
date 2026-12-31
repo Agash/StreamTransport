@@ -15,20 +15,20 @@ public sealed class PipeWireMappingTests
     [TestMethod]
     public void Timestamp_OnTheMonotonicClock_IsTheCaptureTime()
     {
-        long pts = _now.Nanoseconds - 20_000_000;
+        TimeSpan pts = _now - MediaTime.Zero - TimeSpan.FromMilliseconds(20);
         Assert.AreEqual(
-            MediaTimestamp.Captured(new MediaTime(pts)),
-            PipeWireMapping.Timestamp(pts, 5, _now)
+            MediaTimestamp.Captured(MediaTime.Zero + pts),
+            PipeWireMapping.Timestamp(pts, TimeSpan.FromTicks(5), _now)
         );
     }
 
     [TestMethod]
     public void Timestamp_OnAClockOfItsOwn_FallsBackToTheQueuedCycle()
     {
-        long queued = _now.Nanoseconds - 1_000_000;
+        TimeSpan queued = _now - MediaTime.Zero - TimeSpan.FromMilliseconds(1);
         Assert.AreEqual(
-            MediaTimestamp.Observed(new MediaTime(queued)),
-            PipeWireMapping.Timestamp(40_000_000, queued, _now),
+            MediaTimestamp.Observed(MediaTime.Zero + queued),
+            PipeWireMapping.Timestamp(TimeSpan.FromMilliseconds(40), queued, _now),
             "a running time from zero is not a monotonic time"
         );
         Assert.AreEqual(
@@ -70,11 +70,11 @@ public sealed class PipeWireMappingTests
 
         VideoColor yuv = PipeWireMapping.ToMedia(
             new VideoColorInfo(
-                VideoColorRange.Limited_16_235,
+                VideoColorRange.Limited,
                 VideoColorMatrix.Bt709,
                 VideoTransferFunction.Bt709,
                 VideoColorPrimaries.Bt709,
-                VideoChromaSite.HCosited
+                VideoChromaSite.CositedHorizontally
             ),
             PixelFormat.Nv12
         );

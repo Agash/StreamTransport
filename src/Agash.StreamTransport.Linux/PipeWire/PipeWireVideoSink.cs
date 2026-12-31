@@ -6,8 +6,8 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using PipeWire.NET;
 using PipeWire.NET.Media;
-using PipeWirePlane = PipeWire.NET.Media.VideoPlane;
 using PixelFormat = Agash.StreamTransport.Media.PixelFormat;
+using VideoFormat = Agash.StreamTransport.Media.VideoFormat;
 using VideoFrame = Agash.StreamTransport.Media.VideoFrame;
 
 namespace Agash.StreamTransport.Linux.PipeWire;
@@ -56,7 +56,6 @@ public sealed partial class PipeWireVideoSink : IVideoSink, IDisposable
     private readonly PipeWireVideoSinkOptions _options;
     private readonly ILogger _logger;
     private readonly Lock _gate = new();
-    private readonly SharedPictures _shared = new();
     private readonly VulkanReadback _readback = new();
     private PipeWireVideoOutput? _output;
 
@@ -69,6 +68,7 @@ public sealed partial class PipeWireVideoSink : IVideoSink, IDisposable
     private VideoColor _color;
     private bool _gpu;
     private VulkanEngine? _engine;
+    private SharedPictures? _shared;
     private VulkanImage[]? _lent;
     private DrmSyncTimeline? _lentSync;
     private bool _disposed;
@@ -110,10 +110,7 @@ public sealed partial class PipeWireVideoSink : IVideoSink, IDisposable
         get
         {
             PipeWireVideoOutput? output = Volatile.Read(ref _output);
-            if (
-                output is null
-                || PipeWireMapping.ToMedia(output.NegotiatedPixelFormat) is not { } picked
-            )
+            if (output is null || Picked(output) is not { } picked)
             {
                 return _any;
             }
@@ -192,7 +189,7 @@ public sealed partial class PipeWireVideoSink : IVideoSink, IDisposable
 
         // Frames still in a format the consumer did not pick, while the session turns to the one it did,
         // are not the node's layout.
-        if (PipeWireMapping.ToMedia(output.NegotiatedPixelFormat) is { } picked && picked != pixels)
+        if (Picked(output) is { } picked && picked != pixels)
         {
             return;
         }
@@ -259,9 +256,8 @@ public sealed partial class PipeWireVideoSink : IVideoSink, IDisposable
     /// most, so a frame offered while the last one has not been taken is skipped. The renderer finishes
     /// drawing before it returns.
     /// <para>
-    /// Lock order: the PipeWire loop thread takes this sink's lock under the loop lock (to back and
-    /// release buffers), so the loop lock, which dequeuing and publishing take, is taken here only while
-    /// this sink's lock is not held.
+    /// Lock order: this sink's lock, then the PipeWire loop's, then that of the shared pictures. The loop's
+    /// thread asks for pictures and gives them back, and so takes only the last.
     /// </para>
     /// </remarks>
     public VideoRenderResult Render<TState>(
@@ -279,7 +275,7 @@ public sealed partial class PipeWireVideoSink : IVideoSink, IDisposable
             if (
                 _output is null
                 || !_gpu
-                || PipeWireMapping.ToMedia(_output.NegotiatedPixelFormat) != format.PixelFormat
+                || Picked(_output) != format.PixelFormat
                 || format.CodedSize != _format.CodedSize
             )
             {
@@ -298,13 +294,18 @@ public sealed partial class PipeWireVideoSink : IVideoSink, IDisposable
         {
             lock (_gate)
             {
-                if (output != _output || _shared.Find(frame.BufferIndex) is not { } images)
+                if (output != _output || _shared is null || frame.BufferIndex is not { } buffer)
                 {
                     return VideoRenderResult.Unavailable;
                 }
 
-                // Drawn holding the lock, so the buffer's images cannot be released meanwhile. Under
-                // explicit sync the target carries the frame's acquire point, which the drawing signals.
+                using Lock.Scope held = _shared.Hold();
+                if (_shared.Find(buffer) is not { } images)
+                {
+                    return VideoRenderResult.Unavailable;
+                }
+
+                // Under explicit sync the target carries the frame's acquire point, which the drawing signals.
                 DrmSyncTimeline? ready = frame.Acquire is { } acquire
                     ? new DrmSyncTimeline(acquire.Fd, acquire.Point, -1, 0)
                     : null;
@@ -360,7 +361,7 @@ public sealed partial class PipeWireVideoSink : IVideoSink, IDisposable
         output?.Dispose();
         lock (_gate)
         {
-            _shared.Clear();
+            _shared?.Dispose();
             _readback.Dispose();
         }
     }
@@ -388,6 +389,12 @@ public sealed partial class PipeWireVideoSink : IVideoSink, IDisposable
         frame.CopyVisibleTo(pixels, new PlaneLayout(planes));
     }
 
+    // The format the consumer settled on; null before it has.
+    private static PixelFormat? Picked(PipeWireVideoOutput output) =>
+        output.NegotiatedFormat is { } negotiated
+            ? PipeWireMapping.ToMedia(negotiated.PixelFormat)
+            : null;
+
     private static VideoSize Size(VideoFormat format) =>
         new(format.CodedSize.Width, format.CodedSize.Height);
 
@@ -407,11 +414,13 @@ public sealed partial class PipeWireVideoSink : IVideoSink, IDisposable
     {
         _output?.Dispose();
         _output = null;
-        _shared.Clear();
+        _shared?.Dispose();
+        _shared = null;
         _format = format;
         _color = color;
         _gpu = gpu;
         _offered = [format.PixelFormat, .. _anyFormats.Where(f => f != format.PixelFormat)];
+        _engine = gpu ? VulkanEngine.For(device) : null;
         // ! Every format offered has a PipeWire name.
         PipeWireVideoOutput output = new(
             _context,
@@ -424,6 +433,9 @@ public sealed partial class PipeWireVideoSink : IVideoSink, IDisposable
         )
         {
             PushFrames = true,
+
+            // A consumer that cannot import a shared buffer gets frames read back into memory.
+            HostMemoryFallback = gpu,
 
             // A GPU node reads frames back for a consumer reading memory, converting them on the way in
             // one shader pass: packed RGB first there, which such consumers read best.
@@ -441,17 +453,13 @@ public sealed partial class PipeWireVideoSink : IVideoSink, IDisposable
         };
         try
         {
-            if (gpu)
+            if (_engine is not null)
             {
-                _engine = VulkanEngine.For(device);
-                output.AllocateDmaBuf += Allocate;
-                output.ReleaseDmaBuf += ReleaseShared;
+                _shared = new SharedPictures(_engine);
 
-                // A consumer that cannot import a shared buffer gets frames read back into memory.
                 // Explicit sync where the machine has it: the GPU work drawing a frame signals the
                 // buffer's acquire point and the consumer waits for it on its own GPU, so no thread here
                 // waits; a consumer that does not take explicit sync gets frames finished first.
-                output.HostMemoryFallback = true;
                 // ! Every format offered has a PipeWire name.
                 DmaBufDeviceOffer offer = new(
                     PipeWireMapping.ToPipeWire(_engine.Identity),
@@ -460,11 +468,11 @@ public sealed partial class PipeWireVideoSink : IVideoSink, IDisposable
                             .Where(_gpuFormats.Contains)
                             .Select(f => new DmaBufFormatModifiers(
                                 PipeWireMapping.ToPipeWire(f)!.Value,
-                                [(long)VulkanEngine.LinearModifier]
+                                [VulkanEngine.LinearModifier]
                             )),
                     ]
                 );
-                output.ConnectDmaBuf([offer], PipeWireVideoOutput.ExplicitSyncAvailable);
+                output.ConnectDmaBuf(_shared, [offer], PipeWireVideoOutput.ExplicitSyncAvailable);
             }
             else
             {
@@ -490,57 +498,12 @@ public sealed partial class PipeWireVideoSink : IVideoSink, IDisposable
         );
     }
 
-    // Runs on the PipeWire loop thread: backs a pool buffer with images of ours, exported per plane.
-    private int Allocate(
-        PipeWireVideoOutput sender,
-        int bufferIndex,
-        int width,
-        int height,
-        ulong modifier,
-        DrmDevice? device,
-        Span<PipeWirePlane> planes
-    )
-    {
-        lock (_gate)
-        {
-            PixelFormat format = PipeWireMapping.ToMedia(sender.NegotiatedPixelFormat)
-                ?? PixelFormat.Bgra;
-            // ! Frames in GPU memory only reach a node made with a GPU.
-            ReadOnlySpan<VulkanImage> picture = _shared.Back(
-                _engine!,
-                bufferIndex,
-                format,
-                new VideoSize(width, height)
-            );
-            for (int i = 0; i < picture.Length; i++)
-            {
-                DmaBufPlane plane = picture[i].Plane;
-                planes[i] = new PipeWirePlane(
-                    plane.Fd,
-                    (uint)plane.Offset,
-                    plane.Stride,
-                    (uint)(plane.Stride * picture[i].Height)
-                );
-            }
-
-            return picture.Length;
-        }
-    }
-
     // A frame no processor drew into the lent buffer; called holding the lock.
     private bool CopyIntoLent(in VideoFrame frame)
     {
         // ! Frames in GPU memory only reach a node made with a GPU.
         SharedPictures.Copy(_engine!, in frame, _lent!, _lentSync);
         return true;
-    }
-
-    private void ReleaseShared(PipeWireVideoOutput sender, int bufferIndex)
-    {
-        lock (_gate)
-        {
-            _shared.Release(bufferIndex);
-        }
     }
 
     [LoggerMessage(
