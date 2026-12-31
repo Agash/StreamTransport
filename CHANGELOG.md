@@ -70,6 +70,11 @@
     Now a keyframe is asked for after three frames, and at once for a picture decoded with errors.
   - A keyframe was asked for when a lost packet was not repaired within 100 ms, however long the round trip: on a
     mobile link most repairs came too late to prevent it. The wait follows the round trip.
+  - After a move to another path, repairs went over the slow one that media had just left.
+  - Transport-wide feedback left out a lost packet that came first in its report, so a sender could miss most of the
+    loss.
+  - An FEC group could take longer to fill than the agreed repair window, and then no repair was ever sent.
+  - The first frame after a pause without a path could be one that needs an earlier frame.
   - A stream whose only address went, as when a modem dials in again, never came back when signaling had the same
     address.
   - A relay was kept after the address it was allocated from had gone.
