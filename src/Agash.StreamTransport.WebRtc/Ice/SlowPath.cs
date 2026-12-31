@@ -5,8 +5,8 @@ namespace Agash.StreamTransport.WebRtc.Ice;
 /// coverage and hangs on at a fraction of its rate. Priorities alone would keep media on it.
 /// </summary>
 /// <remarks>
-/// What the controlling agent picks a pair by is its own matter (RFC 8445 section 8.1.1). One slow answer may be a burst of traffic, so the path is asked again in quick succession, and only answers
-/// that are all slow count.
+/// What the controlling agent picks a pair by is its own matter (RFC 8445 section 8.1.1). One slow answer may be a
+/// burst of traffic, so the path is asked again in quick succession, and only answers that are all slow count.
 /// </remarks>
 internal sealed class SlowPath
 {

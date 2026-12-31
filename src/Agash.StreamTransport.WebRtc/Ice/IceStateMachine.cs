@@ -234,7 +234,7 @@ internal sealed partial class IceStateMachine
     /// <summary>
     /// The best valid pair on another local endpoint than the selected one, writable and answering its
     /// keep-alives: a second, independent path (another interface or modem) repairs can travel over.
-    /// Null when none.
+    /// A far slower one does not count, as repairs would come too late over it. Null when none.
     /// </summary>
     /// <param name="now">The time.</param>
     /// <returns>The pair's local handle and remote endpoint, or null.</returns>
@@ -253,6 +253,7 @@ internal sealed partial class IceStateMachine
                 && pair.Local.Handle != selected.Local.Handle
                 && IsWritable(pair, now)
                 && Since(pair.LastResponse, now) <= _timings.StandbyPingInterval * 2
+                && !IsSlow(pair, now)
                 && (best is null || Compare(pair, best, now, damped: false) > 0)
             )
             {

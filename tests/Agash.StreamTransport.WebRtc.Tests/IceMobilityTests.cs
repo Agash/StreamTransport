@@ -527,6 +527,7 @@ public sealed class IceMobilityTests
         board.Delay(IPAddress.Parse("192.0.2.1"), TimeSpan.FromMilliseconds(40));
         _ = board.Stream(TimeSpan.FromSeconds(12));
         Assert.AreEqual(first, a.SelectedAddress, "a little slower is no reason.");
+        Assert.IsNotNull(a.Machine.Standby(board.Now), "and repairs can go over it.");
 
         board.Delay(first, TimeSpan.FromMilliseconds(300));
         _ = board.Stream(TimeSpan.FromSeconds(12));
@@ -535,6 +536,7 @@ public sealed class IceMobilityTests
 
         _ = board.Stream(TimeSpan.FromSeconds(90));
         Assert.AreNotEqual(first, a.SelectedAddress, "and stays away while it is slow.");
+        Assert.IsNull(a.Machine.Standby(board.Now), "repairs would come too late over it.");
 
         board.Delay(first, TimeSpan.Zero);
         _ = board.Stream(TimeSpan.FromSeconds(12));
