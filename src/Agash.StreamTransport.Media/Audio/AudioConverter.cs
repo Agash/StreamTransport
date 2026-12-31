@@ -306,6 +306,18 @@ public sealed class AudioConverter
         }
 
         Span<float> mapped = Grow(ref _mapped, frames * _outChannels);
+        if ((_inChannels, _outChannels) is (1, 2))
+        {
+            StereoSamples.Double(samples[..frames], mapped);
+            return mapped;
+        }
+
+        if ((_inChannels, _outChannels) is (2, 1))
+        {
+            StereoSamples.Mix(samples, mapped);
+            return mapped;
+        }
+
         if (_inChannels == 1)
         {
             for (int i = 0; i < mapped.Length; i += _outChannels)
@@ -348,11 +360,25 @@ public sealed class AudioConverter
             {
                 Array.Resize(ref lane, Math.Max(_historyFrames + frames, lane.Length * 2));
             }
+        }
 
-            Span<float> to = lane.AsSpan(_historyFrames, frames);
-            for (int i = 0; i < to.Length; i++)
+        if (_history.Length == 2)
+        {
+            StereoSamples.Split(
+                mapped,
+                _history[0].AsSpan(_historyFrames, frames),
+                _history[1].AsSpan(_historyFrames, frames)
+            );
+        }
+        else
+        {
+            for (int c = 0; c < _history.Length; c++)
             {
-                to[i] = mapped[(i * _outChannels) + c];
+                Span<float> to = _history[c].AsSpan(_historyFrames, frames);
+                for (int i = 0; i < to.Length; i++)
+                {
+                    to[i] = mapped[(i * _outChannels) + c];
+                }
             }
         }
 

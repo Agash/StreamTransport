@@ -27,6 +27,7 @@
 
   <ItemGroup Condition="'$(BuildMacOS)' == 'true'">
     <Compile Include="../Shared/FloatRing.cs" Link="Audio/FloatRing.cs" />
+    <Compile Include="../Shared/StereoSamples.cs" Link="Audio/StereoSamples.cs" />
     <Compile Include="../Shared/RgbToYuvParameters.cs" Link="Metal/RgbToYuvParameters.cs" />
     <Compile Include="../Shared/YuvToRgbParameters.cs" Link="Metal/YuvToRgbParameters.cs" />
   </ItemGroup>

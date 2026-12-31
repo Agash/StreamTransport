@@ -192,12 +192,7 @@ public sealed partial class CoreAudioSink : IAudioSink, IDisposable
             int read = _ring.Read(interleaved);
             interleaved[read..].Clear();
             heard |= read > 0;
-            for (int i = 0; i < frames; i++)
-            {
-                left[done + i] = interleaved[2 * i];
-                right[done + i] = interleaved[(2 * i) + 1];
-            }
-
+            StereoSamples.Split(interleaved, left.Slice(done, frames), right.Slice(done, frames));
             done += frames;
         }
 

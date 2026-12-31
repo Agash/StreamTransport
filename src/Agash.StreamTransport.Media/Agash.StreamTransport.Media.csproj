@@ -5,6 +5,9 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="../Shared/StereoSamples.cs" Link="Audio/StereoSamples.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="System.Numerics.Tensors" />
   </ItemGroup>
 
