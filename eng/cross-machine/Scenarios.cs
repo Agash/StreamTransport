@@ -105,7 +105,7 @@ internal static class Scenarios
             {
                 Addresses = AddressChange.PublisherLosesLink,
                 Check = static (sent, _) =>
-                    Expect(sent.Says("its address went away"), "no address went"),
+                    Expect(sent.Says("ICE switched to pair"), "the media stayed on the cut link"),
             };
             yield return new("link-cut-viewer", [], [])
             {
