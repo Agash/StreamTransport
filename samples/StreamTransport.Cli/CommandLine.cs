@@ -57,7 +57,7 @@ internal sealed record CommandLine
           --duration <s>     end after this many seconds, as Ctrl+C would
           --counters         print the session's metrics when it ends
           --ffmpeg <dir>     FFmpeg's shared libraries in place of the packaged ones; defaults to
-                     native/ffmpeg/<rid> when eng/fetch-ffmpeg.ps1 put a build there
+                     native/ffmpeg/<rid> when eng/UseFFmpeg.cs put a build there
           --insecure         allow a plain ws:// relay on another host (a test network only)
           --verbose          log at debug level
 
@@ -154,7 +154,7 @@ internal sealed record CommandLine
         throw new FormatException("Say list, feed, serve, publish or subscribe first.");
     }
 
-    /// <summary>Finds an FFmpeg build eng/fetch-ffmpeg.ps1 put beside a checkout, in place of the packaged one.</summary>
+    /// <summary>Finds an FFmpeg build eng/UseFFmpeg.cs put beside a checkout, in place of the packaged one.</summary>
     /// <returns>Its folder, or null.</returns>
     internal static string? RepositoryFFmpeg()
     {

@@ -70,7 +70,7 @@ jobs:
       # before the runner's six-hour limit.
       - name: Test
         timeout-minutes: 45
-        run: dotnet test --solution StreamTransport.slnx -c Release --no-build --filter "TestCategory!=Integration" -- --coverage --coverage-settings coverage.settings.xml --coverage-output-format cobertura --coverage-output coverage.cobertura.xml --hangdump --hangdump-timeout 15m --hangdump-type Mini
+        run: dotnet test --solution StreamTransport.slnx -c Release --no-build --filter "TestCategory!=Integration" -- --coverage --coverage-settings coverage.settings.xml --coverage-output-format cobertura --hangdump --hangdump-timeout 15m --hangdump-type Mini
 
       - name: Upload hang dumps
         if: failure()
@@ -88,7 +88,7 @@ jobs:
         with:
           name: coverage-${{ matrix.rid }}
           if-no-files-found: warn
-          path: "**/coverage.cobertura.xml"
+          path: "**/TestResults/**/*.cobertura.xml"
 
       - name: Integration tests (non-gating)
         if: matrix.rid == 'linux-x64'
@@ -145,30 +145,7 @@ jobs:
           path: coverage
 
       - name: Merge
-        shell: pwsh
-        run: |
-          $reports = @(Get-ChildItem coverage -Recurse -Filter '*.cobertura.xml' | ForEach-Object FullName)
-          $totals = ./eng/merge-coverage.ps1 -Reports $reports -Output merged.cobertura.xml
-          [xml]$merged = Get-Content -Raw merged.cobertura.xml
-          $rows = foreach ($package in $merged.coverage.packages.package | Sort-Object name) {
-            "| $($package.name) | $(([double]$package.'line-rate').ToString('P1')) | $(([double]$package.'branch-rate').ToString('P1')) |"
-          }
-          @(
-            '### Coverage, all CI legs merged'
-            ''
-            '| Metric | Covered | Total | Rate |'
-            '| --- | ---: | ---: | ---: |'
-            "| Lines | $($totals.LinesCovered) | $($totals.LinesValid) | $($totals.Lines.ToString('P1')) |"
-            "| Branches | $($totals.BranchesCovered) | $($totals.BranchesValid) | $($totals.Branches.ToString('P1')) |"
-            ''
-            '<details><summary>Per assembly</summary>'
-            ''
-            '| Assembly | Lines | Branches |'
-            '| --- | ---: | ---: |'
-            $rows
-            ''
-            '</details>'
-          ) | Add-Content $env:GITHUB_STEP_SUMMARY
+        run: dotnet run eng/MergeCoverage.cs -- coverage merged.cobertura.xml "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v7
         with:

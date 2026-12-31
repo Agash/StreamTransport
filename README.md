@@ -150,7 +150,7 @@ with the role and the outcome.
 ## Build
 
 Needs the .NET 11 SDK pinned in `global.json`; FFmpeg comes with the FFmpeg.Interop.Native packages.
-`eng/fetch-ffmpeg.ps1` puts an unreleased or local FFmpeg.Interop build in their place for the tests.
+`dotnet run eng/UseFFmpeg.cs -- <folder>` puts a local FFmpeg.Interop build in their place for the tests.
 
 ```bash
 dotnet build StreamTransport.slnx -c Release
