@@ -178,9 +178,9 @@ internal static class V4l2Native
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
     public struct PlanePixFormat
     {
-        public uint SizeImage;
-        public uint BytesPerLine;
-        public InlineArray6<ushort> Reserved;
+        public safe uint SizeImage;
+        public safe uint BytesPerLine;
+        public safe InlineArray6<ushort> Reserved;
     }
 
     [InlineArray(MaxPlanes)]
@@ -192,18 +192,18 @@ internal static class V4l2Native
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
     public struct PixFormatMplane
     {
-        public uint Width;
-        public uint Height;
-        public uint PixelFormat;
-        public uint Field;
-        public uint Colorspace;
-        public PlanePixFormats Planes;
-        public byte PlaneCount;
-        public byte Flags;
-        public byte YcbcrEncoding;
-        public byte Quantization;
-        public byte TransferFunction;
-        public InlineArray7<byte> Reserved;
+        public safe uint Width;
+        public safe uint Height;
+        public safe uint PixelFormat;
+        public safe uint Field;
+        public safe uint Colorspace;
+        public safe PlanePixFormats Planes;
+        public safe byte PlaneCount;
+        public safe byte Flags;
+        public safe byte YcbcrEncoding;
+        public safe byte Quantization;
+        public safe byte TransferFunction;
+        public safe InlineArray7<byte> Reserved;
     }
 
     [StructLayout(LayoutKind.Explicit, Size = 208)]
