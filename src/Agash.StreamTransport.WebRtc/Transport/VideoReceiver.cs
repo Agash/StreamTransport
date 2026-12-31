@@ -24,19 +24,16 @@ internal sealed class VideoReceiver(
     // At most one keyframe request per interval, so a burst of loss is not a burst of requests.
     private static readonly TimeSpan _keyframeRequestInterval = TimeSpan.FromMilliseconds(250);
 
-    // How long a sequence gap may wait for NACK and RTX to fill it before a keyframe is requested.
-    private static readonly TimeSpan _gapPatience = TimeSpan.FromMilliseconds(100);
-
     private readonly Lock _keyframeGate = new();
     private readonly RtpFrameBuffer _buffer = new(format);
     private readonly List<RtpFrameBuffer.AssembledFrame> _completed = [];
+    private readonly GapWatch _gap = new(time);
     private readonly RtpClockAligner _aligner = new(new ClockRate(format.ClockRate));
 
     // Frames still arriving, by RTP timestamp: when their first and last packets came, and the timing
     // the last one carried. A frame that never completes leaves its entry behind, cleared in bulk.
     private readonly Dictionary<uint, Arrival> _arrivals = [];
     private bool _captureTimes;
-    private long? _gapSince;
     private PlayoutDelay? _playoutDelay;
     private uint _ssrc;
     private long? _lastKeyframeRequest;
@@ -115,20 +112,10 @@ internal sealed class VideoReceiver(
             consumer.OnVideoFrame(frame.Frame, frame.IsKeyframe, capture, timing, _orientation);
         }
 
-        long now = time.GetTimestamp();
-        if (_buffer.HasUnresolvedGap)
-        {
-            _gapSince ??= now;
-            required |= time.GetElapsedTime(_gapSince.Value, now) >= _gapPatience;
-        }
-        else
-        {
-            _gapSince = null;
-        }
-
+        required |= _gap.HasOutlasted(_buffer.HasUnresolvedGap, connection.RepairRoundTrip);
         if (required)
         {
-            _gapSince = null;
+            _gap.Reset();
             RequestKeyframe();
         }
     }
