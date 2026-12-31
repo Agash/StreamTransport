@@ -15,7 +15,6 @@ namespace Agash.StreamTransport.WebRtc.Rtp;
 /// </summary>
 /// <param name="core">What the connection shares.</param>
 /// <param name="sections">Each stream's section, for its MID.</param>
-/// <param name="stamps">Pacer exit times.</param>
 /// <param name="departure">Finishes packets as they leave.</param>
 /// <param name="breakers">The circuit breakers, which stop media.</param>
 /// <param name="sources">Counts packets for sender reports.</param>
@@ -26,7 +25,6 @@ namespace Agash.StreamTransport.WebRtc.Rtp;
 internal sealed partial class RtpSender(
     ConnectionCore core,
     StreamSections sections,
-    PacerExitStamps stamps,
     RtpDeparture departure,
     StreamBreakers breakers,
     RtpSources sources,
@@ -40,8 +38,6 @@ internal sealed partial class RtpSender(
     private readonly ILogger _logger = core.Logger;
     private RtpExtensionMap _extensions = RtpExtensionMap.None;
 
-    // Numbers packets as they are queued; it travels in the sequence number's place until they leave.
-    private int _queueNumber;
     private long _mediaPackets;
     private long _retransmissions;
 
@@ -81,7 +77,6 @@ internal sealed partial class RtpSender(
         }
 
         RtpExtensionMap extensions = Volatile.Read(ref _extensions);
-        ushort queueNumber = (ushort)Interlocked.Increment(ref _queueNumber);
 
         // Room to protect the packet in place, and around it for a relay's framing.
         byte[] buffer = ArrayPool<byte>.Shared.Rent(
@@ -96,7 +91,7 @@ internal sealed partial class RtpSender(
             buffer.AsSpan(IceAgent.SendHeadroom),
             marker,
             payloadType,
-            queueNumber,
+            sequenceNumber: 0, // given as it leaves
             timestamp,
             ssrc,
             payload,
@@ -104,11 +99,6 @@ internal sealed partial class RtpSender(
             sections.WithMid(ssrc, values),
             out int timingAt
         );
-        if (timingAt >= 0 && values.AbsoluteCaptureTimeNtp is { } capture)
-        {
-            stamps.OnQueued(ssrc, queueNumber, timingAt, capture);
-        }
-
         queue(
             new PacedPacket(
                 buffer,
@@ -117,6 +107,10 @@ internal sealed partial class RtpSender(
             )
             {
                 Offset = IceAgent.SendHeadroom,
+                ExitMark =
+                    timingAt >= 0 && values.AbsoluteCaptureTimeNtp is { } capture
+                        ? new PacerExitMark(timingAt + VideoTiming.PacerExitOffset, capture)
+                        : null,
             }
         );
         return true;

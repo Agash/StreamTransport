@@ -109,12 +109,10 @@ internal sealed partial class RtpSession : IAsyncDisposable
 
         var marking = new DiffServMarking(options.NetworkPriority, logger);
         Breakers.Changed += (_, change) => marking.OnBreaker(change);
-        var stamps = new PacerExitStamps(core.Clock);
         _sender = new RtpSender(
             core,
             _sections,
-            stamps,
-            new RtpDeparture(core.Streams, stamps, _sequencer, _retransmitter, _protector, Enqueue),
+            new RtpDeparture(core.Streams, core.Clock, _sequencer, _retransmitter, _protector, Enqueue),
             Breakers,
             _sources,
             marking,

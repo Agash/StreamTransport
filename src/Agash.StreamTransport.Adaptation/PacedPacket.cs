@@ -24,6 +24,9 @@ public readonly record struct PacedPacket(byte[] Buffer, int Length, TrafficClas
     /// </summary>
     public int Offset { get; init; }
 
+    /// <summary>Gets or initializes where the packet says when it left the pacer; null when it does not.</summary>
+    public PacerExitMark? ExitMark { get; init; }
+
     /// <summary>Gets the packet's bytes.</summary>
     public Memory<byte> Packet => Buffer.AsMemory(Offset, Length);
 }

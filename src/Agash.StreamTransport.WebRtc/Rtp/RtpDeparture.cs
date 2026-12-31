@@ -9,14 +9,14 @@ namespace Agash.StreamTransport.WebRtc.Rtp;
 /// sends one packet at a time.
 /// </summary>
 /// <param name="streams">This side's streams.</param>
-/// <param name="stamps">Pacer exit times.</param>
+/// <param name="clock">The connection's clock.</param>
 /// <param name="sequencer">Transport-wide numbering.</param>
 /// <param name="retransmitter">Keeps packets for NACKs.</param>
 /// <param name="fec">Protects packets.</param>
 /// <param name="queue">Takes a repair to send.</param>
 internal sealed class RtpDeparture(
     LocalStreams streams,
-    PacerExitStamps stamps,
+    ConnectionClock clock,
     TransportSequencer sequencer,
     Retransmitter retransmitter,
     FecProtector fec,
@@ -40,7 +40,15 @@ internal sealed class RtpDeparture(
     {
         Span<byte> wire = packet.Buffer.AsSpan(packet.Offset);
         uint setup = header.Ssrc;
-        stamps.OnLeaving(wire, setup, header.SequenceNumber);
+        if (packet.ExitMark is { } mark)
+        {
+            // The video-timing extension's pacer exit, counted from the frame's capture.
+            BinaryPrimitives.WriteUInt16BigEndian(
+                wire[mark.Position..],
+                VideoTiming.Delta(ConnectionClock.NtpDifference(mark.CaptureNtp, clock.NtpNow))
+            );
+        }
+
         if (packet.Class == TrafficClass.Retransmission)
         {
             retransmitter.OnRepeated(setup, payload);
