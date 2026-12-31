@@ -28,12 +28,22 @@
 - `VideoConsumers` and `AudioConsumers` for sources that serve several consumers.
 - The test signal can carry film grain (`test:grain`), and its measurement states when each peak happened.
 - `AddStreamTransport` registers the system clock when the host has none.
+- `NetworkPathInfo.Addresses`, and a network change for each address that comes or goes.
+- `streamtransport --restart-after` restarts ICE after a time.
+- `CircuitBreaker.ResumableAt`.
 
 ### Changed
 
 - Everything is built with C# 15's memory safety rules.
 - A connection closes when its peer closes it, and stays closed.
 - After an outage, video that would arrive too late is dropped and replaced by a keyframe.
+- Without a path nothing is encoded or sent and the session is `Disconnected`. A keyframe starts the next path.
+- The order of `LocalAddressPreferences` is the order of preference: the connection takes the first entry that works and
+  comes back to it. Before, it only chose which addresses were used.
+- A path that goes silent or turns slow is left for another that works.
+- Every path has its own circuit breaker, so losses on one modem do not stop the stream on the next.
+- `ScreamOptions.ReduceJitter` is off by default. It held links whose delay varies, as most cellular ones do, at a
+  fraction of their capacity.
 - Packets are numbered when they leave, and lost ones are asked for only while they can still be played.
 - Paced packets leave in bursts of at most 2 ms, which halves the processor time of sending.
 - Loss lowers the rate at most once per round trip, and the circuit breaker averages over the same reports.
@@ -51,6 +61,20 @@
     bundled one.
   - Trickled candidates named the wrong media section and could overtake their description.
   - Direction and end-of-candidates at session level were ignored.
+  - A new IPv6 address could be missed on every system, so a stream whose only address changed never came back.
+  - On Linux everything left through the default route's interface, whichever address it was sent from.
+  - Video that had waited out an outage could be shown seconds late.
+  - A packet dropped from the send queue left a note of its timing behind, and 65,536 packets later two bytes of
+    another packet were overwritten: a picture the viewer could not decode, long after the network trouble.
+  - A decoder that skipped damaged frames went unnoticed, so the picture stood still until the next regular keyframe.
+    Now a keyframe is asked for after three frames, and at once for a picture decoded with errors.
+  - A keyframe was asked for when a lost packet was not repaired within 100 ms, however long the round trip: on a
+    mobile link most repairs came too late to prevent it. The wait follows the round trip.
+  - A stream whose only address went, as when a modem dials in again, never came back when signaling had the same
+    address.
+  - A relay was kept after the address it was allocated from had gone.
+  - One slow first answer on a new path set the start rate and the pace of repairs.
+  - After a gap, packets from before it were repaired, and one late frame raised the playout delay to its maximum.
   - Renewing the DTLS association twice before an answer lost the certificate in use.
   - A connection could be made, or come back, after it had been closed.
   - ECN marking stayed off for two minutes after a loss burst.
