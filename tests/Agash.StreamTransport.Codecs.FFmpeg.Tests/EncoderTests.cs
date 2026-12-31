@@ -265,26 +265,23 @@ public sealed class EncoderTests
 
         int before = collector.Units.Count;
         encoder.Reconfigure(new RateTarget(500_000, 30));
-        for (int i = 60; i < 120; i++)
+        for (int i = 60; i < 240; i++)
         {
             Send(i);
         }
 
         encoder.Flush(collector);
-        // Skip the frames right after the change: a reopened encoder starts with a keyframe. Without the
-        // change the two windows would be about equal; an eighth of the rate does not have to be reached
-        // within a second, since Windows' software H.264 encoder on a two-core runner shrinks the stream
-        // only 2.6 times on this grain, where hardware encoders reach more than three.
+
+        // Windows' software H.264 encoder keeps the old rate for a second and swings around the new one after it, so
+        // two seconds pass first, and the rate is taken over the four that follow.
         long high = collector.Bytes(before - 30, before);
-        long low = collector.Bytes(before + 30, before + 60);
-        Assert.IsGreaterThan(
-            2.0,
-            high / (double)low,
-            string.Create(
-                CultureInfo.InvariantCulture,
-                $"{info.ImplementationName}: {high} bytes per second before, {low} after."
-            )
+        long low = collector.Bytes(before + 60, before + 180) / 4;
+        string sizes = string.Create(
+            CultureInfo.InvariantCulture,
+            $"{info.ImplementationName}: {high} bytes per second before, {low} after."
         );
+        Assert.IsLessThan(500_000 / 8 * 1.5, low, sizes);
+        Assert.IsGreaterThan(2.0, high / (double)low, sizes);
     }
 
     // An encoder that takes a rate only when opened opens the next one alongside and swaps it in: no
