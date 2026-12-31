@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Net;
 using System.Text.RegularExpressions;
 
 /// <summary>What one side of a run logged, and what it says about the session.</summary>
@@ -29,6 +30,10 @@ internal sealed partial class PeerLog
             )
             : null;
 
+    /// <summary>The address the media last went over; null before a connection.</summary>
+    public IPAddress? LocalAddress =>
+        Last(ConnectedLine) is { } line ? IPAddress.Parse(line.Groups["address"].Value) : null;
+
     /// <summary>What the process used once the stream ran; null when it ended before.</summary>
     public string? Cost =>
         Array.Find(Lines, static l => l.StartsWith("process after", StringComparison.Ordinal));
@@ -50,6 +55,13 @@ internal sealed partial class PeerLog
             }
         }
     }
+
+    [GeneratedRegex(
+        @"Connected over \[?(?<address>[0-9a-f.:]+?)\]?:\d+ ->",
+        RegexOptions.ExplicitCapture,
+        1000
+    )]
+    private static partial Regex ConnectedLine { get; }
 
     [GeneratedRegex(
         @"A/V offset (?<mean>-?[\d.]+) ms \((?<least>-?[\d.]+) to (?<most>-?[\d.]+)\) over (?<pairs>\d+) clicks; latency (?<latency>-?[\d.]+) ms \((?<quickest>-?[\d.]+) to -?[\d.]+\) over (?<frames>\d+) frames(.*, (?<alpha>\d+) with their alpha)?",

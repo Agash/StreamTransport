@@ -22,6 +22,9 @@ internal sealed record Scenario(string Name, string[] Publisher, string[] Subscr
     /// </summary>
     public double MostDelay { get; init; } = 0.150;
 
+    /// <summary>What happens to a machine's addresses in the middle of the run.</summary>
+    public AddressChange Addresses { get; init; }
+
     /// <summary>The frame rate sent.</summary>
     public int FrameRate { get; init; } = 60;
 
@@ -30,6 +33,8 @@ internal sealed record Scenario(string Name, string[] Publisher, string[] Subscr
     public async Task<Outcome> RunAsync(Fleet fleet, string publisher, int seconds, string folder)
     {
         Directory.CreateDirectory(folder);
+        var cut = LinkCut.For(Addresses, fleet, publisher);
+        fleet = cut is null ? fleet : fleet.OverSpare();
         string room = $"cm{Guid.NewGuid():N}"[..12];
         string[] shared =
         [
@@ -59,13 +64,20 @@ internal sealed record Scenario(string Name, string[] Publisher, string[] Subscr
         Dictionary<string, LinkProbe> links = [];
         foreach ((string name, Machine machine) in fleet.Machines)
         {
-            if (machine.Host is { } host)
+            if (cut is null && machine.Host is { } host)
             {
                 links[name] = new LinkProbe();
                 running.Add(links[name].RunAsync(host, TimeSpan.FromSeconds(publishing)));
             }
         }
 
+        var move = AddressMove.For(Addresses, fleet, publisher);
+        if (move is not null)
+        {
+            await move.PrepareAsync();
+        }
+
+        bool publisherMoves = string.Equals(move?.Name, publisher, StringComparison.Ordinal);
         PeerLog published = new();
         running.Add(
             published.FollowAsync(
@@ -81,6 +93,7 @@ internal sealed record Scenario(string Name, string[] Publisher, string[] Subscr
                         "--duration",
                         $"{publishing}",
                         .. Publisher,
+                        .. publisherMoves ? move!.Switches : [],
                     ]),
                 limit,
                 Path.Combine(folder, $"{publisher}-publisher.log")
@@ -111,6 +124,7 @@ internal sealed record Scenario(string Name, string[] Publisher, string[] Subscr
                         "--duration",
                         $"{seconds}",
                         .. Subscriber,
+                        .. Moves(name) ? move!.Switches : [],
                     ]),
                     limit,
                     Path.Combine(folder, $"{name}-subscriber.log")
@@ -118,12 +132,23 @@ internal sealed record Scenario(string Name, string[] Publisher, string[] Subscr
             );
         }
 
+        if (move is not null)
+        {
+            running.Add(move.RunAsync(publisherMoves ? published : received[move.Name], seconds));
+        }
+
+        if (cut is not null)
+        {
+            running.Add(cut.RunAsync(seconds));
+        }
+
         await Task.WhenAll(running);
 
         // The breaker answers a link that stands still as RFC 8083 section 4.3 asks.
         bool stalled = links.Values.Any(static l => l.Share >= MostStalled);
         ILookup<bool, string> complaints = published.Complaints.ToLookup(c =>
-            stalled && c.Contains("Circuit breaker", StringComparison.Ordinal)
+            (stalled && c.Contains("Circuit breaker", StringComparison.Ordinal))
+            || ((publisherMoves || cut?.Name == publisher) && IsGap(c))
         );
         List<string> problems = [.. complaints[false].Select(c => $"{publisher}: {c}")];
         List<string> notes = [.. complaints[true].Select(c => $"{publisher}: {c}")];
@@ -150,7 +175,13 @@ internal sealed record Scenario(string Name, string[] Publisher, string[] Subscr
                 );
             }
 
-            problems.AddRange(log.Complaints.Where(c => !IsLate(c)).Select(c => $"{name}: {c}"));
+            foreach (string complaint in log.Complaints.Where(static c => !IsLate(c)))
+            {
+                ((Moves(name) || cut?.Name == name) && IsGap(complaint) ? notes : problems).Add(
+                    $"{name}: {complaint}"
+                );
+            }
+
             problems.AddRange(
                 Connected(log).Concat(Check(published, log)).Select(p => $"{name}: {p}")
             );
@@ -175,10 +206,9 @@ internal sealed record Scenario(string Name, string[] Publisher, string[] Subscr
                     .Concat(InTime(log, seconds))
                     .Select(p => $"{name}: {p}")
             );
-            // One short stop moves the click that falls into it, and nothing else.
-            (crossed.Any(static l => l.Stopped) ? notes : problems).AddRange(
-                SingleClicks(log).Select(p => $"{name}: {p}")
-            );
+            // One short stop moves the click that falls into it, and nothing else; a change of path is one.
+            bool stopped = Addresses != AddressChange.None || crossed.Any(static l => l.Stopped);
+            (stopped ? notes : problems).AddRange(SingleClicks(log).Select(p => $"{name}: {p}"));
         }
 
         foreach ((string name, string file) in captures)
@@ -201,6 +231,25 @@ internal sealed record Scenario(string Name, string[] Publisher, string[] Subscr
             fleet.Turn is { } turn
             && machine.Host is { } host
             && turn.Url.Contains(host, StringComparison.Ordinal);
+
+        // A publisher that also receives its own stream keeps its addresses on that side.
+        bool Moves(string viewer) =>
+            !publisherMoves && string.Equals(move?.Name, viewer, StringComparison.Ordinal);
+
+        // A host whose only address goes has no path until the next one is up.
+        bool IsGap(string complaint) =>
+            (
+                move is { LeavesAGap: true }
+                && complaint.Contains("no other path is up", StringComparison.Ordinal)
+            )
+            // The room's connection went with the cable. The peer learns the new addresses from the checks they send.
+            || (
+                cut is not null
+                && complaint.Contains(
+                    "Sending a local ICE candidate failed",
+                    StringComparison.Ordinal
+                )
+            );
 
         static bool IsLate(string complaint) =>
             complaint.Contains("frames behind", StringComparison.Ordinal);

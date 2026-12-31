@@ -122,7 +122,10 @@ internal static partial class Commands
                 log,
                 stop
             );
-        await ReportAsync(() => [media.Session], log, stop, endpoints.Analyzer);
+        await Task.WhenAll(
+            ReportAsync(() => [media.Session], log, stop, endpoints.Analyzer),
+            RestartAsync(() => [media.Session], command.RestartAfter, stop)
+        );
     }
 
     /// <summary>Publishes to a relay's room or receives from it.</summary>
@@ -162,7 +165,12 @@ internal static partial class Commands
                 loggers.CreateLogger<MediaPublisher>()
             );
             publisher.Start();
-            await ReportAsync(() => publisher.Sessions.Select(s => s.Session), log, stop);
+            await Task.WhenAll(
+                ReportAsync(Running, log, stop),
+                RestartAsync(Running, command.RestartAfter, stop)
+            );
+
+            IEnumerable<IMediaSession> Running() => publisher.Sessions.Select(s => s.Session);
         }
         else
         {
@@ -174,12 +182,35 @@ internal static partial class Commands
                 loggers.CreateLogger<MediaSubscriber>()
             );
             subscriber.Start();
-            await ReportAsync(
-                () => subscriber.Session is { } s ? [s] : [],
-                log,
-                stop,
-                endpoints.Analyzer
+            await Task.WhenAll(
+                ReportAsync(Running, log, stop, endpoints.Analyzer),
+                RestartAsync(Running, command.RestartAfter, stop)
             );
+
+            IEnumerable<IMediaSession> Running() => subscriber.Session is { } s ? [s] : [];
+        }
+    }
+
+    // Once, when it is asked for.
+    private static async Task RestartAsync(
+        Func<IEnumerable<IMediaSession>> sessions,
+        TimeSpan? after,
+        CancellationToken stop
+    )
+    {
+        if (after is not { } wait)
+        {
+            return;
+        }
+
+        try
+        {
+            await Task.Delay(wait, TimeProvider.System, stop);
+            await Task.WhenAll(sessions().Select(s => s.RestartTransportAsync(stop)));
+        }
+        catch (OperationCanceledException)
+        {
+            // Deliberately not logged: Ctrl+C is how the command ends.
         }
     }
 

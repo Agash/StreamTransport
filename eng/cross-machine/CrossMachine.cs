@@ -3,6 +3,9 @@
 #:include Scenario.cs
 #:include Scenarios.cs
 #:include PeerLog.cs
+#:include AddressMove.cs
+#:include LinkCut.cs
+#:include AddressChange.cs
 #:include PacketCapture.cs
 #:include LinkProbe.cs
 #:package System.IO.Hashing
@@ -30,6 +33,15 @@ using System.Diagnostics;
 //   }
 //
 // "receivesItself": true has a machine receive its own stream as well.
+//
+// For the runs that change addresses, "addressPrefix" names the network's IPv6 /64
+// ("2001:db8:0:1:") and a machine has the two commands, such as
+//   "addAddress": "sudo -n ip -6 addr add {address}/64 dev wlan0 valid_lft 180 preferred_lft 0",
+//   "removeAddress": "sudo -n ip -6 addr del {address}/64 dev wlan0"
+// They run in the remote machine's shell, and in PowerShell on this one.
+//
+// For the runs that cut a cable, this machine has a second connection: "spareAddress" is its address there, which ssh
+// uses meanwhile, and its "cutLink" is a command that cuts the other one for some seconds.
 //
 // Each machine reached over ssh is pinged during a run. What comes late while its link stands still is noted
 // and is no failure.
@@ -75,6 +87,16 @@ foreach (Scenario scenario in Scenarios.All(fleet))
     foreach (string publisher in fleet.Machines.Keys)
     {
         if (from is not null && !string.Equals(from, publisher, StringComparison.Ordinal))
+        {
+            continue;
+        }
+
+        // Only a machine that can be given addresses, or has a connection to spare, can lose one.
+        if (
+            scenario.Addresses != AddressChange.None
+            && AddressMove.For(scenario.Addresses, fleet, publisher) is null
+            && LinkCut.For(scenario.Addresses, fleet, publisher) is null
+        )
         {
             continue;
         }

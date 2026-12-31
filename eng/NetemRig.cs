@@ -1,7 +1,8 @@
 #!/usr/bin/env dotnet
 #:include netem/Profile.cs
 #:include netem/ShapedLink.cs
-#:include netem/LinkSide.cs
+#:include netem/Host.cs
+#:include netem/Rig.cs
 #:include netem/Root.cs
 #:property PublishAot=false
 #:property GenerateDocumentationFile=false
@@ -11,8 +12,8 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 
-// Runs a publisher and a measuring subscriber across a shaped link: two network namespaces with the signaling relay on
-// the far side. Each profile publishes the test signal, and reports how the sender's rate followed the link and what the
+// Runs a publisher and a measuring subscriber across shaped links: two network namespaces with the signaling relay on
+// the far side, and a third one for a router. Each profile publishes the test signal, and reports how the sender's rate followed the link and what the
 // receiver measured.
 //
 //   dotnet run eng/NetemRig.cs -- [--seconds <n>] [--capture] [--publisher "<options>"] [profile …]
@@ -20,7 +21,7 @@ using System.Text.RegularExpressions;
 // All profiles of netem/Profile.cs run when none is named. --capture records the subscriber's traffic with tcpdump;
 // STUN in it is readable. --publisher adds options for the publisher, such as "--verbose --counters".
 //
-// Linux only. The namespaces and tc need sudo without a password; the programs run as the calling user. Everything is
+// Linux only. The namespaces, tc and nft need sudo without a password; the programs run as the calling user. Everything is
 // IPv6. The logs are in artifacts/netem/<profile>/.
 
 int seconds = 60;
@@ -109,19 +110,18 @@ async Task RunAsync(Profile profile, CancellationToken cancellationToken)
     string publisherLog = Path.Combine(folder, "publisher.log");
     string subscriberLog = Path.Combine(folder, "subscriber.log");
     List<Process> processes = [];
-    await using (ShapedLink link = await ShapedLink.CreateAsync())
+    await using (Rig rig = await Rig.CreateAsync(profile))
     {
-        await link.ShapeAsync(profile.Link);
         if (capture)
         {
-            processes.Add(link.Subscriber.Capture(Path.Combine(folder, "capture.pcap")));
+            processes.Add(rig.Subscriber.Capture(Path.Combine(folder, "capture.pcap")));
         }
 
-        string host = $"[{link.Subscriber.Address}]:8080";
+        string host = $"[{Rig.SubscriberAddress}]:8080";
         string tool = Path.Combine(output, "bin", "Cli", "streamtransport.dll");
         string[] room = $"--relay ws://{host}/ws --insecure --room rig".Split(' ');
         processes.Add(
-            link.Subscriber.Start(
+            rig.Subscriber.Start(
                 Path.Combine(folder, "relay.log"),
                 [
                     $"STREAMTRANSPORT_RELAY_URLS=http://{host}",
@@ -135,33 +135,42 @@ async Task RunAsync(Profile profile, CancellationToken cancellationToken)
         // The publisher's hello creates the room, so it goes first.
         string[] signal = "--video test:grain --audio test".Split(' ');
         processes.Add(
-            link.Publisher.Start(
+            rig.Publisher.Start(
                 publisherLog,
-                [dotnet, tool, "publish", .. room, .. signal, .. publisher]
+                [dotnet, tool, "publish", .. room, .. signal, .. profile.Publisher, .. publisher]
             )
         );
         await Task.Delay(TimeSpan.FromSeconds(3), cancellationToken);
         string[] measure = "--video none --audio none --measure".Split(' ');
         processes.Add(
-            link.Subscriber.Start(subscriberLog, [dotnet, tool, "subscribe", .. room, .. measure])
+            rig.Subscriber.Start(subscriberLog, [dotnet, tool, "subscribe", .. room, .. measure])
         );
 
         var whole = TimeSpan.FromSeconds(seconds);
         TimeSpan third = whole / 3;
         await Task.Delay(third, cancellationToken);
         TimeSpan disturbed = TimeSpan.Zero;
-        if (profile.Disturbed is { } shape)
+        ShapedLink first = rig.Links[0];
+        if (profile.Unplugged)
         {
             disturbed = profile.DisturbedFor ?? third;
-            await link.ShapeAsync(shape);
+            await first.DisconnectAsync();
             await Task.Delay(disturbed, cancellationToken);
-            await link.ShapeAsync(profile.Link);
+            await first.ConnectAsync();
+            await first.ShapeAsync(profile.Links[0]);
+        }
+        else if (profile.Disturbed is { } shape)
+        {
+            disturbed = profile.DisturbedFor ?? third;
+            await first.ShapeAsync(shape);
+            await Task.Delay(disturbed, cancellationToken);
+            await first.ShapeAsync(profile.Links[0]);
         }
 
         await Task.Delay(whole - third - disturbed, cancellationToken);
         await File.WriteAllTextAsync(
             Path.Combine(folder, "qdisc.txt"),
-            await link.Publisher.CountersAsync(),
+            await rig.Publisher.CountersAsync(),
             cancellationToken
         );
     }

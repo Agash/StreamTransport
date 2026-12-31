@@ -1,77 +1,59 @@
-/// <summary>Two network namespaces joined by a pair of virtual interfaces, whose traffic tc shapes.</summary>
-internal sealed class ShapedLink : IAsyncDisposable
+/// <summary>A pair of virtual interfaces between two hosts, whose traffic tc shapes: a cable, or a modem.</summary>
+/// <param name="number">Its number, which is in its addresses and names, and ranks its default route.</param>
+/// <param name="near">The host on the publisher's side.</param>
+/// <param name="far">The host it leads to.</param>
+internal sealed class ShapedLink(int number, Host near, Host far)
 {
-    private ShapedLink() { }
+    private readonly string _near = $"rig-a{number}";
+    private readonly string _far = $"rig-b{number}";
+    private int _connections;
 
-    /// <summary>Gets the side the publisher is on.</summary>
-    public LinkSide Publisher { get; } = new("st-rig-a", "rig-a", "fd5e:57::1");
-
-    /// <summary>Gets the side the subscriber and the relay are on.</summary>
-    public LinkSide Subscriber { get; } = new("st-rig-b", "rig-b", "fd5e:57::2");
-
-    /// <summary>Makes the link, in place of one an interrupted run left behind.</summary>
-    public static async Task<ShapedLink> CreateAsync()
+    /// <summary>
+    /// Plugs it in: the near side has a default route over it, behind those of the links before it. It has another
+    /// network each time, as a modem has that dials in again.
+    /// </summary>
+    public async Task ConnectAsync()
     {
-        ShapedLink link = new();
-        await link.DisposeAsync();
-        (LinkSide near, LinkSide far) = (link.Publisher, link.Subscriber);
-        await Root.RunAsync($"ip netns add {near.Namespace}");
-        await Root.RunAsync($"ip netns add {far.Namespace}");
+        string network = $"fd5e:57:{(10 * _connections++) + number}:";
         await Root.RunAsync(
-            $"ip link add {near.Interface} netns {near.Namespace} type veth peer name {far.Interface} netns {far.Namespace}"
+            $"ip link add {_near} netns {near.Name} type veth peer name {_far} netns {far.Name}"
         );
-        foreach (LinkSide side in (LinkSide[])[near, far])
-        {
-            await side.IpAsync("link set lo up");
-            await side.IpAsync($"link set {side.Interface} up");
-            await side.IpAsync($"addr add {side.Address}/64 dev {side.Interface} nodad");
-        }
-
-        return link;
+        await near.IpAsync($"link set {_near} up");
+        await far.IpAsync($"link set {_far} up");
+        await near.IpAsync($"addr add {network}:1/64 dev {_near} nodad");
+        await far.IpAsync($"addr add {network}:2/64 dev {_far} nodad");
+        await near.IpAsync(
+            $"route add default via {network}:2 dev {_near} metric {(number + 1) * 100}"
+        );
     }
 
-    /// <summary>Changes what the link does, also while traffic flows.</summary>
+    /// <summary>Pulls it out: the interface is gone, as when a USB modem is.</summary>
+    public Task DisconnectAsync() => near.IpAsync($"link del {_near}");
+
+    /// <summary>Changes what it does, also while traffic flows.</summary>
     public async Task ShapeAsync(LinkShape shape)
     {
-        await Publisher.IpAsync($"link set {Publisher.Interface} mtu {shape.Mtu}");
-        await Subscriber.IpAsync($"link set {Subscriber.Interface} mtu {shape.Mtu}");
+        await near.IpAsync($"link set {_near} mtu {shape.Mtu}");
+        await far.IpAsync($"link set {_far} mtu {shape.Mtu}");
         if (shape.MarksCongestion)
         {
             // The rate is a class the queue sits under, and the whole delay is on the way back: the marks then come
             // from the queue and not from the delay.
-            string dev = Publisher.Interface;
-            await Publisher.TcAsync($"qdisc replace dev {dev} root handle 1: htb default 10");
-            await Publisher.TcAsync(
-                $"class add dev {dev} parent 1: classid 1:10 htb rate {shape.Rate}"
+            await near.RunAsync($"tc qdisc replace dev {_near} root handle 1: htb default 10");
+            await near.RunAsync(
+                $"tc class add dev {_near} parent 1: classid 1:10 htb rate {shape.Rate}"
             );
-            await Publisher.TcAsync($"qdisc add dev {dev} parent 1:10 dualpi2");
-            await Subscriber.TcAsync(
-                $"qdisc replace dev {Subscriber.Interface} root netem delay {shape.Delay * 2}ms"
-            );
+            await near.RunAsync($"tc qdisc add dev {_near} parent 1:10 dualpi2");
+            await far.RunAsync($"tc qdisc replace dev {_far} root netem delay {shape.Delay * 2}ms");
             return;
         }
 
         string delay = $"delay {shape.Delay}ms {shape.Jitter}ms";
-        await Publisher.TcAsync(
-            $"qdisc replace dev {Publisher.Interface} root netem rate {shape.Rate} {delay} loss {shape.Loss} limit {shape.Queue}"
+        await near.RunAsync(
+            $"tc qdisc replace dev {_near} root netem rate {shape.Rate} {delay} loss {shape.Loss} limit {shape.Queue}"
         );
-        await Subscriber.TcAsync(
-            $"qdisc replace dev {Subscriber.Interface} root netem {delay} loss {shape.ReturnLoss}"
+        await far.RunAsync(
+            $"tc qdisc replace dev {_far} root netem {delay} loss {shape.ReturnLoss}"
         );
-    }
-
-    /// <summary>Ends what runs on both sides, and takes the link down.</summary>
-    public async ValueTask DisposeAsync()
-    {
-        foreach (LinkSide side in (LinkSide[])[Publisher, Subscriber])
-        {
-            string running = await Root.TryReadAsync($"ip netns pids {side.Namespace}");
-            if (running.Length > 0)
-            {
-                _ = await Root.TryReadAsync($"kill {running.ReplaceLineEndings(" ")}");
-            }
-
-            _ = await Root.TryReadAsync($"ip netns del {side.Namespace}");
-        }
     }
 }

@@ -54,6 +54,7 @@ internal sealed record CommandLine
           --extension-encryption <on|off>   offer RFC 6904 encryption of single extensions (off)
           --priority <p>     verylow | low | medium | high   the DSCP marking (medium)
           --path-mtu <on|off>      search the path MTU (on)
+          --restart-after <s>      restart ICE once after this many seconds, as after a network change
           --duration <s>     end after this many seconds, as Ctrl+C would
           --counters         print the session's metrics when it ends
           --ffmpeg <dir>     FFmpeg's shared libraries in place of the packaged ones; defaults to
@@ -116,6 +117,9 @@ internal sealed record CommandLine
 
     /// <summary>Gets how long the command runs, or null until it is stopped.</summary>
     public TimeSpan? Duration { get; init; }
+
+    /// <summary>Gets when the sessions restart ICE, or null for never.</summary>
+    public TimeSpan? RestartAfter { get; init; }
 
     /// <summary>Gets a value indicating whether the metrics are printed at the end.</summary>
     public bool Counters { get; init; }
@@ -207,6 +211,9 @@ internal sealed record CommandLine
         {
             Publish = publish,
             Insecure = options.Has("insecure"),
+            RestartAfter = options.Number("restart-after") is { } seconds
+                ? TimeSpan.FromSeconds(seconds)
+                : null,
         };
         return options.Address(publish ? "whip" : "whep") is { } endpoint
             ? command with

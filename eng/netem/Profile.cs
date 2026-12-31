@@ -21,12 +21,15 @@ internal sealed record LinkShape(string Rate, int Delay, int Jitter = 0, string 
     public bool MarksCongestion { get; init; }
 }
 
-/// <summary>A run: the link, and what happens to it a third of the way in.</summary>
+/// <summary>A run: the links, and what happens to the first a third of the way in.</summary>
 /// <param name="Name">What the command line calls it.</param>
-/// <param name="Link">The link.</param>
-internal sealed record Profile(string Name, LinkShape Link)
+/// <param name="Links">The links, the preferred one first.</param>
+internal sealed record Profile(string Name, params IReadOnlyList<LinkShape> Links)
 {
     private static readonly LinkShape _plain = new("8mbit", 25);
+    private static readonly string[] _field = ["--profile", "irl"];
+    private static readonly LinkShape _silent = _plain with { Loss = "100%", ReturnLoss = "100%" };
+    private static readonly LinkShape _secondModem = new("8mbit", 40, 8, "0.5%");
 
     /// <summary>Gets every run.</summary>
     public static IReadOnlyList<Profile> All { get; } =
@@ -50,9 +53,39 @@ internal sealed record Profile(string Name, LinkShape Link)
             DisturbedFor = TimeSpan.FromSeconds(5),
         },
         new("mtu", _plain) { Disturbed = _plain with { Mtu = 1280 } },
+        new("second-modem", _secondModem) { Publisher = _field },
+        // A field unit whose only modem dials in again, with two modems, and with one router that has both.
+        new("modem-reconnect", _plain)
+        {
+            Unplugged = true,
+            DisturbedFor = TimeSpan.FromSeconds(6),
+            Publisher = _field,
+        },
+        new("modem-unplugged", _plain, _secondModem) { Unplugged = true, Publisher = _field },
+        new("modem-silent", _plain, _secondModem) { Disturbed = _silent, Publisher = _field },
+        new("modem-slow", _plain, _secondModem)
+        {
+            Disturbed = _plain with { Rate = "400kbit", Delay = 250 },
+            Publisher = _field,
+        },
+        new("router-failover", _plain, _secondModem)
+        {
+            Unplugged = true,
+            BehindRouter = true,
+            Publisher = _field,
+        },
     ];
 
-    /// <summary>Gets the link in the middle of the run; null for one that stays as it is.</summary>
+    /// <summary>Gets a value indicating whether the first link is unplugged in the middle of the run.</summary>
+    public bool Unplugged { get; init; }
+
+    /// <summary>Gets a value indicating whether the links are a router's, which the publisher is behind.</summary>
+    public bool BehindRouter { get; init; }
+
+    /// <summary>Gets the publisher's options.</summary>
+    public IReadOnlyList<string> Publisher { get; init; } = [];
+
+    /// <summary>Gets the first link in the middle of the run; null for one that stays as it is.</summary>
     public LinkShape? Disturbed { get; init; }
 
     /// <summary>Gets how long the middle lasts; a third of the run when null.</summary>

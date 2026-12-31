@@ -75,6 +75,44 @@ internal static class Scenarios
         yield return Priority("low", [0], [0]);
         yield return Priority("high", [46], [34, 36]);
 
+        // RFC 8445 section 9: a restart from either side keeps the media going.
+        yield return new("restart-publisher", ["--restart-after", "15"], [])
+        {
+            Check = static (sent, _) => Restarted(sent),
+        };
+        yield return new("restart-subscriber", [], ["--restart-after", "12"])
+        {
+            Check = static (sent, _) => Restarted(sent),
+        };
+        if (fleet.AddressPrefix is not null)
+        {
+            yield return new("address-change", [], []) { Addresses = AddressChange.PublisherMoves };
+            yield return new("address-change-viewer", [], [])
+            {
+                Addresses = AddressChange.ViewerMoves,
+            };
+            yield return new("address-lost", [], [])
+            {
+                Addresses = AddressChange.PublisherLosesOne,
+                Check = static (sent, _) =>
+                    Expect(sent.Says("its address went away"), "the address in use did not go"),
+            };
+        }
+
+        if (fleet.SpareAddress is not null)
+        {
+            yield return new("link-cut", [], [])
+            {
+                Addresses = AddressChange.PublisherLosesLink,
+                Check = static (sent, _) =>
+                    Expect(sent.Says("its address went away"), "no address went"),
+            };
+            yield return new("link-cut-viewer", [], [])
+            {
+                Addresses = AddressChange.ViewerLosesLink,
+            };
+        }
+
         if (fleet.Turn is { } turn)
         {
             string[] relayed =
@@ -102,6 +140,9 @@ internal static class Scenarios
             };
         }
     }
+
+    private static IEnumerable<string> Restarted(PeerLog sent) =>
+        Expect(sent.Counter("streamtransport.webrtc.ice.restarts") > 0, "ICE was not restarted");
 
     private static Scenario Switched(string name, string[] switches) =>
         new(name, switches, switches);
