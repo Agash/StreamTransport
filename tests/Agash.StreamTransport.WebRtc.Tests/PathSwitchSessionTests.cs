@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Net;
@@ -35,10 +36,20 @@ public sealed class PathSwitchSessionTests
     public async Task SelectedPathDies_MediaMovesAndCongestionControlStartsOver()
     {
         HashSet<IPAddress> cut = [];
+        ConcurrentQueue<ushort> numbers = new();
         InMemoryIceNetwork network = new()
         {
-            Drop = (from, to, _) =>
+            Drop = (from, to, data) =>
             {
+                if (
+                    data.Length >= 12
+                    && data[0] >> 6 == 2
+                    && BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(8)) == VideoSsrc
+                )
+                {
+                    numbers.Enqueue(BinaryPrimitives.ReadUInt16BigEndian(data.AsSpan(2)));
+                }
+
                 lock (cut)
                 {
                     return cut.Contains(from.Address) || cut.Contains(to.Address);
@@ -130,6 +141,13 @@ public sealed class PathSwitchSessionTests
             Volatile.Read(ref keyframeRequests),
             "the switch costs no keyframe: NACK repairs the gap."
         );
+
+        // What waited was cut for the old path, whose size is not confirmed on the new one. It goes all the same.
+        ushort[] left = [.. numbers];
+        for (int i = 1; i < left.Length; i++)
+        {
+            Assert.AreEqual((ushort)(left[i - 1] + 1), left[i], $"packet {i} left the sender");
+        }
     }
 
     [TestMethod]
@@ -149,9 +167,7 @@ public sealed class PathSwitchSessionTests
                     return false;
                 }
 
-                uint ssrc = System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(
-                    data.AsSpan(8)
-                );
+                uint ssrc = BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(8));
                 if (ssrc == VideoSsrc + 1 && mediaPath is { } media && !from.Address.Equals(media))
                 {
                     Interlocked.Increment(ref repairsOnStandby);
@@ -163,10 +179,7 @@ public sealed class PathSwitchSessionTests
                     && Interlocked.Increment(ref lostOnMediaPath) % 25 == 0
                 )
                 {
-                    dropped.TryAdd(
-                        System.Buffers.Binary.BinaryPrimitives.ReadUInt16BigEndian(data.AsSpan(2)),
-                        0
-                    );
+                    dropped.TryAdd(BinaryPrimitives.ReadUInt16BigEndian(data.AsSpan(2)), 0);
                     return true;
                 }
 

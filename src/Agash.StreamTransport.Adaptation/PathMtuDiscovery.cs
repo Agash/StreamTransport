@@ -19,6 +19,11 @@ namespace Agash.StreamTransport.Adaptation;
 /// drop <see cref="Current"/> to the base size.
 /// </para>
 /// <para>
+/// Packets already cut for a larger size, as those waiting when the transport moved here from another path, may
+/// go while they are within <see cref="LargestUnrefused"/>: they probe with application data (RFC 8899 section
+/// 4.1), and one that arrives confirms its size like a probe.
+/// </para>
+/// <para>
 /// Before searching, a probe of the base size confirms the path carries it (the BASE state); when it
 /// does not, the ERROR state holds the base size and tries again after the cooldown. Packet numbers increase
 /// in sending order. Not thread-safe; the transport serialises calls.
@@ -62,6 +67,12 @@ public sealed class PathMtuDiscovery
     /// the transport's packets keep to.
     /// </summary>
     public int Current { get; private set; }
+
+    /// <summary>
+    /// Gets the largest packet the path has not refused, by losing the probes of that size or by a black hole. What
+    /// lies between <see cref="Current"/> and this is unknown.
+    /// </summary>
+    public int LargestUnrefused => Math.Max(_upperBound, Current);
 
     /// <summary>Gets where the search stands.</summary>
     public PathMtuState State { get; private set; }
@@ -144,7 +155,7 @@ public sealed class PathMtuDiscovery
         if (!ProbeInFlight || _probeId != packetId)
         {
             _blackHoles.OnNonProbeAcknowledged(packetId, size);
-            return false;
+            return Confirm(size);
         }
 
         ProbeInFlight = false;
@@ -158,9 +169,7 @@ public sealed class PathMtuDiscovery
             return false;
         }
 
-        bool grew = _lastProbed > Current;
-        Current = Math.Max(Current, _lastProbed);
-        return grew;
+        return Confirm(_lastProbed);
     }
 
     /// <summary>
@@ -186,6 +195,7 @@ public sealed class PathMtuDiscovery
             // RFC 8899 section 5.2: the base size is not confirmed. Nothing smaller is used, so hold it and
             // try again later.
             State = PathMtuState.Error;
+            _upperBound = Current;
             _resumeAt = now + _options.BlackHoleCooldown;
         }
     }
@@ -205,6 +215,7 @@ public sealed class PathMtuDiscovery
         }
 
         Current = _options.BaseSize;
+        _upperBound = Current;
         CompleteSearch(now + _options.BlackHoleCooldown);
         return true;
     }
@@ -223,16 +234,29 @@ public sealed class PathMtuDiscovery
         return dropped;
     }
 
+    // A packet of this size arrived. One the path has since refused was sent before that.
+    private bool Confirm(int size)
+    {
+        if (size <= Current || size > _upperBound)
+        {
+            return false;
+        }
+
+        Current = size;
+        return true;
+    }
+
     // The base probe, a lost probe again at the same size, or the search's next size; null when the
     // search is done.
     private int? ChooseSize(TimeSpan now)
     {
-        if (State == PathMtuState.Base || (_lostProbes > 0 && _lostProbes < _options.MaximumProbes))
+        // Media may have confirmed the probed size, or more, while its probe was out.
+        bool lastSucceeded = _lostProbes == 0 || _lastProbed <= Current;
+        if (State == PathMtuState.Base || (!lastSucceeded && _lostProbes < _options.MaximumProbes))
         {
             return _lastProbed;
         }
 
-        bool lastSucceeded = _lostProbes == 0;
         _lostProbes = 0;
         if (NextSize(lastSucceeded) is not { } next)
         {
@@ -248,6 +272,7 @@ public sealed class PathMtuDiscovery
     {
         _pending = null;
         State = PathMtuState.Base;
+        _upperBound = Math.Max(_options.MaximumSize, Current);
         _lastProbed = _options.BaseSize;
         _lostProbes = 0;
         ProbeInFlight = false;
@@ -280,6 +305,7 @@ public sealed class PathMtuDiscovery
     {
         if (lastSucceeded)
         {
+            _lastProbed = Math.Max(_lastProbed, Current);
             _lowerBound = _lastProbed;
         }
         else

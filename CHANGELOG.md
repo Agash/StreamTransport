@@ -65,6 +65,8 @@
   - A new IPv6 address could be missed on every system, so a stream whose only address changed never came back.
   - On Linux everything left through the default route's interface, whichever address it was sent from.
   - Video that had waited out an outage could be shown seconds late.
+  - After a switch to another network, video already packed for the old one was thrown away when its packets were larger
+    than the new path had confirmed, so the picture stood still until the next keyframe.
   - A packet dropped from the send queue left a note of its timing behind, and 65,536 packets later two bytes of
     another packet were overwritten: a picture the viewer could not decode, long after the network trouble.
   - A decoder that skipped damaged frames went unnoticed, so the picture stood still until the next regular keyframe.

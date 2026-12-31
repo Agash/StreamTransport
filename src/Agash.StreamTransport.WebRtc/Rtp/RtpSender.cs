@@ -203,7 +203,7 @@ internal sealed partial class RtpSender(
     [LoggerMessage(
         EventId = 1182,
         Level = LogLevel.Debug,
-        Message = "Dropped a {Bytes}-byte {Class} datagram above the path MTU of {Limit} bytes"
+        Message = "Dropped a {Bytes}-byte {Class} datagram: the path takes up to {Limit} bytes"
     )]
     private static partial void LogAbovePathMtu(
         ILogger logger,
@@ -242,9 +242,9 @@ internal sealed partial class RtpSender(
             return false;
         }
 
-        // RFC 8899 section 3, item 1: nothing but a probe goes out larger than the path MTU. After a black hole
-        // falls back, media already packetized for the old size, and repairs of it, would only be lost.
-        int limit = pathMtu.MaximumDatagramSize;
+        // New packets keep to the confirmed size. Media already cut for a larger one, and repairs of it, goes as a
+        // probe with application data (RFC 8899 section 4.1), unless this path has refused that size.
+        int limit = pathMtu.LargestUnrefusedSize;
         if (packet.Class != TrafficClass.Probe && length > limit)
         {
             LogAbovePathMtu(_logger, length, packet.Class, limit);

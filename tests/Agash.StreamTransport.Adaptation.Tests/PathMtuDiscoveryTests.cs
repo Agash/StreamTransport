@@ -241,6 +241,69 @@ public sealed class PathMtuDiscoveryTests
         Assert.IsGreaterThan(1300 - 20, search.Current);
     }
 
+    // RFC 8899 section 4.1, probing with application data: media cut for a larger path that arrives on this one.
+    [TestMethod]
+    public void MediaAboveTheConfirmedSize_ConfirmsItByArriving()
+    {
+        PathMtuDiscovery search = Search();
+
+        Assert.AreEqual(1452, search.LargestUnrefused);
+        Assert.IsTrue(search.OnAcknowledged(++_nextId, 1400));
+
+        Assert.AreEqual(1400, search.Current);
+        Assert.AreSequenceEqual([1200, 1426, 1452], DriveToCompletion(search, _start, 1500));
+        Assert.AreEqual(1452, search.Current);
+    }
+
+    [TestMethod]
+    public void MediaLargerThanTheProbeThatIsOut_LeavesTheRangeWhenTheProbeIsLost()
+    {
+        PathMtuDiscovery search = Search();
+        _ = search.OnAcknowledged(SendProbe(TakeBase(search)), 1200);
+        Assert.AreEqual(1326, search.TakeProbe(_start, int.MaxValue));
+        long probe = SendProbe(search);
+
+        Assert.IsTrue(search.OnAcknowledged(++_nextId, 1400));
+        search.OnLost(probe, 1326, _start);
+
+        Assert.AreEqual(1426, search.TakeProbe(_start, int.MaxValue));
+        Assert.AreEqual(1452, search.LargestUnrefused);
+    }
+
+    [TestMethod]
+    public void ProbeLostEveryTime_RefusesItsSize()
+    {
+        PathMtuDiscovery search = Search();
+        _ = search.OnAcknowledged(SendProbe(TakeBase(search)), 1200);
+        for (int i = 0; i < 3; i++)
+        {
+            Assert.AreEqual(1326, search.TakeProbe(_start, int.MaxValue));
+            search.OnLost(SendProbe(search), 1326, _start);
+        }
+
+        _ = search.TakeProbe(_start, int.MaxValue);
+
+        Assert.AreEqual(1325, search.LargestUnrefused);
+        Assert.IsFalse(search.OnAcknowledged(++_nextId, 1400));
+        Assert.AreEqual(1200, search.Current);
+    }
+
+    [TestMethod]
+    public void BlackHole_RefusesEverythingAboveTheBase()
+    {
+        PathMtuDiscovery search = Search();
+        for (int i = 0; i < 4; i++)
+        {
+            search.OnLost(i * 2, 1300, _start);
+        }
+
+        Assert.IsTrue(search.CheckBlackHole(_start));
+
+        Assert.AreEqual(1200, search.LargestUnrefused);
+        Assert.IsFalse(search.OnAcknowledged(9, 1300));
+        Assert.AreEqual(1200, search.Current);
+    }
+
     // The black hole detector, as quinn tests it.
     [TestMethod]
     public void BlackHole_LossesLargerThanAcknowledged_AreABlackHole()

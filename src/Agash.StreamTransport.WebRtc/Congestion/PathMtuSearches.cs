@@ -27,6 +27,7 @@ internal sealed partial class PathMtuSearches
     > _searches = [];
     private PathMtuDiscovery? _current;
     private int _size;
+    private int _unrefused;
 
     public PathMtuSearches(PathMtuOptions? options, bool enabled, ILogger logger)
     {
@@ -34,6 +35,7 @@ internal sealed partial class PathMtuSearches
         _options?.Validate();
         _logger = logger;
         _size = (options ?? new PathMtuOptions()).BaseSize;
+        _unrefused = _size;
     }
 
     /// <summary>Raised with the new size when <see cref="MaximumDatagramSize"/> changes.</summary>
@@ -44,6 +46,13 @@ internal sealed partial class PathMtuSearches
     /// while it has confirmed nothing larger or is not running.
     /// </summary>
     public int MaximumDatagramSize => Volatile.Read(ref _size);
+
+    /// <summary>
+    /// Gets the largest datagram the current path has not refused. Media cut for a larger path than this one goes
+    /// while it is within this size (RFC 8899 section 4.1): dropping it would lose it for certain, and what arrives
+    /// confirms its size.
+    /// </summary>
+    public int LargestUnrefusedSize => Volatile.Read(ref _unrefused);
 
     /// <summary>Takes up the search of the pair ICE settled on, new or as it was left.</summary>
     /// <param name="path">The pair.</param>
@@ -110,7 +119,7 @@ internal sealed partial class PathMtuSearches
     /// <param name="now">The time.</param>
     public void Observe(ReadOnlySpan<PacketObservation> observations, TimeSpan now)
     {
-        int? changed = null;
+        int? changed;
         lock (_gate)
         {
             if (_current is not { } search || observations.IsEmpty)
@@ -118,7 +127,6 @@ internal sealed partial class PathMtuSearches
                 return;
             }
 
-            bool grew = false;
             foreach (PacketObservation observation in observations)
             {
                 SentPacket packet = observation.Packet;
@@ -136,20 +144,16 @@ internal sealed partial class PathMtuSearches
                 }
                 else if (observation.Outcome != PacketOutcome.Unreported)
                 {
-                    grew |= search.OnAcknowledged(packet.Id, packet.Size);
+                    _ = search.OnAcknowledged(packet.Id, packet.Size);
                 }
             }
 
-            bool blackHole = search.CheckBlackHole(now);
-            if (blackHole)
+            if (search.CheckBlackHole(now))
             {
                 LogBlackHole(_logger, search.Current);
             }
 
-            if (blackHole || grew)
-            {
-                changed = Update(search);
-            }
+            changed = Update(search);
         }
 
         Raise(changed);
@@ -177,6 +181,7 @@ internal sealed partial class PathMtuSearches
 
     private int? Update(PathMtuDiscovery search)
     {
+        Volatile.Write(ref _unrefused, search.LargestUnrefused);
         int size = search.Current;
         return Interlocked.Exchange(ref _size, size) == size ? null : size;
     }
