@@ -156,11 +156,13 @@ internal sealed partial class VideoSendStream : IVideoFrameConsumer, IAsyncDispo
     /// </param>
     public void SetBitrate(long bitsPerSecond)
     {
-        if (Interlocked.Exchange(ref _bitsPerSecond, bitsPerSecond) == 0)
+        // Asked for before there is a rate, as the worker may take a frame as soon as there is one.
+        if (Interlocked.Read(ref _bitsPerSecond) == 0)
         {
             RequestKeyframe();
         }
 
+        Interlocked.Exchange(ref _bitsPerSecond, bitsPerSecond);
         _wake.Signal();
     }
 
