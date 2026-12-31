@@ -34,10 +34,11 @@ public sealed class ScreamOptions
     public bool CompetingFlowCompensation { get; set; } = true;
 
     /// <summary>
-    /// Gets or sets a value indicating whether delay jitter is filtered (REDUCE_JITTER, section 4.2.1.4): less reaction to short delay
-    /// variations from link-layer scheduling, which suits cellular links.
+    /// Gets or sets a value indicating whether the window grows more slowly the more the queue delay varies (REDUCE_JITTER,
+    /// section 4.2.1.4). The rate is steadier and a deep queue fills less, but a path whose delay varies by 10 ms or more
+    /// by itself, as most cellular ones do, is used at a fraction of its capacity.
     /// </summary>
-    public bool ReduceJitter { get; set; } = true;
+    public bool ReduceJitter { get; set; }
 
     /// <summary>Gets or sets the reference window's floor (MIN_REF_WND), bytes.</summary>
     public int MinReferenceWindow { get; set; } = 3000;
