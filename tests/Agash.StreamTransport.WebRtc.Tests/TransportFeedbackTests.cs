@@ -157,6 +157,30 @@ public sealed class TransportFeedbackTests
         Assert.IsFalse(tracker.HasNew);
     }
 
+    // The packet after the last one reported is lost: the report starts with it all the same.
+    [TestMethod]
+    public void Tracker_FirstPacketOfAReportLost_IsReported()
+    {
+        TransportFeedbackTracker tracker = new();
+        List<TransportPacketArrival> report = [];
+        tracker.OnPacket(10, 1_000);
+        tracker.TakeReport(report);
+        report.Clear();
+
+        tracker.OnPacket(12, 700_000);
+        tracker.TakeReport(report);
+        List<TransportPacketArrival> expected = [new(11, ArrivalMicros: null), new(12, 700_000)];
+        Assert.AreSequenceEqual(expected, report);
+
+        byte[] packet = new byte[64];
+        int length = TransportFeedback.Build(packet, 1, 2, 0, [.. report], 1200, out int consumed);
+        Assert.AreEqual(2, consumed);
+        Assert.AreEqual(11, BinaryPrimitives.ReadUInt16BigEndian(packet.AsSpan(12)));
+        List<TransportPacketArrival> read = [];
+        Assert.IsTrue(TransportFeedback.TryParse(packet.AsSpan(0, length), read));
+        Assert.AreSequenceEqual(report, read);
+    }
+
     [TestMethod]
     public void Tracker_CountsOnAcrossTheSequenceWrap()
     {

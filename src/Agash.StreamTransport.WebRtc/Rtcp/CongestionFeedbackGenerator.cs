@@ -194,19 +194,8 @@ internal sealed class CongestionFeedbackGenerator(
         _transport.TakeReport(_arrivals);
         Schedule(now, 20 + (_arrivals.Count * 2) + OverheadBytes);
         ReadOnlySpan<TransportPacketArrival> left = CollectionsMarshal.AsSpan(_arrivals);
-        while (true)
+        while (!left.IsEmpty)
         {
-            // Each packet starts at a received one, which sets its reference time.
-            while (!left.IsEmpty && left[0].ArrivalMicros is null)
-            {
-                left = left[1..];
-            }
-
-            if (left.IsEmpty)
-            {
-                return;
-            }
-
             OutgoingRtcp packet = channel.BeginFeedback(PacketCapacity);
             packet.Advance(
                 TransportFeedback.Build(

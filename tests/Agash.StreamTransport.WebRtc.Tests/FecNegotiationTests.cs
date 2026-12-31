@@ -119,6 +119,8 @@ public sealed class FecNegotiationTests
         ImmutableArray<SdpCodec> codecs = retransmits
             ? [_h264, Rtx.For(97, 96), FlexFec.Codec(100)]
             : [_h264, FlexFec.Codec(100)];
+        using MeterRecorder sent = new();
+        RecordingLogs logs = new();
         await using PeerConnection sender = new(
             new PeerConnectionOptions
             {
@@ -143,7 +145,9 @@ public sealed class FecNegotiationTests
                 },
             },
             _certificate,
-            controller: new ScreamCongestionController()
+            logs,
+            controller: new ScreamCongestionController(),
+            meterFactory: sent
         );
         using MeterRecorder meters = new();
         await using PeerConnection receiver = new(
@@ -233,7 +237,15 @@ public sealed class FecNegotiationTests
         TestContext.WriteLine(
             string.Create(
                 CultureInfo.InvariantCulture,
-                $"dropped {dropped.Count}, arrived after all {dropped.Keys.Count(arrived.ContainsKey)}, recovered from repairs {recovered}, retransmissions {retransmissionsSeen}"
+                $"dropped {dropped.Count}, arrived after all {dropped.Keys.Count(arrived.ContainsKey)}, recovered from {sent.Sum("streamtransport.webrtc.fec.packets", "sent")} repairs {recovered}, retransmissions {retransmissionsSeen}"
+            )
+        );
+        TestContext.WriteLine(
+            string.Join(
+                Environment.NewLine,
+                logs.Messages.Where(static m =>
+                    m.StartsWith("Loss repair", StringComparison.Ordinal)
+                )
             )
         );
         Assert.IsEmpty(wrong, string.Join("; ", wrong.Take(5)));

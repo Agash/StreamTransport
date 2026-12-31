@@ -57,7 +57,8 @@ internal sealed class TransportFeedbackTracker
 
     /// <summary>
     /// Takes what the next report covers, from the oldest packet not yet reported to the newest, and
-    /// starts the next interval.
+    /// starts the next interval. The oldest may be one that is missing: the base sequence number is the first
+    /// packet the report has a status for, received or not.
     /// </summary>
     /// <param name="arrivals">Where the packets go, consecutive from the first reported one.</param>
     public void TakeReport(List<TransportPacketArrival> arrivals)
@@ -68,15 +69,12 @@ internal sealed class TransportFeedbackTracker
             return;
         }
 
-        // A report starts at a received packet, which sets its reference time, and reaches back no
-        // further than the ring holds.
-        long start = Math.Max(_nextInFeedback, _highest - Mask + 1);
-        while (start <= _highest && !Received(start))
-        {
-            start++;
-        }
-
-        for (long sequence = start; sequence <= _highest; sequence++)
+        // It reaches back no further than the ring holds.
+        for (
+            long sequence = Math.Max(_nextInFeedback, _highest - Mask + 1);
+            sequence <= _highest;
+            sequence++
+        )
         {
             arrivals.Add(
                 new TransportPacketArrival(

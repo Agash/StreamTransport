@@ -36,8 +36,8 @@ internal static class TransportFeedback
 
     /// <summary>
     /// Builds one feedback packet from the start of <paramref name="arrivals"/>: as many packets as fit
-    /// <paramref name="maxBytes"/> and whose receive deltas the format can express. The first packet
-    /// reported must have arrived, since it sets the reference time.
+    /// <paramref name="maxBytes"/> and whose receive deltas the format can express. The first one that arrived
+    /// sets the reference time, which its delta is relative to.
     /// </summary>
     /// <param name="destination">Where the packet goes.</param>
     /// <param name="senderSsrc">The reporting endpoint's SSRC.</param>
@@ -58,12 +58,9 @@ internal static class TransportFeedback
     )
     {
         consumed = 0;
-        if (arrivals.IsEmpty || arrivals[0].ArrivalMicros is not { } first)
+        if (FirstArrival(arrivals) is not { } first)
         {
-            throw new ArgumentException(
-                "The first packet reported must have arrived.",
-                nameof(arrivals)
-            );
+            throw new ArgumentException("A report needs a packet that arrived.", nameof(arrivals));
         }
 
         long reference = FloorDiv(first, ReferenceUnitMicros);
@@ -306,6 +303,19 @@ internal static class TransportFeedback
         }
 
         return true;
+    }
+
+    private static long? FirstArrival(ReadOnlySpan<TransportPacketArrival> arrivals)
+    {
+        foreach (TransportPacketArrival arrival in arrivals)
+        {
+            if (arrival.ArrivalMicros is { } at)
+            {
+                return at;
+            }
+        }
+
+        return null;
     }
 
     private static bool OneBit(ReadOnlySpan<byte> statuses)
