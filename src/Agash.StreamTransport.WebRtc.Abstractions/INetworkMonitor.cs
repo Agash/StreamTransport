@@ -5,9 +5,8 @@ namespace Agash.StreamTransport.WebRtc;
 
 /// <summary>
 /// Observes the host's network interfaces and reports when they change - an interface added/removed, a link
-/// going up/down, a Wi-Fi↔cellular transition. The default implementation rides the BCL's
-/// <c>NetworkChange.NetworkAddressChanged</c> (netlink-backed on Linux), so it is cross-platform and
-/// allocation-free in steady state - it only does work when a change actually fires, which is rare. The
+/// going up/down, an address gained or lost, a Wi-Fi↔cellular transition. The default implementation listens to
+/// the system's announcements, so it does no work until something changes. The
 /// mobility layer consumes this to pre-warm and fail over paths; on its own it is observability.
 /// </summary>
 [SuppressMessage(

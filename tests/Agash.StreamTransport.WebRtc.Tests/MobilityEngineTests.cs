@@ -24,11 +24,11 @@ public sealed class MobilityEngineTests
 
         Assert.IsTrue(monitor.Started, "the first registration should start monitoring.");
 
-        monitor.Raise(new NetworkPathInfo("1", "wlan0", NetworkAdapterType.Wifi, IsUp: true));
+        monitor.Raise(new NetworkPathInfo("1", "wlan0", NetworkAdapterType.Wifi, []));
         Assert.AreEqual(1, a);
         Assert.AreEqual(1, b);
 
-        monitor.Raise(new NetworkPathInfo("2", "wwan0", NetworkAdapterType.Cellular, IsUp: true));
+        monitor.Raise(new NetworkPathInfo("2", "wwan0", NetworkAdapterType.Cellular, []));
         Assert.AreEqual(2, a);
         Assert.AreEqual(2, b);
     }

@@ -1,3 +1,5 @@
+using System.Net;
+using System.Runtime.InteropServices;
 using Agash.StreamTransport.Adaptation;
 using Agash.StreamTransport.WebRtc.Ice;
 using Microsoft.Extensions.Logging;
@@ -11,7 +13,8 @@ namespace Agash.StreamTransport.WebRtc.Congestion;
 /// resumes it; while one is reduced, the capacity is capped at a tenth of the rate that tripped it. A breaker
 /// opened by a path failure (media or feedback timeout) resumes on its own once ICE shows the path carries packets
 /// both ways again, an answered consent check or a new pair: section 4.5 allows a restart on information that the
-/// problem has passed, no sooner than the time it took to trip.
+/// problem has passed, no sooner than the time it took to trip. What a breaker watches is one path (a 5-tuple), so
+/// when media moves to another, every stream starts over with a closed one.
 /// </summary>
 /// <param name="options">The breakers' limits; the defaults when null.</param>
 /// <param name="clock">The connection's clock.</param>
@@ -32,6 +35,11 @@ internal sealed partial class StreamBreakers(
     private CircuitBreakerReason _openReason;
     private long _confirmationsAtOpen;
 
+    // The path media takes, and the last one a breaker stopped it on.
+    private (IPEndPoint Local, IPEndPoint Remote)? _path;
+    private Stopped? _stopped;
+    private bool _pathless;
+
     /// <summary>Raised when the connection's state changes, with the reason.</summary>
     public event EventHandler<CircuitBreakerChange>? Changed;
 
@@ -45,6 +53,11 @@ internal sealed partial class StreamBreakers(
         TimeSpan now = clock.Now;
         lock (_gate)
         {
+            if (HeldBy(now) is not null)
+            {
+                return false;
+            }
+
             foreach (StreamBreaker stream in _breakers.Values)
             {
                 if (!stream.Breaker.TryReset(now))
@@ -58,10 +71,58 @@ internal sealed partial class StreamBreakers(
         return true;
     }
 
+    /// <summary>
+    /// Starts every stream over on the path media moved to: the loss and round trips of the path it left say nothing
+    /// about this one, a move to another path being the case RFC 8083 section 4.5 names for starting again. A path a
+    /// breaker stopped media on stays stopped until as long as it took to trip has passed. Without a path nothing is
+    /// sent, so no report is missed.
+    /// </summary>
+    /// <param name="path">The path; null when there is none.</param>
+    public void OnPathChanged(IcePath? path)
+    {
+        TimeSpan now = clock.Now;
+        lock (_gate)
+        {
+            (IPEndPoint, IPEndPoint)? next = path is { } selected
+                ? (selected.Local, selected.Remote)
+                : null;
+            if (_path is { } current && current.Equals(next))
+            {
+                return;
+            }
+
+            if (_path is { } left)
+            {
+                CircuitBreaker? open = _breakers
+                    .Values.Select(static s => s.Breaker)
+                    .Where(static b => b.State == CircuitBreakerState.Open)
+                    .MaxBy(static b => b.ResumableAt);
+                if (open is not null)
+                {
+                    _stopped = new Stopped(left, open.Reason, open.ResumableAt);
+                }
+            }
+
+            _path = next;
+            _pathless = next is null;
+            foreach (uint ssrc in _breakers.Keys.ToList())
+            {
+                _breakers[ssrc] = new StreamBreaker(new CircuitBreaker(options), now)
+                {
+                    LastSent = _breakers[ssrc].LastSent,
+                    MovedAt = _breakers[ssrc].LastSent,
+                };
+            }
+        }
+
+        Update(CircuitBreakerReason.None);
+    }
+
     /// <summary>Notes a sent packet.</summary>
     /// <param name="ssrc">Its stream, as it goes out.</param>
+    /// <param name="sequence">Its sequence number.</param>
     /// <param name="bytes">Its size.</param>
-    public void OnSent(uint ssrc, int bytes)
+    public void OnSent(uint ssrc, ushort sequence, int bytes)
     {
         TimeSpan now = clock.Now;
         lock (_gate)
@@ -73,6 +134,7 @@ internal sealed partial class StreamBreakers(
             }
 
             stream.Breaker.OnSent(now);
+            stream.LastSent = sequence;
             stream.Bytes += bytes;
             stream.Packets++;
         }
@@ -114,6 +176,18 @@ internal sealed partial class StreamBreakers(
             stream.Bytes = 0;
             stream.Packets = 0;
             stream.Since = now;
+            if (stream.MovedAt is { } moved)
+            {
+                // What this report counts was sent over the path media left, some of it at least.
+                if ((short)((ushort)extendedHighest - moved) >= 0)
+                {
+                    stream.MovedAt = null;
+                }
+
+                stream.Breaker.OnFeedback(now);
+                return;
+            }
+
             stream.Breaker.OnReceptionReport(
                 now,
                 extendedHighest,
@@ -135,6 +209,11 @@ internal sealed partial class StreamBreakers(
         CircuitBreakerReason reason = CircuitBreakerReason.None;
         lock (_gate)
         {
+            if (_pathless)
+            {
+                return;
+            }
+
             foreach (StreamBreaker stream in _breakers.Values)
             {
                 if (stream.Breaker.OnTick(now) != CircuitBreakerState.Closed)
@@ -201,6 +280,10 @@ internal sealed partial class StreamBreakers(
     )]
     private static partial void LogResumedOnPath(ILogger logger);
 
+    // What stopped media on the path it is back on, while it is too soon to go on there. Called holding the lock.
+    private Stopped? HeldBy(TimeSpan now) =>
+        _stopped is { } stopped && now < stopped.Until && _path == stopped.Path ? stopped : null;
+
     private void ResumeIfPathConfirmed()
     {
         lock (_gate)
@@ -230,8 +313,15 @@ internal sealed partial class StreamBreakers(
     private void Update(CircuitBreakerReason reason)
     {
         CircuitBreakerState state = CircuitBreakerState.Closed;
+        TimeSpan now = clock.Now;
         lock (_gate)
         {
+            if (HeldBy(now) is { } held)
+            {
+                state = CircuitBreakerState.Open;
+                reason = held.Reason;
+            }
+
             foreach (StreamBreaker stream in _breakers.Values)
             {
                 if (stream.Breaker.State > state)
@@ -258,12 +348,24 @@ internal sealed partial class StreamBreakers(
         Changed?.Invoke(this, new CircuitBreakerChange(state, reason));
     }
 
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct Stopped(
+        (IPEndPoint Local, IPEndPoint Remote) Path,
+        CircuitBreakerReason Reason,
+        TimeSpan Until
+    );
+
     // A stream's breaker, and what the stream sent since its last reception block.
     private sealed class StreamBreaker(CircuitBreaker breaker, TimeSpan since)
     {
         public CircuitBreaker Breaker { get; } = breaker;
 
         public TimeSpan Since { get; set; } = since;
+
+        public ushort LastSent { get; set; }
+
+        // The last packet sent over the path media left, until a report reaches past it.
+        public ushort? MovedAt { get; set; }
 
         public long Bytes { get; set; }
 

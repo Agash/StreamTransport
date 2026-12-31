@@ -44,6 +44,11 @@ public sealed class CircuitBreaker(CircuitBreakerOptions? options = null)
     /// </summary>
     public long ReducedBitsPerSecond { get; private set; }
 
+    /// <summary>
+    /// Gets when <see cref="TryReset"/> closes an open breaker: once as long as it took to trip has passed again.
+    /// </summary>
+    public TimeSpan ResumableAt => _trippedAt + _triggeringInterval;
+
     /// <summary>Notes that media went out.</summary>
     /// <param name="now">Now, on the sender's monotonic clock.</param>
     public void OnSent(TimeSpan now)
@@ -196,7 +201,7 @@ public sealed class CircuitBreaker(CircuitBreakerOptions? options = null)
     /// <returns>Whether it closed.</returns>
     public bool TryReset(TimeSpan now)
     {
-        if (State == CircuitBreakerState.Open && now - _trippedAt < _triggeringInterval)
+        if (State == CircuitBreakerState.Open && now < ResumableAt)
         {
             return false;
         }

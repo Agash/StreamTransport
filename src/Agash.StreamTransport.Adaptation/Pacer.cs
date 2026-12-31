@@ -135,26 +135,17 @@ public sealed partial class Pacer : IAsyncDisposable
     /// without them.
     /// </summary>
     /// <returns>How many packets were dropped.</returns>
-    public int DiscardVideo()
-    {
-        int dropped = 0;
-        lock (_gate)
-        {
-            foreach (
-                TrafficClass trafficClass in (ReadOnlySpan<TrafficClass>)
-                    [TrafficClass.Retransmission, TrafficClass.Video, TrafficClass.Repair]
-            )
-            {
-                foreach (PacedPacket packet in _queue.Take(trafficClass))
-                {
-                    ArrayPool<byte>.Shared.Return(packet.Buffer);
-                    dropped++;
-                }
-            }
-        }
+    public int DiscardVideo() =>
+        Discard(
+            _queue
+                .Take(TrafficClass.Retransmission)
+                .Concat(_queue.Take(TrafficClass.Video))
+                .Concat(_queue.Take(TrafficClass.Repair))
+        );
 
-        return dropped;
-    }
+    /// <summary>Drops everything that waits: the path it was for is gone.</summary>
+    /// <returns>How many packets were dropped.</returns>
+    public int Discard() => Discard(_queue.Clear());
 
     /// <summary>
     /// The bytes sent so far in a class, counting the per-packet overhead. Sampling two points gives the
@@ -184,6 +175,22 @@ public sealed partial class Pacer : IAsyncDisposable
         }
 
         _stop.Dispose();
+    }
+
+    // The queue yields as it is enumerated, so the packets are taken under the lock.
+    private int Discard(IEnumerable<PacedPacket> packets)
+    {
+        int dropped = 0;
+        lock (_gate)
+        {
+            foreach (PacedPacket packet in packets)
+            {
+                ArrayPool<byte>.Shared.Return(packet.Buffer);
+                dropped++;
+            }
+        }
+
+        return dropped;
     }
 
     private async Task SendLoopAsync(CancellationToken cancellationToken)

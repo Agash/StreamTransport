@@ -203,6 +203,71 @@ public sealed class IceMobilityTests
         Assert.IsTrue(board.SendData(a));
     }
 
+    // A modem that dials in again: its address goes, and it has another one some seconds later. Signaling went with the
+    // address, so only the checks tell the peer. Consent was to the old 5-tuple (RFC 7675 section 5.1).
+    [TestMethod]
+    public void TheOnlyAddressGoes_TheNextOneCarriesOn_UnderTheSameCredentials()
+    {
+        IceSwitchboard board = new();
+        var address = IPAddress.Parse("10.0.0.1");
+        var next = IPAddress.Parse("10.0.0.3");
+        (IceSwitchboard.Peer a, IceSwitchboard.Peer b) = Connect(
+            board,
+            [address],
+            [IPAddress.Parse("10.0.0.2")]
+        );
+        _ = board.Stream(TimeSpan.FromSeconds(1));
+        board.Trickle = false;
+
+        board.RemoveInterface(a, address);
+        board.Run(TimeSpan.FromSeconds(20));
+        Assert.AreEqual(
+            IceConnectionState.Disconnected,
+            a.Machine.State,
+            "no restart is asked for."
+        );
+
+        TimeSpan back = board.Now;
+        board.AddInterface(a, next);
+        Assert.IsTrue(
+            board.RunUntil(() => a.Connected && IsOnPeerOf(b, next), TimeSpan.FromSeconds(1)),
+            $"{a.Machine.State} after {board.Now - back}."
+        );
+        Assert.IsTrue(board.SendData(a) && board.SendData(b));
+    }
+
+    // Without an address a restart could not be offered; it is asked for with the first one, once the time consent lasts
+    // is over.
+    [TestMethod]
+    public void AddressBackAfterConsentLapsed_AsksForTheRestartThen()
+    {
+        IceSwitchboard board = new();
+        var address = IPAddress.Parse("10.0.0.1");
+        (IceSwitchboard.Peer a, _) = Connect(board, [address], [IPAddress.Parse("10.0.0.2")]);
+
+        board.RemoveInterface(a, address);
+        board.Run(_timings.ConsentTimeout + TimeSpan.FromSeconds(1));
+        Assert.AreEqual(IceConnectionState.Disconnected, a.Machine.State);
+
+        var next = IPAddress.Parse("10.0.0.3");
+        board.Cut(next);
+        board.AddInterface(a, next);
+        board.Run(TimeSpan.FromSeconds(1));
+        Assert.AreEqual(IceConnectionState.Checking, a.Machine.State);
+    }
+
+    [TestMethod]
+    public void NoAddressComesBack_Fails()
+    {
+        IceSwitchboard board = new();
+        var address = IPAddress.Parse("10.0.0.1");
+        (IceSwitchboard.Peer a, _) = Connect(board, [address], [IPAddress.Parse("10.0.0.2")]);
+
+        board.RemoveInterface(a, address);
+        board.Run(_timings.FailureTimeout + TimeSpan.FromSeconds(1));
+        Assert.AreEqual(IceConnectionState.Failed, a.Machine.State);
+    }
+
     [TestMethod]
     public void Restart_UnderNewCredentials_Reconnects()
     {
@@ -283,6 +348,7 @@ public sealed class IceMobilityTests
         _ = board.Stream(TimeSpan.FromSeconds(1));
         // ! The test fails here when there is none.
         IPAddress dead = a.SelectedAddress!;
+        int statesBefore = a.States.Count;
 
         // The path dies with no interface event, as in a cellular dead zone: only the silence shows it.
         board.Cut(dead);
@@ -296,18 +362,129 @@ public sealed class IceMobilityTests
             _ = board.Stream(TimeSpan.FromMilliseconds(100));
         }
 
-        // Silence for the receiving timeout, the damping delay, then a round of fast pings on the
-        // alternates: seconds, where consent alone takes thirty.
+        // The receiving timeout and no more: the path was checked, and the others were, before it ended.
         TimeSpan failover = board.Now - cutAt;
-        Assert.IsLessThan(
-            _timings.ReceivingTimeout + _timings.SwitchingDelay + TimeSpan.FromSeconds(2),
+        Assert.IsInRange(
+            _timings.ReceivingTimeout - TimeSpan.FromMilliseconds(300),
+            _timings.ReceivingTimeout + TimeSpan.FromMilliseconds(500),
             failover,
-            $"both sides move off the dead path in seconds; took {failover}."
+            $"took {failover}."
+        );
+        _ = board.Stream(TimeSpan.FromSeconds(3));
+        Assert.AreNotEqual(dead, a.SelectedAddress, "media stays off the dead path.");
+        Assert.IsLessThanOrEqualTo(
+            2,
+            a.States.Count - statesBefore,
+            $"one interruption: {string.Join(", ", a.States.Skip(statesBefore))}."
         );
         (int sent, int fromA, int fromB) = board.Stream(TimeSpan.FromSeconds(1));
         Assert.AreEqual(sent, fromA, "media flows over the new path.");
         Assert.AreEqual(sent, fromB);
         Assert.IsTrue(a.Connected && b.Connected);
+    }
+
+    [TestMethod]
+    public void PeerMoves_MediaFollowsAsSoonAsTheNewAddressAnswers()
+    {
+        IceSwitchboard board = new();
+        (IceSwitchboard.Peer a, IceSwitchboard.Peer b) = Connect(
+            board,
+            [IPAddress.Parse("10.0.0.1")],
+            [IPAddress.Parse("10.0.0.2")]
+        );
+        _ = board.Stream(TimeSpan.FromSeconds(1));
+
+        // The peer changes networks. This side learns it only from the address the peer names next.
+        board.RemoveInterface(b, IPAddress.Parse("10.0.0.2"));
+        _ = board.Stream(TimeSpan.FromMilliseconds(300));
+        var next = IPAddress.Parse("10.0.0.3");
+        board.AddInterface(b, next);
+        TimeSpan named = board.Now;
+        while (
+            a.Machine.Selected?.Remote.Address.Equals(next) != true
+            && board.Now - named < TimeSpan.FromSeconds(10)
+        )
+        {
+            _ = board.Stream(TimeSpan.FromMilliseconds(20));
+        }
+
+        TimeSpan took = board.Now - named;
+        Assert.IsLessThan(TimeSpan.FromMilliseconds(500), took, $"took {took}.");
+    }
+
+    [TestMethod]
+    public void PeerSendsOverAnotherPath_MediaFollows()
+    {
+        IceSwitchboard board = new();
+        (IceSwitchboard.Peer a, IceSwitchboard.Peer b) = Connect(
+            board,
+            [IPAddress.Parse("10.0.0.1")],
+            [IPAddress.Parse("10.0.0.2"), IPAddress.Parse("10.1.0.2")]
+        );
+        _ = board.Stream(TimeSpan.FromSeconds(1));
+        // ! The test fails here when there is none.
+        IPAddress lost = b.SelectedAddress!;
+
+        // The peer's cable is pulled: it knows and goes on over its other connection, with addresses named long ago.
+        board.RemoveInterface(b, lost);
+        TimeSpan at = board.Now;
+        while (
+            a.Machine.Selected?.Remote.Address.Equals(lost) == true
+            && board.Now - at < TimeSpan.FromSeconds(10)
+        )
+        {
+            _ = board.Stream(TimeSpan.FromMilliseconds(20));
+        }
+
+        TimeSpan took = board.Now - at;
+        Assert.IsLessThan(TimeSpan.FromMilliseconds(500), took, $"took {took}.");
+        Assert.IsTrue(b.Connected);
+    }
+
+    [TestMethod]
+    public void PeerNamesAnotherAddress_WhileThePathWorks_ChangesNothing()
+    {
+        IceSwitchboard board = new();
+        (IceSwitchboard.Peer a, IceSwitchboard.Peer b) = Connect(
+            board,
+            [IPAddress.Parse("10.0.0.1")],
+            [IPAddress.Parse("10.0.0.2")]
+        );
+        _ = board.Stream(TimeSpan.FromSeconds(1));
+        int statesBefore = a.States.Count;
+
+        board.AddInterface(b, IPAddress.Parse("10.0.0.3"));
+        (int sent, int fromA, int fromB) = board.Stream(TimeSpan.FromSeconds(3));
+
+        // ! The test fails here when there is none.
+        Assert.AreEqual(IPAddress.Parse("10.0.0.2"), a.Machine.Selected!.Value.Remote.Address);
+        Assert.HasCount(statesBefore, a.States, "the state never leaves Connected.");
+        Assert.AreEqual(sent, fromA);
+        Assert.AreEqual(sent, fromB);
+    }
+
+    // The modem the user named first carries the media whatever family it has, and gets it back after an outage.
+    [TestMethod]
+    public void TheInterfaceNamedFirst_CarriesTheMedia_AndTakesItBack()
+    {
+        var first = IPAddress.Parse("192.0.2.1");
+        var second = IPAddress.Parse("2001:db8::1");
+        IceSwitchboard board = new() { Preferred = [first, second] };
+        (IceSwitchboard.Peer a, _) = Connect(
+            board,
+            [second, first],
+            [IPAddress.Parse("2001:db8::2"), IPAddress.Parse("192.0.2.2")]
+        );
+        _ = board.Stream(TimeSpan.FromSeconds(3));
+        Assert.AreEqual(first, a.SelectedAddress);
+
+        board.Cut(first);
+        _ = board.Stream(TimeSpan.FromSeconds(8));
+        Assert.AreEqual(second, a.SelectedAddress, "the spare takes over");
+
+        board.Uncut(first);
+        _ = board.Stream(_timings.StandbyPingInterval + TimeSpan.FromSeconds(5));
+        Assert.AreEqual(first, a.SelectedAddress);
     }
 
     [TestMethod]
@@ -335,6 +512,78 @@ public sealed class IceMobilityTests
         (int sent, int fromA, int fromB) = board.Stream(TimeSpan.FromSeconds(1));
         Assert.AreEqual(sent, fromA);
         Assert.AreEqual(sent, fromB);
+    }
+
+    [TestMethod]
+    public void SelectedPathTurnsFarSlower_MediaMovesAndStaysAway()
+    {
+        IceSwitchboard board = new();
+        var first = IPAddress.Parse("2001:db8::1");
+        (IceSwitchboard.Peer a, IceSwitchboard.Peer b) = Connect(
+            board,
+            [first, IPAddress.Parse("192.0.2.1")],
+            [IPAddress.Parse("2001:db8::2"), IPAddress.Parse("192.0.2.2")]
+        );
+        board.Delay(IPAddress.Parse("192.0.2.1"), TimeSpan.FromMilliseconds(40));
+        _ = board.Stream(TimeSpan.FromSeconds(12));
+        Assert.AreEqual(first, a.SelectedAddress, "a little slower is no reason.");
+
+        board.Delay(first, TimeSpan.FromMilliseconds(300));
+        _ = board.Stream(TimeSpan.FromSeconds(12));
+        Assert.AreNotEqual(first, a.SelectedAddress, "media leaves the slow path.");
+        Assert.AreEqual(b.SelectedAddress, IPAddress.Parse("192.0.2.2"), "the peer follows.");
+
+        _ = board.Stream(TimeSpan.FromSeconds(90));
+        Assert.AreNotEqual(first, a.SelectedAddress, "and stays away while it is slow.");
+
+        board.Delay(first, TimeSpan.Zero);
+        _ = board.Stream(TimeSpan.FromSeconds(12));
+        Assert.AreEqual(first, a.SelectedAddress, "it returns once the path is quick again.");
+    }
+
+    // A modem that went silent and answers again, but only just: media stays where it went.
+    [TestMethod]
+    public void SilentPathReturnsFarSlower_MediaStaysAway()
+    {
+        IceSwitchboard board = new();
+        var first = IPAddress.Parse("2001:db8::1");
+        (IceSwitchboard.Peer a, _) = Connect(
+            board,
+            [first, IPAddress.Parse("192.0.2.1")],
+            [IPAddress.Parse("2001:db8::2"), IPAddress.Parse("192.0.2.2")]
+        );
+        board.Cut(first);
+        _ = board.Stream(TimeSpan.FromSeconds(5));
+        Assert.AreNotEqual(first, a.SelectedAddress);
+
+        board.Delay(first, TimeSpan.FromMilliseconds(300));
+        board.Uncut(first);
+        for (int second = 0; second < 20; second++)
+        {
+            _ = board.Stream(TimeSpan.FromSeconds(1));
+            Assert.AreNotEqual(first, a.SelectedAddress);
+        }
+    }
+
+    [TestMethod]
+    public void EveryPathIsSlow_MediaStays()
+    {
+        IceSwitchboard board = new();
+        var first = IPAddress.Parse("2001:db8::1");
+        var second = IPAddress.Parse("192.0.2.1");
+        (IceSwitchboard.Peer a, _) = Connect(
+            board,
+            [first, second],
+            [IPAddress.Parse("2001:db8::2"), IPAddress.Parse("192.0.2.2")]
+        );
+        int statesBefore = a.States.Count;
+
+        board.Delay(first, TimeSpan.FromMilliseconds(300));
+        board.Delay(second, TimeSpan.FromMilliseconds(250));
+        _ = board.Stream(TimeSpan.FromSeconds(40));
+
+        Assert.AreEqual(first, a.SelectedAddress);
+        Assert.HasCount(statesBefore, a.States);
     }
 
     [TestMethod]
@@ -413,22 +662,6 @@ public sealed class IceMobilityTests
         Assert.AreEqual(sent, fromA);
         Assert.AreEqual(sent, fromB);
         Assert.IsTrue(a.Connected && b.Connected);
-    }
-
-    [TestMethod]
-    public void SelectedInterfaceGoing_WithNoAlternate_ChecksAgain()
-    {
-        IceSwitchboard board = new();
-        var wifi = IPAddress.Parse("10.0.0.1");
-        (IceSwitchboard.Peer a, _) = Connect(board, [wifi], [IPAddress.Parse("10.0.0.2")]);
-
-        board.RemoveInterface(a, wifi);
-
-        Assert.IsNull(a.Machine.Selected);
-        Assert.AreEqual(IceConnectionState.Checking, a.Machine.State);
-
-        board.AddInterface(a, IPAddress.Parse("10.1.0.1"));
-        Assert.IsTrue(board.RunUntil(() => a.Connected, TimeSpan.FromSeconds(10)));
     }
 
     [TestMethod]

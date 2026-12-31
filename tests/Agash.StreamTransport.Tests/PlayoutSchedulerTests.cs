@@ -110,6 +110,25 @@ public sealed class PlayoutSchedulerTests
     }
 
     // The buffer shrinks at most 100 ms a second, so playout speeds up instead of skipping.
+    // A sender that lost its path may still repair a frame from before it once another is up.
+    [TestMethod]
+    public void Timeline_AfterAPause_OneLateFrameDoesNotSizeTheBuffer()
+    {
+        PlayoutTimeline timeline = Adaptive();
+        long captured = 5_000;
+        for (int i = 0; i < 120; i++, captured += 16)
+        {
+            _ = timeline.Release(PlayoutStream.Video, Sender(captured), Local(captured + 40));
+        }
+
+        TimeSpan before = timeline.CurrentDelay;
+        _ = timeline.Release(PlayoutStream.Video, Sender(captured), Local(captured + 2_400));
+        captured += 2_400;
+        _ = timeline.Release(PlayoutStream.Video, Sender(captured), Local(captured + 40));
+
+        Assert.IsLessThanOrEqualTo(before, timeline.CurrentDelay);
+    }
+
     [TestMethod]
     public void Timeline_Delay_ShrinksAtMost100MillisecondsASecond()
     {

@@ -250,6 +250,125 @@ public sealed class WhipMobilityTests
         }
     }
 
+    // The only address goes and its replacement comes a while later, as when a modem dials in again: nothing is encoded or
+    // sent in between, signaling reaches nobody either, and the stream carries on from the new address.
+    [TestMethod]
+    [Timeout(90_000, CooperativeCancellation = true)]
+    public async Task Publisher_WithoutAnyAddressForAWhile_SendsNothing_ThenCarriesOn()
+    {
+        InMemoryIceNetwork network = new();
+        IPAddress[] addresses = [_wifi];
+        bool dark = false;
+
+        // Read on every call: the test changes them.
+        IIceSocketFactory sockets = network.Factory(() => Volatile.Read(ref addresses));
+        network.Drop = (from, to, _) =>
+        {
+            IPAddress[] here = [_server, .. Volatile.Read(ref addresses)];
+            return Volatile.Read(ref dark)
+                || !here.Contains(from.Address)
+                || !here.Contains(to.Address);
+        };
+        AnalyzerWatch watch = new(new TestSignalAnalyzer());
+        using SimulatedNetworkMonitor monitor = new();
+        await using WebApplication app = await StartAsync(monitor, web =>
+        {
+            web.Use(
+                async (context, next) =>
+                {
+                    if (Volatile.Read(ref addresses).Length == 0)
+                    {
+                        context.Abort();
+                        return;
+                    }
+
+                    await next(context);
+                }
+            );
+            web.MapWhip("/whip", (_, _) =>
+                ValueTask.FromResult<HttpMediaSetup?>(
+                    new HttpMediaSetup(
+                        new MediaEndpoints { VideoSink = watch.WrapVideo() },
+                        Options(network.Factory(_server))
+                    )
+                )
+            );
+        });
+        using IVideoInput video = await new TestSignalVideoInputProvider(
+            new TestSignalGenerator()
+        ).OpenAsync(
+            new VideoInputInfo("test", "signal", "Test signal", MediaInputKind.Generated, []),
+            new VideoInputRequest { Size = new VideoSize(320, 240), FrameRate = 30 },
+            CancellationToken.None
+        );
+        HttpMediaSession publishing = await WhipClient.PublishAsync(
+            app.Services.GetRequiredService<IMediaSessionFactory>(),
+            new Uri(Address(app), "/whip"),
+            new MediaEndpoints { VideoSource = video },
+            Options(sockets),
+            cancellationToken: TestContext.CancellationToken
+        );
+        await using (publishing)
+        {
+            await watch.UntilAsync(
+                m => m.Frames >= 30,
+                TimeSpan.FromSeconds(30),
+                TestContext.CancellationToken
+            );
+            TaskCompletionSource connected = new(
+                TaskCreationOptions.RunContinuationsAsynchronously
+            );
+            publishing.Session.StateChanged += (_, state) =>
+            {
+                if (state == TransportState.Connected)
+                {
+                    _ = connected.TrySetResult();
+                }
+            };
+
+            // The path goes quiet before the host says so: what is sent in between is lost.
+            Volatile.Write(ref dark, true);
+            await Task.Delay(
+                TimeSpan.FromMilliseconds(300),
+                TimeProvider.System,
+                TestContext.CancellationToken
+            );
+            Volatile.Write(ref addresses, []);
+            Volatile.Write(ref dark, false);
+            monitor.Change();
+            Assert.AreEqual(TransportState.Disconnected, publishing.Session.State);
+
+            // One frame may be in the encoder.
+            int sent = publishing.Session.Statistics.VideoFramesSent;
+            await Task.Delay(
+                TimeSpan.FromSeconds(1),
+                TimeProvider.System,
+                TestContext.CancellationToken
+            );
+            Assert.IsLessThanOrEqualTo(sent + 1, publishing.Session.Statistics.VideoFramesSent);
+
+            long repeated = publishing.Session.Transport.RetransmissionsSent;
+            Volatile.Write(ref addresses, [_cellular]);
+            monitor.Change();
+            await connected.Task.WaitAsync(
+                TimeSpan.FromSeconds(20),
+                TimeProvider.System,
+                TestContext.CancellationToken
+            );
+            int resumed = watch.Analyzer.Measure().Frames;
+            await watch.UntilAsync(
+                m => m.Frames >= resumed + 30,
+                TimeSpan.FromSeconds(20),
+                TestContext.CancellationToken
+            );
+            Assert.AreEqual(
+                repeated,
+                publishing.Session.Transport.RetransmissionsSent,
+                "what was lost before the gap is not repaired after it"
+            );
+        }
+    }
+
     private static MediaSessionOptions Options(
         IIceSocketFactory sockets,
         IceTimings? timings = null
@@ -305,7 +424,7 @@ public sealed class WhipMobilityTests
         {
             Current =
             [
-                new NetworkPathInfo("wwan0", "wwan0", NetworkAdapterType.Cellular, IsUp: true),
+                new NetworkPathInfo("wwan0", "wwan0", NetworkAdapterType.Cellular, [_cellular]),
             ];
             NetworksChanged?.Invoke(this, Current);
         }

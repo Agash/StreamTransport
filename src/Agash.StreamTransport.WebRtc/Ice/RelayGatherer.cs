@@ -47,14 +47,24 @@ internal sealed partial class RelayGatherer(
     }
 
     /// <summary>Allocates on every server that is not held off.</summary>
+    /// <param name="served">The servers to leave out, which have a relay already.</param>
     /// <param name="allocated">Takes each allocation, which is the taker's from then on.</param>
     /// <param name="cancellationToken">Ends the allocations under way.</param>
-    public void Start(Action<TurnAllocation> allocated, CancellationToken cancellationToken)
+    public void Start(
+        IReadOnlySet<TurnServer> served,
+        Action<TurnAllocation> allocated,
+        CancellationToken cancellationToken
+    )
     {
         (TurnServer Server, TimeSpan Until)[] servers;
         lock (_gate)
         {
-            servers = [.. _servers.Select(s => (s, _holds.GetValueOrDefault(s)))];
+            servers =
+            [
+                .. _servers
+                    .Where(s => !served.Contains(s))
+                    .Select(s => (s, _holds.GetValueOrDefault(s))),
+            ];
         }
 
         foreach ((TurnServer server, TimeSpan until) in servers)

@@ -139,7 +139,8 @@ public sealed partial class PeerConnection : IAsyncDisposable
     public event EventHandler<uint>? KeyframeRequested;
 
     /// <summary>
-    /// Raised when consent to the path media used was lost and no other path is up (RFC 7675). The
+    /// Raised when consent to the path media used was lost and no other path is up (RFC 7675), or its local address
+    /// went and no other has reached the peer in the time consent lasts. The
     /// credentials in use cannot reach the peer again, so it takes an ICE restart (<see cref="RestartIce"/>,
     /// offered to the peer) to carry on; without one the connection fails after
     /// <see cref="IceTimings.FailureTimeout"/>.
@@ -277,6 +278,9 @@ public sealed partial class PeerConnection : IAsyncDisposable
     /// repairs add. Packetizers read it per frame, so media follows the path MTU as it changes.
     /// </summary>
     public int MaximumRtpPayloadSize => _rtp.MaximumPayloadSize;
+
+    /// <summary>Gets how long a repair takes to come over the path in use.</summary>
+    internal TimeSpan RepairRoundTrip => _ice.RepairRoundTrip;
 
     /// <summary>Gets the wall clock now, as an NTP timestamp, on the clock sender reports use.</summary>
     internal ulong NtpNow => _clock.NtpNow;
@@ -547,7 +551,7 @@ public sealed partial class PeerConnection : IAsyncDisposable
     /// Drops the video that waits to be sent, with its repairs: for a keyframe that makes it obsolete.
     /// </summary>
     /// <returns>How many packets were dropped.</returns>
-    public int DiscardQueuedVideo() => _rtp.Pacer.DiscardVideo();
+    public int DiscardQueuedVideo() => _rtp.DiscardVideo();
 
     /// <summary>
     /// Notes an encoded video frame as the media layer hands it over, so the congestion controller can keep
@@ -743,10 +747,13 @@ public sealed partial class PeerConnection : IAsyncDisposable
 
     private void OnPathChanged(object? sender, IcePath? path)
     {
-        if (path is { } selected)
+        // Connected again once ICE is.
+        if (path is null && State == PeerConnectionState.Connected)
         {
-            _rtp.OnPathChanged(selected);
+            SetState(PeerConnectionState.Disconnected);
         }
+
+        _rtp.OnPathChanged(path);
     }
 
     private void OnIceStateChanged(object? sender, IceConnectionState state)
@@ -772,8 +779,9 @@ public sealed partial class PeerConnection : IAsyncDisposable
                     SetState(PeerConnectionState.Disconnected);
                 }
 
-                // An agent that cannot move by itself needs a restart to leave a path that went quiet.
-                if (!_restarting && _ice.Agent is { CanMovePath: false })
+                // An agent that cannot move by itself needs a restart to leave a path that went quiet. One without a
+                // path asks when it has an address to restart from.
+                if (!_restarting && _ice.Agent is { CanMovePath: false, SelectedPath: not null })
                 {
                     OnConnectivityLost();
                 }

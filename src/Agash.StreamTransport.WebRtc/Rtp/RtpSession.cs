@@ -112,7 +112,14 @@ internal sealed partial class RtpSession : IAsyncDisposable
         _sender = new RtpSender(
             core,
             _sections,
-            new RtpDeparture(core.Streams, core.Clock, _sequencer, _retransmitter, _protector, Enqueue),
+            new RtpDeparture(
+                core.Streams,
+                core.Clock,
+                _sequencer,
+                _retransmitter,
+                _protector,
+                Enqueue
+            ),
             Breakers,
             _sources,
             marking,
@@ -307,12 +314,41 @@ internal sealed partial class RtpSession : IAsyncDisposable
         }
     }
 
-    /// <summary>Follows media to another path.</summary>
-    /// <param name="path">The path.</param>
-    public void OnPathChanged(IcePath path)
+    /// <summary>
+    /// Follows media to another path. Without one nothing is sent, as when libwebrtc's transport is not writable: the
+    /// capacity is zero, which stops the encoder, and what waited is dropped, so the next path starts with live media.
+    /// </summary>
+    /// <param name="path">The path; null when it was lost and no other is up.</param>
+    public void OnPathChanged(IcePath? path)
     {
-        Congestion?.OnPathChanged(path, _core.Ice.RoundTrip);
-        PathMtu.Select(path);
+        _sender.IsPaused = path is null;
+        Breakers.OnPathChanged(path);
+        if (path is { } selected)
+        {
+            Congestion?.OnPathChanged(selected, _core.Ice.RoundTrip);
+            PathMtu.Select(selected);
+        }
+        else
+        {
+            _ = Pacer.Discard();
+            _retransmitter.Forget();
+        }
+
+        if (Congestion is { } congestion)
+        {
+            OnEstimate(congestion.Current);
+        }
+    }
+
+    /// <summary>
+    /// Drops the video that waits, for a keyframe to replace. Repairs of what was sent before go with it: they would
+    /// show an old picture once more, just before the new one.
+    /// </summary>
+    /// <returns>How many packets were dropped.</returns>
+    public int DiscardVideo()
+    {
+        _retransmitter.Forget();
+        return Pacer.DiscardVideo();
     }
 
     /// <summary>Stops sending, and says goodbye to the peer.</summary>
@@ -355,7 +391,10 @@ internal sealed partial class RtpSession : IAsyncDisposable
 
         // Feedback may have opened the send window.
         Pacer.Wake();
-        CapacityChanged?.Invoke(this, estimate);
+        CapacityChanged?.Invoke(
+            this,
+            _sender.IsPaused ? estimate with { TargetBitsPerSecond = 0 } : estimate
+        );
     }
 
     private void OnFeedbackTick()

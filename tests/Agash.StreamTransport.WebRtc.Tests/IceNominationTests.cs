@@ -106,6 +106,27 @@ public sealed class IceNominationTests
         );
     }
 
+    // The first answers of a new pair can wait a second for the network to resolve its address, which says nothing
+    // about the path.
+    [TestMethod]
+    public void SelectedRoundTrip_TheFirstAnswersComeLate_IsHeldUntilItIsSteady()
+    {
+        IceSwitchboard board = new();
+        board.Hold(static (_, _) => true);
+        (IceSwitchboard.Peer a, _) = board.Pair([_twoA[0]], [_twoB[0]]);
+        board.Run(TimeSpan.FromMilliseconds(900));
+        board.ReleaseHeld();
+        Assert.IsTrue(
+            board.RunUntil(() => a.Machine.Selected is not null, TimeSpan.FromSeconds(5))
+        );
+
+        Assert.AreEqual(TimeSpan.FromMilliseconds(100), a.Machine.SelectedRoundTrip);
+
+        _ = board.Stream(TimeSpan.FromSeconds(60));
+        // ! The test fails here when there is none.
+        Assert.IsLessThan(TimeSpan.FromMilliseconds(50), a.Machine.SelectedRoundTrip!.Value);
+    }
+
     // The renomination with the highest number wins, whatever order the checks arrive in.
     [TestMethod]
     public void Controlled_TakesTheHighestNomination_InWhateverOrderItArrives()

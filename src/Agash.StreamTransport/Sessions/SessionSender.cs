@@ -117,6 +117,12 @@ internal sealed class SessionSender(
     /// <param name="capacity">What the path carries.</param>
     public void Adapt(CapacityEstimate capacity)
     {
+        if (capacity.TargetBitsPerSecond == 0)
+        {
+            _video?.SetBitrate(0);
+            return;
+        }
+
         long audio = _audio is null ? 0 : _audioBitsPerSecond;
         _video?.SetBitrate(
             Math.Min(

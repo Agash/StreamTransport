@@ -7,7 +7,7 @@ namespace Agash.StreamTransport.WebRtc.Tests;
 
 /// <summary>
 /// Runs <see cref="IceStateMachine"/>s against each other with no sockets, threads or clock: datagrams are
-/// delivered the instant they are sent, and time jumps straight to the next moment any machine needs it.
+/// delivered the instant they are sent unless their address has a delay, and time jumps straight to the next moment any machine needs it.
 /// A path can be cut, a fraction of datagrams lost (seeded), and datagrams held back to reorder a
 /// handshake, so every run of a scenario is the same run.
 /// </summary>
@@ -16,6 +16,8 @@ internal sealed class IceSwitchboard
     private readonly List<Peer> _peers = [];
     private readonly HashSet<IPAddress> _cut = [];
     private readonly List<(Peer From, IceTransmit Transmit)> _held = [];
+    private readonly Dictionary<IPAddress, TimeSpan> _delays = [];
+    private readonly List<(TimeSpan Due, IPEndPoint Source, IceTransmit Transmit)> _delayed = [];
     private Func<IPEndPoint, byte[], bool>? _hold;
     private Random? _loss;
     private double _lossRate;
@@ -31,6 +33,9 @@ internal sealed class IceSwitchboard
     /// a new address only from the checks that arrive from it (peer-reflexive).
     /// </summary>
     public bool Trickle { get; set; } = true;
+
+    /// <summary>Gets the addresses the user prefers, the first first; any other ranks after them.</summary>
+    public IReadOnlyList<IPAddress> Preferred { get; init; } = [];
 
     /// <summary>An interface coming up on a peer mid-session, as a modem attaching does.</summary>
     public void AddInterface(Peer peer, IPAddress address)
@@ -77,6 +82,9 @@ internal sealed class IceSwitchboard
 
     /// <summary>Drops everything to and from an address from now on.</summary>
     public void Cut(IPAddress address) => _cut.Add(address);
+
+    /// <summary>Makes checks to and from an address take a time each way.</summary>
+    public void Delay(IPAddress address, TimeSpan eachWay) => _delays[address] = eachWay;
 
     /// <summary>Restores a cut address.</summary>
     public void Uncut(IPAddress address) => _cut.Remove(address);
@@ -212,12 +220,26 @@ internal sealed class IceSwitchboard
             }
         }
 
+        foreach ((TimeSpan due, _, _) in _delayed)
+        {
+            next = next is { } earlier && earlier < due ? earlier : due;
+        }
+
         if (next is not { } at || at > end)
         {
             return false;
         }
 
         Now = at;
+        foreach ((TimeSpan due, IPEndPoint source, IceTransmit transmit) in _delayed.ToArray())
+        {
+            if (due <= Now)
+            {
+                _ = _delayed.Remove((due, source, transmit));
+                Arrive(source, transmit);
+            }
+        }
+
         foreach (Peer peer in _peers)
         {
             peer.Machine.HandleTimeout(Now);
@@ -251,7 +273,8 @@ internal sealed class IceSwitchboard
             IPEndPoint bound = new(address, _nextPort++);
             int handle = peer.Endpoints.Count;
             peer.Endpoints.Add(bound);
-            peer.Machine.AddLocalEndpoint(handle, bound);
+            int rank = Preferred.TakeWhile(preferred => !preferred.Equals(address)).Count();
+            peer.Machine.AddLocalEndpoint(handle, bound, rank: rank);
         }
     }
 
@@ -298,10 +321,26 @@ internal sealed class IceSwitchboard
             return;
         }
 
-        if (
-            !Passes(source, transmit.Destination, transmit.Data.ToArray())
-            || Owner(transmit.Destination) is not { } to
-        )
+        if (!Passes(source, transmit.Destination, transmit.Data.ToArray()))
+        {
+            return;
+        }
+
+        TimeSpan delay =
+            _delays.GetValueOrDefault(source.Address)
+            + _delays.GetValueOrDefault(transmit.Destination.Address);
+        if (delay > TimeSpan.Zero)
+        {
+            _delayed.Add((Now + delay, source, transmit));
+            return;
+        }
+
+        Arrive(source, transmit);
+    }
+
+    private void Arrive(IPEndPoint source, IceTransmit transmit)
+    {
+        if (Owner(transmit.Destination) is not { } to)
         {
             return;
         }

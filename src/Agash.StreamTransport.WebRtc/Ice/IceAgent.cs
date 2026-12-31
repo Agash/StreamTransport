@@ -442,13 +442,26 @@ internal sealed partial class IceAgent : IAsyncDisposable
     /// </summary>
     public void TriggerRecovery()
     {
+        CancellationToken stopping;
+        bool relays;
         lock (_gate)
         {
-            Regather();
+            if (_cts is null)
+            {
+                return;
+            }
+
+            stopping = _cts.Token;
+            relays = Regather(stopping);
             _machine.TriggerRecovery();
         }
 
         Report();
+        if (relays)
+        {
+            StartRelays(stopping);
+        }
+
         _wake.Signal();
     }
 
@@ -564,35 +577,39 @@ internal sealed partial class IceAgent : IAsyncDisposable
         int handle = _nextHandle++;
         LocalSocket local = new(handle, socket);
         _sockets[handle] = local;
-        _machine.AddLocalEndpoint(handle, socket.LocalEndPoint);
+        _machine.AddLocalEndpoint(
+            handle,
+            socket.LocalEndPoint,
+            rank: _socketFactory.RankOf(address)
+        );
         local.Receiving = ReceiveLoopAsync(local, cancellationToken);
     }
 
     // Continual gathering, as libwebrtc's GATHER_CONTINUALLY and pion's GatherContinually: an address that
     // came up gets a socket and a host candidate (raised for trickling, and paired with every remote
     // candidate known, so a peer that can reach it learns it from the checks alone), and an address that
-    // went away loses its socket and pairs. Relayed endpoints are left alone; their allocation fails over
-    // by consent. Called holding the lock, after the agent started.
-    private void Regather()
+    // went away loses its socket and pairs. A TURN server knows an allocation by the client's address (RFC 8656
+    // section 2.2), so a relay goes with the address it was made from. Returns whether to allocate again:
+    // a relay went, or a new address may reach a server that none did. Called holding the lock.
+    private bool Regather(CancellationToken cancellationToken)
     {
-        if (_policy == IceTransportPolicy.Relay || _cts is not { } stopping)
-        {
-            return;
-        }
-
+        bool changed = false;
         HashSet<IPAddress> current = [.. _socketFactory.GetLocalAddresses(_includeLoopback)];
         HashSet<IPAddress> bound = [];
         foreach (LocalSocket local in _sockets.Values.ToList())
         {
-            if (local.Kind != IceCandidateKind.Host)
+            if (local.Socket is TurnAllocation relay)
             {
-                continue;
-            }
+                if (_socketFactory.IsAssigned(relay.ClientAddress))
+                {
+                    continue;
+                }
 
-            IPAddress address = local.Socket.LocalEndPoint.Address;
-            if (current.Contains(address))
+                changed = true;
+            }
+            else if (current.Contains(local.Socket.LocalEndPoint.Address))
             {
-                _ = bound.Add(address);
+                _ = bound.Add(local.Socket.LocalEndPoint.Address);
                 continue;
             }
 
@@ -605,21 +622,36 @@ internal sealed partial class IceAgent : IAsyncDisposable
         {
             if (!bound.Contains(address))
             {
-                Bind(address, stopping.Token);
+                changed = true;
+                if (_policy != IceTransportPolicy.Relay)
+                {
+                    Bind(address, cancellationToken);
+                }
             }
         }
+
+        return changed;
     }
 
     // Allocates on the TURN servers in the background; each relay joins as a local endpoint when it is ready.
     private void StartRelays(CancellationToken cancellationToken)
     {
         int generation;
+        HashSet<TurnServer> served;
         lock (_gate)
         {
             generation = _generation;
+            served =
+            [
+                .. _sockets
+                    .Values.Select(static l => l.Socket)
+                    .OfType<TurnAllocation>()
+                    .Select(static r => r.Server),
+            ];
         }
 
         _relays.Start(
+            served,
             allocation => AddRelay(allocation, generation, cancellationToken),
             cancellationToken
         );
@@ -647,7 +679,8 @@ internal sealed partial class IceAgent : IAsyncDisposable
                 handle,
                 allocation.LocalEndPoint,
                 IceCandidateKind.Relayed,
-                allocation.MappedAddress
+                allocation.MappedAddress,
+                _socketFactory.RankOf(allocation.ClientAddress)
             );
             local.Receiving = ReceiveLoopAsync(local, cancellationToken);
         }

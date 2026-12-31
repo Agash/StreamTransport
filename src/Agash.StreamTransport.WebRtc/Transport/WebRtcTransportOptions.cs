@@ -28,8 +28,8 @@ public sealed record WebRtcTransportOptions : MediaTransportOptions
     public IceTransportPolicy IceTransportPolicy { get; init; } = IceTransportPolicy.All;
 
     /// <summary>
-    /// Gets or initializes restricts ICE to local addresses matching one of these: a NIC name, a literal address, or
-    /// <c>ipv4</c>/<c>ipv6</c>. Empty gathers every usable address.
+    /// Gets or initializes the local addresses ICE uses, the preferred first: interface names, literal addresses, or
+    /// <c>ipv4</c>/<c>ipv6</c>. An address that matches none is left out; empty takes every usable address.
     /// </summary>
     public ImmutableArray<string> LocalAddressPreferences { get; init; } = [];
 

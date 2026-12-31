@@ -123,6 +123,43 @@ public sealed class VideoSendStreamTests
         Assert.AreEqual(0, stream.FramesSent);
     }
 
+    // While there is no path nothing is encoded, and what a receiver gets first afterwards is a keyframe.
+    [TestMethod]
+    [Timeout(20_000, CooperativeCancellation = true)]
+    public async Task SetBitrate_Zero_StopsEncoding_AndAKeyframeStartsAgain()
+    {
+        var sent = System.Threading.Channels.Channel.CreateUnbounded<bool>();
+        await using VideoSendStream stream = new(
+            new GradientSource(TimeSpan.FromMilliseconds(10)),
+            new VideoSendSetup(_h264, 1_000_000),
+            new MediaCodecRegistry([new Encoders(rank: 1, "encoder")], [], [], [], []),
+            new MediaSessionOptions(),
+            (in frame, _) => sent.Writer.TryWrite(frame.Keyframe),
+            MediaClock.System,
+            new StreamTransportMetrics(meterFactory: null),
+            NullLogger.Instance
+        );
+        Assert.IsTrue(await sent.Reader.ReadAsync(TestContext.CancellationToken));
+        Assert.IsFalse(await sent.Reader.ReadAsync(TestContext.CancellationToken));
+
+        stream.SetBitrate(0);
+        using PeriodicTimer source = new(TimeSpan.FromMilliseconds(100), TimeProvider.System);
+
+        // A frame may be in the encoder when the rate goes.
+        _ = await source.WaitForNextTickAsync(TestContext.CancellationToken);
+        while (sent.Reader.TryRead(out _))
+        {
+            // What was sent before the rate went.
+        }
+
+        int before = stream.FramesSent;
+        _ = await source.WaitForNextTickAsync(TestContext.CancellationToken);
+        Assert.AreEqual(before, stream.FramesSent);
+
+        stream.SetBitrate(1_000_000);
+        Assert.IsTrue(await sent.Reader.ReadAsync(TestContext.CancellationToken));
+    }
+
     private sealed class AskedSource : IVideoSource
     {
         public VideoConstraints? Asked { get; private set; }
@@ -218,7 +255,7 @@ public sealed class VideoSendStreamTests
             }
 
             consumer.OnEncoded(
-                new EncodedVideoFrame(_idr, VideoCodecId.H264, keyframe: true, frame.Timestamp)
+                new EncodedVideoFrame(_idr, VideoCodecId.H264, request.Keyframe, frame.Timestamp)
             );
         }
 

@@ -151,10 +151,16 @@ internal sealed partial class VideoSendStream : IVideoFrameConsumer, IAsyncDispo
     public void RequestKeyframe() => Volatile.Write(ref _keyframeRequested, 1);
 
     /// <summary>Retunes the encoder to the congestion controller's target.</summary>
-    /// <param name="bitsPerSecond">The target bit rate.</param>
+    /// <param name="bitsPerSecond">
+    /// The target bit rate. Zero stops encoding until there is a rate again, and a keyframe starts the stream anew.
+    /// </param>
     public void SetBitrate(long bitsPerSecond)
     {
-        Interlocked.Exchange(ref _bitsPerSecond, bitsPerSecond);
+        if (Interlocked.Exchange(ref _bitsPerSecond, bitsPerSecond) == 0)
+        {
+            RequestKeyframe();
+        }
+
         _wake.Signal();
     }
 
@@ -229,7 +235,7 @@ internal sealed partial class VideoSendStream : IVideoFrameConsumer, IAsyncDispo
                 long rate = Interlocked.Read(ref _bitsPerSecond);
                 double frames = FramesPerSecond;
                 bool framesMoved = FrameRateMeter.Moved(appliedFrames, frames);
-                if ((rate != appliedRate || framesMoved) && _encoder is not null)
+                if (rate != 0 && (rate != appliedRate || framesMoved) && _encoder is not null)
                 {
                     if (framesMoved)
                     {
@@ -254,6 +260,17 @@ internal sealed partial class VideoSendStream : IVideoFrameConsumer, IAsyncDispo
 
                 if (lease is null)
                 {
+                    continue;
+                }
+
+                if (rate == 0)
+                {
+                    lease.Dispose();
+                    _metrics.VideoFramesDropped.Add(
+                        1,
+                        StreamTransportMetrics.Codec(_setup.Format.Codec),
+                        StreamTransportMetrics.Reason("no_path")
+                    );
                     continue;
                 }
 

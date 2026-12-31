@@ -70,7 +70,6 @@ internal sealed partial class TurnAllocation : IIceSocket
             )
     );
 
-    private readonly TurnServer _server;
     private readonly TurnConnection _connection;
     private readonly TimeProvider _time;
     private readonly ILogger _logger;
@@ -97,7 +96,7 @@ internal sealed partial class TurnAllocation : IIceSocket
         ILogger logger
     )
     {
-        _server = server;
+        Server = server;
         _connection = connection;
         _time = time;
         _logger = logger;
@@ -122,6 +121,12 @@ internal sealed partial class TurnAllocation : IIceSocket
 
     /// <summary>Gets the client's address as the server saw it, the relayed candidate's related address.</summary>
     public IPEndPoint MappedAddress { get; private set; }
+
+    /// <summary>Gets the server it is on.</summary>
+    public TurnServer Server { get; }
+
+    /// <summary>Gets the address of this host it was made from; the server knows the allocation by it.</summary>
+    public IPAddress ClientAddress => _connection.LocalAddress;
 
     private TimeSpan Now => _time.GetElapsedTime(_origin);
 
@@ -342,7 +347,7 @@ internal sealed partial class TurnAllocation : IIceSocket
             catch (Exception exception)
                 when (exception is IOException or SocketException or ObjectDisposedException)
             {
-                LogDeallocateFailed(exception, _server.Host);
+                LogDeallocateFailed(exception, Server.Host);
             }
         }
 
@@ -541,7 +546,7 @@ internal sealed partial class TurnAllocation : IIceSocket
                     ? mapped
                     : relayed;
                 Renew(Lifetime(message));
-                LogAllocated(_server.Host, relayed, MappedAddress);
+                LogAllocated(Server.Host, relayed, MappedAddress);
                 return;
             }
 
@@ -601,7 +606,7 @@ internal sealed partial class TurnAllocation : IIceSocket
         );
         if (features.PasswordAlgorithms && !listed)
         {
-            LogAlgorithmsStripped(_server.Host);
+            LogAlgorithmsStripped(Server.Host);
             return false;
         }
 
@@ -610,7 +615,7 @@ internal sealed partial class TurnAllocation : IIceSocket
             : StunPasswordAlgorithm.Md5;
         if (algorithm is null)
         {
-            LogNoCommonAlgorithm(_server.Host);
+            LogNoCommonAlgorithm(Server.Host);
             return false;
         }
 
@@ -629,7 +634,7 @@ internal sealed partial class TurnAllocation : IIceSocket
             if (message.TryFindAttribute(StunAttributeType.Realm, out ReadOnlySpan<byte> realm))
             {
                 _credentials = Credentials.For(
-                    _server,
+                    Server,
                     realm,
                     nonce,
                     algorithm.Value,
@@ -699,11 +704,11 @@ internal sealed partial class TurnAllocation : IIceSocket
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
                 // No answer within this wait: the next transmission waits twice as long.
-                LogRetransmitting(_server.Host, wait);
+                LogRetransmitting(Server.Host, wait);
             }
         }
 
-        throw new TurnException(0, $"The TURN server {_server.Host} did not answer.");
+        throw new TurnException(0, $"The TURN server {Server.Host} did not answer.");
     }
 
     // Sends an authenticated request whose response the ICE receive loop delivers, answering the
@@ -757,7 +762,7 @@ internal sealed partial class TurnAllocation : IIceSocket
                         when (!cancellationToken.IsCancellationRequested)
                     {
                         // Deliberately not rethrown: the next transmission waits twice as long.
-                        LogRetransmitting(_server.Host, wait);
+                        LogRetransmitting(Server.Host, wait);
                     }
                 }
             }
@@ -773,7 +778,7 @@ internal sealed partial class TurnAllocation : IIceSocket
 
             if (response is not { } received)
             {
-                LogRequestTimedOut(method, _server.Host);
+                LogRequestTimedOut(method, Server.Host);
                 return Outcome.TimedOut;
             }
 
@@ -787,7 +792,7 @@ internal sealed partial class TurnAllocation : IIceSocket
             {
                 if (!VerifyIntegrity(message))
                 {
-                    LogUnverifiedResponse(method, _server.Host);
+                    LogUnverifiedResponse(method, Server.Host);
                     return new Outcome(Succeeded: false, 0, Lifetime: null);
                 }
 
@@ -796,7 +801,7 @@ internal sealed partial class TurnAllocation : IIceSocket
 
             if (!HandleChallenge(message, ref challenge, out int code))
             {
-                LogRequestRefused(method, code, _server.Host);
+                LogRequestRefused(method, code, Server.Host);
                 return new Outcome(Succeeded: false, code, Lifetime: null);
             }
         }
@@ -841,11 +846,11 @@ internal sealed partial class TurnAllocation : IIceSocket
         {
             if (outcome.Code == 437)
             {
-                Fail($"The TURN server {_server.Host} no longer has the allocation (437).");
+                Fail($"The TURN server {Server.Host} no longer has the allocation (437).");
             }
             else
             {
-                LogPermissionFailed(address, outcome.Code, _server.Host);
+                LogPermissionFailed(address, outcome.Code, Server.Host);
             }
 
             return;
@@ -909,13 +914,13 @@ internal sealed partial class TurnAllocation : IIceSocket
         switch (outcome.Code)
         {
             case 437:
-                Fail($"The TURN server {_server.Host} no longer has the allocation (437).");
+                Fail($"The TURN server {Server.Host} no longer has the allocation (437).");
                 break;
             case 400 when peer.Bound:
                 // RFC 8656 section 12.3: a refused refresh of a bound channel means client and server
                 // disagree on the channels; the allocation is deleted and started afresh.
                 Fail(
-                    $"The TURN server {_server.Host} and this client disagree on channel {peer.Channel}."
+                    $"The TURN server {Server.Host} and this client disagree on channel {peer.Channel}."
                 );
                 break;
             default:
@@ -944,7 +949,7 @@ internal sealed partial class TurnAllocation : IIceSocket
         }
         catch (Exception exception) when (exception is IOException or SocketException)
         {
-            LogTransactionFailed(exception, method, _server.Host);
+            LogTransactionFailed(exception, method, Server.Host);
             return Outcome.TimedOut;
         }
     }
@@ -1107,8 +1112,8 @@ internal sealed partial class TurnAllocation : IIceSocket
             // RFC 8656 section 8.3: a 437 to a refresh means the allocation no longer exists.
             Fail(
                 outcome.Code == 437
-                    ? $"The TURN server {_server.Host} no longer has the allocation (437)."
-                    : $"The TURN allocation on {_server.Host} expired without a refresh."
+                    ? $"The TURN server {Server.Host} no longer has the allocation (437)."
+                    : $"The TURN allocation on {Server.Host} expired without a refresh."
             );
             return;
         }
@@ -1134,7 +1139,7 @@ internal sealed partial class TurnAllocation : IIceSocket
             .ConfigureAwait(false);
         if (outcome.Code == 437)
         {
-            Fail($"The TURN server {_server.Host} no longer has the allocation (437).");
+            Fail($"The TURN server {Server.Host} no longer has the allocation (437).");
             return;
         }
 
@@ -1160,7 +1165,7 @@ internal sealed partial class TurnAllocation : IIceSocket
 
         if (!outcome.Succeeded)
         {
-            LogPermissionFailed(addresses[0], outcome.Code, _server.Host);
+            LogPermissionFailed(addresses[0], outcome.Code, Server.Host);
         }
     }
 
@@ -1239,7 +1244,7 @@ internal sealed partial class TurnAllocation : IIceSocket
             return;
         }
 
-        LogAllocationGone(_server.Host, reason);
+        LogAllocationGone(Server.Host, reason);
         _maintenance?.Dispose();
         CancelPending();
         _connection.Dispose();

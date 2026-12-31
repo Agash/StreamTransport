@@ -92,11 +92,10 @@ public sealed class PeerConnectionOptions
     public bool IncludeLoopback { get; init; }
 
     /// <summary>
-    /// Gets or initializes restricts ICE host-candidate gathering to local addresses matching at least one of these selectors. Each
-    /// selector is a NIC name, a literal IP address, or the keyword <c>ipv4</c>/<c>ipv6</c> (case-insensitive).
-    /// Empty (the default) gathers every usable address. Pinning a family on both peers forces that family for
-    /// the link; pinning NIC names (e.g. the two cellular modems on an IRL field uplink) keeps gathering off
-    /// unwanted interfaces such as Wi-Fi.
+    /// Gets or initializes the local addresses ICE uses, the preferred first. Each entry is an interface's name, a literal IP
+    /// address, or <c>ipv4</c>/<c>ipv6</c>, in any case; an address that matches none is left out. Empty, the default,
+    /// takes every usable address. The connection goes over the first entry that works and comes back to it once it
+    /// works again; for a sender with two modems, <c>["modem1", "modem2"]</c> keeps the second as the spare and Wi-Fi out.
     /// </summary>
     public ImmutableArray<string> LocalAddressPreferences { get; init; } = [];
 

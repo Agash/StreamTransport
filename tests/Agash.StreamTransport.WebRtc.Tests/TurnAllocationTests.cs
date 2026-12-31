@@ -628,6 +628,45 @@ public sealed class TurnAllocationTests
     }
 
     [TestMethod]
+    [Timeout(20_000, CooperativeCancellation = true)]
+    public async Task TriggerRecovery_TheRelaysAddressGone_AllocatesAgain()
+    {
+        await using var server = new TestTurnServer(IPAddress.Loopback);
+        IPAddress[] addresses = [IPAddress.Loopback];
+        await using var agent = new IceAgent(
+            IceCredentials.Generate(),
+            IceRole.Controlling,
+            // Read on every call: the test changes them.
+            socketFactory: new InMemoryIceNetwork().Factory(() => addresses),
+            transportPolicy: IceTransportPolicy.Relay
+        );
+        agent.AddTurnServer(
+            new TurnServer(
+                "127.0.0.1",
+                server.UdpEndPoint.Port,
+                TurnTransport.Udp,
+                TestTurnServer.Username,
+                TestTurnServer.Password
+            )
+        );
+        agent.SetRemoteCredentials(IceCredentials.Generate());
+        var relays = System.Threading.Channels.Channel.CreateUnbounded<IceCandidate>();
+        agent.LocalCandidateGathered += (_, candidate) => relays.Writer.TryWrite(candidate);
+        agent.Start();
+        IceCandidate first = await relays.Reader.ReadAsync(TestContext.CancellationToken);
+
+        agent.TriggerRecovery();
+        Assert.AreEqual(1, server.Allocations, "its address is still there");
+
+        addresses = [IPAddress.Parse("10.0.0.2")];
+        agent.TriggerRecovery();
+        IceCandidate second = await relays.Reader.ReadAsync(TestContext.CancellationToken);
+        Assert.AreEqual(IceCandidateKind.Relayed, second.Kind);
+        Assert.AreNotEqual(first.Endpoint, second.Endpoint);
+        Assert.AreEqual(2, server.Allocations);
+    }
+
+    [TestMethod]
     [Timeout(30_000, CooperativeCancellation = true)]
     public async Task RelayPolicy_TwoAgents_ConnectThroughTurnAndCarryData()
     {

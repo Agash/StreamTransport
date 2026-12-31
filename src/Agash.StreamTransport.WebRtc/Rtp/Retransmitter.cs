@@ -97,6 +97,12 @@ internal sealed class Retransmitter(
     }
 
     /// <summary>
+    /// Forgets every packet kept: a keyframe starts the stream anew, and repairs of what came before would arrive too
+    /// late to play.
+    /// </summary>
+    public void Forget() => _sent.Clear();
+
+    /// <summary>
     /// Notes a repair as it leaves: its original may be asked for again once this one had time to arrive.
     /// </summary>
     /// <param name="rtxSsrc">The SSRC the repair's stream was set up with.</param>

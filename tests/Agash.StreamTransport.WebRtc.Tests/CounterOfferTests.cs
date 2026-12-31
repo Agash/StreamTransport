@@ -1,7 +1,5 @@
-using System.Collections.Concurrent;
 using System.Net;
 using Agash.StreamTransport.WebRtc.Sdp;
-using Microsoft.Extensions.Logging;
 
 namespace Agash.StreamTransport.WebRtc.Tests;
 
@@ -81,30 +79,4 @@ public sealed class CounterOfferTests
             Media = [new MediaLine("0", SdpMediaKind.Video, ssrc, [_h264])],
             SocketFactory = network.Factory(IPAddress.Parse(address)),
         };
-
-    private sealed class RecordingLogs : ILoggerFactory, ILogger
-    {
-        private readonly ConcurrentQueue<string> _messages = new();
-
-        public List<string> Messages => [.. _messages];
-
-        public ILogger CreateLogger(string categoryName) => this;
-
-        public IDisposable? BeginScope<TState>(TState state)
-            where TState : notnull => null;
-
-        public bool IsEnabled(LogLevel logLevel) => true;
-
-        public void Log<TState>(
-            LogLevel logLevel,
-            EventId eventId,
-            TState state,
-            Exception? exception,
-            Func<TState, Exception?, string> formatter
-        ) => _messages.Enqueue(formatter(state, exception));
-
-        public void AddProvider(ILoggerProvider provider) { }
-
-        public void Dispose() { }
-    }
 }

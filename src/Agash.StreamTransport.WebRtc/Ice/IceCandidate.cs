@@ -167,18 +167,21 @@ public readonly record struct IceCandidate
     /// <summary>
     /// Computes a candidate's priority (RFC 8445 §5.1.2.1): type preference, then a local preference by how
     /// far the address reaches, IPv6 first (RFC 8421) and in RFC 6724's scope order: global IPv6, unique
-    /// local IPv6, IPv4, link-local (one link only), loopback.
+    /// local IPv6, IPv4, link-local (one link only), loopback. The user's order of the interfaces comes before the
+    /// family (RFC 8421 section 3: an interface known to be less reliable gets a lower priority).
     /// </summary>
     /// <param name="kind">The candidate type.</param>
     /// <param name="address">The candidate's address.</param>
     /// <param name="componentId">The component.</param>
     /// <param name="index">Keeps several candidates of one kind distinct and stable.</param>
+    /// <param name="rank">The place of the address's interface in the user's order, 0 for the first.</param>
     /// <returns>The priority.</returns>
     public static uint ComputePriority(
         IceCandidateKind kind,
         IPAddress address,
         int componentId,
-        int index = 0
+        int index = 0,
+        int rank = 0
     )
     {
         ArgumentNullException.ThrowIfNull(address);
@@ -191,17 +194,19 @@ public readonly record struct IceCandidate
             _ => 0,
         };
 
-        uint reach = Scope(address) switch
+        // Bands of a thousand: three families for each of eight ranks above link-local's, the last rank for the rest.
+        // `index` stays within its band.
+        int ranked = 65_000 - (3_000 * Math.Clamp(rank, 0, 7));
+        int band = Scope(address) switch
         {
-            AddressScope.Global when address.AddressFamily == AddressFamily.InterNetworkV6 =>
-                address.IsIPv6UniqueLocal ? 50000u : 60000u,
-            AddressScope.Global => 40000u,
-            AddressScope.LinkLocal => 30000u,
-            _ => 20000u,
+            AddressScope.Global when address.AddressFamily != AddressFamily.InterNetworkV6 => ranked
+                - 2_000,
+            AddressScope.Global when address.IsIPv6UniqueLocal => ranked - 1_000,
+            AddressScope.Global => ranked,
+            AddressScope.LinkLocal => 30_000,
+            _ => 20_000,
         };
-
-        // `index` stays within the band, so the 16-bit local preference never overflows into the type.
-        uint localPref = (uint)Math.Clamp(reach - index, reach - 9999, 65535);
+        uint localPref = (uint)(band - Math.Clamp(index, 0, 999));
         return (typePref << 24) | (localPref << 8) | (uint)(256 - componentId);
     }
 

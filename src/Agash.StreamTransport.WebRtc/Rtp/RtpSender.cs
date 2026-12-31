@@ -39,6 +39,7 @@ internal sealed partial class RtpSender(
     private RtpExtensionMap _extensions = RtpExtensionMap.None;
 
     private long _mediaPackets;
+    private volatile bool _paused;
     private long _retransmissions;
 
     /// <summary>Gets how many media and FEC packets went out.</summary>
@@ -46,6 +47,13 @@ internal sealed partial class RtpSender(
 
     /// <summary>Gets how many retransmissions went out.</summary>
     public long Retransmissions => Interlocked.Read(ref _retransmissions);
+
+    /// <summary>Gets or sets a value indicating whether new media is refused because there is no path to send it over.</summary>
+    public bool IsPaused
+    {
+        get => _paused;
+        set => _paused = value;
+    }
 
     private bool HasCeased => breakers.State == CircuitBreakerState.Open;
 
@@ -71,7 +79,7 @@ internal sealed partial class RtpSender(
         RtpExtensionValues values
     )
     {
-        if (_secure.Keys is null || HasCeased)
+        if (_secure.Keys is null || HasCeased || IsPaused)
         {
             return false;
         }
@@ -165,7 +173,7 @@ internal sealed partial class RtpSender(
         // Probes are meant to be lost (RFC 8899 section 3); they are not media a breaker watches.
         if (packet.Class != TrafficClass.Probe)
         {
-            breakers.OnSent(header.Ssrc, length);
+            breakers.OnSent(header.Ssrc, header.SequenceNumber, length);
         }
 
         return SendAsync(agent, packet, length, marking.For(packet.Class, ecn), cancellationToken);

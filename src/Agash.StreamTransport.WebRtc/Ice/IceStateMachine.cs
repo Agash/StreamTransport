@@ -27,12 +27,26 @@ internal sealed partial class IceStateMachine
     private const int GatherTransmits = 7;
     private const int GatherFinalWait = 16;
 
-    // A pair's round trip is stable after this many samples with at most one ping outstanding, as
-    // libwebrtc's Connection::stable (RTT_RATIO + 1).
+    // A pair's round trip is steady after more samples than this, as libwebrtc's Connection::rtt_converged
+    // (kRttRatio + 1).
+    private const int UnsteadyRoundTrips = 4;
+
+    // What a round trip counts for at most until it is steady: the first answers on a new address also wait for
+    // the network to resolve it, up to a second when a solicitation is lost (RFC 4861 section 10, RETRANS_TIMER).
+    private static readonly TimeSpan _mostUnsteadyRoundTrip = TimeSpan.FromMilliseconds(100);
+
     private static readonly TimeSpan _writeTimeout = TimeSpan.FromSeconds(5);
 
     // Equally ranked pairs switch only for this much less round trip, as libwebrtc's kMinImprovement.
     private static readonly TimeSpan _minimumRoundTripImprovement = TimeSpan.FromMilliseconds(10);
+
+    // How long media stays off a pair that was far slower than another, the first time and at most.
+    private static readonly TimeSpan _slowAtFirst = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan _slowAtMost = TimeSpan.FromMinutes(5);
+
+    // How long the peer sends over another pair and not over the selected one before that is doubted. Repairs over a
+    // second path come beside media, which leaves no such gap.
+    private static readonly TimeSpan _elsewhere = TimeSpan.FromMilliseconds(100);
 
     // RFC 8489 section 6.2.1: a request over UDP is sent again after RTO, doubling, up to Rc times, and given
     // up Rm times RTO after the last.
@@ -63,6 +77,10 @@ internal sealed partial class IceStateMachine
     private readonly Queue<IceTransmit> _transmits = new();
     private readonly Queue<IceEvent> _events = new();
     private readonly Random _random;
+
+    // Whether the selected pair still answers.
+    private readonly PathProbe _probe = new();
+    private readonly SlowPath _slow = new();
     private byte[] _localPassword;
     private byte[] _localUfrag;
     private IceCredentials _remote;
@@ -76,11 +94,18 @@ internal sealed partial class IceStateMachine
     // When the agent last started checking with nothing selected, for the failure timeout; and when the
     // peer last trickled a candidate, so failed pairs fail the agent only once it has gone quiet.
     private TimeSpan? _checkingSince;
+
+    // When it takes new credentials to go on, after the selected pair went with its local address.
+    private TimeSpan _restartDue;
     private bool _renomination;
 
     // Whether the selected pair was weak at the last look, and when it last became so.
     private bool _weak;
     private TimeSpan? _weakAt;
+
+    // The pair the probe is about, and whether the peer named an address since the last look.
+    private CandidatePair? _probed;
+    private bool _peerMoved;
     private bool _nominationDone;
     private uint _nominationNumber;
 
@@ -130,8 +155,18 @@ internal sealed partial class IceStateMachine
     /// <summary>Gets when the machine next needs <see cref="HandleTimeout"/>; null before it starts.</summary>
     public TimeSpan? NextTimeout { get; private set; }
 
-    /// <summary>Gets the selected pair's smoothed round trip from its checks, once one has been answered.</summary>
-    public TimeSpan? SelectedRoundTrip => _selected?.RoundTrip;
+    /// <summary>
+    /// Gets the selected pair's smoothed round trip from its checks, once one has been answered; held to 100 ms until
+    /// enough have been to rule out a slow start.
+    /// </summary>
+    public TimeSpan? SelectedRoundTrip =>
+        _selected switch
+        {
+            { RoundTripSamples: <= UnsteadyRoundTrips, RoundTrip: { } measured }
+                when measured > _mostUnsteadyRoundTrip => _mostUnsteadyRoundTrip,
+            { } selected => selected.RoundTrip,
+            null => null,
+        };
 
     /// <summary>
     /// Gets the selected pair: the local endpoint's handle, the remote endpoint and both candidates' kinds;
@@ -169,6 +204,12 @@ internal sealed partial class IceStateMachine
     // Whether this agent may nominate now: always as the controlled agent, which never does; as the
     // controlling one before its first nomination succeeded, or at any time with renomination.
     private bool MayNominate => Role == IceRole.Controlled || _renomination || !_nominationDone;
+
+    // How long a pair without media may go unheard: the longest between two checks, and the receiving timeout.
+    private TimeSpan IdleWindow =>
+        TimeSpan.FromTicks(
+            Math.Max((_timings.ConsentInterval * 1.2).Ticks, _timings.StandbyPingInterval.Ticks)
+        ) + _timings.ReceivingTimeout;
 
     /// <summary>
     /// Sets the peer's ICE credentials. New ones after the first come with an ICE restart, which restarts
@@ -229,18 +270,22 @@ internal sealed partial class IceStateMachine
     /// <param name="bound">The endpoint the socket sends from: its bound address, or a relayed address.</param>
     /// <param name="kind">Host, or relayed for a TURN allocation.</param>
     /// <param name="related">For a relayed candidate, the mapped address it was allocated from.</param>
+    /// <param name="rank">The place of its interface in the user's order, 0 for the first.</param>
     public void AddLocalEndpoint(
         int handle,
         IPEndPoint bound,
         IceCandidateKind kind = IceCandidateKind.Host,
-        IPEndPoint? related = null
+        IPEndPoint? related = null,
+        int rank = 0
     )
     {
+        int index = _candidateIndex++;
         uint priority = IceCandidate.ComputePriority(
             kind,
             bound.Address,
             IceCandidate.RtpComponent,
-            _candidateIndex++
+            index,
+            rank
         );
         IceCandidate candidate = new(
             Foundation(kind, bound.Address),
@@ -250,7 +295,7 @@ internal sealed partial class IceStateMachine
             kind,
             related
         );
-        LocalEndpoint local = new(handle, candidate);
+        LocalEndpoint local = new(handle, candidate, index, rank);
         _locals.Add(local);
         foreach (IceCandidate remote in _remoteCandidates)
         {
@@ -328,7 +373,7 @@ internal sealed partial class IceStateMachine
             }
             else
             {
-                Recheck();
+                AwaitPath(now);
             }
         }
     }
@@ -348,6 +393,7 @@ internal sealed partial class IceStateMachine
         }
 
         _remoteCandidates.Add(candidate);
+        _peerMoved = true;
         foreach (LocalEndpoint local in _locals)
         {
             Pair(local, candidate);
@@ -450,6 +496,7 @@ internal sealed partial class IceStateMachine
 
         // One pacing step per call; a driver that fell behind catches up at Ta, not in a burst.
         NextTimeout = tick + _timings.Ta > now ? tick + _timings.Ta : now + _timings.Ta;
+        AskForRestart(now);
         CheckForFailure(now);
         RetransmitGathers(now);
         if (_remote.Password is not { Length: > 0 })
@@ -458,6 +505,7 @@ internal sealed partial class IceStateMachine
         }
 
         SendNextCheck(now);
+        ProbeSelected(now);
         SendNextKeepAlive(now);
         MaintainConsent(now);
         SwitchIfBetter(now);
@@ -913,6 +961,15 @@ internal sealed partial class IceStateMachine
         pair.LastReceived = now;
         pair.Unanswered = 0;
         pair.NoteRoundTrip(now - check.SentAt);
+        if (
+            ReferenceEquals(pair, _selected)
+            && Role == IceRole.Controlling
+            && _slow.Note(now - check.SentAt, QuickestOther(now))
+        )
+        {
+            pair.LeaveAsSlow(now);
+        }
+
         LogPairSucceeded(pair.Local.Candidate.Endpoint, pair.Remote.Endpoint);
         if (pair.NominationCheck || (pair.NominatedByPeer && Role == IceRole.Controlled))
         {
@@ -949,7 +1006,8 @@ internal sealed partial class IceStateMachine
             IceCandidateKind.ServerReflexive,
             mapped.Address,
             IceCandidate.RtpComponent,
-            _candidateIndex++
+            _candidateIndex++,
+            local.Rank
         );
         IceCandidate candidate = new(
             Foundation(IceCandidateKind.ServerReflexive, local.Candidate.Endpoint.Address),
@@ -1016,6 +1074,7 @@ internal sealed partial class IceStateMachine
         CandidatePair pair = new(local, reflexive, PairPriority(local.Candidate, reflexive));
         _pairs.Add(pair);
         _pairs.Sort(static (a, b) => b.Priority.CompareTo(a.Priority));
+        _peerMoved = true;
         return pair;
     }
 
@@ -1066,11 +1125,88 @@ internal sealed partial class IceStateMachine
         return null;
     }
 
+    // Sends the selected pair checks close together while it is in doubt. A quiet path is doubted early enough that the
+    // answer is there when ReceivingTimeout has passed.
+    private void ProbeSelected(TimeSpan now)
+    {
+        // Anything received shows the path is not gone; the checks go on until one is answered, which shows it carries
+        // packets the other way too.
+        if (!ReferenceEquals(_probed, _selected) || _selected?.LastResponse > _probe.Since)
+        {
+            _probe.Stop();
+        }
+
+        _probed = _selected;
+        bool moved = _peerMoved;
+        _peerMoved = false;
+        if (_selected is not { } selected)
+        {
+            return;
+        }
+
+        if (_slow.WantsCheck(Since(selected.LastSent, now)))
+        {
+            selected.LastSent = now;
+            SendBindingCheck(selected, now);
+        }
+
+        TimeSpan patience = PathProbe.Patience(selected.RoundTrip, _timings.ReceivingTimeout);
+        bool quiet =
+            CarriesMedia(selected, now)
+            && Since(selected.LastReceived, now) >= _timings.ReceivingTimeout - patience;
+        bool elsewhere =
+            _lastData is { } last
+            && !ReferenceEquals(last, selected)
+            && last.LastDataReceived - selected.LastReceived >= _elsewhere;
+        if (moved || quiet || elsewhere)
+        {
+            if (selected.LastReceived > _probe.Since)
+            {
+                _probe.Stop();
+            }
+
+            _probe.Start(now);
+        }
+
+        if (_probe.TryNext(patience, now))
+        {
+            selected.LastSent = now;
+            SendBindingCheck(selected, now);
+        }
+
+        if (!(selected.LastReceived > _probe.Since) && _probe.IsGone(patience, now))
+        {
+            selected.GoneSince ??= _probe.Since;
+        }
+    }
+
+    // The last round trip of the quickest pair media could move to.
+    private TimeSpan? QuickestOther(TimeSpan now) =>
+        _pairs
+            .Where(p =>
+                p.State == PairState.Succeeded
+                && !ReferenceEquals(p, _selected)
+                && IsWritable(p, now)
+                && IsReceiving(p, now)
+                && !IsSlow(p, now)
+            )
+            .Min(static p => p.LastRoundTrip);
+
+    // Left for its slowness, for the time that sets; or one whose checks show that media would be worse off on it.
+    private bool IsSlow(CandidatePair pair, TimeSpan now) =>
+        now < pair.SlowUntil
+        || (
+            !ReferenceEquals(pair, _selected)
+            && pair.LastRoundTrip is { } roundTrip
+            && _selected?.LastRoundTrip is { } current
+            && SlowPath.IsFarSlower(roundTrip, current)
+        );
+
     // Checks one valid pair whose check is due, the one waiting longest. The selected pair carries media, so
     // its checks are consent checks, every ConsentInterval randomised as RFC 7675 section 5.1 requires,
     // never faster; its liveness is the media arriving. The others carry none and are checked every
     // StandbyPingInterval, or every WeakPingInterval while the selected pair is weak, so a failover finds
-    // them receiving.
+    // them receiving; and once as soon as the selected pair is in doubt.
     private void SendNextKeepAlive(TimeSpan now)
     {
         bool weak = IsWeak(now);
@@ -1091,6 +1227,10 @@ internal sealed partial class IceStateMachine
             else
             {
                 interval = weak ? _timings.WeakPingInterval : _timings.StandbyPingInterval;
+                if (pair.LastSent < _probe.Since)
+                {
+                    interval = TimeSpan.Zero;
+                }
             }
 
             if (
@@ -1164,8 +1304,42 @@ internal sealed partial class IceStateMachine
         Recheck();
     }
 
-    // With no pair selected, every pair is checked again from the start and nominated afresh.
+    // The selected pair went with its local address, and no other is up. Consent is a 5-tuple's (RFC 7675 section 5.1),
+    // so the credentials are good for the pairs of the next address, whose checks tell the peer about it even while
+    // signaling, which had the same address, is down. Only an agent that may not nominate again needs new ones.
+    private void AwaitPath(TimeSpan now)
+    {
+        _restartDue = CanMovePath ? now + _timings.ConsentTimeout : now;
+        RecheckPairs();
+        SetState(IceConnectionState.Disconnected);
+        LogRecovery();
+    }
+
+    // Asks for the restart that is due, once there is an address to offer it from.
+    private void AskForRestart(TimeSpan now)
+    {
+        if (
+            State == IceConnectionState.Disconnected
+            && _selected is null
+            && _locals.Count > 0
+            && now >= _restartDue
+        )
+        {
+            _checkingSince = null;
+            SetState(IceConnectionState.Checking);
+        }
+    }
+
+    // Consent to the selected pair was lost and no other is up.
     private void Recheck()
+    {
+        RecheckPairs();
+        SetState(IceConnectionState.Checking);
+        LogRecovery();
+    }
+
+    // With no pair selected, every pair is checked again from the start and nominated afresh.
+    private void RecheckPairs()
     {
         foreach (CandidatePair pair in _pairs)
         {
@@ -1181,9 +1355,6 @@ internal sealed partial class IceStateMachine
             pair.TriggeredCheck = false;
             pair.Transmits = 0;
         }
-
-        SetState(IceConnectionState.Checking);
-        LogRecovery();
     }
 
     // Moves the selection to the best valid pair when it ranks above the selected one, as libwebrtc's
@@ -1278,7 +1449,7 @@ internal sealed partial class IceStateMachine
 
     // Positive when a ranks above b. Damped, a pair that is receiving outranks one that is not only once
     // both have held their receiving state for SwitchingDelay, so a pair that just went quiet or just
-    // came back does not flip the selection.
+    // came back does not flip the selection. One whose checks went unanswered is no longer waited for.
     private int Compare(CandidatePair a, CandidatePair b, TimeSpan now, bool damped)
     {
         bool aWritable = IsWritable(a, now);
@@ -1292,6 +1463,7 @@ internal sealed partial class IceStateMachine
             aReceiving != IsReceiving(b, now)
             && (
                 !damped
+                || a.IsGone
                 || (
                     Since(a.ReceivingChangedAt, now) >= _timings.SwitchingDelay
                     && Since(b.ReceivingChangedAt, now) >= _timings.SwitchingDelay
@@ -1300,6 +1472,25 @@ internal sealed partial class IceStateMachine
         )
         {
             return aReceiving ? 1 : -1;
+        }
+
+        // The controlled agent follows the nomination instead.
+        bool aSlow = IsSlow(a, now);
+        if (Role == IceRole.Controlling && aSlow != IsSlow(b, now))
+        {
+            return aSlow ? -1 : 1;
+        }
+
+        // The user's order of the interfaces, among direct paths and among relayed ones. A pair's priority alone does
+        // not keep it, being mostly the lower of both sides' (RFC 8445 section 6.1.2.3); the controlling agent picks by
+        // its own criteria (section 8.1.1).
+        if (
+            Role == IceRole.Controlling
+            && a.Local.Rank != b.Local.Rank
+            && a.Local.IsRelayed == b.Local.IsRelayed
+        )
+        {
+            return b.Local.Rank.CompareTo(a.Local.Rank);
         }
 
         if (Role == IceRole.Controlled)
@@ -1347,6 +1538,7 @@ internal sealed partial class IceStateMachine
         }
 
         _selected = pair;
+        _slow.Reset();
         PathConfirmations++;
         pair.Nominated = true;
         pair.LastSent ??= now;
@@ -1381,21 +1573,29 @@ internal sealed partial class IceStateMachine
     // pair that died with the selected one.
     private bool IsReceiving(CandidatePair pair, TimeSpan now)
     {
-        if (pair.Unanswered > 0 && Since(pair.UnansweredSince, now) > _timings.ReceivingTimeout)
+        if (
+            pair.IsGone
+            || (pair.Unanswered > 0 && Since(pair.UnansweredSince, now) > _timings.ReceivingTimeout)
+        )
         {
             return false;
         }
 
-        TimeSpan idle =
-            TimeSpan.FromTicks(
-                Math.Max((_timings.ConsentInterval * 1.2).Ticks, _timings.StandbyPingInterval.Ticks)
-            ) + _timings.ReceivingTimeout;
-        bool carriesMedia = Since(pair.LastDataReceived, now) <= idle;
+        // Once the selected pair is gone, only what was heard from since the doubt arose is known to be up.
+        if (_selected is { IsGone: true } selected && !ReferenceEquals(pair, selected))
+        {
+            return pair.LastReceived > selected.GoneSince;
+        }
+
+        bool carriesMedia = CarriesMedia(pair, now);
         bool probing = !ReferenceEquals(pair, _selected) && IsWeak(now);
         bool stale = pair.LastReceived < _weakAt;
-        TimeSpan window = carriesMedia || probing || stale ? _timings.ReceivingTimeout : idle;
+        TimeSpan window = carriesMedia || probing || stale ? _timings.ReceivingTimeout : IdleWindow;
         return Since(pair.LastReceived, now) <= window;
     }
+
+    private bool CarriesMedia(CandidatePair pair, TimeSpan now) =>
+        Since(pair.LastDataReceived, now) <= IdleWindow;
 
     // A request's USERNAME starts with our username fragment and a colon (RFC 8445 section 7.2.2).
     private bool IsOurUsername(ReadOnlySpan<byte> username) =>
@@ -1418,11 +1618,14 @@ internal sealed partial class IceStateMachine
 
         Span<byte> priority = stackalloc byte[4];
         BinaryPrimitives.WriteUInt32BigEndian(
+            // RFC 8445 section 7.1.1: the local candidate's own, with the type of a peer-reflexive one.
             priority,
             IceCandidate.ComputePriority(
                 IceCandidateKind.PeerReflexive,
                 pair.Local.Candidate.Endpoint.Address,
-                IceCandidate.RtpComponent
+                IceCandidate.RtpComponent,
+                pair.Local.Index,
+                pair.Local.Rank
             )
         );
         writer.AddAttribute(StunAttributeType.Priority, priority);
@@ -1507,7 +1710,10 @@ internal sealed partial class IceStateMachine
     // works, which also covers a peer that never sent a candidate or a description at all.
     private void CheckForFailure(TimeSpan now)
     {
-        if (State != IceConnectionState.Checking || _selected is not null)
+        if (
+            _selected is not null
+            || State is not (IceConnectionState.Checking or IceConnectionState.Disconnected)
+        )
         {
             _checkingSince = null;
             return;
@@ -1647,7 +1853,10 @@ internal sealed partial class IceStateMachine
         public int Transmits { get; set; } = 1;
     }
 
-    private sealed record LocalEndpoint(int Handle, IceCandidate Candidate);
+    private sealed record LocalEndpoint(int Handle, IceCandidate Candidate, int Index, int Rank)
+    {
+        public bool IsRelayed => Candidate.Kind == IceCandidateKind.Relayed;
+    }
 
     private sealed class CandidatePair(LocalEndpoint local, IceCandidate remote, ulong priority)
     {
@@ -1692,6 +1901,12 @@ internal sealed partial class IceStateMachine
         // The current consent period of the selected pair, drawn once a check.
         public TimeSpan? ConsentPeriod { get; set; }
 
+        // Since when checks sent close together went unanswered, whatever is selected by now.
+        public TimeSpan? GoneSince { get; set; }
+
+        // Whether that still holds: anything received since shows the path is back.
+        public bool IsGone => GoneSince is { } since && !(LastReceived > since);
+
         public bool WasReceiving { get; set; }
 
         public TimeSpan? ReceivingChangedAt { get; set; }
@@ -1707,10 +1922,26 @@ internal sealed partial class IceStateMachine
         // weighs one to the estimate's three.
         public TimeSpan? RoundTrip { get; private set; }
 
+        // The last one alone.
+        public TimeSpan? LastRoundTrip { get; private set; }
+
+        // Until when media stays off the pair, which was far slower than another.
+        public TimeSpan? SlowUntil { get; private set; }
+
         public int Transmits { get; set; }
+
+        private TimeSpan SlowFor { get; set; } = _slowAtFirst;
+
+        // Without media the pair may look quick again, so every return that fails doubles the wait for the next.
+        public void LeaveAsSlow(TimeSpan now)
+        {
+            SlowUntil = now + SlowFor;
+            SlowFor = SlowFor * 2 < _slowAtMost ? SlowFor * 2 : _slowAtMost;
+        }
 
         public void NoteRoundTrip(TimeSpan sample)
         {
+            LastRoundTrip = sample;
             RoundTrip = RoundTrip is { } smoothed ? ((smoothed * 3) + sample) / 4 : sample;
             RoundTripSamples++;
         }

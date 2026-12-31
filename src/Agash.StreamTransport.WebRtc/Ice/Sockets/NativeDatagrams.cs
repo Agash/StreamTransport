@@ -1,6 +1,8 @@
 using System.Buffers.Binary;
 using System.Net;
 using System.Net.Sockets;
+using System.Runtime.Versioning;
+using System.Text;
 
 namespace Agash.StreamTransport.WebRtc.Ice.Sockets;
 
@@ -81,6 +83,41 @@ internal abstract class NativeDatagrams : IDisposable
     /// <param name="socket">An IPv6 UDP socket.</param>
     public static void ForbidIpv6Fragmentation(Socket socket) =>
         SetOption(socket, Ipv6Level, _ipv6DontFragment, 1);
+
+    /// <summary>
+    /// Makes a socket's datagrams leave through one interface, whichever has the better default route. Linux picks the
+    /// interface by the destination alone, so with two modems everything would go through one of them; Windows picks one
+    /// that has the socket's address by itself.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// IPv4: <c>IP_UNICAST_IF</c>, which only says where datagrams leave. IPv6 has the option too, but a socket with a
+    /// source address gets no more than a preference from it: between default routes of different metrics the better one
+    /// still wins (<c>ip6_route_output_flags</c> asks for the interface strictly only without a source address, or for a
+    /// socket bound to a device). So IPv6 takes <c>SO_BINDTODEVICE</c>, which any user may set since Linux 5.7.
+    /// </para>
+    /// <para>
+    /// A socket bound to a device still hears a peer on this machine that sends to its address: IPv6 counts such a
+    /// datagram as arriving at the interface that has the address.
+    /// </para>
+    /// </remarks>
+    /// <param name="socket">A UDP socket, bound to one of the interface's addresses.</param>
+    /// <param name="name">The interface's name.</param>
+    /// <param name="index">Its index.</param>
+    [SupportedOSPlatform("linux")]
+    public static void SendThrough(Socket socket, string name, int index)
+    {
+        if (socket.AddressFamily == AddressFamily.InterNetworkV6)
+        {
+            // asm-generic/socket.h: SOL_SOCKET, SO_BINDTODEVICE, with a terminated name.
+            socket.SetRawSocketOption(1, 25, Encoding.UTF8.GetBytes(name + '\0'));
+        }
+        else
+        {
+            // linux/in.h; the index is in network byte order.
+            SetOption(socket, IpLevel, 50, IPAddress.HostToNetworkOrder(index));
+        }
+    }
 
     /// <summary>Sends one datagram.</summary>
     /// <param name="payload">The datagram.</param>

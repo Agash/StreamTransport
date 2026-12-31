@@ -9,14 +9,14 @@ public sealed class IceCandidateTests
     [TestMethod]
     public void ComputePriority_MatchesRfc8445Formula()
     {
-        // host, IPv6, component 1, first candidate: 2^24*126 + 2^8*60000 + (256-1).
+        // host, IPv6, component 1, first candidate: 2^24*126 + 2^8*65000 + (256-1).
         uint p = IceCandidate.ComputePriority(
             IceCandidateKind.Host,
             IPAddress.Parse("2001:db8::1"),
             1,
             index: 0
         );
-        Assert.AreEqual((126u << 24) | (60000u << 8) | 255u, p);
+        Assert.AreEqual((126u << 24) | (65000u << 8) | 255u, p);
     }
 
     [TestMethod]
@@ -73,6 +73,42 @@ public sealed class IceCandidateTests
             expected,
             IceCandidate.CanReach(IPAddress.Parse(local), IPAddress.Parse(remote))
         );
+
+    // RFC 8421 section 3: an interface known to be less reliable gets the lower priority, whatever its family.
+    [TestMethod]
+    public void ComputePriority_TheUsersOrderComesBeforeTheFamily()
+    {
+        (string Address, int Rank)[] order =
+        [
+            ("2001:db8::1", 0),
+            ("192.0.2.1", 0),
+            ("2001:db8::2", 1),
+            ("192.0.2.2", 1),
+            ("192.0.2.3", 100),
+            ("fe80::1", 0),
+        ];
+        uint[] priorities =
+        [
+            .. order.Select(static a =>
+                IceCandidate.ComputePriority(
+                    IceCandidateKind.Host,
+                    IPAddress.Parse(a.Address),
+                    1,
+                    index: 5,
+                    a.Rank
+                )
+            ),
+        ];
+
+        for (int i = 1; i < priorities.Length; i++)
+        {
+            Assert.IsGreaterThan(
+                priorities[i],
+                priorities[i - 1],
+                $"{order[i - 1]} over {order[i]}"
+            );
+        }
+    }
 
     [TestMethod]
     public void ComputePriority_HostOutranksReflexive()

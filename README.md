@@ -113,7 +113,7 @@ Instruments on `Agash.StreamTransport`, tagged with `streamtransport.codec` and,
 | `streamtransport.sessions.active` | `{session}` | sessions created and not yet disposed |
 | `streamtransport.session.connect.duration` | `s` | start to media flowing, or to failure |
 | `streamtransport.video.frames.sent` | `{frame}` | encoded frames handed to the link |
-| `streamtransport.video.frames.dropped` | `{frame}` | source frames not encoded (`encoder_busy`) |
+| `streamtransport.video.frames.dropped` | `{frame}` | source frames not encoded (`encoder_busy`, `frame_rate_cap`, `no_path`) |
 | `streamtransport.video.encode.duration` | `s` | one frame's encode, by encoder |
 | `streamtransport.video.encoder.failures` | `{failure}` | encoders passed over before their first frame |
 | `streamtransport.video.target_bitrate` | `bit/s` | the latest rate congestion control asked for |

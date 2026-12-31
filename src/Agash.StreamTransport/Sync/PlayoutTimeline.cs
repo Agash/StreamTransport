@@ -12,7 +12,8 @@ namespace Agash.StreamTransport.Sync;
 /// clocks. The offset is the smaller base, so the faster stream (usually audio, which skips the video
 /// encoder) sets the timeline, and the other stream's base above it is its systematic path delay: what
 /// lip sync must hold the faster stream back by, which is not jitter.</para>
-/// <para>Each stream's jitter is the 95th percentile of its delay above its base over the last two seconds.
+/// <para>Each stream's jitter is the 95th percentile of its delay above its base over the last two seconds, and at
+/// least its last 30 frames: after a pause a single late frame would otherwise be the whole measure.
 /// The first 30 frames of a stream are its startup, when encoders open and keyframes burst, and do not
 /// count; samples more than 15 deviations from the median are clamped to that bound, as libwebrtc's jitter
 /// estimator rejects delay outliers. The target delay covers the slower stream: the largest of each
@@ -174,7 +175,11 @@ internal sealed class PlayoutTimeline
             }
 
             _recent.Enqueue((now, raw));
-            while (_recent.TryPeek(out (MediaTime At, long) oldest) && now - oldest.At > _window)
+            while (
+                _recent.Count > StartupSamples
+                && _recent.TryPeek(out (MediaTime At, long) oldest)
+                && now - oldest.At > _window
+            )
             {
                 _ = _recent.Dequeue();
             }

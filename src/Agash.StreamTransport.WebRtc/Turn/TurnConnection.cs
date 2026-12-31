@@ -18,6 +18,9 @@ internal abstract class TurnConnection : IDisposable
     /// <summary>Gets a value indicating whether the link is a byte stream (TCP or TLS), so requests are not retransmitted.</summary>
     public abstract bool IsReliable { get; }
 
+    /// <summary>Gets the address of this host the link leaves from.</summary>
+    public abstract IPAddress LocalAddress { get; }
+
     /// <summary>Connects to <paramref name="server"/> at one of its resolved addresses.</summary>
     /// <param name="server">The server.</param>
     /// <param name="endpoint">The resolved address to connect to.</param>
@@ -82,7 +85,8 @@ internal abstract class TurnConnection : IDisposable
                 stream = tls;
             }
 
-            return new StreamTurnConnection(stream);
+            // ! A connected socket has a local end point.
+            return new StreamTurnConnection(stream, ((IPEndPoint)tcp.LocalEndPoint!).Address);
         }
         catch
         {
@@ -130,6 +134,9 @@ internal abstract class TurnConnection : IDisposable
         public override bool IsReliable => false;
 
         /// <inheritdoc/>
+        public override IPAddress LocalAddress => socket.LocalEndPoint.Address;
+
+        /// <inheritdoc/>
         public override ValueTask SendAsync(
             ReadOnlyMemory<byte> message,
             IpMarking marking,
@@ -167,7 +174,7 @@ internal abstract class TurnConnection : IDisposable
         public override void Dispose() => socket.Dispose();
     }
 
-    private sealed class StreamTurnConnection(Stream stream) : TurnConnection
+    private sealed class StreamTurnConnection(Stream stream, IPAddress local) : TurnConnection
     {
         // RFC 8656 section 12.5's padding to a multiple of four: at most three zero bytes.
         private static readonly byte[] _padding = new byte[3];
@@ -175,6 +182,8 @@ internal abstract class TurnConnection : IDisposable
         private readonly byte[] _frame = new byte[4 + 65535 + 3];
 
         public override bool IsReliable => true;
+
+        public override IPAddress LocalAddress => local;
 
         public override async ValueTask SendAsync(
             ReadOnlyMemory<byte> message,

@@ -10,7 +10,7 @@ namespace Agash.StreamTransport.WebRtc.Ice;
 
 /// <summary>The production <see cref="IIceSocketFactory"/>: real UDP sockets over the host's interfaces.</summary>
 /// <param name="localAddressPreferences">
-/// The local addresses to gather on, as <see cref="LocalAddressFilter"/> reads them; empty for all of them.
+/// The local addresses to gather on, the preferred first, as <see cref="LocalAddressOrder"/> reads them; empty for all of them.
 /// </param>
 internal sealed class UdpIceSocketFactory(ImmutableArray<string> localAddressPreferences)
     : IIceSocketFactory
@@ -25,46 +25,21 @@ internal sealed class UdpIceSocketFactory(ImmutableArray<string> localAddressPre
     public EcnSupport Ecn => NativeDatagrams.IsSupported ? EcnSupport.SetRead : EcnSupport.None;
 
     /// <inheritdoc/>
-    public IEnumerable<IPAddress> GetLocalAddresses(bool includeLoopback)
-    {
-        var seen = new HashSet<IPAddress>();
-        foreach (NetworkInterface nic in NetworkInterface.GetAllNetworkInterfaces())
-        {
-            if (nic.OperationalStatus != OperationalStatus.Up)
-            {
-                continue;
-            }
+    public IEnumerable<IPAddress> GetLocalAddresses(bool includeLoopback) =>
+        GetLocalAddresses(includeLoopback, _preferences).Select(static local => local.Address);
 
-            if (nic.NetworkInterfaceType == NetworkInterfaceType.Loopback && !includeLoopback)
-            {
-                continue;
-            }
+    /// <inheritdoc/>
+    public bool IsAssigned(IPAddress address) =>
+        GetLocalAddresses(includeLoopback: true, preferences: [])
+            .Any(local => local.Address.Equals(address));
 
-            foreach (UnicastIPAddressInformation info in nic.GetIPProperties().UnicastAddresses)
-            {
-                IPAddress a = info.Address;
-                if (
-                    a.AddressFamily
-                    is not (AddressFamily.InterNetwork or AddressFamily.InterNetworkV6)
-                )
-                {
-                    continue;
-                }
-
-                if (
-                    !LocalAddressFilter.Includes(_preferences, nic.Name, nic.Id, nic.Description, a)
-                )
-                {
-                    continue;
-                }
-
-                if (seen.Add(a))
-                {
-                    yield return a;
-                }
-            }
-        }
-    }
+    /// <inheritdoc/>
+    public int RankOf(IPAddress address) =>
+        _preferences.IsEmpty
+            ? 0
+            : GetLocalAddresses(includeLoopback: true, _preferences)
+                .FirstOrDefault(local => local.Address.Equals(address))
+                .Rank;
 
     /// <inheritdoc/>
     public bool TryBind(IPAddress address, [NotNullWhen(true)] out IIceSocket? socket)
@@ -91,6 +66,11 @@ internal sealed class UdpIceSocketFactory(ImmutableArray<string> localAddressPre
         try
         {
             raw.Bind(new IPEndPoint(address, 0));
+            if (OperatingSystem.IsLinux() && InterfaceOf(address) is { } nic)
+            {
+                NativeDatagrams.SendThrough(raw, nic.Name, nic.Index);
+            }
+
             ForbidFragmentation(raw);
             // The native socket reads and sets the ECN field per datagram (recvmsg/sendmsg on POSIX, WSARecvMsg
             // and WSASendMsg on Windows 10 build 20348 and later); older Windows gets the managed socket.
@@ -127,6 +107,66 @@ internal sealed class UdpIceSocketFactory(ImmutableArray<string> localAddressPre
             // Deliberately not logged: a stack without the option fragments as before, which path MTU
             // discovery then cannot see; it would log once for every socket on such a system.
             return false;
+        }
+    }
+
+    // The interface that has the address; null for none, as for the wildcard.
+    private static (string Name, int Index)? InterfaceOf(IPAddress address)
+    {
+        foreach (NetworkInterface nic in NetworkInterface.GetAllNetworkInterfaces())
+        {
+            IPInterfaceProperties properties = nic.GetIPProperties();
+            if (properties.UnicastAddresses.Any(a => a.Address.Equals(address)))
+            {
+                int index =
+                    address.AddressFamily == AddressFamily.InterNetworkV6
+                        ? properties.GetIPv6Properties().Index
+                        : properties.GetIPv4Properties().Index;
+                return (nic.Name, index);
+            }
+        }
+
+        return null;
+    }
+
+    private static IEnumerable<(IPAddress Address, int Rank)> GetLocalAddresses(
+        bool includeLoopback,
+        ImmutableArray<string> preferences
+    )
+    {
+        var seen = new HashSet<IPAddress>();
+        foreach (NetworkInterface nic in NetworkInterface.GetAllNetworkInterfaces())
+        {
+            if (nic.OperationalStatus != OperationalStatus.Up)
+            {
+                continue;
+            }
+
+            if (nic.NetworkInterfaceType == NetworkInterfaceType.Loopback && !includeLoopback)
+            {
+                continue;
+            }
+
+            foreach (UnicastIPAddressInformation info in nic.GetIPProperties().UnicastAddresses)
+            {
+                IPAddress a = info.Address;
+                if (
+                    a.AddressFamily
+                    is not (AddressFamily.InterNetwork or AddressFamily.InterNetworkV6)
+                )
+                {
+                    continue;
+                }
+
+                if (
+                    LocalAddressOrder.RankOf(preferences, nic.Name, nic.Id, nic.Description, a)
+                        is { } rank
+                    && seen.Add(a)
+                )
+                {
+                    yield return (a, rank);
+                }
+            }
         }
     }
 
