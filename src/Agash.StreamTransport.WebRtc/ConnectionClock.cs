@@ -7,17 +7,26 @@ namespace Agash.StreamTransport.WebRtc;
 /// advanced by the monotonic one, so the NTP times in reports never jump with wall-clock corrections
 /// (RFC 3550 section 4). Sender reports and congestion feedback share it (RFC 8888 section 3.1).
 /// </summary>
-/// <param name="time">The provider behind the clock.</param>
-internal sealed class ConnectionClock(TimeProvider time)
+internal sealed class ConnectionClock
 {
-    private readonly long _origin = time.GetTimestamp();
-    private readonly ulong _ntpOrigin = NtpTime.From(time.GetUtcNow()).Value;
+    private readonly MediaClock _clock;
+    private readonly MediaTime _origin;
+    private readonly ulong _ntpOrigin;
+
+    /// <summary>Initializes a new instance of the <see cref="ConnectionClock"/> class, counting from now.</summary>
+    /// <param name="time">The provider behind the clock.</param>
+    public ConnectionClock(TimeProvider time)
+    {
+        _clock = new MediaClock(time);
+        (_origin, DateTimeOffset wall) = _clock.ReadWithWallTime();
+        _ntpOrigin = NtpTime.From(wall).Value;
+    }
 
     /// <summary>Gets the provider behind the clock, for timers.</summary>
-    public TimeProvider Time { get; } = time;
+    public TimeProvider Time => _clock.TimeProvider;
 
     /// <summary>Gets the time since the connection was made.</summary>
-    public TimeSpan Now => Time.GetElapsedTime(_origin);
+    public TimeSpan Now => _clock.Now - _origin;
 
     /// <summary>Gets the microseconds since the connection was made.</summary>
     public long Micros => Now.Ticks / TimeSpan.TicksPerMicrosecond;
