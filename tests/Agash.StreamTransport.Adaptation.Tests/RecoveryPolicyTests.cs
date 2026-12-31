@@ -97,6 +97,27 @@ public sealed class RecoveryPolicyTests
         Assert.AreEqual(2, plan.FecGroupSize);
     }
 
+    // RFC 8627 section 1.1.8: no repair for packets longer ago than the window. A group that takes longer to fill would
+    // never be finished.
+    [TestMethod]
+    [DataRow(1000, 60)]
+    [DataRow(100, 30)]
+    [DataRow(10, 10)]
+    public void Group_FitsTheRepairWindow(int window, int group)
+    {
+        // 30 frames of 10 packets a second, on a path long enough for the most frames a repair may span.
+        RecoveryInputs inputs = new(
+            0.001,
+            TimeSpan.FromMilliseconds(300),
+            4_000_000,
+            30,
+            10,
+            RepairWindow: TimeSpan.FromMilliseconds(window)
+        );
+
+        Assert.AreEqual(group, _policy.Plan(inputs).FecGroupSize);
+    }
+
     [TestMethod]
     public void Unrecoverable_IsTheBinomialTail()
     {

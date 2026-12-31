@@ -12,6 +12,9 @@ namespace Agash.StreamTransport.Adaptation;
 /// How long the receiver holds a frame before it plays, when known (the playout delay the sender asked
 /// for): a retransmission that cannot arrive within it is wasted.
 /// </param>
+/// <param name="RepairWindow">
+/// The longest time a repair and what it protects may span, when agreed: a sender keeps to it (RFC 8627 section 1.1.8).
+/// </param>
 [StructLayout(LayoutKind.Auto)]
 public readonly record struct RecoveryInputs(
     double LossFraction,
@@ -19,5 +22,6 @@ public readonly record struct RecoveryInputs(
     long BitsPerSecond,
     double FramesPerSecond,
     double PacketsPerFrame,
-    TimeSpan? PlayoutBudget = null
+    TimeSpan? PlayoutBudget = null,
+    TimeSpan? RepairWindow = null
 );

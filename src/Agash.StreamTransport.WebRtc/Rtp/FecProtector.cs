@@ -37,6 +37,9 @@ internal sealed class FecProtector(
     /// <summary>Gets a value indicating whether an exchange agreed on it.</summary>
     public bool IsActive => Volatile.Read(ref _agreed) is not null;
 
+    /// <summary>Gets the repair window the peer agreed to; null without an agreement.</summary>
+    public TimeSpan? Window => Volatile.Read(ref _agreed)?.Window;
+
     /// <summary>
     /// Gets what a repair adds to the largest packet it protects: its CSRC and the FEC header for the longest group
     /// the plan may ask for, whose packets are consecutive.

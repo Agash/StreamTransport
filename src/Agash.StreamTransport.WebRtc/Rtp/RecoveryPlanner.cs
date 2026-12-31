@@ -55,7 +55,8 @@ internal sealed partial class RecoveryPlanner(
                     estimate.TargetBitsPerSecond,
                     frames / seconds,
                     (double)packets / frames,
-                    options.PlayoutBudget
+                    options.PlayoutBudget,
+                    fec.Window
                 )
             );
             retransmitter.Enabled = plan.Retransmit;

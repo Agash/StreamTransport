@@ -43,10 +43,16 @@ public sealed class RecoveryPolicy(RecoveryPolicyOptions? options = null)
             return new RecoveryPlan(0, Retransmit: true);
         }
 
+        int mostFrames = _options.MaximumFramesSpanned;
+        if (inputs.RepairWindow is { } window)
+        {
+            mostFrames = Math.Clamp((int)(fps * window.TotalSeconds), 1, mostFrames);
+        }
+
         int frames = Math.Clamp(
             (int)Math.Round(2 * fps * inputs.RoundTrip.TotalSeconds, MidpointRounding.ToEven),
             1,
-            _options.MaximumFramesSpanned
+            mostFrames
         );
         int span = Math.Clamp(
             (int)Math.Floor(frames * Math.Max(1, inputs.PacketsPerFrame)),
