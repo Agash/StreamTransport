@@ -3,7 +3,6 @@
 
 #pragma warning disable CS0649
 
-
 namespace Agash.StreamTransport.Windows.Native;
 
 internal enum MFVideoTransferMatrix
@@ -21,6 +20,6 @@ internal enum MFVideoTransferMatrix
     MFVideoTransferMatrix_Chroma = 10,
     MFVideoTransferMatrix_Chroma_const = 11,
     MFVideoTransferMatrix_ICtCp = 12,
-    MFVideoTransferMatrix_Last = (MFVideoTransferMatrix_ICtCp + 1),
+    MFVideoTransferMatrix_Last = MFVideoTransferMatrix_ICtCp + 1,
     MFVideoTransferMatrix_ForceDWORD = 0x7fffffff,
 }

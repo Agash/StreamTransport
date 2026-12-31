@@ -319,6 +319,9 @@ sealed record Bindings
 
     public required string Namespace { get; init; }
 
+    /// <summary>The other namespaces whose types the functions take.</summary>
+    public string[] FunctionsUse { get; init; } = [];
+
     public required string[] Output { get; init; }
 
     public required string[] Headers { get; init; }

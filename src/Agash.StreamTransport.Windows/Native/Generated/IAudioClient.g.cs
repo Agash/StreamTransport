@@ -3,15 +3,14 @@
 
 #pragma warning disable CS0649
 
-
-using System;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Agash.StreamTransport.Windows.Native;
 
 [Guid("1CB9AD4C-DBFA-4C32-B178-C2F568A703B2")]
-internal partial struct IAudioClient
+[StructLayout(LayoutKind.Sequential)]
+internal struct IAudioClient
 {
     public void** lpVtbl;
 
@@ -19,49 +18,49 @@ internal partial struct IAudioClient
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public unsafe void Initialize(AUDCLNT_SHAREMODE ShareMode, uint StreamFlags, long hnsBufferDuration, long hnsPeriodicity, WAVEFORMATEX* pFormat, Guid* AudioSessionGuid)
     {
-        new HResult(unsafe(((delegate* unmanaged[Stdcall]<IAudioClient*, AUDCLNT_SHAREMODE, uint, long, long, WAVEFORMATEX*, Guid*, int>)(lpVtbl[3]))((IAudioClient*)Unsafe.AsPointer(ref this), ShareMode, StreamFlags, hnsBufferDuration, hnsPeriodicity, pFormat, AudioSessionGuid))).ThrowIfFailed();
+        new HResult(unsafe(((delegate* unmanaged[Stdcall]<IAudioClient*, AUDCLNT_SHAREMODE, uint, long, long, WAVEFORMATEX*, Guid*, int>)lpVtbl[3])((IAudioClient*)Unsafe.AsPointer(ref this), ShareMode, StreamFlags, hnsBufferDuration, hnsPeriodicity, pFormat, AudioSessionGuid))).ThrowIfFailed();
     }
 
     /// <safety>The object is alive, and every pointer is one the documentation of the method allows.</safety>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public unsafe void GetBufferSize(uint* pNumBufferFrames)
     {
-        new HResult(unsafe(((delegate* unmanaged[Stdcall]<IAudioClient*, uint*, int>)(lpVtbl[4]))((IAudioClient*)Unsafe.AsPointer(ref this), pNumBufferFrames))).ThrowIfFailed();
+        new HResult(unsafe(((delegate* unmanaged[Stdcall]<IAudioClient*, uint*, int>)lpVtbl[4])((IAudioClient*)Unsafe.AsPointer(ref this), pNumBufferFrames))).ThrowIfFailed();
     }
 
     /// <safety>The object is alive, and every pointer is one the documentation of the method allows.</safety>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public unsafe void GetStreamLatency(long* phnsLatency)
     {
-        new HResult(unsafe(((delegate* unmanaged[Stdcall]<IAudioClient*, long*, int>)(lpVtbl[5]))((IAudioClient*)Unsafe.AsPointer(ref this), phnsLatency))).ThrowIfFailed();
+        new HResult(unsafe(((delegate* unmanaged[Stdcall]<IAudioClient*, long*, int>)lpVtbl[5])((IAudioClient*)Unsafe.AsPointer(ref this), phnsLatency))).ThrowIfFailed();
     }
 
     /// <safety>The object is alive, and every pointer is one the documentation of the method allows.</safety>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public unsafe void GetCurrentPadding(uint* pNumPaddingFrames)
     {
-        new HResult(unsafe(((delegate* unmanaged[Stdcall]<IAudioClient*, uint*, int>)(lpVtbl[6]))((IAudioClient*)Unsafe.AsPointer(ref this), pNumPaddingFrames))).ThrowIfFailed();
+        new HResult(unsafe(((delegate* unmanaged[Stdcall]<IAudioClient*, uint*, int>)lpVtbl[6])((IAudioClient*)Unsafe.AsPointer(ref this), pNumPaddingFrames))).ThrowIfFailed();
     }
 
     /// <safety>The object is alive, and every pointer is one the documentation of the method allows.</safety>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public unsafe void Start()
     {
-        new HResult(unsafe(((delegate* unmanaged[Stdcall]<IAudioClient*, int>)(lpVtbl[10]))((IAudioClient*)Unsafe.AsPointer(ref this)))).ThrowIfFailed();
+        new HResult(unsafe(((delegate* unmanaged[Stdcall]<IAudioClient*, int>)lpVtbl[10])((IAudioClient*)Unsafe.AsPointer(ref this)))).ThrowIfFailed();
     }
 
     /// <safety>The object is alive, and every pointer is one the documentation of the method allows.</safety>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public unsafe HResult Stop()
     {
-        return new HResult(unsafe(((delegate* unmanaged[Stdcall]<IAudioClient*, int>)(lpVtbl[11]))((IAudioClient*)Unsafe.AsPointer(ref this))));
+        return new HResult(unsafe(((delegate* unmanaged[Stdcall]<IAudioClient*, int>)lpVtbl[11])((IAudioClient*)Unsafe.AsPointer(ref this))));
     }
 
     /// <safety>The object is alive, and every pointer is one the documentation of the method allows.</safety>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public unsafe void SetEventHandle(nint eventHandle)
     {
-        new HResult(unsafe(((delegate* unmanaged[Stdcall]<IAudioClient*, nint, int>)(lpVtbl[13]))((IAudioClient*)Unsafe.AsPointer(ref this), eventHandle))).ThrowIfFailed();
+        new HResult(unsafe(((delegate* unmanaged[Stdcall]<IAudioClient*, nint, int>)lpVtbl[13])((IAudioClient*)Unsafe.AsPointer(ref this), eventHandle))).ThrowIfFailed();
     }
 
     /// <safety>The object is alive, and every pointer is one the documentation of the method allows.</safety>
@@ -70,7 +69,7 @@ internal partial struct IAudioClient
     {
         fixed (Guid* riidPointer = &riid)
         {
-            new HResult(unsafe(((delegate* unmanaged[Stdcall]<IAudioClient*, Guid*, void**, int>)(lpVtbl[14]))((IAudioClient*)Unsafe.AsPointer(ref this), riidPointer, ppv))).ThrowIfFailed();
+            new HResult(unsafe(((delegate* unmanaged[Stdcall]<IAudioClient*, Guid*, void**, int>)lpVtbl[14])((IAudioClient*)Unsafe.AsPointer(ref this), riidPointer, ppv))).ThrowIfFailed();
         }
     }
 }

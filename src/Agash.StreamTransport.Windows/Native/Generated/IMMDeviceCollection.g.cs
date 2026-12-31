@@ -3,14 +3,14 @@
 
 #pragma warning disable CS0649
 
-
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Agash.StreamTransport.Windows.Native;
 
 [Guid("0BD7A1BE-7A1A-44DB-8397-CC5392387B5E")]
-internal partial struct IMMDeviceCollection
+[StructLayout(LayoutKind.Sequential)]
+internal struct IMMDeviceCollection
 {
     public void** lpVtbl;
 
@@ -18,13 +18,13 @@ internal partial struct IMMDeviceCollection
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public unsafe void GetCount(uint* pcDevices)
     {
-        new HResult(unsafe(((delegate* unmanaged[Stdcall]<IMMDeviceCollection*, uint*, int>)(lpVtbl[3]))((IMMDeviceCollection*)Unsafe.AsPointer(ref this), pcDevices))).ThrowIfFailed();
+        new HResult(unsafe(((delegate* unmanaged[Stdcall]<IMMDeviceCollection*, uint*, int>)lpVtbl[3])((IMMDeviceCollection*)Unsafe.AsPointer(ref this), pcDevices))).ThrowIfFailed();
     }
 
     /// <safety>The object is alive, and every pointer is one the documentation of the method allows.</safety>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public unsafe void Item(uint nDevice, IMMDevice** ppDevice)
     {
-        new HResult(unsafe(((delegate* unmanaged[Stdcall]<IMMDeviceCollection*, uint, IMMDevice**, int>)(lpVtbl[4]))((IMMDeviceCollection*)Unsafe.AsPointer(ref this), nDevice, ppDevice))).ThrowIfFailed();
+        new HResult(unsafe(((delegate* unmanaged[Stdcall]<IMMDeviceCollection*, uint, IMMDevice**, int>)lpVtbl[4])((IMMDeviceCollection*)Unsafe.AsPointer(ref this), nDevice, ppDevice))).ThrowIfFailed();
     }
 }

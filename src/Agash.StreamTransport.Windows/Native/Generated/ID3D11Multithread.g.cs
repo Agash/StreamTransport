@@ -3,14 +3,14 @@
 
 #pragma warning disable CS0649
 
-
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Agash.StreamTransport.Windows.Native;
 
 [Guid("9B7E4E00-342C-4106-A19F-4F2704F689F0")]
-internal partial struct ID3D11Multithread
+[StructLayout(LayoutKind.Sequential)]
+internal struct ID3D11Multithread
 {
     public void** lpVtbl;
 
@@ -18,6 +18,6 @@ internal partial struct ID3D11Multithread
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public unsafe int SetMultithreadProtected(int bMTProtect)
     {
-        return unsafe(((delegate* unmanaged[Stdcall]<ID3D11Multithread*, int, int>)(lpVtbl[5]))((ID3D11Multithread*)Unsafe.AsPointer(ref this), bMTProtect));
+        return unsafe(((delegate* unmanaged[Stdcall]<ID3D11Multithread*, int, int>)lpVtbl[5])((ID3D11Multithread*)Unsafe.AsPointer(ref this), bMTProtect));
     }
 }

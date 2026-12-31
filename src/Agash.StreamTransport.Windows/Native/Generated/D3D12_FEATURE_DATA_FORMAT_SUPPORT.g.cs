@@ -3,10 +3,12 @@
 
 #pragma warning disable CS0649
 
+using System.Runtime.InteropServices;
 
 namespace Agash.StreamTransport.Windows.Native;
 
-internal partial struct D3D12_FEATURE_DATA_FORMAT_SUPPORT
+[StructLayout(LayoutKind.Sequential)]
+internal struct D3D12_FEATURE_DATA_FORMAT_SUPPORT
 {
     public DXGI_FORMAT Format;
 

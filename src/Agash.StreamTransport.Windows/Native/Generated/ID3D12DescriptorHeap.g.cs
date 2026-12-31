@@ -3,15 +3,14 @@
 
 #pragma warning disable CS0649
 
-
-using System;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Agash.StreamTransport.Windows.Native;
 
 [Guid("8EFB471D-616C-4F49-90F7-127BB763FA51")]
-internal partial struct ID3D12DescriptorHeap
+[StructLayout(LayoutKind.Sequential)]
+internal struct ID3D12DescriptorHeap
 {
     public void** lpVtbl;
 
@@ -20,7 +19,7 @@ internal partial struct ID3D12DescriptorHeap
     public unsafe D3D12_CPU_DESCRIPTOR_HANDLE GetCPUDescriptorHandleForHeapStart()
     {
         D3D12_CPU_DESCRIPTOR_HANDLE result;
-        return unsafe(*((delegate* unmanaged[Stdcall]<ID3D12DescriptorHeap*, D3D12_CPU_DESCRIPTOR_HANDLE*, D3D12_CPU_DESCRIPTOR_HANDLE*>)(lpVtbl[9]))((ID3D12DescriptorHeap*)Unsafe.AsPointer(ref this), &result));
+        return unsafe(*((delegate* unmanaged[Stdcall]<ID3D12DescriptorHeap*, D3D12_CPU_DESCRIPTOR_HANDLE*, D3D12_CPU_DESCRIPTOR_HANDLE*>)lpVtbl[9])((ID3D12DescriptorHeap*)Unsafe.AsPointer(ref this), &result));
     }
 
     /// <safety>The object is alive, and every pointer is one the documentation of the method allows.</safety>
@@ -28,6 +27,6 @@ internal partial struct ID3D12DescriptorHeap
     public unsafe D3D12_GPU_DESCRIPTOR_HANDLE GetGPUDescriptorHandleForHeapStart()
     {
         D3D12_GPU_DESCRIPTOR_HANDLE result;
-        return unsafe(*((delegate* unmanaged[Stdcall]<ID3D12DescriptorHeap*, D3D12_GPU_DESCRIPTOR_HANDLE*, D3D12_GPU_DESCRIPTOR_HANDLE*>)(lpVtbl[10]))((ID3D12DescriptorHeap*)Unsafe.AsPointer(ref this), &result));
+        return unsafe(*((delegate* unmanaged[Stdcall]<ID3D12DescriptorHeap*, D3D12_GPU_DESCRIPTOR_HANDLE*, D3D12_GPU_DESCRIPTOR_HANDLE*>)lpVtbl[10])((ID3D12DescriptorHeap*)Unsafe.AsPointer(ref this), &result));
     }
 }

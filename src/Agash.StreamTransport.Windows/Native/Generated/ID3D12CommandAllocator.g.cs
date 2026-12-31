@@ -3,15 +3,14 @@
 
 #pragma warning disable CS0649
 
-
-using System;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Agash.StreamTransport.Windows.Native;
 
 [Guid("6102DEE4-AF59-4B09-B999-B44D73F09B24")]
-internal partial struct ID3D12CommandAllocator
+[StructLayout(LayoutKind.Sequential)]
+internal struct ID3D12CommandAllocator
 {
     public void** lpVtbl;
 
@@ -19,6 +18,6 @@ internal partial struct ID3D12CommandAllocator
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public unsafe void Reset()
     {
-        new HResult(unsafe(((delegate* unmanaged[Stdcall]<ID3D12CommandAllocator*, int>)(lpVtbl[8]))((ID3D12CommandAllocator*)Unsafe.AsPointer(ref this)))).ThrowIfFailed();
+        new HResult(unsafe(((delegate* unmanaged[Stdcall]<ID3D12CommandAllocator*, int>)lpVtbl[8])((ID3D12CommandAllocator*)Unsafe.AsPointer(ref this)))).ThrowIfFailed();
     }
 }

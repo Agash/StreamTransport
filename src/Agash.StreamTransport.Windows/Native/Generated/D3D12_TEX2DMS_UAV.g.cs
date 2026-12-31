@@ -3,10 +3,12 @@
 
 #pragma warning disable CS0649
 
+using System.Runtime.InteropServices;
 
 namespace Agash.StreamTransport.Windows.Native;
 
-internal partial struct D3D12_TEX2DMS_UAV
+[StructLayout(LayoutKind.Sequential)]
+internal struct D3D12_TEX2DMS_UAV
 {
     public uint UnusedField_NothingToDefine;
 }

@@ -3,57 +3,79 @@
 
 #pragma warning disable CS0649
 
-
-using System;
 using System.Runtime.InteropServices;
 
 namespace Agash.StreamTransport.Windows.Native;
 
-internal static partial class NativeMethods
+internal static class NativeMethods
 {
-    /// <safety>Every pointer is one the documentation of the function allows, and stays valid for the call.</safety>
-    [DllImport("ole32", CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
-    public static unsafe extern HResult CoCreateInstance(Guid* rclsid, void* pUnkOuter, uint dwClsContext, Guid* riid, void** ppv);
+    public const int D3D11_SDK_VERSION = 7;
+
+    public const int WAVE_FORMAT_EXTENSIBLE = 0xFFFE;
+
+    public const int MF_SDK_VERSION = 0x0002;
+
+    public const int MF_API_VERSION = 0x0070;
+
+    public const int MF_VERSION = 0x0002 << 16 | 0x0070;
+
+    public const int MFSTARTUP_NOSOCKET = 0x1;
+
+    public const int MF_E_NO_MORE_TYPES = unchecked((int)0xC00D36B9);
+
+    public const int DEVICE_STATE_ACTIVE = 0x00000001;
+
+    public const int AUDCLNT_STREAMFLAGS_LOOPBACK = 0x00020000;
+
+    public const int AUDCLNT_STREAMFLAGS_EVENTCALLBACK = 0x00040000;
+
+    public const int AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY = 0x08000000;
+
+    public const uint AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM = 0x80000000;
 
     /// <safety>Every pointer is one the documentation of the function allows, and stays valid for the call.</safety>
     [DllImport("ole32", CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
-    public static unsafe extern HResult PropVariantClear(PropertyVariant* pvar);
+    public static extern unsafe HResult CoCreateInstance(Guid* rclsid, void* pUnkOuter, uint dwClsContext, Guid* riid, void** ppv);
+
+    /// <safety>Every pointer is one the documentation of the function allows, and stays valid for the call.</safety>
+    [DllImport("ole32", CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
+    public static extern unsafe HResult PropVariantClear(PropertyVariant* pvar);
 
     /// <safety>Every pointer is one the documentation of the function allows, and stays valid for the call.</safety>
     [DllImport("dxgi", CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
-    public static unsafe extern HResult CreateDXGIFactory2(uint Flags, Guid* riid, void** ppFactory);
+    public static extern unsafe HResult CreateDXGIFactory2(uint Flags, Guid* riid, void** ppFactory);
 
     /// <safety>Every pointer is one the documentation of the function allows, and stays valid for the call.</safety>
     [DllImport("d3d11", CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
-    public static unsafe extern HResult D3D11CreateDevice(IDXGIAdapter* pAdapter, D3D_DRIVER_TYPE DriverType, void* Software, uint Flags, D3D_FEATURE_LEVEL* pFeatureLevels, uint FeatureLevels, uint SDKVersion, ID3D11Device** ppDevice, D3D_FEATURE_LEVEL* pFeatureLevel, ID3D11DeviceContext** ppImmediateContext);
+    public static extern unsafe HResult D3D11CreateDevice(IDXGIAdapter* pAdapter, D3D_DRIVER_TYPE DriverType, void* Software, uint Flags, D3D_FEATURE_LEVEL* pFeatureLevels, uint FeatureLevels, uint SDKVersion, ID3D11Device** ppDevice, D3D_FEATURE_LEVEL* pFeatureLevel, ID3D11DeviceContext** ppImmediateContext);
 
     /// <safety>Every pointer is one the documentation of the function allows, and stays valid for the call.</safety>
     [DllImport("d3d12", CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
-    public static unsafe extern HResult D3D12SerializeRootSignature(D3D12_ROOT_SIGNATURE_DESC* pRootSignature, D3D_ROOT_SIGNATURE_VERSION Version, ID3D10Blob** ppBlob, ID3D10Blob** ppErrorBlob);
+    public static extern unsafe HResult D3D12SerializeRootSignature(D3D12_ROOT_SIGNATURE_DESC* pRootSignature, D3D_ROOT_SIGNATURE_VERSION Version, ID3D10Blob** ppBlob, ID3D10Blob** ppErrorBlob);
 
     /// <safety>Every pointer is one the documentation of the function allows, and stays valid for the call.</safety>
     [DllImport("d3d12", CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
-    public static unsafe extern HResult D3D12CreateDevice(void* pAdapter, D3D_FEATURE_LEVEL MinimumFeatureLevel, Guid* riid, void** ppDevice);
+    public static extern unsafe HResult D3D12CreateDevice(void* pAdapter, D3D_FEATURE_LEVEL MinimumFeatureLevel, Guid* riid, void** ppDevice);
 
     /// <safety>Every pointer is one the documentation of the function allows, and stays valid for the call.</safety>
     [DllImport("avrt", CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
-    public static unsafe extern nint AvSetMmThreadCharacteristicsW(char* TaskName, uint* TaskIndex);
+    public static extern unsafe nint AvSetMmThreadCharacteristicsW(char* TaskName, uint* TaskIndex);
 
     /// <safety>The function takes no pointer.</safety>
     [DllImport("avrt", CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
-    public static safe extern int AvRevertMmThreadCharacteristics(nint AvrtHandle);
+    public static extern safe int AvRevertMmThreadCharacteristics(nint AvrtHandle);
 
     /// <safety>The function takes no pointer.</safety>
     [DllImport("mfplat", CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
-    public static safe extern HResult MFStartup(uint Version, uint dwFlags = 0);
+    public static extern safe HResult MFStartup(uint Version, uint dwFlags = 0);
 
     /// <safety>Every pointer is one the documentation of the function allows, and stays valid for the call.</safety>
     [DllImport("mfplat", CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
-    public static unsafe extern HResult MFCreateDXGIDeviceManager(uint* resetToken, IMFDXGIDeviceManager** ppDeviceManager);
+    public static extern unsafe HResult MFCreateDXGIDeviceManager(uint* resetToken, IMFDXGIDeviceManager** ppDeviceManager);
 
     /// <safety>Every pointer is one the documentation of the function allows, and stays valid for the call.</safety>
     [DllImport("mfplat", CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
-    public static unsafe extern HResult MFCreateAttributes(IMFAttributes** ppMFAttributes, uint cInitialSize);
+    public static extern unsafe HResult MFCreateAttributes(IMFAttributes** ppMFAttributes, uint cInitialSize);
 
     public static readonly Guid MFVideoFormat_ARGB32 = new Guid(21, 0x0000, 0x0010, 0x80, 0x00, 0x00, 0xaa, 0x00, 0x38, 0x9b, 0x71);
 
@@ -83,15 +105,15 @@ internal static partial class NativeMethods
 
     /// <safety>Every pointer is one the documentation of the function allows, and stays valid for the call.</safety>
     [DllImport("mfplat", CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
-    public static unsafe extern HResult MFCreateMediaType(IMFMediaType** ppMFType);
+    public static extern unsafe HResult MFCreateMediaType(IMFMediaType** ppMFType);
 
     /// <safety>Every pointer is one the documentation of the function allows, and stays valid for the call.</safety>
     [DllImport("mf", CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
-    public static unsafe extern HResult MFEnumDeviceSources(IMFAttributes* pAttributes, IMFActivate*** pppSourceActivate, uint* pcSourceActivate);
+    public static extern unsafe HResult MFEnumDeviceSources(IMFAttributes* pAttributes, IMFActivate*** pppSourceActivate, uint* pcSourceActivate);
 
     /// <safety>Every pointer is one the documentation of the function allows, and stays valid for the call.</safety>
     [DllImport("mf", CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
-    public static unsafe extern HResult MFCreateDeviceSource(IMFAttributes* pAttributes, IMFMediaSource** ppSource);
+    public static extern unsafe HResult MFCreateDeviceSource(IMFAttributes* pAttributes, IMFMediaSource** ppSource);
 
     public static readonly Guid MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE = new Guid(0xc60ac5fe, 0x252a, 0x478f, 0xa0, 0xef, 0xbc, 0x8f, 0xa5, 0xf7, 0xca, 0xd3);
 
@@ -103,7 +125,7 @@ internal static partial class NativeMethods
 
     /// <safety>Every pointer is one the documentation of the function allows, and stays valid for the call.</safety>
     [DllImport("mfreadwrite", CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
-    public static unsafe extern HResult MFCreateSourceReaderFromMediaSource(IMFMediaSource* pMediaSource, IMFAttributes* pAttributes, IMFSourceReader** ppSourceReader);
+    public static extern unsafe HResult MFCreateSourceReaderFromMediaSource(IMFMediaSource* pMediaSource, IMFAttributes* pAttributes, IMFSourceReader** ppSourceReader);
 
     public static readonly Guid MF_SOURCE_READER_ASYNC_CALLBACK = new Guid(0x1e3dbeac, 0xbb43, 0x4c35, 0xb5, 0x07, 0xcd, 0x64, 0x44, 0x64, 0xc9, 0x65);
 
@@ -122,28 +144,4 @@ internal static partial class NativeMethods
         fmtid = new Guid(0xa45c254e, 0xdf1c, 0x4efd, 0x80, 0x20, 0x67, 0xd1, 0x46, 0xa8, 0x50, 0xe0),
         pid = 14,
     };
-
-    public const int D3D11_SDK_VERSION = (7);
-
-    public const int WAVE_FORMAT_EXTENSIBLE = 0xFFFE;
-
-    public const int MF_SDK_VERSION = 0x0002;
-
-    public const int MF_API_VERSION = 0x0070;
-
-    public const int MF_VERSION = (0x0002 << 16 | 0x0070);
-
-    public const int MFSTARTUP_NOSOCKET = 0x1;
-
-    public const int MF_E_NO_MORE_TYPES = unchecked((int)(0xC00D36B9));
-
-    public const int DEVICE_STATE_ACTIVE = 0x00000001;
-
-    public const int AUDCLNT_STREAMFLAGS_LOOPBACK = 0x00020000;
-
-    public const int AUDCLNT_STREAMFLAGS_EVENTCALLBACK = 0x00040000;
-
-    public const int AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY = 0x08000000;
-
-    public const uint AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM = 0x80000000;
 }

@@ -3,15 +3,14 @@
 
 #pragma warning disable CS0649
 
-
-using System;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Agash.StreamTransport.Windows.Native;
 
 [Guid("EB533D5D-2DB6-40F8-97A9-494692014F07")]
-internal partial struct IMFDXGIDeviceManager
+[StructLayout(LayoutKind.Sequential)]
+internal struct IMFDXGIDeviceManager
 {
     public void** lpVtbl;
 
@@ -19,6 +18,6 @@ internal partial struct IMFDXGIDeviceManager
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public unsafe void ResetDevice(void* pUnkDevice, uint resetToken)
     {
-        new HResult(unsafe(((delegate* unmanaged[Stdcall]<IMFDXGIDeviceManager*, void*, uint, int>)(lpVtbl[7]))((IMFDXGIDeviceManager*)Unsafe.AsPointer(ref this), pUnkDevice, resetToken))).ThrowIfFailed();
+        new HResult(unsafe(((delegate* unmanaged[Stdcall]<IMFDXGIDeviceManager*, void*, uint, int>)lpVtbl[7])((IMFDXGIDeviceManager*)Unsafe.AsPointer(ref this), pUnkDevice, resetToken))).ThrowIfFailed();
     }
 }

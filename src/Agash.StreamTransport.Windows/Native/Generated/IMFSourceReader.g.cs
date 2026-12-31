@@ -3,15 +3,14 @@
 
 #pragma warning disable CS0649
 
-
-using System;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Agash.StreamTransport.Windows.Native;
 
 [Guid("70AE66F2-C809-4E4F-8915-BDCB406B7993")]
-internal partial struct IMFSourceReader
+[StructLayout(LayoutKind.Sequential)]
+internal struct IMFSourceReader
 {
     public void** lpVtbl;
 
@@ -19,34 +18,34 @@ internal partial struct IMFSourceReader
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public unsafe HResult GetNativeMediaType(uint dwStreamIndex, uint dwMediaTypeIndex, IMFMediaType** ppMediaType)
     {
-        return new HResult(unsafe(((delegate* unmanaged[Stdcall]<IMFSourceReader*, uint, uint, IMFMediaType**, int>)(lpVtbl[5]))((IMFSourceReader*)Unsafe.AsPointer(ref this), dwStreamIndex, dwMediaTypeIndex, ppMediaType)));
+        return new HResult(unsafe(((delegate* unmanaged[Stdcall]<IMFSourceReader*, uint, uint, IMFMediaType**, int>)lpVtbl[5])((IMFSourceReader*)Unsafe.AsPointer(ref this), dwStreamIndex, dwMediaTypeIndex, ppMediaType)));
     }
 
     /// <safety>The object is alive, and every pointer is one the documentation of the method allows.</safety>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public unsafe void GetCurrentMediaType(uint dwStreamIndex, IMFMediaType** ppMediaType)
     {
-        new HResult(unsafe(((delegate* unmanaged[Stdcall]<IMFSourceReader*, uint, IMFMediaType**, int>)(lpVtbl[6]))((IMFSourceReader*)Unsafe.AsPointer(ref this), dwStreamIndex, ppMediaType))).ThrowIfFailed();
+        new HResult(unsafe(((delegate* unmanaged[Stdcall]<IMFSourceReader*, uint, IMFMediaType**, int>)lpVtbl[6])((IMFSourceReader*)Unsafe.AsPointer(ref this), dwStreamIndex, ppMediaType))).ThrowIfFailed();
     }
 
     /// <safety>The object is alive, and every pointer is one the documentation of the method allows.</safety>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public unsafe void SetCurrentMediaType(uint dwStreamIndex, uint* pdwReserved, IMFMediaType* pMediaType)
     {
-        new HResult(unsafe(((delegate* unmanaged[Stdcall]<IMFSourceReader*, uint, uint*, IMFMediaType*, int>)(lpVtbl[7]))((IMFSourceReader*)Unsafe.AsPointer(ref this), dwStreamIndex, pdwReserved, pMediaType))).ThrowIfFailed();
+        new HResult(unsafe(((delegate* unmanaged[Stdcall]<IMFSourceReader*, uint, uint*, IMFMediaType*, int>)lpVtbl[7])((IMFSourceReader*)Unsafe.AsPointer(ref this), dwStreamIndex, pdwReserved, pMediaType))).ThrowIfFailed();
     }
 
     /// <safety>The object is alive, and every pointer is one the documentation of the method allows.</safety>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public unsafe HResult ReadSample(uint dwStreamIndex, uint dwControlFlags, uint* pdwActualStreamIndex, uint* pdwStreamFlags, long* pllTimestamp, IMFSample** ppSample)
     {
-        return new HResult(unsafe(((delegate* unmanaged[Stdcall]<IMFSourceReader*, uint, uint, uint*, uint*, long*, IMFSample**, int>)(lpVtbl[9]))((IMFSourceReader*)Unsafe.AsPointer(ref this), dwStreamIndex, dwControlFlags, pdwActualStreamIndex, pdwStreamFlags, pllTimestamp, ppSample)));
+        return new HResult(unsafe(((delegate* unmanaged[Stdcall]<IMFSourceReader*, uint, uint, uint*, uint*, long*, IMFSample**, int>)lpVtbl[9])((IMFSourceReader*)Unsafe.AsPointer(ref this), dwStreamIndex, dwControlFlags, pdwActualStreamIndex, pdwStreamFlags, pllTimestamp, ppSample)));
     }
 
     /// <safety>The object is alive, and every pointer is one the documentation of the method allows.</safety>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public unsafe HResult Flush(uint dwStreamIndex)
     {
-        return new HResult(unsafe(((delegate* unmanaged[Stdcall]<IMFSourceReader*, uint, int>)(lpVtbl[10]))((IMFSourceReader*)Unsafe.AsPointer(ref this), dwStreamIndex)));
+        return new HResult(unsafe(((delegate* unmanaged[Stdcall]<IMFSourceReader*, uint, int>)lpVtbl[10])((IMFSourceReader*)Unsafe.AsPointer(ref this), dwStreamIndex)));
     }
 }

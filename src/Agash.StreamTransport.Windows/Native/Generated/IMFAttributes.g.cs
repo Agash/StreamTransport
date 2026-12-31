@@ -3,15 +3,14 @@
 
 #pragma warning disable CS0649
 
-
-using System;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Agash.StreamTransport.Windows.Native;
 
 [Guid("2CD2D921-C447-44A7-A13C-4ADABFC247E3")]
-internal partial struct IMFAttributes
+[StructLayout(LayoutKind.Sequential)]
+internal struct IMFAttributes
 {
     public void** lpVtbl;
 
@@ -21,7 +20,7 @@ internal partial struct IMFAttributes
     {
         fixed (Guid* guidKeyPointer = &guidKey)
         {
-            new HResult(unsafe(((delegate* unmanaged[Stdcall]<IMFAttributes*, Guid*, uint, int>)(lpVtbl[21]))((IMFAttributes*)Unsafe.AsPointer(ref this), guidKeyPointer, unValue))).ThrowIfFailed();
+            new HResult(unsafe(((delegate* unmanaged[Stdcall]<IMFAttributes*, Guid*, uint, int>)lpVtbl[21])((IMFAttributes*)Unsafe.AsPointer(ref this), guidKeyPointer, unValue))).ThrowIfFailed();
         }
     }
 
@@ -32,7 +31,7 @@ internal partial struct IMFAttributes
         fixed (Guid* guidKeyPointer = &guidKey)
         fixed (Guid* guidValuePointer = &guidValue)
         {
-            new HResult(unsafe(((delegate* unmanaged[Stdcall]<IMFAttributes*, Guid*, Guid*, int>)(lpVtbl[24]))((IMFAttributes*)Unsafe.AsPointer(ref this), guidKeyPointer, guidValuePointer))).ThrowIfFailed();
+            new HResult(unsafe(((delegate* unmanaged[Stdcall]<IMFAttributes*, Guid*, Guid*, int>)lpVtbl[24])((IMFAttributes*)Unsafe.AsPointer(ref this), guidKeyPointer, guidValuePointer))).ThrowIfFailed();
         }
     }
 
@@ -42,7 +41,7 @@ internal partial struct IMFAttributes
     {
         fixed (Guid* guidKeyPointer = &guidKey)
         {
-            new HResult(unsafe(((delegate* unmanaged[Stdcall]<IMFAttributes*, Guid*, char*, int>)(lpVtbl[25]))((IMFAttributes*)Unsafe.AsPointer(ref this), guidKeyPointer, wszValue))).ThrowIfFailed();
+            new HResult(unsafe(((delegate* unmanaged[Stdcall]<IMFAttributes*, Guid*, char*, int>)lpVtbl[25])((IMFAttributes*)Unsafe.AsPointer(ref this), guidKeyPointer, wszValue))).ThrowIfFailed();
         }
     }
 
@@ -52,7 +51,7 @@ internal partial struct IMFAttributes
     {
         fixed (Guid* guidKeyPointer = &guidKey)
         {
-            new HResult(unsafe(((delegate* unmanaged[Stdcall]<IMFAttributes*, Guid*, void*, int>)(lpVtbl[27]))((IMFAttributes*)Unsafe.AsPointer(ref this), guidKeyPointer, pUnknown))).ThrowIfFailed();
+            new HResult(unsafe(((delegate* unmanaged[Stdcall]<IMFAttributes*, Guid*, void*, int>)lpVtbl[27])((IMFAttributes*)Unsafe.AsPointer(ref this), guidKeyPointer, pUnknown))).ThrowIfFailed();
         }
     }
 }

@@ -3,10 +3,9 @@
 
 #pragma warning disable CS0649
 
-
 namespace Agash.StreamTransport.Windows.Native;
 
-[System.Flags]
+[Flags]
 internal enum D3D12_HEAP_FLAGS
 {
     D3D12_HEAP_FLAG_NONE = 0,

@@ -3,12 +3,12 @@
 
 #pragma warning disable CS0649
 
-
-using System;
+using System.Runtime.InteropServices;
 
 namespace Agash.StreamTransport.Windows.Native;
 
-internal partial struct PROPERTYKEY
+[StructLayout(LayoutKind.Sequential)]
+internal struct PROPERTYKEY
 {
     public Guid fmtid;
 

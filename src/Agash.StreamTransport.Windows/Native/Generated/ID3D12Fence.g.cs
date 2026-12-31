@@ -3,15 +3,14 @@
 
 #pragma warning disable CS0649
 
-
-using System;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Agash.StreamTransport.Windows.Native;
 
 [Guid("0A753DCF-C4D8-4B91-ADF6-BE5A60D95A76")]
-internal partial struct ID3D12Fence
+[StructLayout(LayoutKind.Sequential)]
+internal struct ID3D12Fence
 {
     public void** lpVtbl;
 
@@ -19,13 +18,13 @@ internal partial struct ID3D12Fence
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public unsafe ulong GetCompletedValue()
     {
-        return unsafe(((delegate* unmanaged[Stdcall]<ID3D12Fence*, ulong>)(lpVtbl[8]))((ID3D12Fence*)Unsafe.AsPointer(ref this)));
+        return unsafe(((delegate* unmanaged[Stdcall]<ID3D12Fence*, ulong>)lpVtbl[8])((ID3D12Fence*)Unsafe.AsPointer(ref this)));
     }
 
     /// <safety>The object is alive, and every pointer is one the documentation of the method allows.</safety>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public unsafe void SetEventOnCompletion(ulong Value, nint hEvent)
     {
-        new HResult(unsafe(((delegate* unmanaged[Stdcall]<ID3D12Fence*, ulong, nint, int>)(lpVtbl[9]))((ID3D12Fence*)Unsafe.AsPointer(ref this), Value, hEvent))).ThrowIfFailed();
+        new HResult(unsafe(((delegate* unmanaged[Stdcall]<ID3D12Fence*, ulong, nint, int>)lpVtbl[9])((ID3D12Fence*)Unsafe.AsPointer(ref this), Value, hEvent))).ThrowIfFailed();
     }
 }

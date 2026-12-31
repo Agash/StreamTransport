@@ -3,10 +3,12 @@
 
 #pragma warning disable CS0649
 
+using System.Runtime.InteropServices;
 
 namespace Agash.StreamTransport.Windows.Native;
 
-internal partial struct D3D12_DESCRIPTOR_RANGE
+[StructLayout(LayoutKind.Sequential)]
+internal struct D3D12_DESCRIPTOR_RANGE
 {
     public D3D12_DESCRIPTOR_RANGE_TYPE RangeType;
 

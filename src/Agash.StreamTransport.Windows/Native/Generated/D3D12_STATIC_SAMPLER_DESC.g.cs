@@ -3,10 +3,12 @@
 
 #pragma warning disable CS0649
 
+using System.Runtime.InteropServices;
 
 namespace Agash.StreamTransport.Windows.Native;
 
-internal partial struct D3D12_STATIC_SAMPLER_DESC
+[StructLayout(LayoutKind.Sequential)]
+internal struct D3D12_STATIC_SAMPLER_DESC
 {
     public D3D12_FILTER Filter;
 

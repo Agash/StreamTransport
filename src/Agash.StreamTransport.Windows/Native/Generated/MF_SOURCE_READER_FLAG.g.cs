@@ -3,10 +3,9 @@
 
 #pragma warning disable CS0649
 
-
 namespace Agash.StreamTransport.Windows.Native;
 
-[System.Flags]
+[Flags]
 internal enum MF_SOURCE_READER_FLAG
 {
     MF_SOURCE_READERF_ERROR = 0x1,

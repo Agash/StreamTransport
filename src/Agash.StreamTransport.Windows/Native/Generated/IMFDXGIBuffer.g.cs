@@ -3,15 +3,14 @@
 
 #pragma warning disable CS0649
 
-
-using System;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Agash.StreamTransport.Windows.Native;
 
 [Guid("E7174CFA-1C9E-48B1-8866-626226BFC258")]
-internal partial struct IMFDXGIBuffer
+[StructLayout(LayoutKind.Sequential)]
+internal struct IMFDXGIBuffer
 {
     public void** lpVtbl;
 
@@ -21,7 +20,7 @@ internal partial struct IMFDXGIBuffer
     {
         fixed (Guid* riidPointer = &riid)
         {
-            new HResult(unsafe(((delegate* unmanaged[Stdcall]<IMFDXGIBuffer*, Guid*, void**, int>)(lpVtbl[3]))((IMFDXGIBuffer*)Unsafe.AsPointer(ref this), riidPointer, ppvObject))).ThrowIfFailed();
+            new HResult(unsafe(((delegate* unmanaged[Stdcall]<IMFDXGIBuffer*, Guid*, void**, int>)lpVtbl[3])((IMFDXGIBuffer*)Unsafe.AsPointer(ref this), riidPointer, ppvObject))).ThrowIfFailed();
         }
     }
 
@@ -29,6 +28,6 @@ internal partial struct IMFDXGIBuffer
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public unsafe void GetSubresourceIndex(uint* puSubresource)
     {
-        new HResult(unsafe(((delegate* unmanaged[Stdcall]<IMFDXGIBuffer*, uint*, int>)(lpVtbl[4]))((IMFDXGIBuffer*)Unsafe.AsPointer(ref this), puSubresource))).ThrowIfFailed();
+        new HResult(unsafe(((delegate* unmanaged[Stdcall]<IMFDXGIBuffer*, uint*, int>)lpVtbl[4])((IMFDXGIBuffer*)Unsafe.AsPointer(ref this), puSubresource))).ThrowIfFailed();
     }
 }

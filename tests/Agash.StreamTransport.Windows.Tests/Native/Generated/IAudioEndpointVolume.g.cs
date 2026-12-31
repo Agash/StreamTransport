@@ -3,15 +3,14 @@
 
 #pragma warning disable CS0649
 
-
-using System;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Agash.StreamTransport.Windows.Tests.Native;
 
 [Guid("5CDF2C82-841E-4546-9722-0CF74078229A")]
-internal partial struct IAudioEndpointVolume
+[StructLayout(LayoutKind.Sequential)]
+internal struct IAudioEndpointVolume
 {
     public void** lpVtbl;
 
@@ -19,20 +18,20 @@ internal partial struct IAudioEndpointVolume
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public unsafe void GetMasterVolumeLevel(float* pfLevelDB)
     {
-        new HResult(unsafe(((delegate* unmanaged[Stdcall]<IAudioEndpointVolume*, float*, int>)(lpVtbl[8]))((IAudioEndpointVolume*)Unsafe.AsPointer(ref this), pfLevelDB))).ThrowIfFailed();
+        new HResult(unsafe(((delegate* unmanaged[Stdcall]<IAudioEndpointVolume*, float*, int>)lpVtbl[8])((IAudioEndpointVolume*)Unsafe.AsPointer(ref this), pfLevelDB))).ThrowIfFailed();
     }
 
     /// <safety>The object is alive, and every pointer is one the documentation of the method allows.</safety>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public unsafe void SetMute(int bMute, Guid* pguidEventContext)
     {
-        new HResult(unsafe(((delegate* unmanaged[Stdcall]<IAudioEndpointVolume*, int, Guid*, int>)(lpVtbl[14]))((IAudioEndpointVolume*)Unsafe.AsPointer(ref this), bMute, pguidEventContext))).ThrowIfFailed();
+        new HResult(unsafe(((delegate* unmanaged[Stdcall]<IAudioEndpointVolume*, int, Guid*, int>)lpVtbl[14])((IAudioEndpointVolume*)Unsafe.AsPointer(ref this), bMute, pguidEventContext))).ThrowIfFailed();
     }
 
     /// <safety>The object is alive, and every pointer is one the documentation of the method allows.</safety>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public unsafe void GetMute(int* pbMute)
     {
-        new HResult(unsafe(((delegate* unmanaged[Stdcall]<IAudioEndpointVolume*, int*, int>)(lpVtbl[15]))((IAudioEndpointVolume*)Unsafe.AsPointer(ref this), pbMute))).ThrowIfFailed();
+        new HResult(unsafe(((delegate* unmanaged[Stdcall]<IAudioEndpointVolume*, int*, int>)lpVtbl[15])((IAudioEndpointVolume*)Unsafe.AsPointer(ref this), pbMute))).ThrowIfFailed();
     }
 }

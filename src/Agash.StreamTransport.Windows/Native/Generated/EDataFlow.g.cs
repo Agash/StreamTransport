@@ -3,13 +3,12 @@
 
 #pragma warning disable CS0649
 
-
 namespace Agash.StreamTransport.Windows.Native;
 
 internal enum EDataFlow
 {
     eRender = 0,
-    eCapture = (eRender + 1),
-    eAll = (eCapture + 1),
-    EDataFlow_enum_count = (eAll + 1),
+    eCapture = eRender + 1,
+    eAll = eCapture + 1,
+    EDataFlow_enum_count = eAll + 1,
 }

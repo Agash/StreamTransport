@@ -3,10 +3,12 @@
 
 #pragma warning disable CS0649
 
+using System.Runtime.InteropServices;
 
 namespace Agash.StreamTransport.Windows.Native;
 
-internal partial struct D3D12_COMPUTE_PIPELINE_STATE_DESC
+[StructLayout(LayoutKind.Sequential)]
+internal struct D3D12_COMPUTE_PIPELINE_STATE_DESC
 {
     public ID3D12RootSignature* pRootSignature;
 

@@ -3,10 +3,12 @@
 
 #pragma warning disable CS0649
 
+using System.Runtime.InteropServices;
 
 namespace Agash.StreamTransport.Windows.Native;
 
-internal partial struct DXGI_SAMPLE_DESC
+[StructLayout(LayoutKind.Sequential)]
+internal struct DXGI_SAMPLE_DESC
 {
     public uint Count;
 

@@ -3,14 +3,14 @@
 
 #pragma warning disable CS0649
 
-
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Agash.StreamTransport.Windows.Native;
 
 [Guid("8BA5FB08-5195-40E2-AC58-0D989C3A0102")]
-internal partial struct ID3D10Blob
+[StructLayout(LayoutKind.Sequential)]
+internal struct ID3D10Blob
 {
     public void** lpVtbl;
 
@@ -18,13 +18,13 @@ internal partial struct ID3D10Blob
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public unsafe void* GetBufferPointer()
     {
-        return unsafe(((delegate* unmanaged[Stdcall]<ID3D10Blob*, void*>)(lpVtbl[3]))((ID3D10Blob*)Unsafe.AsPointer(ref this)));
+        return unsafe(((delegate* unmanaged[Stdcall]<ID3D10Blob*, void*>)lpVtbl[3])((ID3D10Blob*)Unsafe.AsPointer(ref this)));
     }
 
     /// <safety>The object is alive, and every pointer is one the documentation of the method allows.</safety>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public unsafe nuint GetBufferSize()
     {
-        return unsafe(((delegate* unmanaged[Stdcall]<ID3D10Blob*, nuint>)(lpVtbl[4]))((ID3D10Blob*)Unsafe.AsPointer(ref this)));
+        return unsafe(((delegate* unmanaged[Stdcall]<ID3D10Blob*, nuint>)lpVtbl[4])((ID3D10Blob*)Unsafe.AsPointer(ref this)));
     }
 }

@@ -3,15 +3,14 @@
 
 #pragma warning disable CS0649
 
-
-using System;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Agash.StreamTransport.Windows.Native;
 
 [Guid("1BC6EA02-EF36-464F-BF0C-21CA39E5168A")]
-internal partial struct IDXGIFactory4
+[StructLayout(LayoutKind.Sequential)]
+internal struct IDXGIFactory4
 {
     public void** lpVtbl;
 
@@ -21,7 +20,7 @@ internal partial struct IDXGIFactory4
     {
         fixed (Guid* riidPointer = &riid)
         {
-            new HResult(unsafe(((delegate* unmanaged[Stdcall]<IDXGIFactory4*, LUID, Guid*, void**, int>)(lpVtbl[26]))((IDXGIFactory4*)Unsafe.AsPointer(ref this), AdapterLuid, riidPointer, ppvAdapter))).ThrowIfFailed();
+            new HResult(unsafe(((delegate* unmanaged[Stdcall]<IDXGIFactory4*, LUID, Guid*, void**, int>)lpVtbl[26])((IDXGIFactory4*)Unsafe.AsPointer(ref this), AdapterLuid, riidPointer, ppvAdapter))).ThrowIfFailed();
         }
     }
 }

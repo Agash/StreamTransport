@@ -3,16 +3,12 @@
 
 #pragma warning disable CS0649
 
-
 using System.Runtime.InteropServices;
 
 namespace Agash.StreamTransport.Windows.Native;
 
-internal partial struct MMDeviceEnumerator
-{
-}
-
 [Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")]
-internal partial struct MMDeviceEnumerator
+[StructLayout(LayoutKind.Sequential)]
+internal struct MMDeviceEnumerator
 {
 }

@@ -3,14 +3,14 @@
 
 #pragma warning disable CS0649
 
-
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Agash.StreamTransport.Windows.Native;
 
 [Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99")]
-internal partial struct IPropertyStore
+[StructLayout(LayoutKind.Sequential)]
+internal struct IPropertyStore
 {
     public void** lpVtbl;
 
@@ -20,7 +20,7 @@ internal partial struct IPropertyStore
     {
         fixed (PROPERTYKEY* keyPointer = &key)
         {
-            new HResult(unsafe(((delegate* unmanaged[Stdcall]<IPropertyStore*, PROPERTYKEY*, PropertyVariant*, int>)(lpVtbl[5]))((IPropertyStore*)Unsafe.AsPointer(ref this), keyPointer, pv))).ThrowIfFailed();
+            new HResult(unsafe(((delegate* unmanaged[Stdcall]<IPropertyStore*, PROPERTYKEY*, PropertyVariant*, int>)lpVtbl[5])((IPropertyStore*)Unsafe.AsPointer(ref this), keyPointer, pv))).ThrowIfFailed();
         }
     }
 }

@@ -3,10 +3,9 @@
 
 #pragma warning disable CS0649
 
-
 namespace Agash.StreamTransport.Windows.Native;
 
-[System.Flags]
+[Flags]
 internal enum D3D12_FORMAT_SUPPORT2
 {
     D3D12_FORMAT_SUPPORT2_NONE = 0,

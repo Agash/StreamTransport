@@ -3,13 +3,12 @@
 
 #pragma warning disable CS0649
 
-
 namespace Agash.StreamTransport.Windows.Native;
 
 internal enum ERole
 {
     eConsole = 0,
-    eMultimedia = (eConsole + 1),
-    eCommunications = (eMultimedia + 1),
-    ERole_enum_count = (eCommunications + 1),
+    eMultimedia = eConsole + 1,
+    eCommunications = eMultimedia + 1,
+    ERole_enum_count = eCommunications + 1,
 }

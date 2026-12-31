@@ -3,15 +3,14 @@
 
 #pragma warning disable CS0649
 
-
-using System;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Agash.StreamTransport.Windows.Native;
 
 [Guid("7FEE9E9A-4A89-47A6-899C-B6A53A70FB67")]
-internal partial struct IMFActivate
+[StructLayout(LayoutKind.Sequential)]
+internal struct IMFActivate
 {
     public void** lpVtbl;
 
@@ -21,7 +20,7 @@ internal partial struct IMFActivate
     {
         fixed (Guid* guidKeyPointer = &guidKey)
         {
-            new HResult(unsafe(((delegate* unmanaged[Stdcall]<IMFActivate*, Guid*, char**, uint*, int>)(lpVtbl[13]))((IMFActivate*)Unsafe.AsPointer(ref this), guidKeyPointer, ppwszValue, pcchLength))).ThrowIfFailed();
+            new HResult(unsafe(((delegate* unmanaged[Stdcall]<IMFActivate*, Guid*, char**, uint*, int>)lpVtbl[13])((IMFActivate*)Unsafe.AsPointer(ref this), guidKeyPointer, ppwszValue, pcchLength))).ThrowIfFailed();
         }
     }
 }

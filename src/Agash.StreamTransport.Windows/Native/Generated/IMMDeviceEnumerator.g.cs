@@ -3,14 +3,14 @@
 
 #pragma warning disable CS0649
 
-
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Agash.StreamTransport.Windows.Native;
 
 [Guid("A95664D2-9614-4F35-A746-DE8DB63617E6")]
-internal partial struct IMMDeviceEnumerator
+[StructLayout(LayoutKind.Sequential)]
+internal struct IMMDeviceEnumerator
 {
     public void** lpVtbl;
 
@@ -18,20 +18,20 @@ internal partial struct IMMDeviceEnumerator
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public unsafe void EnumAudioEndpoints(EDataFlow dataFlow, uint dwStateMask, IMMDeviceCollection** ppDevices)
     {
-        new HResult(unsafe(((delegate* unmanaged[Stdcall]<IMMDeviceEnumerator*, EDataFlow, uint, IMMDeviceCollection**, int>)(lpVtbl[3]))((IMMDeviceEnumerator*)Unsafe.AsPointer(ref this), dataFlow, dwStateMask, ppDevices))).ThrowIfFailed();
+        new HResult(unsafe(((delegate* unmanaged[Stdcall]<IMMDeviceEnumerator*, EDataFlow, uint, IMMDeviceCollection**, int>)lpVtbl[3])((IMMDeviceEnumerator*)Unsafe.AsPointer(ref this), dataFlow, dwStateMask, ppDevices))).ThrowIfFailed();
     }
 
     /// <safety>The object is alive, and every pointer is one the documentation of the method allows.</safety>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public unsafe HResult GetDefaultAudioEndpoint(EDataFlow dataFlow, ERole role, IMMDevice** ppEndpoint)
     {
-        return new HResult(unsafe(((delegate* unmanaged[Stdcall]<IMMDeviceEnumerator*, EDataFlow, ERole, IMMDevice**, int>)(lpVtbl[4]))((IMMDeviceEnumerator*)Unsafe.AsPointer(ref this), dataFlow, role, ppEndpoint)));
+        return new HResult(unsafe(((delegate* unmanaged[Stdcall]<IMMDeviceEnumerator*, EDataFlow, ERole, IMMDevice**, int>)lpVtbl[4])((IMMDeviceEnumerator*)Unsafe.AsPointer(ref this), dataFlow, role, ppEndpoint)));
     }
 
     /// <safety>The object is alive, and every pointer is one the documentation of the method allows.</safety>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public unsafe HResult GetDevice(char* pwstrId, IMMDevice** ppDevice)
     {
-        return new HResult(unsafe(((delegate* unmanaged[Stdcall]<IMMDeviceEnumerator*, char*, IMMDevice**, int>)(lpVtbl[5]))((IMMDeviceEnumerator*)Unsafe.AsPointer(ref this), pwstrId, ppDevice)));
+        return new HResult(unsafe(((delegate* unmanaged[Stdcall]<IMMDeviceEnumerator*, char*, IMMDevice**, int>)lpVtbl[5])((IMMDeviceEnumerator*)Unsafe.AsPointer(ref this), pwstrId, ppDevice)));
     }
 }

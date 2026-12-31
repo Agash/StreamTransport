@@ -3,14 +3,14 @@
 
 #pragma warning disable CS0649
 
-
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Agash.StreamTransport.Windows.Native;
 
 [Guid("F294ACFC-3146-4483-A7BF-ADDCA7C260E2")]
-internal partial struct IAudioRenderClient
+[StructLayout(LayoutKind.Sequential)]
+internal struct IAudioRenderClient
 {
     public void** lpVtbl;
 
@@ -18,13 +18,13 @@ internal partial struct IAudioRenderClient
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public unsafe void GetBuffer(uint NumFramesRequested, byte** ppData)
     {
-        new HResult(unsafe(((delegate* unmanaged[Stdcall]<IAudioRenderClient*, uint, byte**, int>)(lpVtbl[3]))((IAudioRenderClient*)Unsafe.AsPointer(ref this), NumFramesRequested, ppData))).ThrowIfFailed();
+        new HResult(unsafe(((delegate* unmanaged[Stdcall]<IAudioRenderClient*, uint, byte**, int>)lpVtbl[3])((IAudioRenderClient*)Unsafe.AsPointer(ref this), NumFramesRequested, ppData))).ThrowIfFailed();
     }
 
     /// <safety>The object is alive, and every pointer is one the documentation of the method allows.</safety>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public unsafe void ReleaseBuffer(uint NumFramesWritten, uint dwFlags)
     {
-        new HResult(unsafe(((delegate* unmanaged[Stdcall]<IAudioRenderClient*, uint, uint, int>)(lpVtbl[4]))((IAudioRenderClient*)Unsafe.AsPointer(ref this), NumFramesWritten, dwFlags))).ThrowIfFailed();
+        new HResult(unsafe(((delegate* unmanaged[Stdcall]<IAudioRenderClient*, uint, uint, int>)lpVtbl[4])((IAudioRenderClient*)Unsafe.AsPointer(ref this), NumFramesWritten, dwFlags))).ThrowIfFailed();
     }
 }

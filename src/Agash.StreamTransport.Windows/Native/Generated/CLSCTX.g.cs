@@ -3,10 +3,9 @@
 
 #pragma warning disable CS0649
 
-
 namespace Agash.StreamTransport.Windows.Native;
 
-[System.Flags]
+[Flags]
 internal enum CLSCTX
 {
     CLSCTX_INPROC_SERVER = 0x1,
@@ -38,5 +37,5 @@ internal enum CLSCTX
     CLSCTX_ALLOW_LOWER_TRUST_REGISTRATION = 0x4000000,
     CLSCTX_SERVER_MUST_BE_EQUAL_OR_GREATER_PRIVILEGE = 0x8000000,
     CLSCTX_DO_NOT_ELEVATE_SERVER = 0x10000000,
-    CLSCTX_PS_DLL = unchecked((int)(0x80000000)),
+    CLSCTX_PS_DLL = unchecked((int)0x80000000),
 }

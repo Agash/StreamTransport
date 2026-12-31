@@ -3,14 +3,14 @@
 
 #pragma warning disable CS0649
 
-
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Agash.StreamTransport.Windows.Native;
 
-internal partial struct D3D12_ROOT_PARAMETER
+[StructLayout(LayoutKind.Sequential)]
+internal struct D3D12_ROOT_PARAMETER
 {
     public D3D12_ROOT_PARAMETER_TYPE ParameterType;
 
@@ -49,7 +49,7 @@ internal partial struct D3D12_ROOT_PARAMETER
     }
 
     [StructLayout(LayoutKind.Explicit)]
-    internal partial struct _Anonymous_e__Union
+    internal struct _Anonymous_e__Union
     {
         /// <remarks>Shares its bytes with the other fields, all of them plain numbers and pointers.</remarks>
         [FieldOffset(0)]

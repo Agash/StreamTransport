@@ -3,15 +3,14 @@
 
 #pragma warning disable CS0649
 
-
-using System;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Agash.StreamTransport.Windows.Native;
 
 [Guid("0EC870A6-5D7E-4C22-8CFC-5BAAE07616ED")]
-internal partial struct ID3D12CommandQueue
+[StructLayout(LayoutKind.Sequential)]
+internal struct ID3D12CommandQueue
 {
     public void** lpVtbl;
 
@@ -21,7 +20,7 @@ internal partial struct ID3D12CommandQueue
     {
         unsafe
         {
-            ((delegate* unmanaged[Stdcall]<ID3D12CommandQueue*, uint, ID3D12CommandList**, void>)(lpVtbl[10]))((ID3D12CommandQueue*)Unsafe.AsPointer(ref this), NumCommandLists, ppCommandLists);
+            ((delegate* unmanaged[Stdcall]<ID3D12CommandQueue*, uint, ID3D12CommandList**, void>)lpVtbl[10])((ID3D12CommandQueue*)Unsafe.AsPointer(ref this), NumCommandLists, ppCommandLists);
         }
     }
 
@@ -29,13 +28,13 @@ internal partial struct ID3D12CommandQueue
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public unsafe void Signal(ID3D12Fence* pFence, ulong Value)
     {
-        new HResult(unsafe(((delegate* unmanaged[Stdcall]<ID3D12CommandQueue*, ID3D12Fence*, ulong, int>)(lpVtbl[14]))((ID3D12CommandQueue*)Unsafe.AsPointer(ref this), pFence, Value))).ThrowIfFailed();
+        new HResult(unsafe(((delegate* unmanaged[Stdcall]<ID3D12CommandQueue*, ID3D12Fence*, ulong, int>)lpVtbl[14])((ID3D12CommandQueue*)Unsafe.AsPointer(ref this), pFence, Value))).ThrowIfFailed();
     }
 
     /// <safety>The object is alive, and every pointer is one the documentation of the method allows.</safety>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public unsafe void Wait(ID3D12Fence* pFence, ulong Value)
     {
-        new HResult(unsafe(((delegate* unmanaged[Stdcall]<ID3D12CommandQueue*, ID3D12Fence*, ulong, int>)(lpVtbl[15]))((ID3D12CommandQueue*)Unsafe.AsPointer(ref this), pFence, Value))).ThrowIfFailed();
+        new HResult(unsafe(((delegate* unmanaged[Stdcall]<ID3D12CommandQueue*, ID3D12Fence*, ulong, int>)lpVtbl[15])((ID3D12CommandQueue*)Unsafe.AsPointer(ref this), pFence, Value))).ThrowIfFailed();
     }
 }

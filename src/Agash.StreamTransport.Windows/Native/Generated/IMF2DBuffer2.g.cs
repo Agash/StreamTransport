@@ -3,14 +3,14 @@
 
 #pragma warning disable CS0649
 
-
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Agash.StreamTransport.Windows.Native;
 
 [Guid("33AE5EA6-4316-436F-8DDD-D73D22F829EC")]
-internal partial struct IMF2DBuffer2
+[StructLayout(LayoutKind.Sequential)]
+internal struct IMF2DBuffer2
 {
     public void** lpVtbl;
 
@@ -18,13 +18,13 @@ internal partial struct IMF2DBuffer2
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public unsafe void Unlock2D()
     {
-        new HResult(unsafe(((delegate* unmanaged[Stdcall]<IMF2DBuffer2*, int>)(lpVtbl[4]))((IMF2DBuffer2*)Unsafe.AsPointer(ref this)))).ThrowIfFailed();
+        new HResult(unsafe(((delegate* unmanaged[Stdcall]<IMF2DBuffer2*, int>)lpVtbl[4])((IMF2DBuffer2*)Unsafe.AsPointer(ref this)))).ThrowIfFailed();
     }
 
     /// <safety>The object is alive, and every pointer is one the documentation of the method allows.</safety>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public unsafe void Lock2DSize(MF2DBuffer_LockFlags lockFlags, byte** ppbScanline0, int* plPitch, byte** ppbBufferStart, uint* pcbBufferLength)
     {
-        new HResult(unsafe(((delegate* unmanaged[Stdcall]<IMF2DBuffer2*, MF2DBuffer_LockFlags, byte**, int*, byte**, uint*, int>)(lpVtbl[10]))((IMF2DBuffer2*)Unsafe.AsPointer(ref this), lockFlags, ppbScanline0, plPitch, ppbBufferStart, pcbBufferLength))).ThrowIfFailed();
+        new HResult(unsafe(((delegate* unmanaged[Stdcall]<IMF2DBuffer2*, MF2DBuffer_LockFlags, byte**, int*, byte**, uint*, int>)lpVtbl[10])((IMF2DBuffer2*)Unsafe.AsPointer(ref this), lockFlags, ppbScanline0, plPitch, ppbBufferStart, pcbBufferLength))).ThrowIfFailed();
     }
 }

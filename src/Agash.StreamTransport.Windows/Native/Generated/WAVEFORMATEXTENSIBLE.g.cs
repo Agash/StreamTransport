@@ -3,14 +3,12 @@
 
 #pragma warning disable CS0649
 
-
-using System;
 using System.Runtime.InteropServices;
 
 namespace Agash.StreamTransport.Windows.Native;
 
 [StructLayout(LayoutKind.Sequential, Pack = 1)]
-internal partial struct WAVEFORMATEXTENSIBLE
+internal struct WAVEFORMATEXTENSIBLE
 {
     public WAVEFORMATEX Format;
 
@@ -21,7 +19,7 @@ internal partial struct WAVEFORMATEXTENSIBLE
     public Guid SubFormat;
 
     [StructLayout(LayoutKind.Explicit, Pack = 1)]
-    internal partial struct _Samples_e__Union
+    internal struct _Samples_e__Union
     {
         /// <remarks>Shares its bytes with the other fields, all of them plain numbers and pointers.</remarks>
         [FieldOffset(0)]

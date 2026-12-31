@@ -3,13 +3,12 @@
 
 #pragma warning disable CS0649
 
-
 using System.Runtime.InteropServices;
 
 namespace Agash.StreamTransport.Windows.Native;
 
 [StructLayout(LayoutKind.Sequential, Pack = 1)]
-internal partial struct WAVEFORMATEX
+internal struct WAVEFORMATEX
 {
     public ushort wFormatTag;
 

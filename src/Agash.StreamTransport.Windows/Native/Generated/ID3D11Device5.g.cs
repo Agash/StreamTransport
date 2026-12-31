@@ -3,15 +3,14 @@
 
 #pragma warning disable CS0649
 
-
-using System;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Agash.StreamTransport.Windows.Native;
 
 [Guid("8FFDE202-A0E7-45DF-9E01-E837801B5EA0")]
-internal partial struct ID3D11Device5
+[StructLayout(LayoutKind.Sequential)]
+internal struct ID3D11Device5
 {
     public void** lpVtbl;
 
@@ -21,7 +20,7 @@ internal partial struct ID3D11Device5
     {
         fixed (Guid* returnedInterfacePointer = &returnedInterface)
         {
-            new HResult(unsafe(((delegate* unmanaged[Stdcall]<ID3D11Device5*, nint, Guid*, void**, int>)(lpVtbl[48]))((ID3D11Device5*)Unsafe.AsPointer(ref this), hResource, returnedInterfacePointer, ppResource))).ThrowIfFailed();
+            new HResult(unsafe(((delegate* unmanaged[Stdcall]<ID3D11Device5*, nint, Guid*, void**, int>)lpVtbl[48])((ID3D11Device5*)Unsafe.AsPointer(ref this), hResource, returnedInterfacePointer, ppResource))).ThrowIfFailed();
         }
     }
 
@@ -31,7 +30,7 @@ internal partial struct ID3D11Device5
     {
         fixed (Guid* ReturnedInterfacePointer = &ReturnedInterface)
         {
-            new HResult(unsafe(((delegate* unmanaged[Stdcall]<ID3D11Device5*, nint, Guid*, void**, int>)(lpVtbl[67]))((ID3D11Device5*)Unsafe.AsPointer(ref this), hFence, ReturnedInterfacePointer, ppFence))).ThrowIfFailed();
+            new HResult(unsafe(((delegate* unmanaged[Stdcall]<ID3D11Device5*, nint, Guid*, void**, int>)lpVtbl[67])((ID3D11Device5*)Unsafe.AsPointer(ref this), hFence, ReturnedInterfacePointer, ppFence))).ThrowIfFailed();
         }
     }
 
@@ -41,7 +40,7 @@ internal partial struct ID3D11Device5
     {
         fixed (Guid* ReturnedInterfacePointer = &ReturnedInterface)
         {
-            new HResult(unsafe(((delegate* unmanaged[Stdcall]<ID3D11Device5*, ulong, D3D11_FENCE_FLAG, Guid*, void**, int>)(lpVtbl[68]))((ID3D11Device5*)Unsafe.AsPointer(ref this), InitialValue, Flags, ReturnedInterfacePointer, ppFence))).ThrowIfFailed();
+            new HResult(unsafe(((delegate* unmanaged[Stdcall]<ID3D11Device5*, ulong, D3D11_FENCE_FLAG, Guid*, void**, int>)lpVtbl[68])((ID3D11Device5*)Unsafe.AsPointer(ref this), InitialValue, Flags, ReturnedInterfacePointer, ppFence))).ThrowIfFailed();
         }
     }
 }

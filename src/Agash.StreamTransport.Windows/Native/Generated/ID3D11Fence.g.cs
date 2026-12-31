@@ -3,14 +3,14 @@
 
 #pragma warning disable CS0649
 
-
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Agash.StreamTransport.Windows.Native;
 
 [Guid("AFFDE9D1-1DF7-4BB7-8A34-0F46251DAB80")]
-internal partial struct ID3D11Fence
+[StructLayout(LayoutKind.Sequential)]
+internal struct ID3D11Fence
 {
     public void** lpVtbl;
 
@@ -18,6 +18,6 @@ internal partial struct ID3D11Fence
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public unsafe void CreateSharedHandle(void* pAttributes, uint dwAccess, char* lpName, nint* pHandle)
     {
-        new HResult(unsafe(((delegate* unmanaged[Stdcall]<ID3D11Fence*, void*, uint, char*, nint*, int>)(lpVtbl[7]))((ID3D11Fence*)Unsafe.AsPointer(ref this), pAttributes, dwAccess, lpName, pHandle))).ThrowIfFailed();
+        new HResult(unsafe(((delegate* unmanaged[Stdcall]<ID3D11Fence*, void*, uint, char*, nint*, int>)lpVtbl[7])((ID3D11Fence*)Unsafe.AsPointer(ref this), pAttributes, dwAccess, lpName, pHandle))).ThrowIfFailed();
     }
 }

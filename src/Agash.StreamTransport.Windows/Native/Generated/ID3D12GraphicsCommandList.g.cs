@@ -3,15 +3,14 @@
 
 #pragma warning disable CS0649
 
-
-using System;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Agash.StreamTransport.Windows.Native;
 
 [Guid("5B160D0F-AC1B-4185-8BA8-B3AE42A5A455")]
-internal partial struct ID3D12GraphicsCommandList
+[StructLayout(LayoutKind.Sequential)]
+internal struct ID3D12GraphicsCommandList
 {
     public void** lpVtbl;
 
@@ -19,14 +18,14 @@ internal partial struct ID3D12GraphicsCommandList
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public unsafe void Close()
     {
-        new HResult(unsafe(((delegate* unmanaged[Stdcall]<ID3D12GraphicsCommandList*, int>)(lpVtbl[9]))((ID3D12GraphicsCommandList*)Unsafe.AsPointer(ref this)))).ThrowIfFailed();
+        new HResult(unsafe(((delegate* unmanaged[Stdcall]<ID3D12GraphicsCommandList*, int>)lpVtbl[9])((ID3D12GraphicsCommandList*)Unsafe.AsPointer(ref this)))).ThrowIfFailed();
     }
 
     /// <safety>The object is alive, and every pointer is one the documentation of the method allows.</safety>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public unsafe void Reset(ID3D12CommandAllocator* pAllocator, ID3D12PipelineState* pInitialState)
     {
-        new HResult(unsafe(((delegate* unmanaged[Stdcall]<ID3D12GraphicsCommandList*, ID3D12CommandAllocator*, ID3D12PipelineState*, int>)(lpVtbl[10]))((ID3D12GraphicsCommandList*)Unsafe.AsPointer(ref this), pAllocator, pInitialState))).ThrowIfFailed();
+        new HResult(unsafe(((delegate* unmanaged[Stdcall]<ID3D12GraphicsCommandList*, ID3D12CommandAllocator*, ID3D12PipelineState*, int>)lpVtbl[10])((ID3D12GraphicsCommandList*)Unsafe.AsPointer(ref this), pAllocator, pInitialState))).ThrowIfFailed();
     }
 
     /// <safety>The object is alive, and every pointer is one the documentation of the method allows.</safety>
@@ -35,7 +34,7 @@ internal partial struct ID3D12GraphicsCommandList
     {
         unsafe
         {
-            ((delegate* unmanaged[Stdcall]<ID3D12GraphicsCommandList*, uint, uint, uint, void>)(lpVtbl[14]))((ID3D12GraphicsCommandList*)Unsafe.AsPointer(ref this), ThreadGroupCountX, ThreadGroupCountY, ThreadGroupCountZ);
+            ((delegate* unmanaged[Stdcall]<ID3D12GraphicsCommandList*, uint, uint, uint, void>)lpVtbl[14])((ID3D12GraphicsCommandList*)Unsafe.AsPointer(ref this), ThreadGroupCountX, ThreadGroupCountY, ThreadGroupCountZ);
         }
     }
 
@@ -45,7 +44,7 @@ internal partial struct ID3D12GraphicsCommandList
     {
         unsafe
         {
-            ((delegate* unmanaged[Stdcall]<ID3D12GraphicsCommandList*, D3D12_TEXTURE_COPY_LOCATION*, uint, uint, uint, D3D12_TEXTURE_COPY_LOCATION*, D3D12_BOX*, void>)(lpVtbl[16]))((ID3D12GraphicsCommandList*)Unsafe.AsPointer(ref this), pDst, DstX, DstY, DstZ, pSrc, pSrcBox);
+            ((delegate* unmanaged[Stdcall]<ID3D12GraphicsCommandList*, D3D12_TEXTURE_COPY_LOCATION*, uint, uint, uint, D3D12_TEXTURE_COPY_LOCATION*, D3D12_BOX*, void>)lpVtbl[16])((ID3D12GraphicsCommandList*)Unsafe.AsPointer(ref this), pDst, DstX, DstY, DstZ, pSrc, pSrcBox);
         }
     }
 
@@ -55,7 +54,7 @@ internal partial struct ID3D12GraphicsCommandList
     {
         unsafe
         {
-            ((delegate* unmanaged[Stdcall]<ID3D12GraphicsCommandList*, uint, D3D12_RESOURCE_BARRIER*, void>)(lpVtbl[26]))((ID3D12GraphicsCommandList*)Unsafe.AsPointer(ref this), NumBarriers, pBarriers);
+            ((delegate* unmanaged[Stdcall]<ID3D12GraphicsCommandList*, uint, D3D12_RESOURCE_BARRIER*, void>)lpVtbl[26])((ID3D12GraphicsCommandList*)Unsafe.AsPointer(ref this), NumBarriers, pBarriers);
         }
     }
 
@@ -65,7 +64,7 @@ internal partial struct ID3D12GraphicsCommandList
     {
         unsafe
         {
-            ((delegate* unmanaged[Stdcall]<ID3D12GraphicsCommandList*, uint, ID3D12DescriptorHeap**, void>)(lpVtbl[28]))((ID3D12GraphicsCommandList*)Unsafe.AsPointer(ref this), NumDescriptorHeaps, ppDescriptorHeaps);
+            ((delegate* unmanaged[Stdcall]<ID3D12GraphicsCommandList*, uint, ID3D12DescriptorHeap**, void>)lpVtbl[28])((ID3D12GraphicsCommandList*)Unsafe.AsPointer(ref this), NumDescriptorHeaps, ppDescriptorHeaps);
         }
     }
 
@@ -75,7 +74,7 @@ internal partial struct ID3D12GraphicsCommandList
     {
         unsafe
         {
-            ((delegate* unmanaged[Stdcall]<ID3D12GraphicsCommandList*, ID3D12RootSignature*, void>)(lpVtbl[29]))((ID3D12GraphicsCommandList*)Unsafe.AsPointer(ref this), pRootSignature);
+            ((delegate* unmanaged[Stdcall]<ID3D12GraphicsCommandList*, ID3D12RootSignature*, void>)lpVtbl[29])((ID3D12GraphicsCommandList*)Unsafe.AsPointer(ref this), pRootSignature);
         }
     }
 
@@ -85,7 +84,7 @@ internal partial struct ID3D12GraphicsCommandList
     {
         unsafe
         {
-            ((delegate* unmanaged[Stdcall]<ID3D12GraphicsCommandList*, uint, D3D12_GPU_DESCRIPTOR_HANDLE, void>)(lpVtbl[31]))((ID3D12GraphicsCommandList*)Unsafe.AsPointer(ref this), RootParameterIndex, BaseDescriptor);
+            ((delegate* unmanaged[Stdcall]<ID3D12GraphicsCommandList*, uint, D3D12_GPU_DESCRIPTOR_HANDLE, void>)lpVtbl[31])((ID3D12GraphicsCommandList*)Unsafe.AsPointer(ref this), RootParameterIndex, BaseDescriptor);
         }
     }
 
@@ -95,7 +94,7 @@ internal partial struct ID3D12GraphicsCommandList
     {
         unsafe
         {
-            ((delegate* unmanaged[Stdcall]<ID3D12GraphicsCommandList*, uint, uint, void*, uint, void>)(lpVtbl[35]))((ID3D12GraphicsCommandList*)Unsafe.AsPointer(ref this), RootParameterIndex, Num32BitValuesToSet, pSrcData, DestOffsetIn32BitValues);
+            ((delegate* unmanaged[Stdcall]<ID3D12GraphicsCommandList*, uint, uint, void*, uint, void>)lpVtbl[35])((ID3D12GraphicsCommandList*)Unsafe.AsPointer(ref this), RootParameterIndex, Num32BitValuesToSet, pSrcData, DestOffsetIn32BitValues);
         }
     }
 }

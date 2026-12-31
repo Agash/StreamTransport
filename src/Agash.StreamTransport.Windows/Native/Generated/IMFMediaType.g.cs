@@ -3,15 +3,14 @@
 
 #pragma warning disable CS0649
 
-
-using System;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Agash.StreamTransport.Windows.Native;
 
 [Guid("44AE0FA8-EA31-4109-8D2E-4CAE4997C555")]
-internal partial struct IMFMediaType
+[StructLayout(LayoutKind.Sequential)]
+internal struct IMFMediaType
 {
     public void** lpVtbl;
 
@@ -21,7 +20,7 @@ internal partial struct IMFMediaType
     {
         fixed (Guid* guidKeyPointer = &guidKey)
         {
-            return new HResult(unsafe(((delegate* unmanaged[Stdcall]<IMFMediaType*, Guid*, uint*, int>)(lpVtbl[7]))((IMFMediaType*)Unsafe.AsPointer(ref this), guidKeyPointer, punValue)));
+            return new HResult(unsafe(((delegate* unmanaged[Stdcall]<IMFMediaType*, Guid*, uint*, int>)lpVtbl[7])((IMFMediaType*)Unsafe.AsPointer(ref this), guidKeyPointer, punValue)));
         }
     }
 
@@ -31,7 +30,7 @@ internal partial struct IMFMediaType
     {
         fixed (Guid* guidKeyPointer = &guidKey)
         {
-            new HResult(unsafe(((delegate* unmanaged[Stdcall]<IMFMediaType*, Guid*, ulong*, int>)(lpVtbl[8]))((IMFMediaType*)Unsafe.AsPointer(ref this), guidKeyPointer, punValue))).ThrowIfFailed();
+            new HResult(unsafe(((delegate* unmanaged[Stdcall]<IMFMediaType*, Guid*, ulong*, int>)lpVtbl[8])((IMFMediaType*)Unsafe.AsPointer(ref this), guidKeyPointer, punValue))).ThrowIfFailed();
         }
     }
 
@@ -41,7 +40,7 @@ internal partial struct IMFMediaType
     {
         fixed (Guid* guidKeyPointer = &guidKey)
         {
-            new HResult(unsafe(((delegate* unmanaged[Stdcall]<IMFMediaType*, Guid*, Guid*, int>)(lpVtbl[10]))((IMFMediaType*)Unsafe.AsPointer(ref this), guidKeyPointer, pguidValue))).ThrowIfFailed();
+            new HResult(unsafe(((delegate* unmanaged[Stdcall]<IMFMediaType*, Guid*, Guid*, int>)lpVtbl[10])((IMFMediaType*)Unsafe.AsPointer(ref this), guidKeyPointer, pguidValue))).ThrowIfFailed();
         }
     }
 
@@ -52,7 +51,7 @@ internal partial struct IMFMediaType
         fixed (Guid* guidKeyPointer = &guidKey)
         fixed (Guid* guidValuePointer = &guidValue)
         {
-            new HResult(unsafe(((delegate* unmanaged[Stdcall]<IMFMediaType*, Guid*, Guid*, int>)(lpVtbl[24]))((IMFMediaType*)Unsafe.AsPointer(ref this), guidKeyPointer, guidValuePointer))).ThrowIfFailed();
+            new HResult(unsafe(((delegate* unmanaged[Stdcall]<IMFMediaType*, Guid*, Guid*, int>)lpVtbl[24])((IMFMediaType*)Unsafe.AsPointer(ref this), guidKeyPointer, guidValuePointer))).ThrowIfFailed();
         }
     }
 }

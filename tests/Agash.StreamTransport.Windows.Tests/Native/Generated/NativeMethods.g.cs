@@ -3,11 +3,8 @@
 
 #pragma warning disable CS0649
 
-
-using System;
-
 namespace Agash.StreamTransport.Windows.Tests.Native;
 
-internal static partial class NativeMethods
+internal static class NativeMethods
 {
 }

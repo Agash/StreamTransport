@@ -3,10 +3,12 @@
 
 #pragma warning disable CS0649
 
+using System.Runtime.InteropServices;
 
 namespace Agash.StreamTransport.Windows.Native;
 
-internal partial struct LUID
+[StructLayout(LayoutKind.Sequential)]
+internal struct LUID
 {
     public uint LowPart;
 

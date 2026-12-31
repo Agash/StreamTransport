@@ -3,10 +3,12 @@
 
 #pragma warning disable CS0649
 
+using System.Runtime.InteropServices;
 
 namespace Agash.StreamTransport.Windows.Native;
 
-internal partial struct D3D12_SHADER_BYTECODE
+[StructLayout(LayoutKind.Sequential)]
+internal struct D3D12_SHADER_BYTECODE
 {
     public void* pShaderBytecode;
 

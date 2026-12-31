@@ -3,10 +3,9 @@
 
 #pragma warning disable CS0649
 
-
 namespace Agash.StreamTransport.Windows.Native;
 
-[System.Flags]
+[Flags]
 internal enum AUDCLNT_BUFFERFLAGS
 {
     AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY = 0x1,

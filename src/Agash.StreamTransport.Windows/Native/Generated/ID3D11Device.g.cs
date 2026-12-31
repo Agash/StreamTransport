@@ -3,15 +3,13 @@
 
 #pragma warning disable CS0649
 
-
-using System;
-using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Agash.StreamTransport.Windows.Native;
 
 [Guid("DB6F6DDB-AC77-4E88-8253-819DF9BBF140")]
-internal partial struct ID3D11Device
+[StructLayout(LayoutKind.Sequential)]
+internal struct ID3D11Device
 {
     public void** lpVtbl;
 }

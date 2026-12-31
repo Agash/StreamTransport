@@ -3,15 +3,14 @@
 
 #pragma warning disable CS0649
 
-
-using System;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Agash.StreamTransport.Windows.Native;
 
 [Guid("279A808D-AEC7-40C8-9C6B-A6B492C78A66")]
-internal partial struct IMFMediaSource
+[StructLayout(LayoutKind.Sequential)]
+internal struct IMFMediaSource
 {
     public void** lpVtbl;
 
@@ -19,6 +18,6 @@ internal partial struct IMFMediaSource
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public unsafe HResult Shutdown()
     {
-        return new HResult(unsafe(((delegate* unmanaged[Stdcall]<IMFMediaSource*, int>)(lpVtbl[12]))((IMFMediaSource*)Unsafe.AsPointer(ref this))));
+        return new HResult(unsafe(((delegate* unmanaged[Stdcall]<IMFMediaSource*, int>)lpVtbl[12])((IMFMediaSource*)Unsafe.AsPointer(ref this))));
     }
 }

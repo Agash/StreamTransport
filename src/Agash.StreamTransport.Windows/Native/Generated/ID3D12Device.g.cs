@@ -3,15 +3,14 @@
 
 #pragma warning disable CS0649
 
-
-using System;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Agash.StreamTransport.Windows.Native;
 
 [Guid("189819F1-1DB6-4B57-BE54-1821339B85F7")]
-internal partial struct ID3D12Device
+[StructLayout(LayoutKind.Sequential)]
+internal struct ID3D12Device
 {
     public void** lpVtbl;
 
@@ -21,7 +20,7 @@ internal partial struct ID3D12Device
     {
         fixed (Guid* riidPointer = &riid)
         {
-            new HResult(unsafe(((delegate* unmanaged[Stdcall]<ID3D12Device*, D3D12_COMMAND_QUEUE_DESC*, Guid*, void**, int>)(lpVtbl[8]))((ID3D12Device*)Unsafe.AsPointer(ref this), pDesc, riidPointer, ppCommandQueue))).ThrowIfFailed();
+            new HResult(unsafe(((delegate* unmanaged[Stdcall]<ID3D12Device*, D3D12_COMMAND_QUEUE_DESC*, Guid*, void**, int>)lpVtbl[8])((ID3D12Device*)Unsafe.AsPointer(ref this), pDesc, riidPointer, ppCommandQueue))).ThrowIfFailed();
         }
     }
 
@@ -31,7 +30,7 @@ internal partial struct ID3D12Device
     {
         fixed (Guid* riidPointer = &riid)
         {
-            new HResult(unsafe(((delegate* unmanaged[Stdcall]<ID3D12Device*, D3D12_COMMAND_LIST_TYPE, Guid*, void**, int>)(lpVtbl[9]))((ID3D12Device*)Unsafe.AsPointer(ref this), type, riidPointer, ppCommandAllocator))).ThrowIfFailed();
+            new HResult(unsafe(((delegate* unmanaged[Stdcall]<ID3D12Device*, D3D12_COMMAND_LIST_TYPE, Guid*, void**, int>)lpVtbl[9])((ID3D12Device*)Unsafe.AsPointer(ref this), type, riidPointer, ppCommandAllocator))).ThrowIfFailed();
         }
     }
 
@@ -41,7 +40,7 @@ internal partial struct ID3D12Device
     {
         fixed (Guid* riidPointer = &riid)
         {
-            new HResult(unsafe(((delegate* unmanaged[Stdcall]<ID3D12Device*, D3D12_COMPUTE_PIPELINE_STATE_DESC*, Guid*, void**, int>)(lpVtbl[11]))((ID3D12Device*)Unsafe.AsPointer(ref this), pDesc, riidPointer, ppPipelineState))).ThrowIfFailed();
+            new HResult(unsafe(((delegate* unmanaged[Stdcall]<ID3D12Device*, D3D12_COMPUTE_PIPELINE_STATE_DESC*, Guid*, void**, int>)lpVtbl[11])((ID3D12Device*)Unsafe.AsPointer(ref this), pDesc, riidPointer, ppPipelineState))).ThrowIfFailed();
         }
     }
 
@@ -51,7 +50,7 @@ internal partial struct ID3D12Device
     {
         fixed (Guid* riidPointer = &riid)
         {
-            new HResult(unsafe(((delegate* unmanaged[Stdcall]<ID3D12Device*, uint, D3D12_COMMAND_LIST_TYPE, ID3D12CommandAllocator*, ID3D12PipelineState*, Guid*, void**, int>)(lpVtbl[12]))((ID3D12Device*)Unsafe.AsPointer(ref this), nodeMask, type, pCommandAllocator, pInitialState, riidPointer, ppCommandList))).ThrowIfFailed();
+            new HResult(unsafe(((delegate* unmanaged[Stdcall]<ID3D12Device*, uint, D3D12_COMMAND_LIST_TYPE, ID3D12CommandAllocator*, ID3D12PipelineState*, Guid*, void**, int>)lpVtbl[12])((ID3D12Device*)Unsafe.AsPointer(ref this), nodeMask, type, pCommandAllocator, pInitialState, riidPointer, ppCommandList))).ThrowIfFailed();
         }
     }
 
@@ -59,7 +58,7 @@ internal partial struct ID3D12Device
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public unsafe HResult CheckFeatureSupport(D3D12_FEATURE Feature, void* pFeatureSupportData, uint FeatureSupportDataSize)
     {
-        return new HResult(unsafe(((delegate* unmanaged[Stdcall]<ID3D12Device*, D3D12_FEATURE, void*, uint, int>)(lpVtbl[13]))((ID3D12Device*)Unsafe.AsPointer(ref this), Feature, pFeatureSupportData, FeatureSupportDataSize)));
+        return new HResult(unsafe(((delegate* unmanaged[Stdcall]<ID3D12Device*, D3D12_FEATURE, void*, uint, int>)lpVtbl[13])((ID3D12Device*)Unsafe.AsPointer(ref this), Feature, pFeatureSupportData, FeatureSupportDataSize)));
     }
 
     /// <safety>The object is alive, and every pointer is one the documentation of the method allows.</safety>
@@ -68,7 +67,7 @@ internal partial struct ID3D12Device
     {
         fixed (Guid* riidPointer = &riid)
         {
-            new HResult(unsafe(((delegate* unmanaged[Stdcall]<ID3D12Device*, D3D12_DESCRIPTOR_HEAP_DESC*, Guid*, void**, int>)(lpVtbl[14]))((ID3D12Device*)Unsafe.AsPointer(ref this), pDescriptorHeapDesc, riidPointer, ppvHeap))).ThrowIfFailed();
+            new HResult(unsafe(((delegate* unmanaged[Stdcall]<ID3D12Device*, D3D12_DESCRIPTOR_HEAP_DESC*, Guid*, void**, int>)lpVtbl[14])((ID3D12Device*)Unsafe.AsPointer(ref this), pDescriptorHeapDesc, riidPointer, ppvHeap))).ThrowIfFailed();
         }
     }
 
@@ -76,7 +75,7 @@ internal partial struct ID3D12Device
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public unsafe uint GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE DescriptorHeapType)
     {
-        return unsafe(((delegate* unmanaged[Stdcall]<ID3D12Device*, D3D12_DESCRIPTOR_HEAP_TYPE, uint>)(lpVtbl[15]))((ID3D12Device*)Unsafe.AsPointer(ref this), DescriptorHeapType));
+        return unsafe(((delegate* unmanaged[Stdcall]<ID3D12Device*, D3D12_DESCRIPTOR_HEAP_TYPE, uint>)lpVtbl[15])((ID3D12Device*)Unsafe.AsPointer(ref this), DescriptorHeapType));
     }
 
     /// <safety>The object is alive, and every pointer is one the documentation of the method allows.</safety>
@@ -85,7 +84,7 @@ internal partial struct ID3D12Device
     {
         fixed (Guid* riidPointer = &riid)
         {
-            new HResult(unsafe(((delegate* unmanaged[Stdcall]<ID3D12Device*, uint, void*, nuint, Guid*, void**, int>)(lpVtbl[16]))((ID3D12Device*)Unsafe.AsPointer(ref this), nodeMask, pBlobWithRootSignature, blobLengthInBytes, riidPointer, ppvRootSignature))).ThrowIfFailed();
+            new HResult(unsafe(((delegate* unmanaged[Stdcall]<ID3D12Device*, uint, void*, nuint, Guid*, void**, int>)lpVtbl[16])((ID3D12Device*)Unsafe.AsPointer(ref this), nodeMask, pBlobWithRootSignature, blobLengthInBytes, riidPointer, ppvRootSignature))).ThrowIfFailed();
         }
     }
 
@@ -95,7 +94,7 @@ internal partial struct ID3D12Device
     {
         unsafe
         {
-            ((delegate* unmanaged[Stdcall]<ID3D12Device*, ID3D12Resource*, D3D12_SHADER_RESOURCE_VIEW_DESC*, D3D12_CPU_DESCRIPTOR_HANDLE, void>)(lpVtbl[18]))((ID3D12Device*)Unsafe.AsPointer(ref this), pResource, pDesc, DestDescriptor);
+            ((delegate* unmanaged[Stdcall]<ID3D12Device*, ID3D12Resource*, D3D12_SHADER_RESOURCE_VIEW_DESC*, D3D12_CPU_DESCRIPTOR_HANDLE, void>)lpVtbl[18])((ID3D12Device*)Unsafe.AsPointer(ref this), pResource, pDesc, DestDescriptor);
         }
     }
 
@@ -105,7 +104,7 @@ internal partial struct ID3D12Device
     {
         unsafe
         {
-            ((delegate* unmanaged[Stdcall]<ID3D12Device*, ID3D12Resource*, ID3D12Resource*, D3D12_UNORDERED_ACCESS_VIEW_DESC*, D3D12_CPU_DESCRIPTOR_HANDLE, void>)(lpVtbl[19]))((ID3D12Device*)Unsafe.AsPointer(ref this), pResource, pCounterResource, pDesc, DestDescriptor);
+            ((delegate* unmanaged[Stdcall]<ID3D12Device*, ID3D12Resource*, ID3D12Resource*, D3D12_UNORDERED_ACCESS_VIEW_DESC*, D3D12_CPU_DESCRIPTOR_HANDLE, void>)lpVtbl[19])((ID3D12Device*)Unsafe.AsPointer(ref this), pResource, pCounterResource, pDesc, DestDescriptor);
         }
     }
 
@@ -115,7 +114,7 @@ internal partial struct ID3D12Device
     {
         fixed (Guid* riidResourcePointer = &riidResource)
         {
-            new HResult(unsafe(((delegate* unmanaged[Stdcall]<ID3D12Device*, D3D12_HEAP_PROPERTIES*, D3D12_HEAP_FLAGS, D3D12_RESOURCE_DESC*, D3D12_RESOURCE_STATES, void*, Guid*, void**, int>)(lpVtbl[27]))((ID3D12Device*)Unsafe.AsPointer(ref this), pHeapProperties, HeapFlags, pDesc, InitialResourceState, pOptimizedClearValue, riidResourcePointer, ppvResource))).ThrowIfFailed();
+            new HResult(unsafe(((delegate* unmanaged[Stdcall]<ID3D12Device*, D3D12_HEAP_PROPERTIES*, D3D12_HEAP_FLAGS, D3D12_RESOURCE_DESC*, D3D12_RESOURCE_STATES, void*, Guid*, void**, int>)lpVtbl[27])((ID3D12Device*)Unsafe.AsPointer(ref this), pHeapProperties, HeapFlags, pDesc, InitialResourceState, pOptimizedClearValue, riidResourcePointer, ppvResource))).ThrowIfFailed();
         }
     }
 
@@ -123,7 +122,7 @@ internal partial struct ID3D12Device
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public unsafe void CreateSharedHandle(ID3D12DeviceChild* pObject, void* pAttributes, uint Access, char* Name, nint* pHandle)
     {
-        new HResult(unsafe(((delegate* unmanaged[Stdcall]<ID3D12Device*, ID3D12DeviceChild*, void*, uint, char*, nint*, int>)(lpVtbl[31]))((ID3D12Device*)Unsafe.AsPointer(ref this), pObject, pAttributes, Access, Name, pHandle))).ThrowIfFailed();
+        new HResult(unsafe(((delegate* unmanaged[Stdcall]<ID3D12Device*, ID3D12DeviceChild*, void*, uint, char*, nint*, int>)lpVtbl[31])((ID3D12Device*)Unsafe.AsPointer(ref this), pObject, pAttributes, Access, Name, pHandle))).ThrowIfFailed();
     }
 
     /// <safety>The object is alive, and every pointer is one the documentation of the method allows.</safety>
@@ -132,7 +131,7 @@ internal partial struct ID3D12Device
     {
         fixed (Guid* riidPointer = &riid)
         {
-            new HResult(unsafe(((delegate* unmanaged[Stdcall]<ID3D12Device*, nint, Guid*, void**, int>)(lpVtbl[32]))((ID3D12Device*)Unsafe.AsPointer(ref this), NTHandle, riidPointer, ppvObj))).ThrowIfFailed();
+            new HResult(unsafe(((delegate* unmanaged[Stdcall]<ID3D12Device*, nint, Guid*, void**, int>)lpVtbl[32])((ID3D12Device*)Unsafe.AsPointer(ref this), NTHandle, riidPointer, ppvObj))).ThrowIfFailed();
         }
     }
 
@@ -142,7 +141,7 @@ internal partial struct ID3D12Device
     {
         fixed (Guid* riidPointer = &riid)
         {
-            new HResult(unsafe(((delegate* unmanaged[Stdcall]<ID3D12Device*, ulong, D3D12_FENCE_FLAGS, Guid*, void**, int>)(lpVtbl[36]))((ID3D12Device*)Unsafe.AsPointer(ref this), InitialValue, Flags, riidPointer, ppFence))).ThrowIfFailed();
+            new HResult(unsafe(((delegate* unmanaged[Stdcall]<ID3D12Device*, ulong, D3D12_FENCE_FLAGS, Guid*, void**, int>)lpVtbl[36])((ID3D12Device*)Unsafe.AsPointer(ref this), InitialValue, Flags, riidPointer, ppFence))).ThrowIfFailed();
         }
     }
 
@@ -152,7 +151,7 @@ internal partial struct ID3D12Device
     {
         unsafe
         {
-            ((delegate* unmanaged[Stdcall]<ID3D12Device*, D3D12_RESOURCE_DESC*, uint, uint, ulong, D3D12_PLACED_SUBRESOURCE_FOOTPRINT*, uint*, ulong*, ulong*, void>)(lpVtbl[38]))((ID3D12Device*)Unsafe.AsPointer(ref this), pResourceDesc, FirstSubresource, NumSubresources, BaseOffset, pLayouts, pNumRows, pRowSizeInBytes, pTotalBytes);
+            ((delegate* unmanaged[Stdcall]<ID3D12Device*, D3D12_RESOURCE_DESC*, uint, uint, ulong, D3D12_PLACED_SUBRESOURCE_FOOTPRINT*, uint*, ulong*, ulong*, void>)lpVtbl[38])((ID3D12Device*)Unsafe.AsPointer(ref this), pResourceDesc, FirstSubresource, NumSubresources, BaseOffset, pLayouts, pNumRows, pRowSizeInBytes, pTotalBytes);
         }
     }
 
@@ -161,6 +160,6 @@ internal partial struct ID3D12Device
     public unsafe LUID GetAdapterLuid()
     {
         LUID result;
-        return unsafe(*((delegate* unmanaged[Stdcall]<ID3D12Device*, LUID*, LUID*>)(lpVtbl[43]))((ID3D12Device*)Unsafe.AsPointer(ref this), &result));
+        return unsafe(*((delegate* unmanaged[Stdcall]<ID3D12Device*, LUID*, LUID*>)lpVtbl[43])((ID3D12Device*)Unsafe.AsPointer(ref this), &result));
     }
 }

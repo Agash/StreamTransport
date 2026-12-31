@@ -3,15 +3,14 @@
 
 #pragma warning disable CS0649
 
-
-using System;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Agash.StreamTransport.Windows.Native;
 
 [Guid("696442BE-A72E-4059-BC79-5B5C98040FAD")]
-internal partial struct ID3D12Resource
+[StructLayout(LayoutKind.Sequential)]
+internal struct ID3D12Resource
 {
     public void** lpVtbl;
 
@@ -19,7 +18,7 @@ internal partial struct ID3D12Resource
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public unsafe void Map(uint Subresource, D3D12_RANGE* pReadRange, void** ppData)
     {
-        new HResult(unsafe(((delegate* unmanaged[Stdcall]<ID3D12Resource*, uint, D3D12_RANGE*, void**, int>)(lpVtbl[8]))((ID3D12Resource*)Unsafe.AsPointer(ref this), Subresource, pReadRange, ppData))).ThrowIfFailed();
+        new HResult(unsafe(((delegate* unmanaged[Stdcall]<ID3D12Resource*, uint, D3D12_RANGE*, void**, int>)lpVtbl[8])((ID3D12Resource*)Unsafe.AsPointer(ref this), Subresource, pReadRange, ppData))).ThrowIfFailed();
     }
 
     /// <safety>The object is alive, and every pointer is one the documentation of the method allows.</safety>
@@ -28,7 +27,7 @@ internal partial struct ID3D12Resource
     {
         unsafe
         {
-            ((delegate* unmanaged[Stdcall]<ID3D12Resource*, uint, D3D12_RANGE*, void>)(lpVtbl[9]))((ID3D12Resource*)Unsafe.AsPointer(ref this), Subresource, pWrittenRange);
+            ((delegate* unmanaged[Stdcall]<ID3D12Resource*, uint, D3D12_RANGE*, void>)lpVtbl[9])((ID3D12Resource*)Unsafe.AsPointer(ref this), Subresource, pWrittenRange);
         }
     }
 
@@ -37,6 +36,6 @@ internal partial struct ID3D12Resource
     public unsafe D3D12_RESOURCE_DESC GetDesc()
     {
         D3D12_RESOURCE_DESC result;
-        return unsafe(*((delegate* unmanaged[Stdcall]<ID3D12Resource*, D3D12_RESOURCE_DESC*, D3D12_RESOURCE_DESC*>)(lpVtbl[10]))((ID3D12Resource*)Unsafe.AsPointer(ref this), &result));
+        return unsafe(*((delegate* unmanaged[Stdcall]<ID3D12Resource*, D3D12_RESOURCE_DESC*, D3D12_RESOURCE_DESC*>)lpVtbl[10])((ID3D12Resource*)Unsafe.AsPointer(ref this), &result));
     }
 }

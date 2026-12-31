@@ -3,14 +3,14 @@
 
 #pragma warning disable CS0649
 
-
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Agash.StreamTransport.Windows.Native;
 
 [Guid("045FA593-8799-42B8-BC8D-8968C6453507")]
-internal partial struct IMFMediaBuffer
+[StructLayout(LayoutKind.Sequential)]
+internal struct IMFMediaBuffer
 {
     public void** lpVtbl;
 
@@ -18,13 +18,13 @@ internal partial struct IMFMediaBuffer
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public unsafe void Lock(byte** ppbBuffer, uint* pcbMaxLength, uint* pcbCurrentLength)
     {
-        new HResult(unsafe(((delegate* unmanaged[Stdcall]<IMFMediaBuffer*, byte**, uint*, uint*, int>)(lpVtbl[3]))((IMFMediaBuffer*)Unsafe.AsPointer(ref this), ppbBuffer, pcbMaxLength, pcbCurrentLength))).ThrowIfFailed();
+        new HResult(unsafe(((delegate* unmanaged[Stdcall]<IMFMediaBuffer*, byte**, uint*, uint*, int>)lpVtbl[3])((IMFMediaBuffer*)Unsafe.AsPointer(ref this), ppbBuffer, pcbMaxLength, pcbCurrentLength))).ThrowIfFailed();
     }
 
     /// <safety>The object is alive, and every pointer is one the documentation of the method allows.</safety>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public unsafe void Unlock()
     {
-        new HResult(unsafe(((delegate* unmanaged[Stdcall]<IMFMediaBuffer*, int>)(lpVtbl[4]))((IMFMediaBuffer*)Unsafe.AsPointer(ref this)))).ThrowIfFailed();
+        new HResult(unsafe(((delegate* unmanaged[Stdcall]<IMFMediaBuffer*, int>)lpVtbl[4])((IMFMediaBuffer*)Unsafe.AsPointer(ref this)))).ThrowIfFailed();
     }
 }

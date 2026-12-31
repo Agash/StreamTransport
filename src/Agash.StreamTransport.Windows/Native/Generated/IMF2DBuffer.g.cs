@@ -3,14 +3,13 @@
 
 #pragma warning disable CS0649
 
-
-using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Agash.StreamTransport.Windows.Native;
 
 [Guid("7DC9D5F9-9ED9-44EC-9BBF-0600BB589FBB")]
-internal partial struct IMF2DBuffer
+[StructLayout(LayoutKind.Sequential)]
+internal struct IMF2DBuffer
 {
     public void** lpVtbl;
 }

@@ -3,15 +3,14 @@
 
 #pragma warning disable CS0649
 
-
-using System;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Agash.StreamTransport.Windows.Native;
 
 [Guid("C40A00F2-B93A-4D80-AE8C-5A1C634F58E4")]
-internal partial struct IMFSample
+[StructLayout(LayoutKind.Sequential)]
+internal struct IMFSample
 {
     public void** lpVtbl;
 
@@ -19,13 +18,13 @@ internal partial struct IMFSample
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public unsafe void GetBufferByIndex(uint dwIndex, IMFMediaBuffer** ppBuffer)
     {
-        new HResult(unsafe(((delegate* unmanaged[Stdcall]<IMFSample*, uint, IMFMediaBuffer**, int>)(lpVtbl[40]))((IMFSample*)Unsafe.AsPointer(ref this), dwIndex, ppBuffer))).ThrowIfFailed();
+        new HResult(unsafe(((delegate* unmanaged[Stdcall]<IMFSample*, uint, IMFMediaBuffer**, int>)lpVtbl[40])((IMFSample*)Unsafe.AsPointer(ref this), dwIndex, ppBuffer))).ThrowIfFailed();
     }
 
     /// <safety>The object is alive, and every pointer is one the documentation of the method allows.</safety>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public unsafe void ConvertToContiguousBuffer(IMFMediaBuffer** ppBuffer)
     {
-        new HResult(unsafe(((delegate* unmanaged[Stdcall]<IMFSample*, IMFMediaBuffer**, int>)(lpVtbl[41]))((IMFSample*)Unsafe.AsPointer(ref this), ppBuffer))).ThrowIfFailed();
+        new HResult(unsafe(((delegate* unmanaged[Stdcall]<IMFSample*, IMFMediaBuffer**, int>)lpVtbl[41])((IMFSample*)Unsafe.AsPointer(ref this), ppBuffer))).ThrowIfFailed();
     }
 }

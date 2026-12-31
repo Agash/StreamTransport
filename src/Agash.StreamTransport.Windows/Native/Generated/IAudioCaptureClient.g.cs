@@ -3,14 +3,14 @@
 
 #pragma warning disable CS0649
 
-
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Agash.StreamTransport.Windows.Native;
 
 [Guid("C8ADBD64-E71E-48A0-A4DE-185C395CD317")]
-internal partial struct IAudioCaptureClient
+[StructLayout(LayoutKind.Sequential)]
+internal struct IAudioCaptureClient
 {
     public void** lpVtbl;
 
@@ -18,20 +18,20 @@ internal partial struct IAudioCaptureClient
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public unsafe void GetBuffer(byte** ppData, uint* pNumFramesToRead, uint* pdwFlags, ulong* pu64DevicePosition, ulong* pu64QPCPosition)
     {
-        new HResult(unsafe(((delegate* unmanaged[Stdcall]<IAudioCaptureClient*, byte**, uint*, uint*, ulong*, ulong*, int>)(lpVtbl[3]))((IAudioCaptureClient*)Unsafe.AsPointer(ref this), ppData, pNumFramesToRead, pdwFlags, pu64DevicePosition, pu64QPCPosition))).ThrowIfFailed();
+        new HResult(unsafe(((delegate* unmanaged[Stdcall]<IAudioCaptureClient*, byte**, uint*, uint*, ulong*, ulong*, int>)lpVtbl[3])((IAudioCaptureClient*)Unsafe.AsPointer(ref this), ppData, pNumFramesToRead, pdwFlags, pu64DevicePosition, pu64QPCPosition))).ThrowIfFailed();
     }
 
     /// <safety>The object is alive, and every pointer is one the documentation of the method allows.</safety>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public unsafe void ReleaseBuffer(uint NumFramesRead)
     {
-        new HResult(unsafe(((delegate* unmanaged[Stdcall]<IAudioCaptureClient*, uint, int>)(lpVtbl[4]))((IAudioCaptureClient*)Unsafe.AsPointer(ref this), NumFramesRead))).ThrowIfFailed();
+        new HResult(unsafe(((delegate* unmanaged[Stdcall]<IAudioCaptureClient*, uint, int>)lpVtbl[4])((IAudioCaptureClient*)Unsafe.AsPointer(ref this), NumFramesRead))).ThrowIfFailed();
     }
 
     /// <safety>The object is alive, and every pointer is one the documentation of the method allows.</safety>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public unsafe void GetNextPacketSize(uint* pNumFramesInNextPacket)
     {
-        new HResult(unsafe(((delegate* unmanaged[Stdcall]<IAudioCaptureClient*, uint*, int>)(lpVtbl[5]))((IAudioCaptureClient*)Unsafe.AsPointer(ref this), pNumFramesInNextPacket))).ThrowIfFailed();
+        new HResult(unsafe(((delegate* unmanaged[Stdcall]<IAudioCaptureClient*, uint*, int>)lpVtbl[5])((IAudioCaptureClient*)Unsafe.AsPointer(ref this), pNumFramesInNextPacket))).ThrowIfFailed();
     }
 }

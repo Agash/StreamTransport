@@ -3,10 +3,9 @@
 
 #pragma warning disable CS0649
 
-
 namespace Agash.StreamTransport.Windows.Native;
 
-[System.Flags]
+[Flags]
 internal enum D3D11_FENCE_FLAG
 {
     D3D11_FENCE_FLAG_NONE = 0,

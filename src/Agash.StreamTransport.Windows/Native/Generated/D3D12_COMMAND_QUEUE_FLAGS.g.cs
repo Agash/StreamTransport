@@ -3,10 +3,9 @@
 
 #pragma warning disable CS0649
 
-
 namespace Agash.StreamTransport.Windows.Native;
 
-[System.Flags]
+[Flags]
 internal enum D3D12_COMMAND_QUEUE_FLAGS
 {
     D3D12_COMMAND_QUEUE_FLAG_NONE = 0,

@@ -3,7 +3,6 @@
 
 #pragma warning disable CS0649
 
-
 namespace Agash.StreamTransport.Windows.Native;
 
 internal enum MFNominalRange
@@ -15,6 +14,6 @@ internal enum MFNominalRange
     MFNominalRange_16_235 = 2,
     MFNominalRange_48_208 = 3,
     MFNominalRange_64_127 = 4,
-    MFNominalRange_Last = (MFNominalRange_64_127 + 1),
+    MFNominalRange_Last = MFNominalRange_64_127 + 1,
     MFNominalRange_ForceDWORD = 0x7fffffff,
 }

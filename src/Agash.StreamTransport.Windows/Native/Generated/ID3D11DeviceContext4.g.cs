@@ -3,14 +3,14 @@
 
 #pragma warning disable CS0649
 
-
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Agash.StreamTransport.Windows.Native;
 
 [Guid("917600DA-F58C-4C33-98D8-3E15B390FA24")]
-internal partial struct ID3D11DeviceContext4
+[StructLayout(LayoutKind.Sequential)]
+internal struct ID3D11DeviceContext4
 {
     public void** lpVtbl;
 
@@ -20,7 +20,7 @@ internal partial struct ID3D11DeviceContext4
     {
         unsafe
         {
-            ((delegate* unmanaged[Stdcall]<ID3D11DeviceContext4*, void>)(lpVtbl[111]))((ID3D11DeviceContext4*)Unsafe.AsPointer(ref this));
+            ((delegate* unmanaged[Stdcall]<ID3D11DeviceContext4*, void>)lpVtbl[111])((ID3D11DeviceContext4*)Unsafe.AsPointer(ref this));
         }
     }
 
@@ -28,6 +28,6 @@ internal partial struct ID3D11DeviceContext4
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public unsafe void Signal(ID3D11Fence* pFence, ulong Value)
     {
-        new HResult(unsafe(((delegate* unmanaged[Stdcall]<ID3D11DeviceContext4*, ID3D11Fence*, ulong, int>)(lpVtbl[147]))((ID3D11DeviceContext4*)Unsafe.AsPointer(ref this), pFence, Value))).ThrowIfFailed();
+        new HResult(unsafe(((delegate* unmanaged[Stdcall]<ID3D11DeviceContext4*, ID3D11Fence*, ulong, int>)lpVtbl[147])((ID3D11DeviceContext4*)Unsafe.AsPointer(ref this), pFence, Value))).ThrowIfFailed();
     }
 }

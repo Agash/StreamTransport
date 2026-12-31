@@ -3,10 +3,9 @@
 
 #pragma warning disable CS0649
 
-
 namespace Agash.StreamTransport.Windows.Native;
 
-[System.Flags]
+[Flags]
 internal enum D3D11_CREATE_DEVICE_FLAG
 {
     D3D11_CREATE_DEVICE_SINGLETHREADED = 0x1,

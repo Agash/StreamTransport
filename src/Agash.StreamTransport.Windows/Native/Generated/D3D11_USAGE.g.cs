@@ -3,7 +3,6 @@
 
 #pragma warning disable CS0649
 
-
 namespace Agash.StreamTransport.Windows.Native;
 
 internal enum D3D11_USAGE

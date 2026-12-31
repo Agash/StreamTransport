@@ -3,14 +3,14 @@
 
 #pragma warning disable CS0649
 
-
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Agash.StreamTransport.Windows.Native;
 
 [Guid("6F15AAF2-D208-4E89-9AB4-489535D34F9C")]
-internal partial struct ID3D11Texture2D
+[StructLayout(LayoutKind.Sequential)]
+internal struct ID3D11Texture2D
 {
     public void** lpVtbl;
 
@@ -20,7 +20,7 @@ internal partial struct ID3D11Texture2D
     {
         unsafe
         {
-            ((delegate* unmanaged[Stdcall]<ID3D11Texture2D*, D3D11_TEXTURE2D_DESC*, void>)(lpVtbl[10]))((ID3D11Texture2D*)Unsafe.AsPointer(ref this), pDesc);
+            ((delegate* unmanaged[Stdcall]<ID3D11Texture2D*, D3D11_TEXTURE2D_DESC*, void>)lpVtbl[10])((ID3D11Texture2D*)Unsafe.AsPointer(ref this), pDesc);
         }
     }
 }

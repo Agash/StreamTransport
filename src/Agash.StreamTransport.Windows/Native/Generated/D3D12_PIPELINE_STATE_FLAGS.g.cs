@@ -3,10 +3,9 @@
 
 #pragma warning disable CS0649
 
-
 namespace Agash.StreamTransport.Windows.Native;
 
-[System.Flags]
+[Flags]
 internal enum D3D12_PIPELINE_STATE_FLAGS
 {
     D3D12_PIPELINE_STATE_FLAG_NONE = 0,
