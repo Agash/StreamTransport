@@ -1,5 +1,6 @@
 using System.Net;
 using Agash.StreamTransport.WebRtc.Ice;
+using Agash.StreamTransport.WebRtc.Ice.Sockets;
 using Agash.StreamTransport.WebRtc.Turn;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -26,11 +27,20 @@ public sealed class TurnServerIntegrationTests
         IPAddress[] addresses = IPAddress.TryParse(server.Host, out IPAddress? literal)
             ? [literal]
             : await Dns.GetHostAddressesAsync(server.Host, TestContext.CancellationToken);
+        HashSet<IPAddress> local =
+        [
+            .. new UdpIceSocketFactory().GetLocalAddresses(includeLoopback: false),
+        ];
         foreach (IPAddress address in addresses)
         {
             using TurnAllocation allocation = await TurnAllocation.AllocateAsync(
                 server,
                 new IPEndPoint(address, server.Port),
+                LocalLink.Toward(
+                    new IPEndPoint(address, server.Port),
+                    local,
+                    taken: new HashSet<IPAddress>()
+                )[0],
                 TimeProvider.System,
                 NullLogger.Instance,
                 CancellationToken.None

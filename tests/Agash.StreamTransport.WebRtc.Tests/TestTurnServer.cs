@@ -63,6 +63,9 @@ internal sealed class TestTurnServer : IAsyncDisposable
     private readonly TaskCompletionSource _deallocated = new(
         TaskCreationOptions.RunContinuationsAsynchronously
     );
+    private readonly TaskCompletionSource _ignoredOne = new(
+        TaskCreationOptions.RunContinuationsAsynchronously
+    );
     private int _staleNonces;
     private int _mismatches;
 
@@ -125,6 +128,12 @@ internal sealed class TestTurnServer : IAsyncDisposable
     }
 
     private delegate void Attributes(ref StunMessageWriter writer);
+
+    /// <summary>Gets or sets a client address whose datagrams get no answer.</summary>
+    public IPAddress? Ignored { get; set; }
+
+    /// <summary>Gets a task that ends when a datagram was ignored.</summary>
+    public Task IgnoredOne => _ignoredOne.Task;
 
     // ! A bound socket has a local end point.
     public IPEndPoint UdpEndPoint => (IPEndPoint)_udp.LocalEndPoint!;
@@ -272,6 +281,12 @@ internal sealed class TestTurnServer : IAsyncDisposable
             }
 
             var client = (IPEndPoint)result.RemoteEndPoint;
+            if (client.Address.Equals(Ignored))
+            {
+                _ = _ignoredOne.TrySetResult();
+                continue;
+            }
+
             await HandleAsync(client, client, buffer.AsMemory(0, result.ReceivedBytes), reply =>
                 _udp.SendToAsync(reply, SocketFlags.None, client)
             );

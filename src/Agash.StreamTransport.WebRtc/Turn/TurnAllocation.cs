@@ -4,13 +4,12 @@ using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
-using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
-using System.Text;
 using Agash.StreamTransport.Adaptation;
 using Agash.StreamTransport.Stun;
 using Agash.StreamTransport.WebRtc.Ice;
+using Agash.StreamTransport.WebRtc.Ice.Sockets;
 using Microsoft.Extensions.Logging;
 
 namespace Agash.StreamTransport.WebRtc.Turn;
@@ -43,12 +42,6 @@ internal sealed partial class TurnAllocation : IIceSocket
     // Datagrams waiting for their peer's permission; checks retransmit, so a few suffice.
     private const int MaxQueuedPerPermission = 8;
 
-    // RFC 8656 section 12.4: channel number and length.
-    private const int ChannelDataHeader = 4;
-
-    // The most a Send indication adds around its data, padding included.
-    private const int SendIndicationRoom = 64;
-
     // The most a request or response here takes: STUN over UDP stays well within a datagram.
     private const int RequestCapacity = 1024;
     private const int ResponseCapacity = 2048;
@@ -59,16 +52,6 @@ internal sealed partial class TurnAllocation : IIceSocket
     // refreshed a minute before the permission would lapse, as libwebrtc does.
     private static readonly TimeSpan _permissionRefresh = TimeSpan.FromMinutes(4);
     private static readonly TimeSpan _failureRetry = TimeSpan.FromSeconds(5);
-
-    private static readonly byte[] _software = Encoding.UTF8.GetBytes(
-        "Agash.StreamTransport "
-            + (
-                typeof(TurnAllocation)
-                    .Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()
-                    ?.InformationalVersion.Split('+')[0]
-                ?? "0"
-            )
-    );
 
     private readonly TurnConnection _connection;
     private readonly TimeProvider _time;
@@ -81,7 +64,7 @@ internal sealed partial class TurnAllocation : IIceSocket
     private readonly Dictionary<UInt128, TaskCompletionSource<Response>> _pending = [];
     private readonly CancellationTokenSource _lifetime = new();
     private ITimer? _maintenance;
-    private Credentials _credentials = Credentials.None;
+    private TurnCredentials _credentials = TurnCredentials.None;
     private ushort _nextChannel = FirstChannel;
     private TimeSpan _expires;
     private TimeSpan _refreshAt;
@@ -138,6 +121,7 @@ internal sealed partial class TurnAllocation : IIceSocket
     /// </summary>
     /// <param name="server">The server and credentials.</param>
     /// <param name="endpoint">The server address to use.</param>
+    /// <param name="link">The link to reach it over.</param>
     /// <param name="time">The clock for retransmissions and refreshes.</param>
     /// <param name="logger">The logger.</param>
     /// <param name="cancellationToken">Cancels the allocation.</param>
@@ -147,6 +131,7 @@ internal sealed partial class TurnAllocation : IIceSocket
     public static async Task<TurnAllocation> AllocateAsync(
         TurnServer server,
         IPEndPoint endpoint,
+        LocalLink link,
         TimeProvider time,
         ILogger logger,
         CancellationToken cancellationToken
@@ -157,7 +142,7 @@ internal sealed partial class TurnAllocation : IIceSocket
         while (true)
         {
             TurnConnection connection = await TurnConnection
-                .ConnectAsync(server, endpoint, cancellationToken)
+                .ConnectAsync(server, endpoint, link, cancellationToken)
                 .ConfigureAwait(false);
             var allocation = new TurnAllocation(server, connection, time, logger);
             try
@@ -329,7 +314,7 @@ internal sealed partial class TurnAllocation : IIceSocket
 
         _maintenance?.Dispose();
         _lifetime.Cancel();
-        if (Volatile.Read(ref _gone) is null && _credentials.Key.Length > 0)
+        if (Volatile.Read(ref _gone) is null && _credentials.IsKnown)
         {
             try
             {
@@ -354,90 +339,6 @@ internal sealed partial class TurnAllocation : IIceSocket
         CancelPending();
         _connection.Dispose();
         _lifetime.Dispose();
-    }
-
-    // RFC 8489 section 9.2.5: the first algorithm on the server's list that this side supports.
-    private static StunPasswordAlgorithm? FirstSupported(ReadOnlySpan<byte> algorithms)
-    {
-        foreach (ushort algorithm in StunLongTermCredential.ReadAlgorithms(algorithms))
-        {
-            if (
-                algorithm
-                is (ushort)StunPasswordAlgorithm.Sha256
-                    or (ushort)StunPasswordAlgorithm.Md5
-            )
-            {
-                return (StunPasswordAlgorithm)algorithm;
-            }
-        }
-
-        return null;
-    }
-
-    // STUN header, XOR-PEER-ADDRESS for the peer's family, and the DATA attribute's header.
-    private static int SendIndicationHeader(IPEndPoint peer) =>
-        StunHeader.Length
-        + 4
-        + (peer.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6 ? 20 : 8)
-        + 4;
-
-    private static void WriteChannelDataHeader(Span<byte> frame, ushort channel, int length)
-    {
-        BinaryPrimitives.WriteUInt16BigEndian(frame, channel);
-        BinaryPrimitives.WriteUInt16BigEndian(frame[2..], (ushort)length);
-    }
-
-    // The Send indication around data already in place: the header and XOR-PEER-ADDRESS through the
-    // writer, the DATA attribute's header by hand, the padding zeroed, the message length set to cover it.
-    private static void WriteSendIndicationHeader(
-        Span<byte> frame,
-        IPEndPoint peer,
-        int header,
-        int length,
-        int padding
-    )
-    {
-        Span<byte> id = stackalloc byte[StunHeader.TransactionIdLength];
-        RandomNumberGenerator.Fill(id);
-        StunMessageWriter writer = new(
-            frame[..(header - 4)],
-            StunMessageClass.Indication,
-            StunMethod.Send,
-            id
-        );
-        writer.AddXorAddress(StunAttributeType.XorPeerAddress, peer);
-        BinaryPrimitives.WriteUInt16BigEndian(
-            frame[(header - 4)..],
-            (ushort)StunAttributeType.Data
-        );
-        BinaryPrimitives.WriteUInt16BigEndian(frame[(header - 2)..], (ushort)length);
-        frame.Slice(header + length, padding).Clear();
-        BinaryPrimitives.WriteUInt16BigEndian(
-            frame[2..],
-            (ushort)(header - StunHeader.Length + length + padding)
-        );
-    }
-
-    private static int WriteSendIndication(
-        Span<byte> buffer,
-        IPEndPoint peer,
-        ReadOnlySpan<byte> data
-    )
-    {
-        Span<byte> id = stackalloc byte[StunHeader.TransactionIdLength];
-        RandomNumberGenerator.Fill(id);
-        StunMessageWriter writer = new(buffer, StunMessageClass.Indication, StunMethod.Send, id);
-        writer.AddXorAddress(StunAttributeType.XorPeerAddress, peer);
-        writer.AddAttribute(StunAttributeType.Data, data);
-        return writer.Length;
-    }
-
-    private static int WriteChannelData(Span<byte> buffer, ushort channel, ReadOnlySpan<byte> data)
-    {
-        BinaryPrimitives.WriteUInt16BigEndian(buffer, channel);
-        BinaryPrimitives.WriteUInt16BigEndian(buffer[2..], (ushort)data.Length);
-        data.CopyTo(buffer[4..]);
-        return 4 + data.Length;
     }
 
     private static bool IsResponseTo(ReadOnlySpan<byte> message, UInt128 transaction) =>
@@ -519,7 +420,7 @@ internal sealed partial class TurnAllocation : IIceSocket
             if (message.Class == StunMessageClass.SuccessResponse)
             {
                 if (
-                    !VerifyIntegrity(message)
+                    !Volatile.Read(ref _credentials).Verify(message)
                     || !message.TryGetXorAddress(
                         StunAttributeType.XorRelayedAddress,
                         out IPEndPoint? relayed
@@ -587,7 +488,7 @@ internal sealed partial class TurnAllocation : IIceSocket
             return false;
         }
 
-        Credentials current = Volatile.Read(ref _credentials);
+        TurnCredentials current = Volatile.Read(ref _credentials);
         bool answer = code switch
         {
             401 => !challenge.Unauthorized && current.Key.Length == 0,
@@ -611,7 +512,7 @@ internal sealed partial class TurnAllocation : IIceSocket
         }
 
         StunPasswordAlgorithm? algorithm = listed
-            ? FirstSupported(algorithms)
+            ? TurnCredentials.FirstSupported(algorithms)
             : StunPasswordAlgorithm.Md5;
         if (algorithm is null)
         {
@@ -633,7 +534,7 @@ internal sealed partial class TurnAllocation : IIceSocket
         {
             if (message.TryFindAttribute(StunAttributeType.Realm, out ReadOnlySpan<byte> realm))
             {
-                _credentials = Credentials.For(
+                _credentials = TurnCredentials.For(
                     Server,
                     realm,
                     nonce,
@@ -642,12 +543,12 @@ internal sealed partial class TurnAllocation : IIceSocket
                     features.UsernameAnonymity
                 );
             }
-            else if (_credentials.Key.Length > 0)
+            else if (_credentials.IsKnown)
             {
                 _credentials = _credentials with { Nonce = nonce.ToArray() };
             }
 
-            return _credentials.Key.Length > 0;
+            return _credentials.IsKnown;
         }
     }
 
@@ -790,7 +691,7 @@ internal sealed partial class TurnAllocation : IIceSocket
 
             if (message.Class == StunMessageClass.SuccessResponse)
             {
-                if (!VerifyIntegrity(message))
+                if (!Volatile.Read(ref _credentials).Verify(message))
                 {
                     LogUnverifiedResponse(method, Server.Host);
                     return new Outcome(Succeeded: false, 0, Lifetime: null);
@@ -988,31 +889,23 @@ internal sealed partial class TurnAllocation : IIceSocket
         CancellationToken cancellationToken
     )
     {
-        int header = peer.Bound ? ChannelDataHeader : SendIndicationHeader(peer.Endpoint);
-        int padding = peer.Bound ? 0 : (4 - (length & 3)) & 3;
+        ushort? channel = peer.Bound ? peer.Channel : null;
+        int header = TurnFraming.HeaderLength(channel, peer.Endpoint);
+        int padding = TurnFraming.PaddingLength(channel, length);
         if (offset >= header && buffer.Length - offset - length >= padding)
         {
             Memory<byte> frame = buffer.Slice(offset - header, header + length + padding);
-            if (peer.Bound)
-            {
-                WriteChannelDataHeader(frame.Span, peer.Channel, length);
-            }
-            else
-            {
-                WriteSendIndicationHeader(frame.Span, peer.Endpoint, header, length, padding);
-            }
-
+            TurnFraming.Write(frame.Span, channel, peer.Endpoint, length);
             await _connection.SendAsync(frame, marking, cancellationToken).ConfigureAwait(false);
             return;
         }
 
-        byte[] copy = ArrayPool<byte>.Shared.Rent(length + SendIndicationRoom);
+        int framed = header + length + padding;
+        byte[] copy = ArrayPool<byte>.Shared.Rent(framed);
         try
         {
-            ReadOnlySpan<byte> data = buffer.Span.Slice(offset, length);
-            int framed = peer.Bound
-                ? WriteChannelData(copy, peer.Channel, data)
-                : WriteSendIndication(copy, peer.Endpoint, data);
+            buffer.Span.Slice(offset, length).CopyTo(copy.AsSpan(header));
+            TurnFraming.Write(copy.AsSpan(0, framed), channel, peer.Endpoint, length);
             await _connection
                 .SendAsync(copy.AsMemory(0, framed), marking, cancellationToken)
                 .ConfigureAwait(false);
@@ -1098,7 +991,7 @@ internal sealed partial class TurnAllocation : IIceSocket
         Outcome outcome = await TransactSafelyAsync(StunMethod.Refresh, static (ref w) =>
             {
                 w.AddUInt32(StunAttributeType.Lifetime, RequestedLifetime);
-                w.AddAttribute(StunAttributeType.Software, _software);
+                w.AddAttribute(StunAttributeType.Software, SoftwareName.Value);
             })
             .ConfigureAwait(false);
         if (outcome.Succeeded)
@@ -1372,18 +1265,6 @@ internal sealed partial class TurnAllocation : IIceSocket
         yield return _initialRto * LastWaitFactor;
     }
 
-    // RFC 8489 section 9.2.5: responses carry the integrity attribute the requests do.
-    private bool VerifyIntegrity(StunMessageReader message)
-    {
-        Credentials credentials = Volatile.Read(ref _credentials);
-        return credentials.Key.Length > 0
-            && (
-                credentials.Sha256
-                    ? message.VerifyMessageIntegritySha256(credentials.Key)
-                    : message.VerifyMessageIntegrity(credentials.Key)
-            );
-    }
-
     private int BuildAllocate(UInt128 transaction, AddressFamily family, Span<byte> buffer) =>
         WriteRequest(buffer, StunMethod.Allocate, transaction, (ref w) =>
         {
@@ -1394,7 +1275,7 @@ internal sealed partial class TurnAllocation : IIceSocket
                 family == AddressFamily.InterNetworkV6 ? 0x02u << 24 : 0x01u << 24
             );
             w.AddUInt32(StunAttributeType.Lifetime, RequestedLifetime);
-            w.AddAttribute(StunAttributeType.Software, _software);
+            w.AddAttribute(StunAttributeType.Software, SoftwareName.Value);
         });
 
     // Writes a request with the long-term credential attributes once the server has challenged.
@@ -1409,32 +1290,7 @@ internal sealed partial class TurnAllocation : IIceSocket
         WriteTransaction(transaction, id);
         StunMessageWriter writer = new(buffer, StunMessageClass.Request, method, id);
         attributes(ref writer);
-        // RFC 8489 sections 9.2.3.2 and 9.2.5: USERNAME or USERHASH, REALM, NONCE, the server's
-        // PASSWORD-ALGORITHMS echoed with the chosen PASSWORD-ALGORITHM, then the integrity attribute;
-        // a server that listed algorithms gets MESSAGE-INTEGRITY-SHA256 only.
-        Credentials credentials = Volatile.Read(ref _credentials);
-        if (credentials.Key.Length > 0)
-        {
-            writer.AddAttribute(
-                credentials.Anonymous ? StunAttributeType.Userhash : StunAttributeType.Username,
-                credentials.User
-            );
-            writer.AddAttribute(StunAttributeType.Realm, credentials.Realm);
-            writer.AddAttribute(StunAttributeType.Nonce, credentials.Nonce);
-            if (credentials.Algorithms.Length > 0)
-            {
-                writer.AddAttribute(StunAttributeType.PasswordAlgorithms, credentials.Algorithms);
-                Span<byte> algorithm = stackalloc byte[4];
-                StunLongTermCredential.WriteAlgorithm(credentials.Algorithm, algorithm);
-                writer.AddAttribute(StunAttributeType.PasswordAlgorithm, algorithm);
-                writer.AddMessageIntegritySha256(credentials.Key);
-            }
-            else
-            {
-                writer.AddMessageIntegrity(credentials.Key);
-            }
-        }
-
+        Volatile.Read(ref _credentials).Sign(ref writer);
         writer.AddFingerprint();
         return writer.Length;
     }
@@ -1559,62 +1415,6 @@ internal sealed partial class TurnAllocation : IIceSocket
         int Length,
         IpMarking Marking
     );
-
-    // The long-term credential state after a challenge (RFC 8489 section 9.2), swapped whole so a request
-    // never mixes a nonce with another realm's key.
-    private sealed record Credentials(
-        byte[] Key,
-        byte[] User,
-        bool Anonymous,
-        byte[] Realm,
-        byte[] Nonce,
-        byte[] Algorithms,
-        StunPasswordAlgorithm Algorithm
-    )
-    {
-        public static readonly Credentials None = new(
-            [],
-            [],
-            Anonymous: false,
-            [],
-            [],
-            [],
-            StunPasswordAlgorithm.Md5
-        );
-
-        public bool Sha256 => Algorithms.Length > 0;
-
-        public static Credentials For(
-            TurnServer server,
-            ReadOnlySpan<byte> realm,
-            ReadOnlySpan<byte> nonce,
-            StunPasswordAlgorithm algorithm,
-            ReadOnlySpan<byte> algorithms,
-            bool anonymous
-        )
-        {
-            byte[] user;
-            if (anonymous)
-            {
-                user = new byte[32];
-                StunLongTermCredential.Userhash(server.Username, realm, user);
-            }
-            else
-            {
-                user = Encoding.UTF8.GetBytes(server.Username);
-            }
-
-            return new Credentials(
-                StunLongTermCredential.Key(algorithm, server.Username, realm, server.Credential),
-                user,
-                anonymous,
-                realm.ToArray(),
-                nonce.ToArray(),
-                algorithms.ToArray(),
-                algorithm
-            );
-        }
-    }
 
     private sealed class Permission
     {

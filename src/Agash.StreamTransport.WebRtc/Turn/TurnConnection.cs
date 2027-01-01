@@ -5,6 +5,7 @@ using System.Net.Security;
 using System.Net.Sockets;
 using Agash.StreamTransport.Adaptation;
 using Agash.StreamTransport.WebRtc.Ice;
+using Agash.StreamTransport.WebRtc.Ice.Sockets;
 
 namespace Agash.StreamTransport.WebRtc.Turn;
 
@@ -21,9 +22,10 @@ internal abstract class TurnConnection : IDisposable
     /// <summary>Gets the address of this host the link leaves from.</summary>
     public abstract IPAddress LocalAddress { get; }
 
-    /// <summary>Connects to <paramref name="server"/> at one of its resolved addresses.</summary>
+    /// <summary>Connects to <paramref name="server"/> at one of its resolved addresses, over one of this host's links.</summary>
     /// <param name="server">The server.</param>
     /// <param name="endpoint">The resolved address to connect to.</param>
+    /// <param name="link">The link to leave through.</param>
     /// <param name="cancellationToken">Cancels connecting.</param>
     /// <returns>The connection.</returns>
     [SuppressMessage(
@@ -34,32 +36,18 @@ internal abstract class TurnConnection : IDisposable
     public static async Task<TurnConnection> ConnectAsync(
         TurnServer server,
         IPEndPoint endpoint,
+        LocalLink link,
         CancellationToken cancellationToken
     )
     {
         if (server.Transport == TurnTransport.Udp)
         {
-            // Connecting asks the system which of this host's addresses reaches the server.
-            using var route = new Socket(
-                endpoint.AddressFamily,
-                SocketType.Dgram,
-                ProtocolType.Udp
-            );
-            await route.ConnectAsync(endpoint, cancellationToken).ConfigureAwait(false);
-            // ! A bound socket has a local end point.
-            return new UdpTurnConnection(
-                UdpIceSocketFactory.Bind(((IPEndPoint)route.LocalEndPoint!).Address),
-                endpoint
-            );
+            return new UdpTurnConnection(UdpIceSocketFactory.Bind(link.Address), endpoint);
         }
 
-        var tcp = new Socket(endpoint.AddressFamily, SocketType.Stream, ProtocolType.Tcp)
-        {
-            NoDelay = true,
-        };
+        Socket tcp = await link.ConnectTcpAsync(endpoint, cancellationToken).ConfigureAwait(false);
         try
         {
-            await tcp.ConnectAsync(endpoint, cancellationToken).ConfigureAwait(false);
             Stream stream = new NetworkStream(tcp, ownsSocket: true);
             if (server.Transport == TurnTransport.Tls)
             {
@@ -85,8 +73,7 @@ internal abstract class TurnConnection : IDisposable
                 stream = tls;
             }
 
-            // ! A connected socket has a local end point.
-            return new StreamTurnConnection(stream, ((IPEndPoint)tcp.LocalEndPoint!).Address);
+            return new StreamTurnConnection(stream, link.Address);
         }
         catch
         {

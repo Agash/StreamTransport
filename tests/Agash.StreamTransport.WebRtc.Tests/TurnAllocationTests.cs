@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Threading.Channels;
 using Agash.StreamTransport.WebRtc.Ice;
+using Agash.StreamTransport.WebRtc.Ice.Sockets;
 using Agash.StreamTransport.WebRtc.Turn;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
@@ -108,6 +109,7 @@ public sealed class TurnAllocationTests
             TurnAllocation.AllocateAsync(
                 turn,
                 server.UdpEndPoint,
+                LocalLink.OnThisHost(IPAddress.Loopback),
                 TimeProvider.System,
                 NullLogger.Instance,
                 CancellationToken.None
@@ -406,6 +408,7 @@ public sealed class TurnAllocationTests
         Task<TurnAllocation> allocating = TurnAllocation.AllocateAsync(
             turn,
             endpoint,
+            LocalLink.OnThisHost(IPAddress.Loopback),
             time,
             NullLogger.Instance,
             CancellationToken.None
@@ -897,6 +900,7 @@ public sealed class TurnAllocationTests
         return TurnAllocation.AllocateAsync(
             turn,
             endpoint,
+            LocalLink.OnThisHost(IPAddress.Loopback),
             time,
             NullLogger.Instance,
             CancellationToken.None

@@ -6,6 +6,7 @@ using System.Net.Sockets;
 using Agash.StreamTransport.Adaptation;
 using Agash.StreamTransport.Stun;
 using Agash.StreamTransport.Threading;
+using Agash.StreamTransport.WebRtc.Ice.Sockets;
 using Agash.StreamTransport.WebRtc.Turn;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -126,7 +127,17 @@ internal sealed partial class IceAgent : IAsyncDisposable
             _logger,
             _metrics
         );
-        _relays = new RelayGatherer(_time, _metrics, _logger);
+        _relays = new RelayGatherer(
+            (server, served) =>
+                LocalLink.Toward(
+                    server,
+                    _socketFactory.GetLocalAddresses(_includeLoopback).ToHashSet(),
+                    served
+                ),
+            _time,
+            _metrics,
+            _logger
+        );
         _relays.Settled += (_, _) => CheckGathered();
         _wake = new WakeSignal(_time, () => Now);
     }
@@ -271,8 +282,8 @@ internal sealed partial class IceAgent : IAsyncDisposable
     }
 
     /// <summary>
-    /// Adds a TURN server to allocate a relayed candidate on, one per address family the server
-    /// resolves to. Call before <see cref="Start"/>.
+    /// Adds a TURN server to allocate relayed candidates on, one per address family the server
+    /// resolves to and per link of this host that reaches it. Call before <see cref="Start"/>.
     /// </summary>
     /// <param name="server">The server and its credentials.</param>
     public void AddTurnServer(TurnServer server)
@@ -637,21 +648,19 @@ internal sealed partial class IceAgent : IAsyncDisposable
     private void StartRelays(CancellationToken cancellationToken)
     {
         int generation;
-        HashSet<TurnServer> served;
+        ILookup<TurnServer, IPAddress> served;
         lock (_gate)
         {
             generation = _generation;
-            served =
-            [
-                .. _sockets
-                    .Values.Select(static l => l.Socket)
-                    .OfType<TurnAllocation>()
-                    .Select(static r => r.Server),
-            ];
+            served = _sockets
+                .Values.Select(static l => l.Socket)
+                .OfType<TurnAllocation>()
+                .ToLookup(static r => r.Server, static r => r.ClientAddress);
         }
 
         _relays.Start(
             served,
+            generation,
             allocation => AddRelay(allocation, generation, cancellationToken),
             cancellationToken
         );

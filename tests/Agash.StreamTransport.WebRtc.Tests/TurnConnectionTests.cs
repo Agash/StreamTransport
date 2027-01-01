@@ -1,6 +1,7 @@
 using System.Net;
 using Agash.StreamTransport.Adaptation;
 using Agash.StreamTransport.WebRtc.Ice;
+using Agash.StreamTransport.WebRtc.Ice.Sockets;
 using Agash.StreamTransport.WebRtc.Turn;
 
 namespace Agash.StreamTransport.WebRtc.Tests;
@@ -63,6 +64,7 @@ public sealed class TurnConnectionTests(TestContext context)
         TurnConnection.ConnectAsync(
             new TurnServer("server", server.LocalEndPoint.Port, TurnTransport.Udp, "u", "p"),
             server.LocalEndPoint,
+            LocalLink.OnThisHost(IPAddress.Loopback),
             context.CancellationToken
         );
 }

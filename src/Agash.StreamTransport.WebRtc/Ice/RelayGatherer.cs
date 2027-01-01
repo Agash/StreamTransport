@@ -2,6 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Net.Sockets;
 using System.Security.Authentication;
+using Agash.StreamTransport.WebRtc.Ice.Sockets;
 using Agash.StreamTransport.WebRtc.Turn;
 using Microsoft.Extensions.Logging;
 
@@ -9,29 +10,51 @@ namespace Agash.StreamTransport.WebRtc.Ice;
 
 /// <summary>
 /// Gathers relayed candidates: allocates on every TURN server in the background, once per address family the server
-/// resolves to, and keeps off a server that refused for as long as its refusal asks.
+/// resolves to and per link of this host that reaches it (RFC 8445 section 5.1.1.2), and keeps off a server that
+/// refused for as long as its refusal asks.
 /// </summary>
+/// <param name="linksToward">
+/// The links that reach a server, the system's own choice first, without those of the addresses given.
+/// </param>
 /// <param name="time">The clock.</param>
 /// <param name="metrics">The instruments.</param>
 /// <param name="logger">The agent's logger.</param>
 internal sealed partial class RelayGatherer(
+    Func<IPEndPoint, IReadOnlySet<IPAddress>, IReadOnlyList<LocalLink>> linksToward,
     TimeProvider time,
     WebRtcMetrics metrics,
     ILogger logger
 )
 {
+    /// <summary>
+    /// How long the system's own choice of link is alone, so that it gets the relay of a server with room for one.
+    /// </summary>
+    public static readonly TimeSpan HeadStart = TimeSpan.FromSeconds(1);
+
     private readonly long _origin = time.GetTimestamp();
     private readonly Lock _gate = new();
     private readonly List<TurnServer> _servers = [];
 
     // Servers not to allocate on again before the time given (RFC 8656 section 7.4).
     private readonly Dictionary<TurnServer, TimeSpan> _holds = [];
+    private readonly HashSet<(TurnServer Server, IPAddress Address, int Generation)> _underway = [];
     private int _pending;
 
-    /// <summary>Raised when one server's allocations have all settled.</summary>
+    /// <summary>Raised when one server gave a relay for each address family, or none of its allocations will.</summary>
     public event EventHandler? Settled;
 
-    /// <summary>Gets a value indicating whether an allocation is outstanding.</summary>
+    private enum Outcome
+    {
+        Allocated,
+        Refused,
+        Unreachable,
+        Canceled,
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether a server's first relay is outstanding. Those of the other links follow as they
+    /// come, so a link that leads nowhere does not hold gathering up.
+    /// </summary>
     public bool IsGathering => Volatile.Read(ref _pending) != 0;
 
     private TimeSpan Now => time.GetElapsedTime(_origin);
@@ -46,12 +69,14 @@ internal sealed partial class RelayGatherer(
         }
     }
 
-    /// <summary>Allocates on every server that is not held off.</summary>
-    /// <param name="served">The servers to leave out, which have a relay already.</param>
+    /// <summary>Allocates on every server that is not held off, over each link that has no relay there.</summary>
+    /// <param name="served">The addresses each server has a relay for already.</param>
+    /// <param name="generation">The ICE generation the relays are for; one that is under way is not asked for twice.</param>
     /// <param name="allocated">Takes each allocation, which is the taker's from then on.</param>
     /// <param name="cancellationToken">Ends the allocations under way.</param>
     public void Start(
-        IReadOnlySet<TurnServer> served,
+        ILookup<TurnServer, IPAddress> served,
+        int generation,
         Action<TurnAllocation> allocated,
         CancellationToken cancellationToken
     )
@@ -59,12 +84,7 @@ internal sealed partial class RelayGatherer(
         (TurnServer Server, TimeSpan Until)[] servers;
         lock (_gate)
         {
-            servers =
-            [
-                .. _servers
-                    .Where(s => !served.Contains(s))
-                    .Select(s => (s, _holds.GetValueOrDefault(s))),
-            ];
+            servers = [.. _servers.Select(s => (s, _holds.GetValueOrDefault(s)))];
         }
 
         foreach ((TurnServer server, TimeSpan until) in servers)
@@ -76,7 +96,7 @@ internal sealed partial class RelayGatherer(
             }
 
             _ = Interlocked.Increment(ref _pending);
-            _ = GatherAsync(server, allocated, cancellationToken);
+            _ = GatherAsync(server, [.. served[server]], generation, allocated, cancellationToken);
         }
     }
 
@@ -111,14 +131,35 @@ internal sealed partial class RelayGatherer(
     [LoggerMessage(
         EventId = 1113,
         Level = LogLevel.Warning,
-        Message = "TURN allocation on {Server} at {Endpoint} failed; no relayed candidate from it"
+        Message = "TURN allocation on {Server} at {Endpoint} from {Address} failed; no relayed candidate from it"
     )]
     private static partial void LogFailed(
         ILogger logger,
         Exception exception,
         string server,
-        IPEndPoint endpoint
+        IPEndPoint endpoint,
+        IPAddress address
     );
+
+    [LoggerMessage(
+        EventId = 1200,
+        Level = LogLevel.Information,
+        Message = "A further link, from {Address}, got no relay on TURN server {Server} at {Endpoint}: {Reason}"
+    )]
+    private static partial void LogFurtherFailed(
+        ILogger logger,
+        string server,
+        IPEndPoint endpoint,
+        IPAddress address,
+        string reason
+    );
+
+    [LoggerMessage(
+        EventId = 1201,
+        Level = LogLevel.Warning,
+        Message = "No link of this host that may be used has a route to TURN server {Server} at {Endpoint}"
+    )]
+    private static partial void LogNoRoute(ILogger logger, string server, IPEndPoint endpoint);
 
     [LoggerMessage(
         EventId = 1187,
@@ -129,13 +170,15 @@ internal sealed partial class RelayGatherer(
 
     private async Task GatherAsync(
         TurnServer server,
+        HashSet<IPAddress> served,
+        int generation,
         Action<TurnAllocation> allocated,
         CancellationToken cancellationToken
     )
     {
         try
         {
-            // One allocation per address family, IPv6 first.
+            // One address per family, IPv6 first.
             IPAddress[] addresses = await ResolveAsync(server, cancellationToken)
                 .ConfigureAwait(false);
             await Task.WhenAll(
@@ -148,9 +191,11 @@ internal sealed partial class RelayGatherer(
                         .GroupBy(static a => a.AddressFamily)
                         .OrderByDescending(static g => g.Key == AddressFamily.InterNetworkV6)
                         .Select(g =>
-                            AllocateAsync(
+                            AllocateOnLinksAsync(
                                 server,
                                 new IPEndPoint(g.First(), server.Port),
+                                served,
+                                generation,
                                 allocated,
                                 cancellationToken
                             )
@@ -191,44 +236,148 @@ internal sealed partial class RelayGatherer(
         }
     }
 
+    // Ends with the first relay; the links that are still at it hand theirs over when they have it.
+    private async Task AllocateOnLinksAsync(
+        TurnServer server,
+        IPEndPoint endpoint,
+        HashSet<IPAddress> served,
+        int generation,
+        Action<TurnAllocation> allocated,
+        CancellationToken cancellationToken
+    )
+    {
+        IReadOnlyList<LocalLink> links = linksToward(endpoint, served);
+        if (links.Count == 0)
+        {
+            if (!served.Any(a => a.AddressFamily == endpoint.AddressFamily))
+            {
+                LogNoRoute(logger, server.Host, endpoint);
+            }
+
+            return;
+        }
+
+        // Where a relay exists already, every link is a further one.
+        bool isFirst = served.Count == 0;
+        Task<Outcome> first = AllocateAsync(links[0], isFirst);
+        if (links.Count > 1)
+        {
+            _ = await Task.WhenAny(first, Task.Delay(HeadStart, time, cancellationToken))
+                .ConfigureAwait(false);
+            if (first.IsCompleted && await first.ConfigureAwait(false) == Outcome.Refused)
+            {
+                return; // The server's answer holds for this host, whichever link asks.
+            }
+        }
+
+        Task<Outcome>[] all =
+        [
+            first,
+            .. links.Skip(1).Select(link => AllocateAsync(link, isFirst: false)),
+        ];
+        await foreach (
+            Task<Outcome> done in Task.WhenEach(all)
+                .WithCancellation(cancellationToken)
+                .ConfigureAwait(false)
+        )
+        {
+            if (await done.ConfigureAwait(false) == Outcome.Allocated)
+            {
+                return;
+            }
+        }
+
+        Task<Outcome> AllocateAsync(LocalLink link, bool isFirst) =>
+            this.AllocateAsync(
+                server,
+                endpoint,
+                link,
+                isFirst,
+                generation,
+                allocated,
+                cancellationToken
+            );
+    }
+
     [SuppressMessage(
         "Reliability",
         "CA2000",
         Justification = "The taker owns the allocation from the moment it is handed over."
     )]
-    private async Task AllocateAsync(
+    private async Task<Outcome> AllocateAsync(
         TurnServer server,
         IPEndPoint endpoint,
+        LocalLink link,
+        bool isFirst,
+        int generation,
         Action<TurnAllocation> allocated,
         CancellationToken cancellationToken
     )
     {
+        (TurnServer, IPAddress, int) request = (server, link.Address, generation);
+        lock (_gate)
+        {
+            if (!_underway.Add(request))
+            {
+                return Outcome.Canceled;
+            }
+        }
+
         try
         {
             TurnAllocation allocation = await TurnAllocation
-                .AllocateAsync(server, endpoint, time, logger, cancellationToken)
+                .AllocateAsync(server, endpoint, link, time, logger, cancellationToken)
                 .ConfigureAwait(false);
             Count(server, "allocated");
             allocated(allocation);
+            return Outcome.Allocated;
         }
         catch (TurnException exception)
         {
             Count(server, "refused");
-            LogFailed(logger, exception, server.Host, endpoint);
-            if (HoldFor(exception.Code) is { } hold)
+            LogFailure(exception);
+            if (HoldFor(exception.Code) is not { } hold)
             {
-                lock (_gate)
-                {
-                    _holds[server] =
-                        hold == Timeout.InfiniteTimeSpan ? TimeSpan.MaxValue : Now + hold;
-                }
+                return Outcome.Unreachable;
             }
+
+            lock (_gate)
+            {
+                _holds[server] = hold == Timeout.InfiniteTimeSpan ? TimeSpan.MaxValue : Now + hold;
+            }
+
+            return Outcome.Refused;
         }
         catch (Exception exception)
             when (exception is SocketException or IOException or AuthenticationException)
         {
             Count(server, "unreachable");
-            LogFailed(logger, exception, server.Host, endpoint);
+            LogFailure(exception);
+            return Outcome.Unreachable;
+        }
+        catch (OperationCanceledException)
+        {
+            // Deliberately not logged: the agent stopped.
+            return Outcome.Canceled;
+        }
+        finally
+        {
+            lock (_gate)
+            {
+                _ = _underway.Remove(request);
+            }
+        }
+
+        void LogFailure(Exception exception)
+        {
+            if (isFirst)
+            {
+                LogFailed(logger, exception, server.Host, endpoint, link.Address);
+            }
+            else
+            {
+                LogFurtherFailed(logger, server.Host, endpoint, link.Address, exception.Message);
+            }
         }
     }
 

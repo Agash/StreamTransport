@@ -47,6 +47,8 @@
 - Packets are numbered when they leave, and lost ones are asked for only while they can still be played.
 - Paced packets leave in bursts of at most 2 ms, which halves the processor time of sending.
 - Loss lowers the rate at most once per round trip, and the circuit breaker averages over the same reports.
+- Every link of the host that may be used and reaches a TURN server gets a relay there, over UDP, TCP and TLS. The
+  system's own choice goes first. Before, only that one had a relay, also when it was not among the allowed links.
 - Media relayed through TURN keeps its DSCP and ECN marks, and Windows sets the exact DSCP per packet.
 - Encoders are kept at the target rate when it moves with every frame.
 - Signaling messages are limited to 1 MiB, and a room nobody joins closes after an hour.
@@ -57,6 +59,7 @@
 
 - WebRTC
   - Wall times in sender reports and capture times were off by the pause of a busy machine as a connection started.
+  - On macOS, IPv6 from the address of a second link was lost.
   - An ICE restart offer had no BUNDLE group and dropped the video.
   - A restart was missed, and packets were given to the wrong media section, when the peer's first section is not the
     bundled one.
