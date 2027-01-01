@@ -18,6 +18,12 @@ public sealed partial class MediaDevices
     private readonly ImmutableArray<IAudioInputProvider> _audioInputs;
     private readonly ImmutableArray<IVideoOutputProvider> _videoOutputs;
     private readonly ImmutableArray<IAudioOutputProvider> _audioOutputs;
+    private readonly Dictionary<IVideoInputProvider, DeviceListing<VideoInputInfo>> _videoListings;
+    private readonly Dictionary<IAudioInputProvider, DeviceListing<AudioInputInfo>> _audioListings;
+    private readonly Dictionary<
+        IAudioOutputProvider,
+        DeviceListing<AudioOutputInfo>
+    > _outputListings;
     private readonly ILogger _logger;
 
     /// <summary>Initializes a new instance of the <see cref="MediaDevices"/> class: the devices of the given providers.</summary>
@@ -26,12 +32,14 @@ public sealed partial class MediaDevices
     /// <param name="videoOutputs">Video output providers.</param>
     /// <param name="audioOutputs">Audio output providers.</param>
     /// <param name="logger">The logger.</param>
+    /// <param name="timeProvider">The clock that limits how long a provider may take to list its devices.</param>
     public MediaDevices(
         IEnumerable<IVideoInputProvider> videoInputs,
         IEnumerable<IAudioInputProvider> audioInputs,
         IEnumerable<IVideoOutputProvider> videoOutputs,
         IEnumerable<IAudioOutputProvider> audioOutputs,
-        ILogger<MediaDevices>? logger = null
+        ILogger<MediaDevices>? logger = null,
+        TimeProvider? timeProvider = null
     )
     {
         ArgumentNullException.ThrowIfNull(videoInputs);
@@ -43,6 +51,19 @@ public sealed partial class MediaDevices
         _videoOutputs = [.. videoOutputs];
         _audioOutputs = [.. audioOutputs];
         _logger = logger ?? NullLogger<MediaDevices>.Instance;
+        TimeProvider time = timeProvider ?? TimeProvider.System;
+        _videoListings = _videoInputs.ToDictionary(
+            static provider => provider,
+            provider => new DeviceListing<VideoInputInfo>(provider.GetInputsAsync, time)
+        );
+        _audioListings = _audioInputs.ToDictionary(
+            static provider => provider,
+            provider => new DeviceListing<AudioInputInfo>(provider.GetInputsAsync, time)
+        );
+        _outputListings = _audioOutputs.ToDictionary(
+            static provider => provider,
+            provider => new DeviceListing<AudioOutputInfo>(provider.GetOutputsAsync, time)
+        );
     }
 
     /// <summary>Gets the names of the registered video output providers.</summary>
@@ -89,7 +110,8 @@ public sealed partial class MediaDevices
         foreach (IAudioOutputProvider provider in _audioOutputs)
         {
             outputs.AddRange(
-                await provider.GetOutputsAsync(cancellationToken).ConfigureAwait(false)
+                await ListAsync(provider.Name, _outputListings[provider], cancellationToken)
+                    .ConfigureAwait(false)
             );
         }
 
@@ -384,34 +406,30 @@ public sealed partial class MediaDevices
         IsOpenFailure(exception)
         || exception is DllNotFoundException or EntryPointNotFoundException;
 
-    private async ValueTask<ImmutableArray<VideoInputInfo>> EnumerateAsync(
+    private Task<ImmutableArray<VideoInputInfo>> EnumerateAsync(
         IVideoInputProvider provider,
         CancellationToken cancellationToken
-    )
-    {
-        try
-        {
-            return await provider.GetInputsAsync(cancellationToken).ConfigureAwait(false);
-        }
-        catch (Exception exception) when (IsEnumerationFailure(exception))
-        {
-            LogEnumerationFailed(exception, provider.Name);
-            return [];
-        }
-    }
+    ) => ListAsync(provider.Name, _videoListings[provider], cancellationToken);
 
-    private async ValueTask<ImmutableArray<AudioInputInfo>> EnumerateAsync(
+    private Task<ImmutableArray<AudioInputInfo>> EnumerateAsync(
         IAudioInputProvider provider,
+        CancellationToken cancellationToken
+    ) => ListAsync(provider.Name, _audioListings[provider], cancellationToken);
+
+    // A provider that fails or hangs lists nothing, and the others' devices still show.
+    private async Task<ImmutableArray<T>> ListAsync<T>(
+        string provider,
+        DeviceListing<T> listing,
         CancellationToken cancellationToken
     )
     {
         try
         {
-            return await provider.GetInputsAsync(cancellationToken).ConfigureAwait(false);
+            return await listing.ListAsync(cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (IsEnumerationFailure(exception))
         {
-            LogEnumerationFailed(exception, provider.Name);
+            LogEnumerationFailed(exception, provider);
             return [];
         }
     }
@@ -426,6 +444,6 @@ public sealed partial class MediaDevices
     )]
     private partial void LogOpenFailed(Exception exception, string input, string provider);
 
-    [LoggerMessage(2902, LogLevel.Warning, "{Provider} could not list its inputs.")]
+    [LoggerMessage(2902, LogLevel.Warning, "{Provider} could not list its devices.")]
     private partial void LogEnumerationFailed(Exception exception, string provider);
 }

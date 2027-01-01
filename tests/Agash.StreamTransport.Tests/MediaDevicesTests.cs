@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using Agash.StreamTransport.Media;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Agash.StreamTransport.Tests;
 
@@ -181,6 +182,32 @@ public sealed class MediaDevicesTests
         );
     }
 
+    [TestMethod]
+    [Timeout(30_000, CooperativeCancellation = true)]
+    public async Task GetVideoInputs_AProviderHangs_ListsTheOthersAndDoesNotAskItAgain()
+    {
+        FakeTimeProvider time = new();
+        using HangingVideoProvider hanging = new();
+        FakeVideoProvider working = new("cams", 50, [("Desk", MediaInputKind.Camera, null)]);
+        MediaDevices devices = new([hanging, working], [], [], [], timeProvider: time);
+
+        Task<ImmutableArray<VideoInputInfo>> first = devices.GetVideoInputsAsync(
+            TestContext.CancellationToken
+        );
+        time.Advance(TimeSpan.FromSeconds(10));
+        ImmutableArray<VideoInputInfo> listed = await first;
+        ImmutableArray<VideoInputInfo> again = await devices.GetVideoInputsAsync(
+            TestContext.CancellationToken
+        );
+
+        Assert.AreEqual("Desk", listed.Single().Name);
+        Assert.AreEqual("Desk", again.Single().Name);
+        Assert.IsLessThanOrEqualTo(1, hanging.Asked);
+
+        hanging.Answer();
+        await hanging.Answered.WaitAsync(TestContext.CancellationToken);
+    }
+
     private static MediaDevices Devices(params IVideoInputProvider[] providers) =>
         new(providers, [], [], []);
 
@@ -223,6 +250,44 @@ public sealed class MediaDevicesTests
             Fails
                 ? throw new IOException("The device is busy.")
                 : ValueTask.FromResult<IVideoInput>(new VideoInput(new NoFrames(), input));
+    }
+
+    // A driver that holds the calling thread, as a broken camera filter does.
+    private sealed class HangingVideoProvider : IVideoInputProvider, IDisposable
+    {
+        private readonly ManualResetEventSlim _answers = new();
+        private readonly TaskCompletionSource _answered = new(
+            TaskCreationOptions.RunContinuationsAsynchronously
+        );
+        private int _asked;
+
+        public int Asked => Volatile.Read(ref _asked);
+
+        public Task Answered => _answered.Task;
+
+        public string Name => "hangs";
+
+        public int Rank => 100;
+
+        public void Answer() => _answers.Set();
+
+        public void Dispose() => _answers.Dispose();
+
+        public ValueTask<ImmutableArray<VideoInputInfo>> GetInputsAsync(
+            CancellationToken cancellationToken
+        )
+        {
+            _ = Interlocked.Increment(ref _asked);
+            _answers.Wait(CancellationToken.None);
+            _answered.SetResult();
+            return ValueTask.FromResult<ImmutableArray<VideoInputInfo>>([]);
+        }
+
+        public ValueTask<IVideoInput> OpenAsync(
+            VideoInputInfo input,
+            VideoInputRequest request,
+            CancellationToken cancellationToken
+        ) => throw new NotSupportedException();
     }
 
     [SuppressMessage(

@@ -57,6 +57,8 @@
 
 ### Fixed
 
+- A camera driver that hangs no longer holds up the list of devices. `MediaDevices` gives each provider ten seconds and
+  lists what the others have.
 - WebRTC
   - Wall times in sender reports and capture times were off by the pause of a busy machine as a connection started.
   - On macOS, IPv6 from the address of a second link was lost.
