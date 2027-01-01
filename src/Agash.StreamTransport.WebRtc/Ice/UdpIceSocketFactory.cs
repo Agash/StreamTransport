@@ -66,9 +66,12 @@ internal sealed class UdpIceSocketFactory(ImmutableArray<string> localAddressPre
         try
         {
             raw.Bind(new IPEndPoint(address, 0));
-            if (OperatingSystem.IsLinux() && InterfaceOf(address) is { } nic)
+            if (
+                SendingInterface.IsNeededFor(address.AddressFamily)
+                && LocalLink.InterfaceOf(address) is { } nic
+            )
             {
-                NativeDatagrams.SendThrough(raw, nic.Name, nic.Index);
+                SendingInterface.Keep(raw, nic.Name, nic.Index);
             }
 
             ForbidFragmentation(raw);
@@ -108,25 +111,6 @@ internal sealed class UdpIceSocketFactory(ImmutableArray<string> localAddressPre
             // discovery then cannot see; it would log once for every socket on such a system.
             return false;
         }
-    }
-
-    // The interface that has the address; null for none, as for the wildcard.
-    private static (string Name, int Index)? InterfaceOf(IPAddress address)
-    {
-        foreach (NetworkInterface nic in NetworkInterface.GetAllNetworkInterfaces())
-        {
-            IPInterfaceProperties properties = nic.GetIPProperties();
-            if (properties.UnicastAddresses.Any(a => a.Address.Equals(address)))
-            {
-                int index =
-                    address.AddressFamily == AddressFamily.InterNetworkV6
-                        ? properties.GetIPv6Properties().Index
-                        : properties.GetIPv4Properties().Index;
-                return (nic.Name, index);
-            }
-        }
-
-        return null;
     }
 
     private static IEnumerable<(IPAddress Address, int Rank)> GetLocalAddresses(

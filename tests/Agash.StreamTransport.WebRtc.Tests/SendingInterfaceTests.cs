@@ -1,38 +1,43 @@
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
-using System.Runtime.Versioning;
 using System.Text;
 using Agash.StreamTransport.WebRtc.Ice.Sockets;
 
 namespace Agash.StreamTransport.WebRtc.Tests;
 
 [TestClass]
-[OSCondition(OperatingSystems.Linux)]
-[SupportedOSPlatform("linux")]
+[OSCondition(OperatingSystems.Linux | OperatingSystems.OSX)]
 public sealed class SendingInterfaceTests(TestContext context)
 {
     [TestMethod]
-    public void SendThrough_Ipv6_BindsTheSocketToTheInterface()
+    public void Keep_Ipv6_BindsTheSocketToTheInterface()
     {
         (NetworkInterface nic, IPAddress address) = Usable(AddressFamily.InterNetworkV6);
         using Socket socket = Bound(address);
 
-        NativeDatagrams.SendThrough(
-            socket,
-            nic.Name,
-            nic.GetIPProperties().GetIPv6Properties().Index
-        );
+        SendingInterface.Keep(socket, nic.Name, nic.GetIPProperties().GetIPv6Properties().Index);
 
-        Span<byte> name = stackalloc byte[16];
-        int length = socket.GetRawSocketOption(1, 25, name);
-        Assert.AreEqual(nic.Name, Encoding.UTF8.GetString(name[..length]).TrimEnd('\0'));
+        Span<byte> value = stackalloc byte[16];
+        if (OperatingSystem.IsMacOS())
+        {
+            _ = socket.GetRawSocketOption(41, 125, value);
+            Assert.AreEqual(
+                nic.GetIPProperties().GetIPv6Properties().Index,
+                BitConverter.ToInt32(value)
+            );
+        }
+        else
+        {
+            int length = socket.GetRawSocketOption(1, 25, value);
+            Assert.AreEqual(nic.Name, Encoding.UTF8.GetString(value[..length]).TrimEnd('\0'));
+        }
     }
 
     [TestMethod]
     [DataRow(AddressFamily.InterNetwork)]
     [DataRow(AddressFamily.InterNetworkV6)]
-    public void SendThrough_BothEndsOnThisMachine_StillHearEachOther(AddressFamily family)
+    public void Keep_BothEndsOnThisMachine_StillHearEachOther(AddressFamily family)
     {
         (NetworkInterface nic, IPAddress address) = Usable(family);
         IPInterfaceProperties properties = nic.GetIPProperties();
@@ -42,8 +47,8 @@ public sealed class SendingInterfaceTests(TestContext context)
                 : properties.GetIPv4Properties().Index;
         using Socket sender = Bound(address);
         using Socket receiver = Bound(address);
-        NativeDatagrams.SendThrough(sender, nic.Name, index);
-        NativeDatagrams.SendThrough(receiver, nic.Name, index);
+        SendingInterface.Keep(sender, nic.Name, index);
+        SendingInterface.Keep(receiver, nic.Name, index);
         receiver.ReceiveTimeout = 5000;
 
         _ = sender.SendTo([1, 2, 3], new IPEndPoint(address, Port(receiver)));
