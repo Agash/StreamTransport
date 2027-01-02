@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using Agash.StreamTransport.Media;
+using Agash.StreamTransport.Windows.Native;
 using Agash.StreamTransport.Windows.Wasapi;
 using Microsoft.Extensions.Logging;
 
@@ -42,6 +43,7 @@ public sealed class WasapiAudioInputProvider(ILoggerFactory? loggerFactory = nul
         ]);
 
     /// <inheritdoc/>
+    /// <exception cref="UnauthorizedAccessException">The user has not let this application use microphones.</exception>
     [SuppressMessage(
         "Reliability",
         "CA2000",
@@ -53,6 +55,17 @@ public sealed class WasapiAudioInputProvider(ILoggerFactory? loggerFactory = nul
     )
     {
         ArgumentNullException.ThrowIfNull(input);
+        if (
+            input.Id != Output
+            && AppAccessCheck.Microphone is AppAccess.DeniedBySystem or AppAccess.DeniedByUser
+        )
+        {
+            // Capture starts with the first consumer, too late for the caller to see the refusal.
+            throw new UnauthorizedAccessException(
+                "Windows does not let this application use microphones; allow it under Privacy and security, Microphone."
+            );
+        }
+
         return ValueTask.FromResult<IAudioInput>(
             new AudioInput(
                 new WasapiAudioSource(

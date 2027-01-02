@@ -1,6 +1,6 @@
 using System.Collections.Immutable;
-using System.Diagnostics.CodeAnalysis;
 using Agash.StreamTransport.Media;
+using Agash.StreamTransport.Windows.Native;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -11,6 +11,10 @@ namespace Agash.StreamTransport.Windows.MediaFoundation;
 /// registered with the Frame Server. Uncompressed modes are delivered as the camera sends them; a camera
 /// that sends only MJPEG is left to a fallback provider.
 /// </summary>
+/// <remarks>
+/// Windows asks the user the first time an application opens a camera. Listing never causes that question: until the
+/// user has allowed cameras they are listed without modes, and opening one asks.
+/// </remarks>
 /// <param name="loggerFactory">Where inputs log.</param>
 public sealed partial class MediaFoundationVideoInputProvider(ILoggerFactory? loggerFactory = null)
     : IVideoInputProvider
@@ -33,10 +37,16 @@ public sealed partial class MediaFoundationVideoInputProvider(ILoggerFactory? lo
     {
         ImmutableArray<VideoInputInfo>.Builder inputs =
             ImmutableArray.CreateBuilder<VideoInputInfo>();
+        bool awaitsTheUser = AppAccessCheck.CamerasAwaitTheUser;
+        if (awaitsTheUser)
+        {
+            LogAwaitsTheUser();
+        }
+
         foreach ((string name, string link) in MediaFoundationPlatform.Cameras())
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (Modes(name, link) is { } modes)
+            if ((awaitsTheUser ? [] : Modes(name, link)) is { } modes)
             {
                 inputs.Add(
                     new VideoInputInfo(Name, link, name, MediaInputKind.Camera, modes)
@@ -51,12 +61,8 @@ public sealed partial class MediaFoundationVideoInputProvider(ILoggerFactory? lo
     }
 
     /// <inheritdoc/>
-    [SuppressMessage(
-        "Reliability",
-        "CA2000",
-        Justification = "Goes to the caller, which disposes it."
-    )]
-    public ValueTask<IVideoInput> OpenAsync(
+    /// <exception cref="UnauthorizedAccessException">The user has not let this application use cameras.</exception>
+    public async ValueTask<IVideoInput> OpenAsync(
         VideoInputInfo input,
         VideoInputRequest request,
         CancellationToken cancellationToken
@@ -64,11 +70,54 @@ public sealed partial class MediaFoundationVideoInputProvider(ILoggerFactory? lo
     {
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(request);
-        VideoInputMode mode = request.Choose(input.Modes)
-            ?? throw new NotSupportedException($"{input.Name} has no mode this provider delivers.");
-        return ValueTask.FromResult<IVideoInput>(
-            new MediaFoundationVideoInput(input, mode, _loggers)
+        if (!AppAccessCheck.CamerasAwaitTheUser)
+        {
+            return Opened(input, request);
+        }
+
+        // Windows holds the call until the user has answered its question, which a cancelled caller does not wait for.
+        Task<MediaFoundationVideoInput> opening = Task.Run(
+            () => Opened(input, request),
+            cancellationToken
         );
+        try
+        {
+            return await opening.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            _ = CloseLateAsync(opening);
+            throw;
+        }
+    }
+
+    private static ImmutableArray<VideoInputMode> ModesOf(string link)
+    {
+        using MediaFoundationReader reader = new(link);
+        return [.. reader.NativeModes().Select(static native => native.Mode).Distinct()];
+    }
+
+    // Nobody waits for it any more; a refusal is over with the caller.
+    private static async Task CloseLateAsync(Task<MediaFoundationVideoInput> opening)
+    {
+        await ((Task)opening).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        if (opening.IsCompletedSuccessfully)
+        {
+            (await opening.ConfigureAwait(false)).Dispose();
+        }
+    }
+
+    private MediaFoundationVideoInput Opened(VideoInputInfo input, VideoInputRequest request)
+    {
+        VideoInputInfo known = input.Modes.IsEmpty
+            ? input with
+            {
+                Modes = ModesOf(input.Id),
+            }
+            : input;
+        VideoInputMode mode = request.Choose(known.Modes)
+            ?? throw new NotSupportedException($"{input.Name} has no mode this provider delivers.");
+        return new MediaFoundationVideoInput(known, mode, _loggers);
     }
 
     // The modes a camera offers that the media model has; null when it is not to be listed.
@@ -76,11 +125,7 @@ public sealed partial class MediaFoundationVideoInputProvider(ILoggerFactory? lo
     {
         try
         {
-            using MediaFoundationReader reader = new(link);
-            ImmutableArray<VideoInputMode> modes =
-            [
-                .. reader.NativeModes().Select(static native => native.Mode).Distinct(),
-            ];
+            ImmutableArray<VideoInputMode> modes = ModesOf(link);
             if (!modes.IsEmpty)
             {
                 return modes;
@@ -90,8 +135,9 @@ public sealed partial class MediaFoundationVideoInputProvider(ILoggerFactory? lo
         }
         catch (UnauthorizedAccessException exception)
         {
-            // Windows' camera privacy settings refuse this application (E_ACCESSDENIED).
+            // The switch for all desktop applications is off; Windows states nothing about this one then.
             LogAccessDenied(exception, name);
+            return [];
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
@@ -119,7 +165,14 @@ public sealed partial class MediaFoundationVideoInputProvider(ILoggerFactory? lo
     [LoggerMessage(
         2342,
         LogLevel.Warning,
-        "Windows' camera privacy settings refuse this application access to {Camera}; it is not listed. Allow camera access for desktop apps (Settings, Privacy and security, Camera)."
+        "Windows' camera privacy settings refuse this application access to {Camera}; it is listed without its modes. Allow camera access for desktop apps (Settings, Privacy and security, Camera)."
     )]
     private partial void LogAccessDenied(Exception exception, string camera);
+
+    [LoggerMessage(
+        2343,
+        LogLevel.Information,
+        "The user has not let this application use cameras; they are listed without their modes."
+    )]
+    private partial void LogAwaitsTheUser();
 }

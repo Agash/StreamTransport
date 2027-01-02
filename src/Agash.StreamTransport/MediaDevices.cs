@@ -234,6 +234,7 @@ public sealed partial class MediaDevices
     /// <param name="cancellationToken">Cancels opening.</param>
     /// <returns>The open input.</returns>
     /// <exception cref="InvalidOperationException">No provider has the input, or every one that has it failed.</exception>
+    /// <exception cref="UnauthorizedAccessException">The user or the system does not let this application use it.</exception>
     public async Task<IVideoInput> OpenVideoInputAsync(
         string spec,
         VideoInputRequest? request = null,
@@ -284,7 +285,7 @@ public sealed partial class MediaDevices
                 );
                 return opened;
             }
-            catch (Exception exception) when (IsOpenFailure(exception))
+            catch (Exception exception) when (IsProviderFailure(exception))
             {
                 LogOpenFailed(exception, input.Name, provider.Name);
                 failures.Add(exception);
@@ -304,6 +305,7 @@ public sealed partial class MediaDevices
     /// <param name="cancellationToken">Cancels opening.</param>
     /// <returns>The open input.</returns>
     /// <exception cref="InvalidOperationException">No provider has the input, or every one that has it failed.</exception>
+    /// <exception cref="UnauthorizedAccessException">The user or the system does not let this application use it.</exception>
     public async Task<IAudioInput> OpenAudioInputAsync(
         string spec,
         CancellationToken cancellationToken = default
@@ -364,7 +366,7 @@ public sealed partial class MediaDevices
                 LogOpened(input.Name, provider.Name, opened.Format.ToString());
                 return opened;
             }
-            catch (Exception exception) when (IsOpenFailure(exception))
+            catch (Exception exception) when (IsProviderFailure(exception))
             {
                 LogOpenFailed(exception, input.Name, provider.Name);
                 failures.Add(exception);
@@ -474,6 +476,10 @@ public sealed partial class MediaDevices
                 or UnauthorizedAccessException
                 or PlatformNotSupportedException
                 or TimeoutException;
+
+    // What the next provider may do better. A refusal by the user is theirs to change, and no provider goes around it.
+    private static bool IsProviderFailure(Exception exception) =>
+        IsOpenFailure(exception) && exception is not UnauthorizedAccessException;
 
     private static bool IsEnumerationFailure(Exception exception) =>
         IsOpenFailure(exception)

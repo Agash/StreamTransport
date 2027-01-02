@@ -15,10 +15,13 @@
 | `PipeWireVideoSourceOptions.StayWithTheSource` | `EndsWithTarget` |
 | Command-line options that were not known were ignored | they are refused |
 | An own `IVideoOutputProvider` | it also answers `GetStateAsync`; `VideoOutputState.Ready` when nothing can be missing |
+| A camera the user has not allowed fails to open with `InvalidOperationException`, after every provider was tried | `UnauthorizedAccessException`, and no other provider is tried |
 | A v4l2loopback output that cannot be opened throws `IOException` or `InvalidOperationException` | `VideoOutputUnavailableException` with a reason; it derives from `InvalidOperationException` |
 
 ### Added
 
+- Windows asks for cameras per application. Cameras the user has not allowed yet are listed without their modes, listing
+  never causes the question, and opening one does. The default microphone fails to open when the user refused microphones.
 - `VideoFrameLease.TryPinPlane` holds a kept frame's memory at its address. Software encoders and uploads read frames of
   every camera where the driver put them.
 - H.264, H.265 and AV1 encoders take opaque GPU pictures for the packed alpha layout, and the alpha is unpacked on the

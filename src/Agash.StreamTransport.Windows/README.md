@@ -28,6 +28,10 @@ the sample's memory while a consumer's call lasts; sample times are capture time
 counter, which is the media clock. A camera that sends only MJPEG is left to the FFmpeg provider, which
 also reaches DirectShow-only virtual cameras.
 
+Windows asks the user the first time an application opens a camera or a microphone. Until the user has allowed cameras,
+they are listed without modes; `OpenAsync` waits for the answer and throws `UnauthorizedAccessException` when it is no.
+Sign every binary that opens a device: the question shows an unsigned one as such.
+
 ## Spout
 
 `SpoutVideoSource` receives a Spout sender as Direct3D 12 textures, zero-copy while a consumer's call

@@ -22,6 +22,20 @@ public sealed class MediaFoundationTests
 
     public TestContext TestContext { get; set; }
 
+    // A camera is listed whether the user has allowed it or not, and with its modes only when they have.
+    [TestMethod]
+    public async Task GetInputs_ListsModesOnlyOfCamerasTheUserAllowed()
+    {
+        MediaFoundationVideoInputProvider provider = new();
+        ImmutableArray<VideoInputInfo> inputs = await provider.GetInputsAsync(
+            TestContext.CancellationToken
+        );
+
+        bool awaitsTheUser = AppAccessCheck.CamerasAwaitTheUser;
+        TestContext.WriteLine($"{inputs.Length} cameras, awaits the user: {awaitsTheUser}");
+        Assert.IsTrue(inputs.All(one => one.Modes.IsEmpty == awaitsTheUser));
+    }
+
     [TestMethod]
     public async Task Connect_InMemory_DeliversTheCameraMode()
     {
@@ -220,6 +234,12 @@ public sealed class MediaFoundationTests
 
     private async Task<IVideoInput> OpenAsync(string? name = null)
     {
+        if (AppAccessCheck.CamerasAwaitTheUser)
+        {
+            // Opening one would put Windows' question on the screen and wait for the answer.
+            Assert.Inconclusive("Windows has not let this test host use cameras.");
+        }
+
         MediaFoundationVideoInputProvider provider = new(
             new ConsoleLogs(Microsoft.Extensions.Logging.LogLevel.Information)
         );

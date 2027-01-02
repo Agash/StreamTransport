@@ -130,7 +130,7 @@ public sealed class MediaDevicesTests
             [("Cam", MediaInputKind.Camera, "/dev/video0")]
         )
         {
-            Fails = true,
+            Failure = new IOException("The device is busy."),
         };
         var fallback = new FakeVideoProvider(
             "fallback",
@@ -234,6 +234,25 @@ public sealed class MediaDevicesTests
     }
 
     [TestMethod]
+    public async Task OpenVideoInput_TheUserRefused_SaysSoAndAsksNoOtherProvider()
+    {
+        FakeVideoProvider fallback = new("fallback", 50, [("Cam", MediaInputKind.Camera, null)]);
+        MediaDevices devices = Devices(
+            new FakeVideoProvider("native", 100, [("Cam", MediaInputKind.Camera, null)])
+            {
+                Failure = new UnauthorizedAccessException(),
+            },
+            fallback
+        );
+
+        _ = await Assert.ThrowsExactlyAsync<UnauthorizedAccessException>(() =>
+            devices.OpenVideoInputAsync("Cam", cancellationToken: TestContext.CancellationToken)
+        );
+
+        Assert.AreEqual(0, fallback.Opened);
+    }
+
+    [TestMethod]
     public async Task GetVideoOutputState_AsksTheNamedProvider()
     {
         var missing = VideoOutputState.NeedsSetup(VideoOutputReason.DriverNotLoaded);
@@ -302,7 +321,9 @@ public sealed class MediaDevicesTests
         (string Name, MediaInputKind Kind, string? Key)[] inputs
     ) : IVideoInputProvider
     {
-        public bool Fails { get; init; }
+        public Exception? Failure { get; init; }
+
+        public int Opened { get; private set; }
 
         // The published name of an input, by its name.
         public Dictionary<string, string> Published { get; } = [];
@@ -326,10 +347,13 @@ public sealed class MediaDevicesTests
             VideoInputInfo input,
             VideoInputRequest request,
             CancellationToken cancellationToken
-        ) =>
-            Fails
-                ? throw new IOException("The device is busy.")
-                : ValueTask.FromResult<IVideoInput>(new VideoInput(new NoFrames(), input));
+        )
+        {
+            Opened++;
+            return Failure is null
+                ? ValueTask.FromResult<IVideoInput>(new VideoInput(new NoFrames(), input))
+                : throw Failure;
+        }
     }
 
     // A driver that holds the calling thread, as a broken camera filter does.

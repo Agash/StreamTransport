@@ -9,7 +9,7 @@ namespace Agash.StreamTransport.Media;
 /// <param name="Kind">What it is.</param>
 /// <param name="Modes">
 /// The modes it can be opened in; empty when it delivers whatever its producer sends, as shared
-/// application outputs do.
+/// application outputs do, or when the user has yet to let this application use it.
 /// </param>
 public sealed record VideoInputInfo(
     string Provider,
