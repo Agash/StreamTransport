@@ -14,6 +14,14 @@ public sealed class SpoutVideoOutputProvider(ILoggerFactory? loggerFactory = nul
     public string Name => "spout";
 
     /// <inheritdoc/>
+    public ValueTask<VideoOutputState> GetStateAsync(CancellationToken cancellationToken) =>
+        ValueTask.FromResult(
+            OperatingSystem.IsWindows()
+                ? VideoOutputState.Ready
+                : VideoOutputState.NotPossible(VideoOutputReason.SystemNotSupported)
+        );
+
+    /// <inheritdoc/>
     [SuppressMessage(
         "Reliability",
         "CA2000",

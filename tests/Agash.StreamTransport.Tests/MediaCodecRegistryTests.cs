@@ -123,6 +123,35 @@ public sealed class MediaCodecRegistryTests
     }
 
     [TestMethod]
+    public void TryCreateVideoProcessor_UnpackingToAnotherSize_UnpacksFirstAndScalesThen()
+    {
+        StepProcessors unpacker = new(static p => p.Alpha != AlphaLayout.None && p.Size is null);
+        StepProcessors scaler = new(static p => p.Alpha == AlphaLayout.None && p.Size is not null);
+        MediaCodecRegistry registry = new([], [], [unpacker, scaler], [], []);
+        VideoSize wanted = new(64, 32);
+
+        bool created = registry.TryCreateVideoProcessor(
+            new VideoStreamDescription(
+                VideoStorageKind.Cpu,
+                PixelFormat.Nv12,
+                new VideoSize(32, 8)
+            ),
+            new VideoProcessing(
+                VideoConstraints.Cpu(PixelFormat.Nv12),
+                wanted,
+                Alpha: AlphaLayout.UnpackSideBySide
+            ),
+            out IVideoProcessor? processor
+        );
+
+        Assert.IsTrue(created);
+        // ! Asserted above.
+        processor!.Dispose();
+        Assert.HasCount(1, unpacker.Made);
+        Assert.AreEqual(wanted, scaler.Made.Single().Size);
+    }
+
+    [TestMethod]
     public void Options_Profiles_ExpandToTheirSettings()
     {
         var irl = MediaSessionOptions.For(MediaProfile.IrlContribution);
@@ -222,6 +251,47 @@ public sealed class MediaCodecRegistryTests
             return throws
                 ? throw new InvalidOperationException("The driver refused.")
                 : new Encoder(_info);
+        }
+    }
+
+    // Makes only the steps it is told to do.
+    private sealed class StepProcessors(Predicate<VideoProcessing> does) : IVideoProcessorFactory
+    {
+        public List<VideoProcessing> Made { get; } = [];
+
+        public int Rank => 0;
+
+        public VideoProcessorInfo? QueryCapabilities(
+            VideoStreamDescription input,
+            VideoProcessing processing
+        ) =>
+            does(processing)
+                ? new VideoProcessorInfo(
+                    "step",
+                    IsHardwareAccelerated: false,
+                    input with
+                    {
+                        PixelFormat = processing.Output.PixelFormats[0],
+                        Size = processing.Size ?? processing.Alpha.ColourSize(input.Size),
+                    }
+                )
+                : null;
+
+        public IVideoProcessor Create(VideoStreamDescription input, VideoProcessing processing)
+        {
+            Made.Add(processing);
+            // ! Only what it does is asked of it.
+            return new Step(QueryCapabilities(input, processing)!);
+        }
+
+        private sealed class Step(VideoProcessorInfo info) : IVideoProcessor
+        {
+            public VideoProcessorInfo Info => info;
+
+            public void Process(in VideoFrame frame, IVideoFrameConsumer consumer) =>
+                throw new NotSupportedException();
+
+            public void Dispose() { }
         }
     }
 

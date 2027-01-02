@@ -79,18 +79,52 @@ public sealed class VideoReceiveStreamTests
         Assert.AreEqual(15, stream.FramesSkipped);
     }
 
+    // The decoder's pictures are 4x4, of which an alpha half is two wide or tall.
+    [TestMethod]
+    [DataRow(AlphaLayout.None, 32, 32)]
+    [DataRow(AlphaLayout.PackSideBySide, 16, 32)]
+    [DataRow(AlphaLayout.PackStacked, 64, 32)]
+    [Timeout(30_000, CooperativeCancellation = true)]
+    public async Task SinkWithACanvas_IsGivenPicturesThatFitIt(
+        AlphaLayout alpha,
+        int width,
+        int height
+    )
+    {
+        using Decoders decoders = new(expected: 1);
+        decoders.Open.Set();
+        Scalers scalers = new();
+        CanvasSink sink = new(new VideoSize(64, 32));
+        await using VideoReceiveStream stream = Create(
+            decoders,
+            static () => { },
+            sink: sink,
+            processors: scalers,
+            alpha: alpha
+        );
+
+        Send(stream, 0, 1);
+
+        VideoProcessing asked = await scalers.Asked.WaitAsync(TestContext.CancellationToken);
+        Assert.AreEqual(new VideoSize(width, height), asked.Size);
+        Assert.AreEqual(alpha.Unpacking(), asked.Alpha);
+    }
+
     private static VideoReceiveStream Create(
         Decoders decoders,
         Action requestKeyframe,
-        TimeProvider? time = null
+        TimeProvider? time = null,
+        IVideoSink? sink = null,
+        IVideoProcessorFactory? processors = null,
+        AlphaLayout alpha = AlphaLayout.None
     )
     {
         StreamTransportMetrics metrics = new(meterFactory: null);
         MediaClock clock = new(time ?? TimeProvider.System);
         return new VideoReceiveStream(
-            new VideoReceiveSetup(_h264, AlphaLayout.None, requestKeyframe),
-            new RecordingVideoSink(target: 1),
-            new MediaCodecRegistry([], [decoders], [], [], []),
+            new VideoReceiveSetup(_h264, alpha, requestKeyframe),
+            sink ?? new RecordingVideoSink(target: 1),
+            new MediaCodecRegistry([], [decoders], processors is null ? [] : [processors], [], []),
             new Playout(
                 new MediaSessionOptions { Playout = PlayoutMode.OnArrival },
                 clock,
@@ -113,6 +147,41 @@ public sealed class VideoReceiveStreamTests
                 capture: null
             );
         }
+    }
+
+    private sealed class CanvasSink(VideoSize canvas) : IVideoSink
+    {
+        public VideoConstraints Constraints { get; } =
+            VideoConstraints.Cpu(PixelFormat.Nv12) with
+            {
+                Canvas = canvas,
+            };
+
+        public void OnFrame(in VideoFrame frame) { }
+    }
+
+    // Notes the first processing it is asked for and makes nothing of it.
+    private sealed class Scalers : IVideoProcessorFactory
+    {
+        private readonly TaskCompletionSource<VideoProcessing> _asked = new(
+            TaskCreationOptions.RunContinuationsAsynchronously
+        );
+
+        public Task<VideoProcessing> Asked => _asked.Task;
+
+        public int Rank => 0;
+
+        public VideoProcessorInfo? QueryCapabilities(
+            VideoStreamDescription input,
+            VideoProcessing processing
+        )
+        {
+            _ = _asked.TrySetResult(processing);
+            return null;
+        }
+
+        public IVideoProcessor Create(VideoStreamDescription input, VideoProcessing processing) =>
+            throw new NotSupportedException();
     }
 
     // One decoder that opens and decodes when it is let.
@@ -159,13 +228,13 @@ public sealed class VideoReceiveStreamTests
             _started.TrySetResult();
             Decode.Wait();
             Decoding?.Invoke();
-            VideoSize size = new(2, 2);
+            VideoSize size = new(4, 4);
             consumer.OnFrame(
                 new VideoFrame(
                     new CpuImage(PlaneLayout.Packed(PixelFormat.Nv12, size)),
-                    new VideoFormat(PixelFormat.Nv12, 2, 2),
+                    new VideoFormat(PixelFormat.Nv12, 4, 4),
                     frame.Timestamp,
-                    new byte[6]
+                    new byte[24]
                 )
             );
             if (++_decoded == expected)

@@ -45,6 +45,15 @@ internal sealed class FloatRing(int capacity)
         }
     }
 
+    // Throws away what waits.
+    public void Clear()
+    {
+        lock (_gate)
+        {
+            _count = 0;
+        }
+    }
+
     // Reads up to the destination's length and returns how many samples were read.
     public int Read(Span<float> destination)
     {

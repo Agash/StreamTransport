@@ -15,8 +15,16 @@ public interface IAudioOutputProvider
         CancellationToken cancellationToken
     ) => ValueTask.FromResult<ImmutableArray<AudioOutputInfo>>([]);
 
+    /// <summary>
+    /// The output that other applications see as a microphone of this name for as long as it is open, with what is played into
+    /// it as its sound. Nothing exists until the output is made.
+    /// </summary>
+    /// <param name="name">The name the microphone gets.</param>
+    /// <returns>The output, or null when this provider cannot make microphones.</returns>
+    AudioOutputInfo? GetMicrophone(string name) => null;
+
     /// <summary>Makes an output.</summary>
-    /// <param name="name">The device or published name; null for the default device.</param>
+    /// <param name="name">The <see cref="AudioOutputInfo.Id"/> of an output; null for the default device.</param>
     /// <param name="cancellationToken">Cancels creation.</param>
     /// <returns>The output.</returns>
     ValueTask<IAudioOutput> CreateAsync(string? name, CancellationToken cancellationToken);

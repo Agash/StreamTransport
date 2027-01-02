@@ -20,7 +20,8 @@ source (camera, screen, Spout, Syphon, PipeWire) -> encoder -> WebRTC -> decoder
 
 - **Inputs and outputs** through one registry, `MediaDevices`: cameras (V4L2, Media Foundation,
   AVFoundation, and FFmpeg's devices as the fallback), shared application outputs (Spout, Syphon,
-  PipeWire), audio devices (WASAPI, Core Audio, PipeWire), webcams out (v4l2loopback) and a test signal.
+  PipeWire), audio devices (WASAPI, Core Audio, PipeWire), webcams and microphones out (v4l2loopback,
+  PipeWire) and a test signal.
   Providers are registered in DI; a host adds its own (NDI, a game capture) the same way, and a device two
   providers reach is listed once and falls back to the next provider when the first cannot open it.
 

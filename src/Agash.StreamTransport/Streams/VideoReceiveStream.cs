@@ -398,7 +398,8 @@ internal sealed partial class VideoReceiveStream : IVideoFrameConsumer, IAsyncDi
         _setup.Alpha.IsPacked()
         || !constraints.Storages.Contains(description.Storage)
         || !constraints.PixelFormats.Contains(description.PixelFormat)
-        || (constraints.Device is { } device && description.Device != device);
+        || (constraints.Device is { } device && description.Device != device)
+        || constraints.Fit(description.Size) != description.Size;
 
     private bool TakesColourAlone(in VideoFrame frame, VideoConstraints constraints) =>
         _setup.Alpha.IsPacked()
@@ -411,7 +412,8 @@ internal sealed partial class VideoReceiveStream : IVideoFrameConsumer, IAsyncDi
         )
         && constraints.Storages.Contains(VideoStorageKind.Cpu)
         && constraints.PixelFormats.Contains(frame.Format.PixelFormat)
-        && !constraints.PixelFormats.Any(static f => f.HasAlpha());
+        && !constraints.PixelFormats.Any(static f => f.HasAlpha())
+        && constraints.Canvas is null;
 
     private IVideoProcessor CreateProcessor(
         VideoStreamDescription description,
@@ -419,9 +421,11 @@ internal sealed partial class VideoReceiveStream : IVideoFrameConsumer, IAsyncDi
     )
     {
         AlphaLayout alpha = _setup.Alpha.Unpacking();
+        VideoSize picture = alpha.ColourSize(description.Size);
+        VideoSize wanted = constraints.Fit(picture);
         return _registry.TryCreateVideoProcessor(
             description,
-            new VideoProcessing(constraints, Alpha: alpha),
+            new VideoProcessing(constraints, Size: wanted == picture ? null : wanted, Alpha: alpha),
             out IVideoProcessor? processor
         )
             ? processor

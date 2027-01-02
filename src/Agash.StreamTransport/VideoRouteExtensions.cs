@@ -42,7 +42,9 @@ public static class VideoRouteExtensions
         public void OnFrame(in VideoFrame frame)
         {
             VideoConstraints constraints = sink.Constraints;
-            if (constraints.Accepts(frame.Storage, frame.Format.PixelFormat))
+            VideoSize size = new(frame.Format.VisibleRect.Width, frame.Format.VisibleRect.Height);
+            VideoSize wanted = constraints.Fit(size);
+            if (wanted == size && constraints.Accepts(frame.Storage, frame.Format.PixelFormat))
             {
                 sink.OnFrame(in frame);
                 return;
@@ -58,7 +60,7 @@ public static class VideoRouteExtensions
                 VideoStreamDescription description = new(
                     frame.Storage.Kind,
                     frame.Format.PixelFormat,
-                    new VideoSize(frame.Format.VisibleRect.Width, frame.Format.VisibleRect.Height),
+                    size,
                     frame.Storage.Device
                 );
                 if (description != _described || !ReferenceEquals(constraints, _planned))
@@ -66,7 +68,7 @@ public static class VideoRouteExtensions
                     _processor?.Dispose();
                     _processor = registry.TryCreateVideoProcessor(
                         description,
-                        new VideoProcessing(constraints),
+                        new VideoProcessing(constraints, wanted == size ? null : wanted),
                         out IVideoProcessor? processor
                     )
                         ? processor

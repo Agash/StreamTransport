@@ -85,6 +85,13 @@ internal static class V4l2Native
             }
         });
 
+    // A char array of the kernel: UTF-8, ended by a zero when it is shorter than the array.
+    public static string Text(ReadOnlySpan<byte> bytes)
+    {
+        int end = bytes.IndexOf((byte)0);
+        return Encoding.UTF8.GetString(end < 0 ? bytes : bytes[..end]);
+    }
+
     // An ioctl that retries when a signal interrupts it.
     public static int Control<T>(int fd, nuint request, ref T argument)
         where T : unmanaged
@@ -132,18 +139,13 @@ internal static class V4l2Native
         private byte _first;
     }
 
-    // char card[32]: UTF-8, ended by a zero.
+    // char card[32].
     [InlineArray(32)]
     public struct CardName
     {
         private byte _first;
 
-        public override readonly string ToString()
-        {
-            ReadOnlySpan<byte> bytes = this;
-            int end = bytes.IndexOf((byte)0);
-            return Encoding.UTF8.GetString(end < 0 ? bytes : bytes[..end]);
-        }
+        public override readonly string ToString() => Text(this);
     }
 
     [StructLayout(LayoutKind.Sequential)]

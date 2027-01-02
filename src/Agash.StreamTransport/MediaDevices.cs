@@ -10,7 +10,8 @@ namespace Agash.StreamTransport;
 /// devices, and whatever a host adds (NDI, a game capture) by registering its own providers. Inputs are
 /// named by spec, <c>provider:name</c> or just <c>name</c>. An input more than one provider reaches (a
 /// camera through its native API and through FFmpeg) is listed once, by its best provider, and opening it
-/// falls back to the next provider that has it when the first fails.
+/// falls back to the next provider that has it when the first fails. Devices this process writes video to are
+/// not listed as inputs.
 /// </summary>
 public sealed partial class MediaDevices
 {
@@ -24,6 +25,14 @@ public sealed partial class MediaDevices
         IAudioOutputProvider,
         DeviceListing<AudioOutputInfo>
     > _outputListings;
+    private readonly Dictionary<
+        IVideoOutputProvider,
+        DeviceListing<VideoOutputInfo>
+    > _videoOutputListings;
+    private readonly Dictionary<
+        IVideoOutputProvider,
+        DeviceListing<VideoOutputState>
+    > _videoOutputStates;
     private readonly ILogger _logger;
 
     /// <summary>Initializes a new instance of the <see cref="MediaDevices"/> class: the devices of the given providers.</summary>
@@ -64,6 +73,18 @@ public sealed partial class MediaDevices
             static provider => provider,
             provider => new DeviceListing<AudioOutputInfo>(provider.GetOutputsAsync, time)
         );
+        _videoOutputListings = _videoOutputs.ToDictionary(
+            static provider => provider,
+            provider => new DeviceListing<VideoOutputInfo>(provider.GetOutputsAsync, time)
+        );
+        _videoOutputStates = _videoOutputs.ToDictionary(
+            static provider => provider,
+            provider => new DeviceListing<VideoOutputState>(
+                async cancellationToken =>
+                    [await provider.GetStateAsync(cancellationToken).ConfigureAwait(false)],
+                time
+            )
+        );
     }
 
     /// <summary>Gets the names of the registered video output providers.</summary>
@@ -97,6 +118,62 @@ public sealed partial class MediaDevices
         }
 
         return [.. inputs];
+    }
+
+    /// <summary>Whether the named provider can create a video output now, and what is missing when it cannot.</summary>
+    /// <param name="provider">The provider, one of <see cref="VideoOutputProviders"/>.</param>
+    /// <param name="cancellationToken">Cancels the question.</param>
+    /// <returns>The state; <see cref="VideoOutputReason.NoAnswer"/> when the provider failed or took too long.</returns>
+    /// <exception cref="InvalidOperationException">No such provider is registered.</exception>
+    public async Task<VideoOutputState> GetVideoOutputStateAsync(
+        string provider,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(provider);
+        IVideoOutputProvider asked = VideoOutput(provider);
+        ImmutableArray<VideoOutputState> states = await ListAsync(
+                asked.Name,
+                _videoOutputStates[asked],
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+        return states is [var state]
+            ? state
+            : VideoOutputState.NeedsSetup(VideoOutputReason.NoAnswer);
+    }
+
+    /// <summary>The devices the providers write video to, those in use or out of reach included.</summary>
+    /// <param name="cancellationToken">Cancels the enumeration.</param>
+    /// <returns>The devices.</returns>
+    public async Task<ImmutableArray<VideoOutputInfo>> GetVideoOutputsAsync(
+        CancellationToken cancellationToken = default
+    )
+    {
+        List<VideoOutputInfo> outputs = [];
+        foreach (IVideoOutputProvider provider in _videoOutputs)
+        {
+            outputs.AddRange(
+                await ListAsync(provider.Name, _videoOutputListings[provider], cancellationToken)
+                    .ConfigureAwait(false)
+            );
+        }
+
+        return [.. outputs];
+    }
+
+    /// <summary>
+    /// The audio output other applications see as a microphone of this name while it is open, from the first provider that
+    /// can make one.
+    /// </summary>
+    /// <param name="name">The name the microphone gets.</param>
+    /// <returns>The output, or null when no provider can.</returns>
+    public AudioOutputInfo? GetMicrophone(string name)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        return _audioOutputs
+            .Select(provider => provider.GetMicrophone(name))
+            .FirstOrDefault(static microphone => microphone is not null);
     }
 
     /// <summary>The audio output devices every provider can play on now.</summary>
@@ -314,13 +391,9 @@ public sealed partial class MediaDevices
         CancellationToken cancellationToken = default
     )
     {
-        IVideoOutputProvider chosen = _videoOutputs.FirstOrDefault(p =>
-            provider is null || Is(p.Name, provider)
-        )
-            ?? throw new InvalidOperationException(
-                $"There is no video output provider '{provider}'."
-            );
-        return await chosen.CreateAsync(name, cancellationToken).ConfigureAwait(false);
+        return await VideoOutput(provider)
+            .CreateAsync(name, cancellationToken)
+            .ConfigureAwait(false);
     }
 
     /// <summary>Makes an audio output through the named provider.</summary>
@@ -406,10 +479,24 @@ public sealed partial class MediaDevices
         IsOpenFailure(exception)
         || exception is DllNotFoundException or EntryPointNotFoundException;
 
-    private Task<ImmutableArray<VideoInputInfo>> EnumerateAsync(
+    private IVideoOutputProvider VideoOutput(string? provider) =>
+        _videoOutputs.FirstOrDefault(p => provider is null || Is(p.Name, provider))
+        ?? throw new InvalidOperationException($"There is no video output provider '{provider}'.");
+
+    // Without the devices this process writes to, whose picture would come back as its own source.
+    private async Task<ImmutableArray<VideoInputInfo>> EnumerateAsync(
         IVideoInputProvider provider,
         CancellationToken cancellationToken
-    ) => ListAsync(provider.Name, _videoListings[provider], cancellationToken);
+    )
+    {
+        ImmutableArray<VideoInputInfo> inputs = await ListAsync(
+                provider.Name,
+                _videoListings[provider],
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+        return inputs.RemoveAll(static input => WrittenDevices.Contains(input.DeviceKey));
+    }
 
     private Task<ImmutableArray<AudioInputInfo>> EnumerateAsync(
         IAudioInputProvider provider,

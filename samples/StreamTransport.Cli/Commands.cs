@@ -32,7 +32,19 @@ internal static partial class Commands
             Console.WriteLine($"audio  {input.Provider}:{input.Id}  {input.Name} ({input.Kind})");
         }
 
-        Console.WriteLine($"video outputs: {string.Join(", ", devices.VideoOutputProviders)}");
+        foreach (string provider in devices.VideoOutputProviders)
+        {
+            VideoOutputState state = await devices.GetVideoOutputStateAsync(provider, stop);
+            Console.WriteLine($"show   {provider}  {Describe(state)}");
+        }
+
+        foreach (VideoOutputInfo output in await devices.GetVideoOutputsAsync(stop))
+        {
+            Console.WriteLine(
+                $"show   {output.Provider}:{output.Id}  {output.Name}  {Describe(output.State)}"
+            );
+        }
+
         Console.WriteLine($"audio outputs: {string.Join(", ", devices.AudioOutputProviders)}");
         foreach (AudioOutputInfo output in await devices.GetAudioOutputsAsync(stop))
         {
@@ -190,6 +202,9 @@ internal static partial class Commands
             IEnumerable<IMediaSession> Running() => subscriber.Session is { } s ? [s] : [];
         }
     }
+
+    private static string Describe(VideoOutputState state) =>
+        state == VideoOutputState.Ready ? "ready" : $"{state.Readiness}: {state.Reason}";
 
     // Once, when it is asked for.
     private static async Task RestartAsync(

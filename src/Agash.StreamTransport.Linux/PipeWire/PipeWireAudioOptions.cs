@@ -23,4 +23,11 @@ public sealed record PipeWireAudioOptions
     /// target the session manager picks the default output. A sink plays as usual.
     /// </summary>
     public bool CaptureOutput { get; init; }
+
+    /// <summary>
+    /// Gets or initializes a value indicating whether a sink appears as a microphone of its name, with what is played into it
+    /// as its sound, and is not heard. Applications choose it as they choose any microphone, so it has no target. A source
+    /// captures as usual.
+    /// </summary>
+    public bool Microphone { get; init; }
 }

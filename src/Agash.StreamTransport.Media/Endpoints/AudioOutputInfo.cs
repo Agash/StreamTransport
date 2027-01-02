@@ -10,4 +10,11 @@ public sealed record AudioOutputInfo(
     string Id,
     string Name,
     bool IsDefault = false
-);
+)
+{
+    /// <summary>
+    /// Gets or initializes the name of the microphone that carries what is played on this output, as other applications list
+    /// it; null when there is none.
+    /// </summary>
+    public string? RecordingName { get; init; }
+}

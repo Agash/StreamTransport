@@ -107,6 +107,14 @@ public sealed class SyphonVideoOutputProvider(ILoggerFactory? loggerFactory = nu
     public string Name => "syphon";
 
     /// <inheritdoc/>
+    public ValueTask<VideoOutputState> GetStateAsync(CancellationToken cancellationToken) =>
+        ValueTask.FromResult(
+            OperatingSystem.IsMacOS()
+                ? VideoOutputState.Ready
+                : VideoOutputState.NotPossible(VideoOutputReason.SystemNotSupported)
+        );
+
+    /// <inheritdoc/>
     public ValueTask<IVideoOutput> CreateAsync(string name, CancellationToken cancellationToken) =>
         ValueTask.FromResult<IVideoOutput>(
             new VideoOutput(new SyphonVideoSink(name, loggerFactory: loggerFactory), Name, name)

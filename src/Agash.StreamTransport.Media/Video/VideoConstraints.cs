@@ -22,11 +22,40 @@ public sealed record VideoConstraints(
     int HeldFrames = 0
 )
 {
+    /// <summary>
+    /// Gets or initializes the picture size the consumer shows whatever it is sent, as a webcam whose viewers have settled on
+    /// one; null when it takes any size. Frames are scaled with <see cref="Fit"/>, and the consumer centres them.
+    /// </summary>
+    public VideoSize? Canvas { get; init; }
+
     /// <summary>CPU frames in the given formats.</summary>
     /// <param name="formats">The formats, most preferred first.</param>
     /// <returns>The constraints.</returns>
     public static VideoConstraints Cpu(params ImmutableArray<PixelFormat> formats) =>
         new([VideoStorageKind.Cpu], formats);
+
+    /// <summary>
+    /// The size a picture is given to the consumer in: as large as the canvas allows with its shape kept, in even numbers as
+    /// 4:2:0 formats need; its own without a canvas.
+    /// </summary>
+    /// <param name="picture">The picture's size.</param>
+    /// <returns>The size to scale it to.</returns>
+    public VideoSize Fit(VideoSize picture)
+    {
+        if (Canvas is not { } canvas || picture.Width <= 0 || picture.Height <= 0)
+        {
+            return picture;
+        }
+
+        // Whichever side reaches the canvas first decides, compared without dividing.
+        long across = (long)picture.Width * canvas.Height;
+        long down = (long)picture.Height * canvas.Width;
+        return across >= down
+            ? new VideoSize(canvas.Width, Even(down / picture.Width, canvas.Height))
+            : new VideoSize(Even(across / picture.Height, canvas.Width), canvas.Height);
+
+        static int Even(long side, int limit) => Math.Clamp((int)(side & ~1L), 2, limit);
+    }
 
     /// <summary>Whether a frame's storage and format are acceptable.</summary>
     /// <param name="storage">The storage.</param>

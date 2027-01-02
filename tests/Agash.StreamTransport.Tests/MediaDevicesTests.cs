@@ -208,6 +208,86 @@ public sealed class MediaDevicesTests
         await hanging.Answered.WaitAsync(TestContext.CancellationToken);
     }
 
+    [TestMethod]
+    public async Task GetVideoInputs_ADeviceThisProcessWritesTo_IsLeftOutUntilItCloses()
+    {
+        const string Key = "/dev/video-written";
+        MediaDevices devices = Devices(
+            new FakeVideoProvider("native", 100, [("Cam", MediaInputKind.Camera, Key)]),
+            new FakeVideoProvider("graph", 50, [("Graph", MediaInputKind.Camera, Key)])
+        );
+
+        using (WrittenDevices.Add(Key))
+        {
+            using (WrittenDevices.Add(Key))
+            {
+                // Two writers, of which the first to leave changes nothing.
+            }
+
+            Assert.IsEmpty(await devices.GetVideoInputsAsync(TestContext.CancellationToken));
+            _ = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
+                devices.OpenVideoInputAsync("Cam", cancellationToken: TestContext.CancellationToken)
+            );
+        }
+
+        Assert.HasCount(1, await devices.GetVideoInputsAsync(TestContext.CancellationToken));
+    }
+
+    [TestMethod]
+    public async Task GetVideoOutputState_AsksTheNamedProvider()
+    {
+        var missing = VideoOutputState.NeedsSetup(VideoOutputReason.DriverNotLoaded);
+        VideoOutputInfo device = new("loop", "/dev/video9", "Studio", missing);
+        MediaDevices devices = new(
+            [],
+            [],
+            [
+                new FakeVideoOutputProvider(),
+                new FakeVideoOutputProvider("loop") { State = missing, Outputs = [device] },
+            ],
+            []
+        );
+
+        Assert.AreEqual(
+            missing,
+            await devices.GetVideoOutputStateAsync("LOOP", TestContext.CancellationToken)
+        );
+        Assert.AreEqual(
+            VideoOutputState.Ready,
+            await devices.GetVideoOutputStateAsync("ndi", TestContext.CancellationToken)
+        );
+        Assert.AreSequenceEqual(
+            [device],
+            [.. await devices.GetVideoOutputsAsync(TestContext.CancellationToken)]
+        );
+        _ = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
+            devices.GetVideoOutputStateAsync("nothing", TestContext.CancellationToken)
+        );
+    }
+
+    [TestMethod]
+    public async Task GetVideoOutputState_AProviderFails_GivesNoAnswer()
+    {
+        MediaDevices devices = new([], [], [new FakeVideoOutputProvider { State = null }], []);
+
+        Assert.AreEqual(
+            VideoOutputState.NeedsSetup(VideoOutputReason.NoAnswer),
+            await devices.GetVideoOutputStateAsync("ndi", TestContext.CancellationToken)
+        );
+    }
+
+    [TestMethod]
+    public void GetMicrophone_ComesFromTheFirstProviderThatMakesOne()
+    {
+        MediaDevices devices = new([], [], [], [new PlainSpeakers(), new Microphones()]);
+
+        Assert.AreEqual(
+            new AudioOutputInfo("mics", "mic:Studio", "Studio") { RecordingName = "Studio" },
+            devices.GetMicrophone("Studio")
+        );
+        Assert.IsNull(new MediaDevices([], [], [], [new PlainSpeakers()]).GetMicrophone("Studio"));
+    }
+
     private static MediaDevices Devices(params IVideoInputProvider[] providers) =>
         new(providers, [], [], []);
 
@@ -296,14 +376,53 @@ public sealed class MediaDevicesTests
         Justification = "Goes to the caller, which disposes it."
     )]
     [SuppressMessage("Performance", "CA1812", Justification = "The container creates it.")]
-    private sealed class FakeVideoOutputProvider : IVideoOutputProvider
+    private sealed class FakeVideoOutputProvider(string name) : IVideoOutputProvider
     {
-        public string Name => "ndi";
+        public FakeVideoOutputProvider()
+            : this("ndi") { }
+
+        // What it answers; null when asking fails.
+        public VideoOutputState? State { get; init; } = VideoOutputState.Ready;
+
+        public ImmutableArray<VideoOutputInfo> Outputs { get; init; } = [];
+
+        public string Name => name;
+
+        public ValueTask<VideoOutputState> GetStateAsync(CancellationToken cancellationToken) =>
+            ValueTask.FromResult(State ?? throw new IOException("The driver is gone."));
+
+        public ValueTask<ImmutableArray<VideoOutputInfo>> GetOutputsAsync(
+            CancellationToken cancellationToken
+        ) => ValueTask.FromResult(Outputs);
 
         public ValueTask<IVideoOutput> CreateAsync(
             string name,
             CancellationToken cancellationToken
         ) => ValueTask.FromResult<IVideoOutput>(new VideoOutput(new NullSink(), Name, name));
+    }
+
+    private class PlainSpeakers : IAudioOutputProvider
+    {
+        public virtual string Name => "speakers";
+
+        public ValueTask<ImmutableArray<AudioOutputInfo>> GetOutputsAsync(
+            CancellationToken cancellationToken
+        ) => ValueTask.FromResult<ImmutableArray<AudioOutputInfo>>([]);
+
+        public virtual AudioOutputInfo? GetMicrophone(string name) => null;
+
+        public ValueTask<IAudioOutput> CreateAsync(
+            string? name,
+            CancellationToken cancellationToken
+        ) => throw new NotSupportedException();
+    }
+
+    private sealed class Microphones : PlainSpeakers
+    {
+        public override string Name => "mics";
+
+        public override AudioOutputInfo? GetMicrophone(string name) =>
+            new(Name, $"mic:{name}", name) { RecordingName = name };
     }
 
     private sealed class NoFrames : IVideoSource

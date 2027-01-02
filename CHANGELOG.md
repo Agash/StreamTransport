@@ -14,6 +14,8 @@
 | ICE, SRTP, SDP and RTP internals that were public | internal; `PeerConnection` and its options are the API |
 | `PipeWireVideoSourceOptions.StayWithTheSource` | `EndsWithTarget` |
 | Command-line options that were not known were ignored | they are refused |
+| An own `IVideoOutputProvider` | it also answers `GetStateAsync`; `VideoOutputState.Ready` when nothing can be missing |
+| A v4l2loopback output that cannot be opened throws `IOException` or `InvalidOperationException` | `VideoOutputUnavailableException` with a reason; it derives from `InvalidOperationException` |
 
 ### Added
 
@@ -31,6 +33,12 @@
 - `NetworkPathInfo.Addresses`, and a network change for each address that comes or goes.
 - `streamtransport --restart-after` restarts ICE after a time.
 - `CircuitBreaker.ResumableAt`.
+- `MediaDevices.GetVideoOutputStateAsync` tells whether an output can be made and, with a `VideoOutputReason`, what is
+  missing. `GetVideoOutputsAsync` lists the devices outputs write to, with the state of each.
+- `MediaDevices.GetMicrophone` gives the audio output other applications see as a microphone. On Linux it is a PipeWire
+  source; `PipeWireAudioOptions.Microphone` makes one directly.
+- `VideoConstraints.Canvas` for a sink that shows one size whatever it is sent.
+- `WrittenDevices`: devices the process writes video to are not listed as inputs.
 
 ### Changed
 
@@ -57,6 +65,8 @@
 
 ### Fixed
 
+- A v4l2loopback webcam keeps one size, 1920x1080 or what a reader settled on, and shows other pictures in the middle of
+  it. Before, a picture that changed its size during a call was written in a size the readers did not expect.
 - A camera driver that hangs no longer holds up the list of devices. `MediaDevices` gives each provider ten seconds and
   lists what the others have.
 - WebRTC

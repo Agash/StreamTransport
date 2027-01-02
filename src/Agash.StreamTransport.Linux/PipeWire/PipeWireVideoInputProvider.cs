@@ -9,7 +9,7 @@ namespace Agash.StreamTransport.Linux.PipeWire;
 
 /// <summary>
 /// PipeWire video nodes as inputs: other applications' outputs (OBS, VTube Studio, a compositor's screen
-/// capture) and the cameras PipeWire serves.
+/// capture) and the cameras PipeWire serves. The nodes this process publishes itself are left out.
 /// </summary>
 /// <param name="connection">The shared daemon connection.</param>
 /// <param name="loggerFactory">Where inputs log.</param>
@@ -37,7 +37,22 @@ public sealed class PipeWireVideoInputProvider(
         (_, PipeWireRegistry registry) = await connection
             .GetAsync(cancellationToken)
             .ConfigureAwait(false);
-        return [.. registry.Current.GetVideoSources().Select(Describe)];
+        PipeWireGraphSnapshot graph = registry.Current;
+
+        // The process id is the one the daemon read from the socket.
+        HashSet<uint> own =
+        [
+            .. graph
+                .Clients.Where(static client => client.ProcessId == Environment.ProcessId)
+                .Select(static client => client.Id),
+        ];
+        return
+        [
+            .. graph
+                .GetVideoSources()
+                .Where(node => node.ClientId is not { } client || !own.Contains(client))
+                .Select(Describe),
+        ];
     }
 
     /// <inheritdoc/>

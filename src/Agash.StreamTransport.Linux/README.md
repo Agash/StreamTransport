@@ -42,8 +42,18 @@ lent only when it gives them), as mapped memory otherwise. A consumer that keeps
 Timestamps are the driver's capture times on the monotonic clock. A camera that sends only MJPEG is left
 to the FFmpeg provider.
 
-`V4l2VideoOutputProvider` writes received video to a v4l2loopback device, named by path or card name,
-which video calls, browsers and OBS open as a webcam.
+`V4l2VideoOutputProvider` writes received video to a [v4l2loopback](https://github.com/v4l2loopback/v4l2loopback)
+device, named by path or card name, which video calls, browsers and OBS open as a webcam. Browsers built on
+Chromium list only a device of a module loaded with `exclusive_caps=1`:
+
+```sh
+sudo modprobe v4l2loopback exclusive_caps=1 card_label="My webcam"
+```
+
+The webcam shows one size for as long as it is open, 1920x1080 or what a program already reads the device in;
+other pictures are scaled to fit and stand in the middle. `GetStateAsync` tells what is missing when there is no
+free device: the module is not installed or not loaded, or its devices are in use or may not be opened by this
+user. The provider never loads the module or changes a device.
 
 ## PipeWire
 
@@ -59,12 +69,14 @@ staged once and copied into the daemon's buffer.
 
 `PipeWireAudioSource` and `PipeWireAudioSink` capture and play 48 kHz stereo float, converted by the
 graph; captured audio is stamped with its capture time from the stream's delay, and
-`PipeWireAudioSink.OutputLatency` reports how long audio takes to reach the device.
+`PipeWireAudioSink.OutputLatency` reports how long audio takes to reach the device. With
+`PipeWireAudioOptions.Microphone` a sink is a microphone of its name that other applications record from, which
+exists until the sink is disposed; `MediaDevices.GetMicrophone` gives it as an output.
 
 The PipeWire providers share one `PipeWireConnection`, a connection to the daemon and its graph started
 on first use; an application making sources and sinks itself hands them a `PipeWireContext`. Video nodes
 are listed as inputs, the cameras PipeWire serves among them, keyed by their device node so a camera the
-V4L2 provider also lists appears once.
+V4L2 provider also lists appears once. Nodes and webcams the process itself publishes are left out.
 
 ## Registration
 

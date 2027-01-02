@@ -288,13 +288,24 @@ public sealed partial class MediaCodecRegistry(
         // Otherwise through a picture in memory. The first converts (and packs or unpacks alpha) to a
         // format the second takes on to the output: a software decoder's frames reaching a GPU sink are
         // converted in memory and uploaded.
-        VideoProcessing onward = new(processing.Output, Color: processing.Color);
+        // Packed alpha is taken apart at the size it came in, so scaling is left to the second.
+        bool unpacks =
+            processing.Alpha is AlphaLayout.UnpackSideBySide or AlphaLayout.UnpackStacked;
+        VideoProcessing onward = new(
+            processing.Output,
+            Size: unpacks ? processing.Size : null,
+            Color: processing.Color
+        );
         foreach (
             PixelFormat between in (PixelFormat[])
                 [PixelFormat.Bgra, PixelFormat.Rgba, PixelFormat.Nv12]
         )
         {
-            VideoProcessing first = processing with { Output = VideoConstraints.Cpu(between) };
+            VideoProcessing first = processing with
+            {
+                Output = VideoConstraints.Cpu(between),
+                Size = unpacks ? null : processing.Size,
+            };
             if (TryChain(input, first, onward, out processor))
             {
                 return true;

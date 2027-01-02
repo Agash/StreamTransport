@@ -4,6 +4,7 @@ using Agash.StreamTransport.Linux.PipeWire;
 using Agash.StreamTransport.Linux.Vulkan;
 using Agash.StreamTransport.Media;
 using PipeWire.NET;
+using PipeWire.NET.Graph;
 using PixelFormat = Agash.StreamTransport.Media.PixelFormat;
 
 namespace Agash.StreamTransport.Linux.Tests;
@@ -358,6 +359,50 @@ public sealed class PipeWireLoopbackTests
             TimeSpan.FromSeconds(1),
             offset.Duration(),
             $"The last capture is {offset} from now."
+        );
+    }
+
+    [TestMethod]
+    [TestCategory("Integration")]
+    [Timeout(30_000, CooperativeCancellation = true)]
+    public async Task Microphone_RecordedAsAnySource_CarriesTheToneUntilItCloses()
+    {
+        string name = $"streamtransport-test-{Guid.NewGuid():N}";
+        await using PipeWireContext context = await StartAsync();
+        await using PipeWireRegistry registry = new(context);
+        PipeWireAudioOptions options = new() { NodeName = name, Microphone = true };
+        using (PipeWireAudioSink sink = new(context, options))
+        {
+            uint node = await sink.WaitForNodeIdAsync(TestContext.CancellationToken);
+            PipeWireGraphSnapshot graph = await registry.WaitUntilAsync(
+                current => current.Nodes.Any(n => n.Id == node),
+                TestContext.CancellationToken
+            );
+            Assert.AreEqual("Audio/Source", graph.Nodes.Single(n => n.Id == node).MediaClass);
+
+            using PipeWireAudioSource source = new(
+                context,
+                new PipeWireAudioOptions { TargetObject = name }
+            );
+            Heard heard = new(samples: 48_000 / 4);
+            using IDisposable connection = source.Connect(heard);
+            using PeriodicTimer period = new(TimeSpan.FromMilliseconds(10), TimeProvider.System);
+            for (
+                int chunk = 0;
+                !heard.Done.IsCompleted
+                    && await period.WaitForNextTickAsync(TestContext.CancellationToken);
+                chunk++
+            )
+            {
+                sink.OnFrame(Tone(chunk));
+            }
+
+            Assert.IsGreaterThan(0.1, heard.Rms, "the tone came back");
+        }
+
+        _ = await registry.WaitUntilAsync(
+            current => current.Nodes.All(n => n.Name != name),
+            TestContext.CancellationToken
         );
     }
 

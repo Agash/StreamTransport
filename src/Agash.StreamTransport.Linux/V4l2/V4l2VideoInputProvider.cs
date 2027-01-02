@@ -1,6 +1,5 @@
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
-using System.Globalization;
 using System.Runtime.InteropServices;
 using Agash.StreamTransport.Media;
 using Microsoft.Extensions.Logging;
@@ -62,7 +61,9 @@ public sealed partial class V4l2VideoInputProvider : IVideoInputProvider
 
         List<VideoInputInfo> inputs = [];
         foreach (
-            string path in Directory.EnumerateFiles(_directory, "video*").Order(NodeOrder.Instance)
+            string path in Directory
+                .EnumerateFiles(_directory, "video*")
+                .Order(V4l2NodeOrder.Instance)
         )
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -72,24 +73,13 @@ public sealed partial class V4l2VideoInputProvider : IVideoInputProvider
             }
         }
 
-        // Two devices of one model share a card name; their paths tell them apart.
-        HashSet<string> shared =
-        [
-            with(StringComparer.Ordinal),
-            .. inputs
-                .GroupBy(static i => i.Name, StringComparer.Ordinal)
-                .Where(static g => g.Count() > 1)
-                .Select(static g => g.Key),
-        ];
-        for (int i = 0; i < inputs.Count; i++)
-        {
-            if (shared.Contains(inputs[i].Name))
-            {
-                inputs[i] = inputs[i] with { Name = $"{inputs[i].Name} ({inputs[i].Id})" };
-            }
-        }
-
-        return ValueTask.FromResult(inputs.ToImmutableArray());
+        return ValueTask.FromResult(
+            V4l2NodeNames.TellApart(
+                [.. inputs],
+                static input => input.Name,
+                static input => input with { Name = $"{input.Name} ({input.Id})" }
+            )
+        );
     }
 
     /// <inheritdoc/>
@@ -283,22 +273,4 @@ public sealed partial class V4l2VideoInputProvider : IVideoInputProvider
         "{Card} at {Path} has no uncompressed format this provider delivers; it is not listed."
     )]
     private partial void LogNoModes(string card, string path);
-
-    // video2 before video10.
-    private sealed class NodeOrder : IComparer<string>
-    {
-        public static NodeOrder Instance { get; } = new();
-
-        public int Compare(string? x, string? y) => Number(x).CompareTo(Number(y));
-
-        private static int Number(string? path) =>
-            int.TryParse(
-                (Path.GetFileName(path) ?? string.Empty).AsSpan("video".Length),
-                NumberStyles.None,
-                CultureInfo.InvariantCulture,
-                out int n
-            )
-                ? n
-                : int.MaxValue;
-    }
 }

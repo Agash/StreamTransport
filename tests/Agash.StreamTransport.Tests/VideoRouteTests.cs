@@ -36,6 +36,31 @@ public sealed class VideoRouteTests
         Assert.AreEqual(2, factory.Created, "a processor for each format the sink came to take");
     }
 
+    [TestMethod]
+    public void Route_SinkWithACanvas_ScalesWhatDoesNotFitIt()
+    {
+        RecordingFactory factory = new();
+        MediaCodecRegistry registry = new([], [], [factory], [], [], logger: null);
+        ManualSource source = new();
+        SwitchingSink sink = new();
+
+        sink.Accept(PixelFormat.I420, canvas: _size);
+        using (registry.Route(source, sink))
+        {
+            source.Send(PixelFormat.I420);
+        }
+
+        Assert.AreEqual(0, factory.Created, "a picture of the canvas' size goes as it is");
+
+        sink.Accept(PixelFormat.I420, canvas: new VideoSize(64, 64));
+        using (registry.Route(source, sink))
+        {
+            source.Send(PixelFormat.I420);
+        }
+
+        Assert.AreEqual(new VideoSize(64, 32), factory.Size);
+    }
+
     private static VideoFrame Frame(PixelFormat format, byte[] pixels) =>
         new(
             new CpuImage(PlaneLayout.Packed(format, _size)),
@@ -78,7 +103,8 @@ public sealed class VideoRouteTests
 
         public ImmutableArray<PixelFormat> Received => [.. _received];
 
-        public void Accept(PixelFormat format) => Constraints = VideoConstraints.Cpu(format);
+        public void Accept(PixelFormat format, VideoSize? canvas = null) =>
+            Constraints = VideoConstraints.Cpu(format) with { Canvas = canvas };
 
         public void OnFrame(in VideoFrame frame) => _received.Add(frame.Format.PixelFormat);
     }
@@ -87,6 +113,8 @@ public sealed class VideoRouteTests
     private sealed class RecordingFactory : IVideoProcessorFactory
     {
         public int Created { get; private set; }
+
+        public VideoSize? Size { get; private set; }
 
         public int Rank => 0;
 
@@ -107,6 +135,7 @@ public sealed class VideoRouteTests
         public IVideoProcessor Create(VideoStreamDescription input, VideoProcessing processing)
         {
             Created++;
+            Size = processing.Size;
             // ! The test fails here when there is none.
             return new Converter(QueryCapabilities(input, processing)!);
         }
